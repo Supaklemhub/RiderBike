@@ -42,7 +42,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
-- Appel direct d'Intervals.icu depuis Bluefy (CORS) et téléchargement `.zwo` des événements.
+- Téléchargement `.zwo` des événements Intervals.icu (l'appel direct depuis Bluefy fonctionne : séances listées, vérifié le 12/12).
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
