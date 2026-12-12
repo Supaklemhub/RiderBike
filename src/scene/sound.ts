@@ -1,0 +1,206 @@
+/**
+ * Sons d'ambiance synthétisés (aucun fichier audio) : vent selon la vitesse, cliquetis de roue libre,
+ * pluie, oiseaux le jour hors ville, chiens et cloches au loin de temps en temps.
+ * L'AudioContext ne démarre qu'après un geste de l'utilisateur (iOS, Bluefy).
+ */
+export interface SoundInput {
+  speedKmh: number;
+  cadenceRpm: number;
+  /** jour | soir | nuit | pluie */
+  ambiance: string;
+  city: boolean;
+}
+
+/** Cliquetis de roue libre par seconde (≈ 24 cliquets par tour de roue de 2,1 m), plafonné. */
+export function freewheelRate(speedKmh: number): number {
+  return Math.min(60, ((speedKmh / 3.6) / 2.1) * 24);
+}
+
+/** Volume du vent (0–1) : croît avec le carré de la vitesse, saturé vers 55 km/h. */
+export function windLevel(speedKmh: number): number {
+  const v = Math.max(0, speedKmh) / 55;
+  return Math.min(1, v * v);
+}
+
+export class Sounds {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private clickT = 0;
+  private birdT = 4;
+  private bellT = 40;
+  private enabled: boolean;
+  private volume = 0.7;
+
+  constructor(enabled: boolean) {
+    this.enabled = enabled;
+  }
+
+  /** À appeler depuis un geste (clic, toucher) : crée ou réveille le contexte audio. */
+  unlock(): void {
+    if (!this.enabled) return;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    if (!this.ctx) {
+      try {
+        this.ctx = new AC();
+      } catch {
+        return;
+      }
+      this.setup(this.ctx);
+    }
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (on) this.unlock();
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(on ? this.volume : 0, this.ctx.currentTime, 0.1);
+  }
+
+  private setup(ctx: AudioContext): void {
+    const len = ctx.sampleRate * 2;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    // Bruit rose approché (filtre de Paul Kellet simplifié) : plus doux que le bruit blanc.
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.099;
+      b1 = 0.963 * b1 + w * 0.2965;
+      b2 = 0.57 * b2 + w * 1.0527;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22;
+    }
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(ctx.destination);
+    // Vent : bruit filtré passe-bas, fréquence et volume selon la vitesse.
+    const wsrc = ctx.createBufferSource();
+    wsrc.buffer = this.noise;
+    wsrc.loop = true;
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'lowpass';
+    this.windFilter.frequency.value = 300;
+    this.windFilter.Q.value = 0.7;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    wsrc.connect(this.windFilter).connect(this.windGain).connect(this.master);
+    wsrc.start();
+    // Pluie : bruit passe-haut.
+    const rsrc = ctx.createBufferSource();
+    rsrc.buffer = this.noise;
+    rsrc.loop = true;
+    rsrc.playbackRate.value = 1.3;
+    const rf = ctx.createBiquadFilter();
+    rf.type = 'highpass';
+    rf.frequency.value = 1800;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    rsrc.connect(rf).connect(this.rainGain).connect(this.master);
+    rsrc.start();
+  }
+
+  update(dt: number, s: SoundInput): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.enabled || ctx.state !== 'running' || !this.windGain || !this.windFilter || !this.rainGain) return;
+    const t = ctx.currentTime;
+    const wl = windLevel(s.speedKmh);
+    this.windGain.gain.setTargetAtTime(0.02 + wl * 0.5, t, 0.3);
+    this.windFilter.frequency.setTargetAtTime(250 + wl * 1100, t, 0.3);
+    this.rainGain.gain.setTargetAtTime(s.ambiance === 'pluie' ? 0.16 : 0, t, 0.6);
+    // Roue libre : on roule sans pédaler.
+    if (s.cadenceRpm < 8 && s.speedKmh > 4) {
+      this.clickT -= dt;
+      const rate = freewheelRate(s.speedKmh);
+      while (this.clickT <= 0) {
+        this.click(t + Math.max(0, this.clickT + dt), 0.05);
+        this.clickT += 1 / rate;
+      }
+    } else this.clickT = 0;
+    // Oiseaux : le jour (et le soir), hors ville, sans pluie.
+    if (!s.city && (s.ambiance === 'jour' || s.ambiance === 'soir')) {
+      this.birdT -= dt;
+      if (this.birdT <= 0) {
+        this.bird(t + 0.05);
+        this.birdT = 2 + Math.random() * 7;
+      }
+    }
+    // Cloche lointaine (village, église) : rare.
+    this.bellT -= dt;
+    if (this.bellT <= 0) {
+      if (s.ambiance !== 'pluie') this.bell(t + 0.05, s.city);
+      this.bellT = 70 + Math.random() * 90;
+    }
+  }
+
+  private click(at: number, vol: number): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 3800;
+    f.Q.value = 3;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + 0.012);
+    src.connect(f).connect(g).connect(this.master!);
+    src.start(at, Math.random() * 1.5, 0.02);
+  }
+
+  private bird(at: number): void {
+    const ctx = this.ctx!;
+    const notes = 2 + Math.floor(Math.random() * 4);
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pan) pan.pan.value = Math.random() * 1.6 - 0.8;
+    const base = 2600 + Math.random() * 1800;
+    const vol = 0.012 + Math.random() * 0.02;
+    for (let k = 0; k < notes; k++) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      const s = at + k * (0.09 + Math.random() * 0.06);
+      const f0 = base * (0.9 + Math.random() * 0.25);
+      o.frequency.setValueAtTime(f0, s);
+      o.frequency.exponentialRampToValueAtTime(f0 * (Math.random() < 0.5 ? 1.35 : 0.75), s + 0.07);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(vol, s + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.08);
+      o.connect(g);
+      if (pan) g.connect(pan);
+      else g.connect(this.master!);
+      o.start(s);
+      o.stop(s + 0.1);
+    }
+    pan?.connect(this.master!);
+  }
+
+  private bell(at: number, city: boolean): void {
+    const ctx = this.ctx!;
+    const strokes = city ? 3 : 2 + Math.floor(Math.random() * 3);
+    const f = 440 + Math.random() * 120;
+    for (let k = 0; k < strokes; k++) {
+      const s = at + k * 1.6;
+      // Partiels inharmoniques d'une cloche.
+      for (const [m, v] of [[0.5, 0.5], [1, 1], [1.19, 0.5], [1.5, 0.35], [2, 0.3], [2.74, 0.15]] as const) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f * m;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.exponentialRampToValueAtTime(0.012 * v, s + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 2.4 / m);
+        o.connect(g).connect(this.master!);
+        o.start(s);
+        o.stop(s + 2.5 / m);
+      }
+    }
+  }
+
+  dispose(): void {
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+}

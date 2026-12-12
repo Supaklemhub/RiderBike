@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
+import { Sounds } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
@@ -1821,6 +1822,8 @@ export class World {
   }
 
   private spray = new Spray();
+  /** Sons d'ambiance (créés par la vue, réveillés au premier geste). */
+  sound: Sounds | null = null;
   private isCity = false;
   private sprayAt = new THREE.Vector3();
   private sprayBack = new THREE.Vector3();
@@ -2005,6 +2008,10 @@ export class World {
       this.animate(now / 1000);
       this.moveRain(dt);
       this.moveSpray(dt);
+      if (this.sound) {
+        const st = this.state();
+        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity });
+      }
       this.renderer.render(this.scene, this.camera);
       this.frames++;
       if (now - this.fpsTime >= 1000) {
@@ -2082,6 +2089,7 @@ export class World {
 
   dispose(): void {
     this.stop();
+    this.sound?.dispose();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();

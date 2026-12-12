@@ -227,6 +227,16 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     ambBtn.textContent = AMBIANCES.find((x) => x.id === amb)!.label;
     world?.setAmbiance(amb);
   });
+  // Sons : activés par défaut, mémorisés ; l'audio ne démarre qu'au premier geste (iOS).
+  const SKEY = 'riderbike.son';
+  let soundOn = localStorage.getItem(SKEY) !== '0';
+  const sndBtn = h('button', { class: 'chip' }, soundOn ? '🔊' : '🔇');
+  sndBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    localStorage.setItem(SKEY, soundOn ? '1' : '0');
+    sndBtn.textContent = soundOn ? '🔊' : '🔇';
+    world?.sound?.setEnabled(soundOn);
+  });
   const menu = h(
     'div',
     { class: 'w-menu' },
@@ -235,6 +245,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     ...qButtons,
     h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
     ambBtn,
+    sndBtn,
     h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Capteurs'),
     h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
     el.stats,
@@ -336,6 +347,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
 
   const { World } = await import('../scene/world');
   const wd = new World(canvas, q);
+  {
+    const { Sounds } = await import('../scene/sound');
+    const snd = new Sounds(soundOn);
+    wd.sound = snd;
+    snd.unlock();
+    root?.addEventListener('pointerdown', () => snd.unlock());
+  }
   if (location.search.includes('debug')) (window as unknown as { rbWorld: World }).rbWorld = wd;
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
