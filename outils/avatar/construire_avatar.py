@@ -135,41 +135,149 @@ GLOVE = (0.07, 0.07, 0.08)
 SOLE = (0.04, 0.04, 0.04)
 HAIR = (0.17, 0.12, 0.08)
 eye = (joint('eye.L____head') + joint('eye.R____head')) * 0.05 - [0, shift, 0]
-cols = np.zeros((len(used), 3), dtype=np.float32)
-for i in range(len(used)):
-    x, y, z = P[i]
-    ax = abs(x)
-    b = name[i].split('.')[0]
+wrist_l = J('wrist.L')
+arm_vec = wrist_l - sh_l
+arm_len2 = float(np.dot(arm_vec, arm_vec))
+t_elbow = float(np.dot(elbow_l - sh_l, arm_vec)) / arm_len2
+t_glove = 1 - 0.03 / np.sqrt(arm_len2)
+
+
+def region(b):
+    if b in ('foot', 'lowerleg01', 'lowerleg02', 'upperleg02'):
+        return 'jambe'
+    if b in ('upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02', 'wrist') or b.startswith('finger'):
+        return 'bras'
+    if b.startswith('neck'):
+        return 'cou'
+    if b == 'head':
+        return 'tete'
+    return 'tronc'
+
+
+def classify(p, reg):
+    """Couleur de la tenue en un point (pose de repos), selon la zone du corps.
+    Les limites sont des surfaces simples (plans, distance le long du bras) :
+    les triangles qui les traversent sont ensuite découpés pour un bord net."""
+    x, y, z = p
     sgn = 1 if x >= 0 else -1
-    if b == 'foot' or (b.startswith('lowerleg') and y < ankle + 0.02):
-        c = SOLE if y < 0.02 else WHITE  # chaussure
-    elif b.startswith('lowerleg'):
-        c = WHITE if y < ankle + 0.14 else SKIN  # chaussette
-    elif b == 'upperleg02':
-        c = SKIN if y < knee + 0.08 else BIB
-    elif b in ('upperleg01', 'pelvis', 'root'):
-        c = BIB if y < waist + 0.03 else JERSEY
-    elif b in ('wrist',) or b.startswith('finger'):
-        c = GLOVE
-    elif b.startswith('lowerarm'):
-        c = GLOVE if np.linalg.norm(P[i] - wrist * [sgn, 1, 1]) < 0.035 else SKIN
-    elif b.startswith('upperarm'):
+    if reg == 'jambe':
+        if y < ankle + 0.02:
+            return SOLE if y < 0.02 else WHITE  # chaussure
+        if y < ankle + 0.14:
+            return WHITE  # chaussette
+        return SKIN if y < knee + 0.08 else BIB
+    if reg == 'tronc':
+        return BIB if y < waist + 0.03 else JERSEY
+    if reg == 'bras':
         sh = sh_l * [sgn, 1, 1]
-        arm = elbow_l * [sgn, 1, 1] - sh
-        t = np.dot(P[i] - sh, arm) / np.dot(arm, arm)
-        c = JERSEY if t < 0.5 else WHITE if t < 0.57 else SKIN
-    elif b.startswith('spine') or b in ('clavicle', 'shoulder01', 'breast'):
-        if y < waist + 0.03:
-            c = BIB
+        t = np.dot(p - sh, arm_vec * [sgn, 1, 1]) / arm_len2
+        if t < 0.5 * t_elbow:
+            return JERSEY
+        if t < 0.58 * t_elbow:
+            return WHITE  # bord de manche
+        return GLOVE if t > t_glove else SKIN
+    if reg == 'cou':
+        return JERSEY if y < neckb + 0.01 else SKIN
+    if (y > eye[1] + 0.045) or (z < eye[2] - 0.085 and y > eye[1] - 0.06):
+        return HAIR  # cheveux courts
+    return SKIN
+
+
+regs = [region(n.split('.')[0]) for n in name]
+cols = [classify(P[i], regs[i]) for i in range(len(used))]
+
+# ------------------------------------------------ découpe des triangles le long des limites
+pos = [P[i] for i in range(len(used))]
+wts = [{int(skin_idx[i, k]): float(skin_w[i, k]) for k in range(4) if skin_w[i, k] > 0} for i in range(len(used))]
+vreg = list(regs)
+
+
+def crossing(a, b):
+    """Point de changement de couleur sur l'arête a-b (dichotomie, sens canonique)."""
+    if a > b:
+        a, b = b, a
+    ca = cols[a]
+    lo, hi = 0.0, 1.0
+    for _ in range(18):
+        m = (lo + hi) / 2
+        if classify(pos[a] * (1 - m) + pos[b] * m, vreg[a]) == ca:
+            lo = m
         else:
-            c = JERSEY
-    elif b.startswith('neck'):
-        c = JERSEY if y < neckb + 0.01 else SKIN
-    elif b == 'head' and ((y > eye[1] + 0.045) or (z < eye[2] - 0.085 and y > eye[1] - 0.06)):
-        c = HAIR  # cheveux courts
-    else:
-        c = SKIN
-    cols[i] = c
+            hi = m
+    return a, b, (lo + hi) / 2
+
+
+cut_cache = {}
+
+
+def cut_vertex(a, b, colour):
+    a2, b2, t = crossing(a, b)
+    key = (a2, b2, colour)
+    if key not in cut_cache:
+        w = {}
+        for bone, v in wts[a2].items():
+            w[bone] = w.get(bone, 0) + v * (1 - t)
+        for bone, v in wts[b2].items():
+            w[bone] = w.get(bone, 0) + v * t
+        pos.append(pos[a2] * (1 - t) + pos[b2] * t)
+        wts.append(w)
+        cols.append(colour)
+        vreg.append(vreg[a2])
+        cut_cache[key] = len(pos) - 1
+    return cut_cache[key]
+
+
+def colour_vertex(v, colour):
+    """Sommet v avec une autre couleur (copie, partagée entre triangles voisins)."""
+    if cols[v] == colour:
+        return v
+    key = (v, -1, colour)
+    if key not in cut_cache:
+        pos.append(pos[v].copy())
+        wts.append(dict(wts[v]))
+        cols.append(colour)
+        vreg.append(vreg[v])
+        cut_cache[key] = len(pos) - 1
+    return cut_cache[key]
+
+
+out = []
+for (a, b, c) in tris:
+    ca, cb, cc = cols[a], cols[b], cols[c]
+    if ca == cb == cc:
+        out.append((a, b, c))
+        continue
+    if ca != cb and cb != cc and ca != cc:
+        # Trois couleurs (rare) : couleur unique, la première.
+        out.append((a, colour_vertex(b, ca), colour_vertex(c, ca)))
+        continue
+    # Un sommet isolé (couleur A), deux autres (couleur B) : on tourne pour que l'isolé soit en tête.
+    t = (a, b, c)
+    while not (cols[t[1]] == cols[t[2]] != cols[t[0]]):
+        t = (t[1], t[2], t[0])
+    i0, i1, i2 = t
+    A, B = cols[i0], cols[i1]
+    p1a, p1b = cut_vertex(i0, i1, A), cut_vertex(i0, i1, B)
+    p2a, p2b = cut_vertex(i0, i2, A), cut_vertex(i0, i2, B)
+    out.append((i0, p1a, p2a))
+    out.append((p1b, i1, i2))
+    out.append((p1b, i2, p2b))
+tris = out
+print('après découpe : sommets', len(pos), 'triangles', len(tris))
+
+nv = len(pos)
+P = np.array(pos, dtype=np.float32)
+cols = np.array(cols, dtype=np.float32)
+skin_idx = np.zeros((nv, 4), dtype=np.uint8)
+skin_w = np.zeros((nv, 4), dtype=np.float32)
+for i, w in enumerate(wts):
+    items = sorted(w.items(), key=lambda t: -t[1])[:4]
+    tot = sum(v for _, v in items) or 1
+    for k, (bone, v) in enumerate(items):
+        skin_idx[i, k] = bone
+        skin_w[i, k] = v / tot
+dom = skin_idx[:, 0]
+used = range(nv)
 
 # Tête (pour le casque et les lunettes) : boîte des sommets portés surtout par l'os de la tête.
 hv = P[dom == index['head']]

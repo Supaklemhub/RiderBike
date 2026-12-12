@@ -89,12 +89,13 @@ export function workoutTss(w: Workout): number {
 
 /** Zone de couleur (Coggan) pour une fraction de FTP. */
 export function zoneColor(p: number): string {
-  if (p < 0.56) return '#7d8590';
-  if (p < 0.76) return '#3b8eea';
-  if (p < 0.91) return '#3ddc84';
-  if (p < 1.06) return '#f5c518';
-  if (p < 1.21) return '#ff8a3d';
-  return '#ff4d4d';
+  // Teintes pastel de l'identité visuelle.
+  if (p < 0.56) return '#9aa7b8';
+  if (p < 0.76) return '#8ec9f0';
+  if (p < 0.91) return '#9fdcb0';
+  if (p < 1.06) return '#f3d37a';
+  if (p < 1.21) return '#f6a58a';
+  return '#e48aa6';
 }
 
 /** Les blocs « effort » d'une série : vrai si c'est le dernier. */

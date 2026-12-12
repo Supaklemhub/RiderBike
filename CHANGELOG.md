@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.3.5 — 2026-12-12 (identité visuelle « Encre & Ciel »)
+- Nouvelle identité : fond encre, bleu ciel et jaune beurre pastel, cartes arrondies, couleurs de zones et de pente adoucies, panneaux du monde 3D assortis.
+- Logo : le cadre du vélo forme un « R » ; au lancement il se dessine, les roues apparaissent puis tournent pendant le chargement (écran d'accueil et chargement du monde 3D). Nouvelle icône d'appli.
+- Nouvel onglet **Accueil** (ouvert au lancement) : séance du jour (Intervals.icu, sinon une suggestion), boutons « Rouler dans le monde 3D » / « Écran simple », parcours, entraînements, semaine (temps, charge, km, sorties), votre cycliste.
+- Navigation : Accueil, Séance, Monde 3D, Capteurs, Réglages, Outils (Tableau de bord, Tests iPad, Journal). État des capteurs en haut à droite.
+- Cycliste : casque refait en coque lisse qui couvre l'arrière du crâne (plus de cheveux qui dépassent ni de bords déchiquetés) ; pieds et chaussures plus petits ; coup de cheville marqué (pointe vers le bas en poussant et en bas du pédalier) ; limites franches entre peau, maillot, manches, cuissard, chaussettes et gants (triangles découpés le long des limites).
+
 ## 0.3.4 — 2026-12-12 (cycliste réaliste)
 - Nouveau cycliste : vrai corps humain MakeHuman (CC0), homme mince et musclé, animé par ses os ; jambes sur les pédales, mains serrées sur les cocottes, buste incliné selon la longueur des bras, épaules quasi immobiles.
 - Tenue peinte sur le corps (maillot, cuissard, manchettes, gants), cheveux courts, chaussures modélisées, lunettes enveloppantes.

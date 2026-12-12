@@ -7,6 +7,7 @@ import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRi
 import { formatDuration, session } from '../app/session';
 import { say, unlockAudio } from '../app/speech';
 import { log } from '../ble/log';
+import { refreshAccueil } from './accueil';
 import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
 import { enableWakeLock } from '../platform/wakelock';
 import { BUILTIN } from '../workout/builtin';
@@ -44,6 +45,11 @@ export async function checkPending(ctx: SeanceCtx): Promise<boolean> {
   }
   ctx.render(true);
   return !!pending;
+}
+
+/** Sélectionne une séance (aperçu détaillé dans l'onglet Séance). */
+export function selectWorkout(w: Workout): void {
+  selected = w;
 }
 
 export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): void {
@@ -318,7 +324,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
   const s = loadIntervals();
   const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'Clé API', autocomplete: 'off', class: 'text' }) as HTMLInputElement;
   const athlete = h('input', { type: 'text', value: s.athleteId, class: 'text short' }) as HTMLInputElement;
-  const save = () => saveIntervals({ apiKey: key.value, athleteId: athlete.value });
+  const save = () => { saveIntervals({ apiKey: key.value, athleteId: athlete.value }); refreshAccueil(); };
   key.addEventListener('change', save);
   athlete.addEventListener('change', save);
   return h(

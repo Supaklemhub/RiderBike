@@ -15,7 +15,9 @@ import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
-import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, startRide, type SeanceCtx } from './ui/seance';
+import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
+import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
+import { logoMark, splash, wordmark } from './ui/brand';
 import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
 import { gearLabel, motion, trainerGrade } from './app/motion';
 import { profile } from './app/profile';
@@ -84,8 +86,10 @@ async function togglePause(): Promise<void> {
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal';
-let tab: Tab = (location.hash.replace('#', '') as Tab) || 'seance';
+type Tab = 'accueil' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
+let tab: Tab = (location.hash.replace('#', '') as Tab) || 'accueil';
+// Le monde 3D ne s'ouvre pas directement au lancement : on passe par l'accueil.
+if (tab === 'scene') tab = 'accueil';
 
 const content = h('main', { class: 'content' });
 const tabsBar = h('nav', { class: 'tabs' });
@@ -94,10 +98,11 @@ const footer = h('footer', { class: 'footer' });
 const header = h(
   'header',
   { class: 'topbar' },
-  h('div', { class: 'brand' }, 'RiderBike'),
+  h('button', { class: 'brand link', onclick: () => setTab('accueil') }, logoMark(34), wordmark()),
   h('div', { class: 'spacer' }),
-  h('button', { class: 'btn ghost', id: 'demo', onclick: () => toggleDemo() }, 'Démo'),
-  h('button', { class: 'btn', id: 'fs', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶ Plein écran'),
+  h('div', { class: 'hchips', id: 'hchips' }),
+  h('button', { class: 'btn ghost small', id: 'demo', onclick: () => toggleDemo() }, 'Démo'),
+  h('button', { class: 'btn ghost small', id: 'fs', title: 'Plein écran', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
 );
 
 const warn = !browser.bluetooth
@@ -113,14 +118,32 @@ const warn = !browser.bluetooth
 app.append(header, ...(warn ? [warn] : []), tabsBar, content, footer);
 
 const TABS: [Tab, string][] = [
+  ['accueil', 'Accueil'],
   ['seance', 'Séance'],
-  ['tableau', 'Tableau de bord'],
+  ['scene', 'Monde 3D'],
   ['capteurs', 'Capteurs'],
   ['reglages', 'Réglages'],
-  ['ipad', 'Tests iPad'],
-  ['scene', 'Monde 3D'],
-  ['journal', 'Journal'],
+  ['outils', 'Outils'],
 ];
+// Pages rangées dans « Outils » (accessibles aussi par leur adresse #…).
+const TOOLS: [Tab, string, string][] = [
+  ['tableau', 'Tableau de bord', 'Valeurs en direct, modes Libre / ERG / Pente, braquets.'],
+  ['ipad', 'Tests iPad', 'Plein écran, anti-veille, stockage, performances 3D.'],
+  ['journal', 'Journal', 'Messages Bluetooth et diagnostic, à copier en cas de souci.'],
+];
+const ALL_TABS: Tab[] = [...TABS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
+
+function tools(): HTMLElement {
+  return h('div', {},
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Outils')),
+    h('div', { class: 'tools' }, ...TOOLS.map(([t, name, desc]) => h('button', { class: 'card', onclick: () => setTab(t) }, h('h3', {}, name), h('div', { class: 'hint' }, desc)))),
+  );
+}
+
+function headerChips(): HTMLElement[] {
+  const chip = (l: BleLink, label: string) => h('span', { class: 'hchip', onclick: () => setTab('capteurs') }, stateDot(l), h('span', { class: 'lbl' }, label));
+  return [chip(trainer, 'Home trainer'), chip(hrm, 'Cardio'), chip(remote, 'Click')];
+}
 
 function setTab(t: Tab): void {
   if (tab === 'scene' && t !== 'scene') closeWorld();
@@ -324,10 +347,11 @@ const worldCtx: WorldCtx = {
   togglePause,
   minus: () => (session.mode === 'erg' ? changeIntensity(-5) : session.shift(-1)),
   plus: () => (session.mode === 'erg' ? changeIntensity(5) : session.shift(1)),
-  back: () => setTab(ride.active ? 'seance' : 'tableau'),
+  back: () => setTab(ride.active ? 'seance' : 'accueil'),
   startFree: () => startRide(seanceCtx, null),
   finish: async (save) => {
     await finishRide(seanceCtx, save);
+    refreshAccueil();
     setTab('seance');
   },
 };
@@ -378,7 +402,9 @@ function render(now = false): void {
     requestAnimationFrame(() => { pending = false; render(true); });
     return;
   }
-  tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
+  const inTools = TOOLS.some(([t]) => t === tab);
+  tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t || (t === 'outils' && inTools) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
+  (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
   (header.querySelector('#demo') as HTMLElement).classList.toggle('active', simulator.running);
   footer.textContent = `RiderBike ${VERSION} · ${browser.name} · Bluetooth ${browser.bluetooth ? 'oui' : 'non'} · affichage ${browser.displayMode}`;
   if (tab === 'scene') {
@@ -391,7 +417,9 @@ function render(now = false): void {
   const ae = document.activeElement;
   if (ae instanceof HTMLInputElement && !['checkbox', 'file', 'button'].includes(ae.type) && content.contains(ae)) return;
   const view =
-    tab === 'seance' ? seanceView(seanceCtx)
+    tab === 'accueil' ? accueilView(accueilCtx)
+    : tab === 'outils' ? tools()
+    : tab === 'seance' ? seanceView(seanceCtx)
     : tab === 'tableau' ? dashboard()
     : tab === 'capteurs' ? sensors()
     : tab === 'reglages' ? reglagesView(seanceCtx)
@@ -401,6 +429,16 @@ function render(now = false): void {
 }
 
 const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene') };
+const accueilCtx: AccueilCtx = {
+  render,
+  startWorkout: (w, inWorld) => {
+    startRide(seanceCtx, w, inWorld);
+    if (!inWorld) setTab('seance');
+  },
+  showWorkout: (w) => { selectWorkout(w); setTab('seance'); },
+  startFree: () => { startRide(seanceCtx, null, true); },
+  go: (t) => setTab(t),
+};
 ride.apply = () => void applyTrainer();
 ride.onChange(() => { if (tab === 'seance') render(); });
 void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
@@ -412,11 +450,21 @@ onLog(() => { if (tab === 'journal') render(); });
 document.addEventListener('fullscreenchange', () => render());
 window.addEventListener('hashchange', () => {
   const t = location.hash.replace('#', '') as Tab;
-  if (t !== tab && TABS.some(([x]) => x === t)) setTab(t);
+  if (t !== tab && ALL_TABS.includes(t)) setTab(t);
 });
 
 refreshStorage();
 render(true);
+
+// Écran de lancement : le logo se dessine, puis s'efface.
+{
+  const sp = splash(VERSION);
+  document.body.append(sp);
+  setTimeout(() => {
+    sp.classList.add('out');
+    setTimeout(() => sp.remove(), 500);
+  }, 1500);
+}
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);

@@ -46,14 +46,50 @@ export function parseAvatar(buf: ArrayBuffer): { header: Header; geometry: THREE
   const idx = take(Uint16Array, nt * 3);
   const si = take(Uint8Array, nv * 4);
   const sw = take(Float32Array, nv * 4);
+  // Normales lissées sur le maillage d'origine (gardées telles quelles après la découpe ci-dessous).
+  const g0 = new THREE.BufferGeometry();
+  g0.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g0.setIndex(new THREE.BufferAttribute(idx, 1));
+  g0.computeVertexNormals();
+  const nrm = (g0.attributes.normal as THREE.BufferAttribute).array as Float32Array;
+  // Limites nettes entre peau, maillot, cuissard… : un triangle à cheval prend une seule couleur
+  // (la majoritaire) et ses sommets d'une autre couleur sont dédoublés. Sinon la couleur se fond
+  // d'un sommet à l'autre et la limite paraît floue.
+  const same = (a: number, b: number) => col8[a * 3] === col8[b * 3] && col8[a * 3 + 1] === col8[b * 3 + 1] && col8[a * 3 + 2] === col8[b * 3 + 2];
+  const extra: [number, number][] = []; // [sommet copié, sommet dont on prend la couleur]
+  const dup = new Map<number, number>();
+  const out = new Uint32Array(idx.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
+    const ref = same(b, c) ? b : a;
+    for (let k = 0; k < 3; k++) {
+      const v = idx[t + k];
+      if (same(v, ref)) { out[t + k] = v; continue; }
+      const key = v * 65536 + ref;
+      let n = dup.get(key);
+      if (n === undefined) {
+        n = nv + extra.length;
+        extra.push([v, ref]);
+        dup.set(key, n);
+      }
+      out[t + k] = n;
+    }
+  }
+  const n2 = nv + extra.length;
+  const grow = <T extends Float32Array | Uint8Array>(src: T, w: number, colorFrom: boolean): T => {
+    const dst = new (src.constructor as { new (n: number): T })(n2 * w);
+    dst.set(src);
+    extra.forEach(([v, ref], i) => { const from = colorFrom ? ref : v; for (let k = 0; k < w; k++) dst[(nv + i) * w + k] = src[from * w + k]; });
+    return dst;
+  };
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.userData.srgb = col8;
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(si), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
+  g.setAttribute('position', new THREE.BufferAttribute(grow(pos, 3, false), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(grow(nrm, 3, false), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(grow(col, 3, true), 3));
+  g.userData.srgb = grow(col8, 3, true);
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(grow(si, 4, false)), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(grow(sw, 4, false), 4));
+  g.setIndex(new THREE.BufferAttribute(out, 1));
   return { header, geometry: g };
 }
 
@@ -102,6 +138,8 @@ export interface BikeContacts {
 }
 
 /** Cycliste MakeHuman animé par ses os. */
+const FOOT_SCALE = 0.84;
+
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
   /** Point d'attache du casque et des lunettes (suit la tête). */
@@ -152,7 +190,9 @@ export class Avatar {
     const H = (n: string) => this.restHead[this.n(n)];
     this.thigh = H('lowerleg01.L').distanceTo(H('upperleg01.L'));
     this.shin = H('foot.L').distanceTo(H('lowerleg01.L'));
-    this.footLen = V(...this.info[this.n('foot.L')].tail).distanceTo(H('foot.L'));
+    // Pieds réduits (le pied MakeHuman paraissait énorme une fois chaussé) : échelle de l'os du pied.
+    this.footLen = V(...this.info[this.n('foot.L')].tail).distanceTo(H('foot.L')) * FOOT_SCALE;
+    for (const side of ['L', 'R']) this.bones[this.n(`foot.${side}`)].scale.setScalar(FOOT_SCALE);
     this.upperArm = H('lowerarm01.L').distanceTo(H('upperarm01.L'));
     this.foreArm = H('wrist.L').distanceTo(H('lowerarm01.L'));
     // Casque et lunettes : attachés à l'os de la tête (repère de repos = repère de l'avatar).
@@ -212,51 +252,96 @@ export class Avatar {
   }
 
   /**
-   * Casque ajusté : la coque reprend la forme du crâne (sommets de la tête au-dessus des sourcils),
-   * décollée de 2 cm ; version aéro allongée vers l'arrière. Repère : headGroup.
+   * Casque : coque lisse construite autour du crâne. Pour chaque direction depuis le centre de la
+   * tête, rayon = point du crâne le plus éloigné dans cette direction (enveloppe convexe, donc sans
+   * creux ni pointes) + épaisseur. Bord inférieur continu : au-dessus des sourcils devant, au-dessus
+   * des oreilles sur les côtés, sur la nuque derrière. Version aéro allongée vers l'arrière.
+   * Repère : headGroup.
    */
   helmet(style: 'route' | 'aero', hex: string, material: THREE.MeshStandardMaterial): THREE.Mesh {
     const g = this.mesh.geometry;
     const pos = g.attributes.position as THREE.BufferAttribute;
-    const nrm = g.attributes.normal as THREE.BufferAttribute;
     const si = g.attributes.skinIndex as THREE.BufferAttribute;
-    const idx = g.index!;
     const head = this.n('head');
     const eye = V(...this.header.eyes);
-    const keep = new Int32Array(pos.count).fill(-1);
+    const c = V(0, eye.y - 0.005, this.headCenter.z - 0.012);
+    const pts: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (si.getX(i) !== head) continue;
+      const y = pos.getY(i);
+      if (y < eye.y - 0.06) continue;
+      pts.push(pos.getX(i) - c.x, y - c.y, pos.getZ(i) - c.z);
+    }
+    const reach = (d: THREE.Vector3): number => {
+      let m = 0;
+      for (let i = 0; i < pts.length; i += 3) m = Math.max(m, pts[i] * d.x + pts[i + 1] * d.y + pts[i + 2] * d.z);
+      return m;
+    };
+    const dir = (th: number, v: number, out: THREE.Vector3) => out.set(Math.sin(v) * Math.sin(th), Math.cos(v), Math.sin(v) * Math.cos(th));
+    const T = 48; // azimuts (θ = 0 : face)
+    const NV = 18; // rangées du sommet au bord
+    const thick = 0.02;
+    const d = V();
+    // Bord : hauteur visée selon l'azimut (devant → derrière), puis angle polaire correspondant.
+    const vEdge: number[] = [];
+    for (let t = 0; t < T; t++) {
+      const th = (t / T) * Math.PI * 2;
+      const back = (1 - Math.cos(th)) / 2;
+      const side = Math.abs(Math.sin(th));
+      const yE = eye.y + 0.028 + side * 0.012 - Math.pow(back, 1.4) * 0.11;
+      let lo = 0.2;
+      let hi = 2.6;
+      for (let it = 0; it < 22; it++) {
+        const v = (lo + hi) / 2;
+        dir(th, v, d);
+        const y = c.y + d.y * (reach(d) + thick);
+        if (y > yE) lo = v;
+        else hi = v;
+      }
+      vEdge.push(lo);
+    }
+    // Lissage du bord (moyenne glissante circulaire).
+    const vs = vEdge.map((_, t) => (vEdge[(t + T - 1) % T] + 2 * vEdge[t] + vEdge[(t + 1) % T]) / 4);
     const P: number[] = [];
     const C: number[] = [];
     const base = new THREE.Color(hex);
     const dark = new THREE.Color(0x1c1d20);
     const p = V();
-    const n = V();
-    let k = 0;
-    for (let i = 0; i < pos.count; i++) {
-      if (si.getX(i) !== head) continue;
-      p.fromBufferAttribute(pos, i);
-      const back = Math.max(0, eye.z - 0.045 - p.z); // le casque descend sur la nuque
-      const cut = eye.y + 0.018 - back * 0.55;
-      if (p.y < cut) continue;
-      if (Math.abs(p.x) > 0.068 && p.y < eye.y + 0.035) continue; // oreilles dégagées
-      n.fromBufferAttribute(nrm, i);
-      let off = 0.023;
-      if (style === 'aero') off += Math.max(0, eye.z - 0.02 - p.z) * 0.55;
-      p.addScaledVector(n, off);
-      if (style === 'aero') p.y += Math.max(0, eye.z - 0.06 - p.z) * 0.15;
-      keep[i] = k++;
-      P.push(p.x - this.headCenter.x, p.y - this.headCenter.y, p.z - this.headCenter.z);
-      // Aérations (route) : bandes sombres longitudinales sur le dessus ; liseré sombre en bas.
-      const edge = p.y - n.y * off < cut + 0.012;
-      const vent = style === 'route' && p.y > eye.y + 0.07 && Math.abs(Math.abs(p.x) - 0.03) < 0.009 && p.z > eye.z - 0.17 && p.z < eye.z - 0.02;
-      const c = edge || vent ? dark : base;
-      C.push(c.r, c.g, c.b);
+    const off = V(...this.headCenter.toArray()).negate();
+    for (let t = 0; t < T; t++) {
+      const th = (t / T) * Math.PI * 2;
+      for (let j = 0; j <= NV; j++) {
+        const v = Math.max(0.001, (vs[t] * j) / NV);
+        dir(th, v, d);
+        const r = reach(d) + thick;
+        p.copy(c).addScaledVector(d, r);
+        const behind = Math.max(0, -Math.cos(th));
+        if (style === 'aero') {
+          // Queue profilée : la coque s'étire vers l'arrière et vers le bas.
+          const k = Math.pow(behind, 2) * Math.sin(v);
+          p.z -= k * 0.11;
+          p.y -= k * 0.025;
+        }
+        p.add(off);
+        P.push(p.x, p.y, p.z);
+        // Liseré sombre au bord ; aérations sombres sur le dessus (route).
+        const rim = j >= NV - 1;
+        const a = ((th + Math.PI) % (Math.PI * 2)) - Math.PI; // -π..π
+        const vent = style === 'route' && j > 3 && j < NV - 4 && Math.cos(th) < 0.75 && [0, 0.42, -0.42].some((x) => Math.abs(a - x) < 0.07);
+        const col = rim || vent ? dark : base;
+        C.push(col.r, col.g, col.b);
+      }
     }
     const I: number[] = [];
-    for (let t = 0; t < idx.count; t += 3) {
-      const a = keep[idx.getX(t)];
-      const b = keep[idx.getX(t + 1)];
-      const c = keep[idx.getX(t + 2)];
-      if (a >= 0 && b >= 0 && c >= 0) I.push(a, b, c);
+    const id = (t: number, j: number) => (t % T) * (NV + 1) + j;
+    for (let t = 0; t < T; t++) {
+      for (let j = 0; j < NV; j++) {
+        const a = id(t, j);
+        const b = id(t + 1, j);
+        const e = id(t, j + 1);
+        const f = id(t + 1, j + 1);
+        I.push(a, e, b, b, e, f);
+      }
     }
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -361,7 +446,9 @@ export class Avatar {
       const b = this.bike;
       const pedal = V(b.pedalX * s, b.bb.y - Math.sin(a) * b.crank, b.bb.z + Math.cos(a) * b.crank);
       // Pied : avant-pied sur la pédale, pointe un peu vers le bas (talon plus bas en bas de course).
-      const toeDown = 0.32 + Math.sin(a + 0.6) * 0.16;
+      // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
+      // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
+      const toeDown = 0.38 + Math.sin(a - 0.3) * 0.22;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);

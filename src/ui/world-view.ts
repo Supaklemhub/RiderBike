@@ -13,6 +13,7 @@ import { toggleFullscreen } from '../platform/fullscreen';
 import { course } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
+import { logoMark, wordmark } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 
@@ -38,11 +39,11 @@ export function worldOpen(): boolean {
 }
 
 export function gradeColor(g: number): string {
-  if (g < -1) return '#4aa3ff';
-  if (g < 2) return '#3ddc84';
-  if (g < 4.5) return '#f5d33b';
-  if (g < 7) return '#ff9636';
-  return '#ff4747';
+  if (g < -1) return '#8ec9f0';
+  if (g < 2) return '#9fdcb0';
+  if (g < 4.5) return '#f3d37a';
+  if (g < 7) return '#f6a58a';
+  return '#e48aa6';
 }
 
 function drawProfile(cv: HTMLCanvasElement): void {
@@ -144,7 +145,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const loader = h(
     'div',
     { class: 'loader' },
-    h('div', { class: 'load-title' }, 'RiderBike'),
+    h('div', { class: 'load-title' }, logoMark(96, true)),
+    wordmark(),
     h('div', { class: 'load-sub' }, `Boucle de ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
     h('div', { class: 'bar' }, bar),
     h('div', { class: 'row between' }, stepEl, pct),

@@ -32,7 +32,8 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - `src/workout/` : modèle de séance (blocs à % de FTP), lecteurs .zwo, .erg/.mrc, texte Intervals.icu, séances intégrées.
 - `src/app/ride.ts` : sortie en cours (déroulé ERG, annonces, enregistrement 1 point/s, sauvegarde IndexedDB `current`, sorties dans `rides`) ; `profile.ts`, `speech.ts`.
 - `src/net/intervals.ts` : calendrier Intervals.icu.
-- `src/main.ts` : interface (onglets Séance, Tableau de bord, Capteurs, Réglages, Tests iPad, Monde 3D, Journal) ; `src/ui/seance.ts` : onglets Séance et Réglages.
+- `src/main.ts` : interface (onglets Accueil, Séance, Monde 3D, Capteurs, Réglages, Outils → Tableau de bord, Tests iPad, Journal) ; `src/ui/accueil.ts` : accueil ; `src/ui/brand.ts` : logo et écran de lancement ; `src/ui/seance.ts` : onglets Séance et Réglages.
+- Thème : couleurs uniquement via les variables CSS de `src/ui/style.css` (fond #0f141b, cartes #18202b, accent ciel #7fc4f2, beurre #f3d37a, rose #f2a3b3, menthe #9fdcb0).
 
 ## Lots
 - **Lot 0 (terminé)** : levée des risques — voir `docs/RAPPORT-LOT0.md`. Bluefy : pas d'API plein écran, mais glisser le doigt sur la barre la masque ; Wake Lock OK ; stockage persistant refusé ; 60 i/s en qualité moyenne.
@@ -42,7 +43,8 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - **Lot 2 (en cours, demandé en priorité)** — 0.3.0 : `src/scene/course.ts` (boucle générée 11,4 km, altitude lissée et mise à l'échelle pour 7 % max, partagée par le monde et la physique), `src/app/motion.ts` (vitesse virtuelle, position), `src/app/gears.ts` (2×12, pente envoyée = pente × difficulté + décalage selon le braquet), `src/scene/rider.ts` (cycliste et vélo par le code, IK des jambes), `src/scene/world.ts` (décor par tronçons de 600 m), `src/ui/world-view.ts` (surimpression, profil, mini-carte). Parcours inventé : GPX réels au lot 3, monde réel IGN au lot 4. Biketerra : idées d'ergonomie seulement.
   - 0.3.1 : mouvement fluide (distance interpolée à chaque image), caméra « Vue », cycliste v2. 0.3.2 : relief (fonction `heightAt` unique : fossé, dévers, collines), accotements fins par tronçons, terrain en tuiles, herbes/fleurs, clôtures, ligne électrique, balles de foin.
   - 0.3.4 : cycliste MakeHuman (CC0) — `outils/avatar/construire_avatar.py <makehuman/data> public/avatar/cycliste.bin` (dépôt makehumancommunity/makehuman cloné à part, non versionné ici), `src/scene/avatar.ts` (os, IK jambes/bras, doigts repliés, casque ajusté généré depuis le crâne, couleur du maillot), personnalisation dans Réglages › Cycliste (profil : helmet, helmetColor, jerseyColor), caméra au doigt (glisser/pincer).
-  - À venir (demandé) : écran d'accueil et identité visuelle de toute l'appli ; puis sons (vent, oiseaux), danseuse en côte, survol du parcours ; plus de personnalisation (morphologie, peau, cheveux).
+  - 0.3.5 : identité « Encre & Ciel » (thème D choisi sur maquettes : variables dans `src/ui/style.css`, `src/ui/brand.ts` logo « R » = cadre du vélo, animation de lancement, `src/ui/accueil.ts` onglet Accueil par défaut, onglet Outils = Tableau de bord / Tests iPad / Journal) ; casque en coque lisse (enveloppe du crâne), pieds à 84 %, coup de cheville, triangles découpés aux limites de la tenue dans `construire_avatar.py`.
+  - À venir (demandé) : sons (vent, oiseaux), danseuse en côte, survol du parcours ; plus de personnalisation (morphologie, peau, cheveux).
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
