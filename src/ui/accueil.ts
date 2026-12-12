@@ -4,7 +4,7 @@
 import { profile } from '../app/profile';
 import { allRides, type RideRecord } from '../app/ride';
 import { loadIntervals, loadPlanned, plannedWorkouts, type PlannedWorkout } from '../net/intervals';
-import { course } from '../scene/course';
+import { COURSES, course, savedCourseId } from '../scene/course';
 import { BUILTIN } from '../workout/builtin';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
@@ -17,6 +17,8 @@ export interface AccueilCtx {
   /** Ouvre la séance dans l'onglet Séance (aperçu détaillé). */
   showWorkout: (w: Workout) => void;
   startFree: () => void;
+  /** Choisit le parcours (chargé en arrière-plan). */
+  chooseCourse: (id: string) => void;
   go: (tab: 'seance' | 'reglages' | 'scene') => void;
 }
 
@@ -188,7 +190,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
           ? h('span', { class: 'src' }, '● Cycling Coach · via Intervals.icu')
           : h('span', { class: 'src muted-src' }, hasKey ? (plannedErr ? `Intervals.icu : ${plannedErr}` : planned?.length === 0 ? 'Aucune séance prévue cette semaine' : 'Intervals.icu…') : 'Séance d’essai · reliez Intervals.icu dans Réglages'),
       ),
-      h('div', { class: 'hero-route' }, h('div', { class: 'eyebrow' }, 'Parcours'), h('b', {}, 'Boucle des Collines')),
+      h('div', { class: 'hero-route' }, h('div', { class: 'eyebrow' }, 'Parcours'), h('b', {}, course().name)),
     ),
     w ? zoneBars(w, 70) : h('div', { class: 'zbars' }),
     w
@@ -218,13 +220,23 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     h(
       'div',
       { class: 'routes' },
-      h(
-        'button',
-        { class: 'card route', onclick: () => ctx.startFree() },
-        landscape(1, THEME.sky),
-        h('span', { class: 'rtag' }, 'Vallonné'),
-        h('div', { class: 'rbody' }, h('b', {}, 'Boucle des Collines'), h('div', { class: 'rmeta' }, `${fmt(c.length / 1000, 1)} km · ↑ ${Math.round(c.climb)} m · ${Math.round(c.maxGrade)} % max`), courseProfile(THEME.sky)),
-      ),
+      ...COURSES.map((r, i) => {
+        const on = r.id === savedCourseId() && (course().real?.id ?? 'collines') === r.id;
+        const pic = r.id === 'collines' ? landscape(1, THEME.sky) : h('div', { class: 'rpic photo', style: `background-image:url(${import.meta.env.BASE_URL}parcours/${r.id}/apercu.jpg)` });
+        return h(
+          'button',
+          { class: `card route ${on ? 'on' : ''}`, onclick: () => (on ? ctx.startFree() : ctx.chooseCourse(r.id)) },
+          pic,
+          h('span', { class: 'rtag' }, on ? '✓ Parcours choisi' : r.id === 'collines' ? 'Inventé' : 'Réel · IGN'),
+          h(
+            'div',
+            { class: 'rbody' },
+            h('b', {}, r.nom),
+            h('div', { class: 'rmeta' }, on ? `${fmt(c.length / 1000, 1)} km · ↑ ${Math.round(c.climb)} m · ${Math.round(c.maxGrade)} % max · toucher pour rouler` : `${r.meta} · toucher pour choisir`),
+            on ? courseProfile(i ? THEME.butter : THEME.sky) : null,
+          ),
+        );
+      }),
       h(
         'div',
         { class: 'card route soon' },

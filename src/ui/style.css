@@ -98,6 +98,7 @@ button { font: inherit; color: inherit; }
 @media (max-width: 560px) { .bigv { font-size: 30px; } .bigm { padding: 8px; } .step { grid-template-columns: 14px 1fr 50px 90px; } }
 /* Monde 3D */
 .load-sub { color: var(--muted); }
+.load-credit { color: var(--muted); font-size: 11px; opacity: .7; margin-top: 4px; text-align: center; max-width: 90vw; }
 .w-hud { position: absolute; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .w-hud button, .w-hud canvas { pointer-events: auto; }
 .w-menu { position: absolute; top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 60vw; }
@@ -196,6 +197,8 @@ button { font: inherit; color: inherit; }
 .route { position: relative; padding: 0; overflow: hidden; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
 .route.soon { opacity: .6; cursor: default; }
 .rpic svg { width: 100%; height: 78px; display: block; }
+.rpic.photo { height: 78px; background-size: cover; background-position: center; }
+.route.on { box-shadow: 0 0 0 2px var(--accent) inset; }
 .rtag { position: absolute; top: 9px; left: 10px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.4); color: #fff; }
 .rbody { padding: 11px 14px 13px; }
 .rmeta { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
@@ -247,3 +250,4 @@ button { font: inherit; color: inherit; }
 .w-shift.up { color: var(--accent2); }
 .w-shift.down { color: var(--accent); }
 @media (max-width: 700px) { .w-shift { top: auto; right: calc(92px + var(--sar)); bottom: calc(260px + var(--sab)); font-size: 22px; } .w-gear { top: auto; bottom: calc(200px + var(--sab)); width: 72px; padding: 8px; } .w-gear .g-num { font-size: 30px; } .g-ladder i { width: 30px; height: 3px; } .g-ladder i.on { width: 46px; } }
+.warn-text { color: var(--warn); }

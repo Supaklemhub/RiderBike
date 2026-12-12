@@ -1,0 +1,12 @@
+{
+  "id": "aiguebelette",
+  "nom": "Tour du lac d'Aiguebelette",
+  "lieu": "Savoie",
+  "description": "Boucle autour du lac, entre la chaîne de l'Épine et les collines de l'Avant-Pays savoyard.",
+  "waypoints": [[5.7928, 45.5398], [5.7808, 45.5509], [5.7958, 45.5636], [5.8024, 45.5768], [5.8065, 45.5735], [5.8072, 45.5575], [5.8120, 45.5436]],
+  "pas": 10,
+  "marge": 2200,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 512
+}

@@ -25,7 +25,7 @@ import {
   type Features,
   type Range,
 } from './ftms-protocol';
-import { BleLink } from './link';
+import { BleLink, WrongDeviceError } from './link';
 import { hex, log } from './log';
 
 export type TrainerMode = { kind: 'none' } | { kind: 'erg'; watts: number } | { kind: 'sim'; grade: number };
@@ -244,11 +244,14 @@ export class CadenceSensor extends BleLink {
     super(
       'Cadence',
       [
-        { filters: [{ services: [0x1816] }, { services: [0x1818] }], optionalServices: [0x1816, 0x1818] },
+        { filters: [{ services: [0x1816] }, { services: [0x1818] }], optionalServices: [0x1816, 0x1818, 0x1826] },
         { filters: [{ services: [0x1816] }] },
       ],
       async (server) => {
         this.prev = undefined;
+        // Un home trainer (FTMS) expose aussi la puissance : pris ici, il serait disputé avec l'onglet Home trainer.
+        const ftms = await server.getPrimaryService(0x1826).then(() => true, () => false);
+        if (ftms) throw new WrongDeviceError('cet appareil est un home trainer, pas un capteur de cadence : connectez-le dans « Home trainer » (sa cadence est déjà utilisée).');
         let service: BluetoothRemoteGATTService;
         let parse: (dv: DataView) => CrankRevs | undefined;
         try {

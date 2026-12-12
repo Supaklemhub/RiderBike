@@ -21,8 +21,33 @@ export interface CoursePoint {
   grade: number;
 }
 
+/** Parcours réel construit par outils/parcours/construire_parcours.py (public/parcours/<id>/). */
+export interface RealCourseData {
+  id: string;
+  nom: string;
+  lieu: string;
+  description: string;
+  longueur: number;
+  route: { pas: number; x: number[]; z: number[]; y: number[] };
+  relief: { x0: number; z0: number; maille: number; nx: number; nz: number; base: number };
+  /** Emprise de la grille en degrés : [lon ouest, lat sud, lon est, lat nord]. */
+  emprise: [number, number, number, number];
+  credits: string;
+}
+
+export interface RealCourse extends RealCourseData {
+  heights: Uint16Array;
+  /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
+  mask?: { w: number; h: number; data: Uint8ClampedArray };
+}
+
+export type Surface = 'champ' | 'foret' | 'eau' | 'bati';
+
 export class Course {
   readonly n: number;
+  /** Parcours réel (données IGN) ; absent pour la boucle inventée. */
+  readonly real?: RealCourse;
+  readonly name: string;
   readonly ds: number;
   readonly length: number;
   readonly x: Float32Array;
@@ -36,13 +61,20 @@ export class Course {
   readonly maxY: number;
   readonly maxGrade: number;
 
-  constructor(seed = 1, radius = 1750, maxGrade = 7) {
+  constructor(seed = 1, radius = 1750, maxGrade = 7, real?: RealCourse) {
+    this.real = real;
+    this.name = real ? real.nom : 'Boucle des Collines';
     const pts: THREE.Vector3[] = [];
+    if (real) {
+      const r = real.route;
+      for (let i = 0; i < r.x.length; i++) pts.push(new THREE.Vector3(r.x[i], 0, r.z[i]));
+    } else {
     const k = 26;
     for (let i = 0; i < k; i++) {
       const a = (i / k) * Math.PI * 2;
       const r = radius * (1 + (valueNoise(i * 0.61 + seed * 7.3, 3.1) - 0.5) * 0.55);
       pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r * 0.8));
+    }
     }
     const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
     const len = curve.getLength();
@@ -57,14 +89,28 @@ export class Course {
     for (let i = 0; i < this.n; i++) {
       this.x[i] = spaced[i].x;
       this.z[i] = spaced[i].z;
-      this.y[i] = naturalHeight(spaced[i].x, spaced[i].z);
+      this.y[i] = real ? 0 : naturalHeight(spaced[i].x, spaced[i].z);
     }
-    // Lissage circulaire (moyenne glissante sur ~240 m, deux passes) : une route ne suit pas chaque bosse.
-    for (let pass = 0; pass < 2; pass++) this.smooth(60);
-    // Pentes réalistes : on met le relief à l'échelle pour une pente maximale donnée.
-    let mg = 0;
-    for (let i = 0; i < this.n; i++) mg = Math.max(mg, Math.abs(this.rawGrade(i)));
-    this.heightScale = mg > 0 ? maxGrade / mg : 1;
+    if (real) {
+      // Altitudes mesurées (tous les ~10 m), reportées sur le tracé lissé puis moyennées sur ~100 m :
+      // le modèle de terrain voit les talus et les ponts, pas la chaussée.
+      const ry = real.route.y;
+      const m = ry.length;
+      for (let i = 0; i < this.n; i++) {
+        const u = (i / this.n) * m;
+        const k = Math.floor(u);
+        this.y[i] = ry[k % m] + (ry[(k + 1) % m] - ry[k % m]) * (u - k);
+      }
+      for (let pass = 0; pass < 2; pass++) this.smooth(25);
+      this.heightScale = 1;
+    } else {
+      // Lissage circulaire (moyenne glissante sur ~240 m, deux passes) : une route ne suit pas chaque bosse.
+      for (let pass = 0; pass < 2; pass++) this.smooth(60);
+      // Pentes réalistes : on met le relief à l'échelle pour une pente maximale donnée.
+      let mg = 0;
+      for (let i = 0; i < this.n; i++) mg = Math.max(mg, Math.abs(this.rawGrade(i)));
+      this.heightScale = mg > 0 ? maxGrade / mg : 1;
+    }
     let minY = Infinity;
     let maxY = -Infinity;
     let climb = 0;
@@ -102,9 +148,37 @@ export class Course {
     return ((this.y[(i + 1) % n] - this.y[(i - 1 + n) % n]) / (2 * this.ds)) * 100;
   }
 
-  /** Hauteur du relief naturel mise à la même échelle que la route. */
+  /** Hauteur du relief naturel mise à la même échelle que la route (grille mesurée si parcours réel). */
   terrain(x: number, z: number): number {
-    return naturalHeight(x, z) * this.heightScale;
+    const r = this.real;
+    if (!r) return naturalHeight(x, z) * this.heightScale;
+    const g = r.relief;
+    const gx = Math.min(g.nx - 1.001, Math.max(0, (x - g.x0) / g.maille));
+    const gz = Math.min(g.nz - 1.001, Math.max(0, (z - g.z0) / g.maille));
+    const i = Math.floor(gx);
+    const j = Math.floor(gz);
+    const fx = gx - i;
+    const fz = gz - j;
+    const H = r.heights;
+    const a = H[j * g.nx + i] + (H[j * g.nx + i + 1] - H[j * g.nx + i]) * fx;
+    const b = H[(j + 1) * g.nx + i] + (H[(j + 1) * g.nx + i + 1] - H[(j + 1) * g.nx + i]) * fx;
+    return g.base + (a + (b - a) * fz) / 10;
+  }
+
+  /** Nature du sol (parcours réel : masque tiré de la photo aérienne). */
+  surface(x: number, z: number): Surface | undefined {
+    const r = this.real;
+    if (!r?.mask) return undefined;
+    const g = r.relief;
+    const u = (x - g.x0) / ((g.nx - 1) * g.maille);
+    const v = (z - g.z0) / ((g.nz - 1) * g.maille);
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return 'champ';
+    const { w, h, data } = r.mask;
+    const o = (Math.floor(v * h) * w + Math.floor(u * w)) * 4;
+    if (data[o + 1] > 127) return 'eau';
+    if (data[o] > 127) return 'foret';
+    if (data[o + 2] > 127) return 'bati';
+    return 'champ';
   }
 
   /** Point du parcours à une distance donnée (m), avec interpolation. */
@@ -158,4 +232,62 @@ let shared: Course | null = null;
 export function course(): Course {
   if (!shared) shared = new Course();
   return shared;
+}
+
+/** Parcours proposés : la boucle inventée et les parcours réels construits par l'outil. */
+export const COURSES: { id: string; nom: string; meta: string }[] = [
+  { id: 'collines', nom: 'Boucle des Collines', meta: 'parcours inventé · 11,4 km' },
+  { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", meta: 'Savoie · 16,8 km · données IGN' },
+];
+
+const KEY = 'riderbike.parcours';
+
+export function savedCourseId(): string {
+  const id = localStorage.getItem(KEY);
+  return COURSES.some((c) => c.id === id) ? id! : 'collines';
+}
+
+let loading: Promise<Course> | null = null;
+let loadingId = '';
+
+/** Charge et active un parcours (réel : fichiers dans public/parcours/<id>/). */
+export function useCourse(id: string): Promise<Course> {
+  if (shared && (shared.real?.id ?? 'collines') === id) return Promise.resolve(shared);
+  if (loading && loadingId === id) return loading;
+  loadingId = id;
+  loading = (async () => {
+    let c: Course;
+    if (id === 'collines') c = new Course();
+    else {
+      const base = `${import.meta.env.BASE_URL}parcours/${id}/`;
+      const [data, bin] = await Promise.all([
+        fetch(`${base}parcours.json`).then((r) => {
+          if (!r.ok) throw new Error(`parcours ${id} introuvable (${r.status})`);
+          return r.json() as Promise<RealCourseData>;
+        }),
+        fetch(`${base}relief.bin`).then((r) => r.arrayBuffer()),
+      ]);
+      const real: RealCourse = { ...data, heights: new Uint16Array(bin) };
+      try {
+        const img = await createImageBitmap(await (await fetch(`${base}masque.png`)).blob());
+        const cv = document.createElement('canvas');
+        cv.width = img.width;
+        cv.height = img.height;
+        const g = cv.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        real.mask = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data };
+      } catch {
+        /* sans masque : sol uniforme */
+      }
+      c = new Course(1, 1750, 7, real);
+    }
+    shared = c;
+    localStorage.setItem(KEY, id);
+    loading = null;
+    return c;
+  })();
+  loading.catch(() => {
+    loading = null;
+  });
+  return loading;
 }

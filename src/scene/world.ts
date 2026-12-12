@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { course, type Course, type CoursePoint } from './course';
+import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
 import type { Quality } from './quality';
 import { Rider } from './rider';
@@ -373,6 +373,29 @@ export interface RideState {
   speedKmh: number;
 }
 
+/** Photo aérienne IGN (BD ORTHO, Licence Ouverte) de l'emprise du parcours, demandée au service WMS. */
+async function loadOrtho(r: RealCourse, size: number, anisotropy: number): Promise<THREE.Texture | null> {
+  const [lon1, lat1, lon2, lat2] = r.emprise;
+  const url =
+    'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=' +
+    `&CRS=EPSG:4326&BBOX=${lat1},${lon1},${lat2},${lon2}&WIDTH=${size}&HEIGHT=${size}&FORMAT=image/jpeg`;
+  try {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    const tex = await Promise.race([
+      loader.loadAsync(url),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('délai dépassé')), 30000)),
+    ]);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, anisotropy);
+    log(`Monde 3D : photo aérienne IGN ${size} px chargée`);
+    return tex;
+  } catch (e) {
+    log(`Monde 3D : photo aérienne IGN indisponible (${(e as Error).message ?? e})`);
+    return null;
+  }
+}
+
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -567,7 +590,7 @@ export class World {
     };
     const heightAt = (x: number, z: number, near = road(x, z)) => {
       const d = near.d;
-      const amp = smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
+      const amp = c.real ? 0 : smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
       const hh = hills(x, z) * amp;
       const far = c.terrain(x, z);
       if (near.i < 0) return far + hh;
@@ -583,14 +606,14 @@ export class World {
       const lat = (x - c.x[i]) * -dz + (z - c.z[i]) * dx;
       const slope = (fbm((i * c.ds) / 380 + 0.5, 4.2, 2) - 0.5) * 1.2;
       const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
-      const latH = slope * latEff * (1 - smooth(d, 150, 235));
+      const latH = c.real ? 0 : slope * latEff * (1 - smooth(d, 150, 235));
       const base = c.y[i] + ditch(d);
       return base + (far - base) * smooth(d, 40, 235) + latH + hh;
     };
     this.heightAt = (x, z) => groundAt(x, z);
 
     const forest = (x: number, z: number) => fbm(x / 650 + 40, z / 650 - 12, 3) + hills(x, z) * 0.1;
-    const isForest = (x: number, z: number) => forest(x, z) > 0.58;
+    const isForest = (x: number, z: number) => (c.real ? c.surface(x, z) === 'foret' : forest(x, z) > 0.58);
     const palette = [
       new THREE.Color(0.44, 0.57, 0.26),
       new THREE.Color(0.55, 0.63, 0.3),
@@ -609,8 +632,39 @@ export class World {
       const wz = z + (valueNoise(x / 90 + 5, z / 90 + 9) - 0.5) * 70;
       return Math.floor(valueNoise(Math.floor(wx / 140) * 1.7, Math.floor(wz / 110) * 1.3) * palette.length) % palette.length;
     };
+    // Parcours réel : photo aérienne IGN plaquée sur le sol (sinon couleurs tirées du masque).
+    let ortho: THREE.Texture | null = null;
+    if (c.real) {
+      await step(20, 'Photo aérienne IGN');
+      ortho = await loadOrtho(c.real, q.name === 'haute' ? 4096 : 2048, this.renderer.capabilities.getMaxAnisotropy());
+      this.envSource += ortho ? ' · photo aérienne IGN' : ' · photo aérienne indisponible';
+    }
+    const water = new THREE.Color(0.2, 0.4, 0.46);
+    const built = new THREE.Color(0.62, 0.6, 0.56);
+    const orthoU = (x: number) => (c.real ? (x - c.real.relief.x0) / ((c.real.relief.nx - 1) * c.real.relief.maille) : 0);
+    const orthoV = (z: number) => (c.real ? 1 - (z - c.real.relief.z0) / ((c.real.relief.nz - 1) * c.real.relief.maille) : 0);
+    const uvAt = (x: number, z: number, out: number[]) => (ortho ? out.push(orthoU(x), orthoV(z)) : out.push(x / 12, z / 12));
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
+      if (ortho) {
+        // La photo contient déjà la lumière : rendu non éclairé, ombrage seulement selon la pente.
+        const e = 3;
+        const nx = heightAt(x - e, z) - heightAt(x + e, z);
+        const nz = heightAt(x, z - e) - heightAt(x, z + e);
+        const ny = 2 * e;
+        const dot = (nx * sunDir.x + ny * sunDir.y + nz * sunDir.z) / Math.hypot(nx, ny, nz);
+        const k = Math.min(1.25, Math.max(0.55, 0.45 + 0.75 * dot)) * (d < 4.5 ? 0.85 : 1.08);
+        // Près de la route, la photo (≈ 4 m par pixel) montre surtout l'asphalte flou : teinte d'herbe.
+        const g = d < 4.5 ? 0 : 1 - smooth(d, 8, 18);
+        return out.setRGB(k * (1 - 0.2 * g), k, k * (1 - 0.35 * g));
+      }
       if (d < 4.5) return out.copy(gravel);
+      if (c.real) {
+        const sf = c.surface(x, z);
+        if (sf === 'eau') return out.copy(water);
+        out.copy(sf === 'foret' ? forestCol : sf === 'bati' ? built : palette[parcel(x, z)]);
+        if (d < 40 && sf !== 'bati') out.lerp(verge, (1 - Math.max(0, d - 8) / 32) * 0.6);
+        return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
+      }
       out.copy(palette[parcel(x, z)]);
       const f = forest(x, z);
       if (f > 0.55) out.lerp(forestCol, Math.min(1, (f - 0.55) / 0.05));
@@ -618,7 +672,9 @@ export class World {
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
     const ground = groundTexture();
-    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
+    const groundMat = ortho
+      ? new THREE.MeshBasicMaterial({ map: ortho, vertexColors: true })
+      : new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
 
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
     // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
@@ -695,7 +751,7 @@ export class World {
             sp.push(x, y, z);
             colorAt(x, z, Math.abs(w), col);
             sc.push(col.r, col.g, col.b);
-            su.push(x / 12, z / 12);
+            uvAt(x, z, su);
           }
           if (r < r1) {
             const b = (r - r0) * cols;
@@ -793,7 +849,7 @@ export class World {
               tn.push(v.x, v.y, v.z);
               const o = (j * nx + i) * 3;
               tc.push(Cc[o], Cc[o + 1], Cc[o + 2]);
-              tu.push(x / 12, z / 12);
+              uvAt(x, z, tu);
               if (i < ib && j < jb) {
                 const a = (j - ja) * w + (i - ia);
                 ti2.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
@@ -884,6 +940,8 @@ export class World {
         const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 8;
         const near = road(x, z);
         if (near.d < ROAD_WIDTH / 2 + 6) continue;
+        const sf = c.surface(x, z);
+        if (sf === 'eau' || sf === 'bati') continue;
         const inForest = isForest(x, z);
         let kind: Kind;
         if (inForest) kind = rnd() < 0.6 ? 'pin' : rnd() < 0.85 ? 'feuillu' : 'buisson';
@@ -932,7 +990,7 @@ export class World {
       while (far.length < want && guard++ < want * 30) {
         const x = cx + (rnd() - 0.5) * sizeX * 0.97;
         const z = cz + (rnd() - 0.5) * sizeZ * 0.97;
-        if (forest(x, z) < 0.57) continue;
+        if (c.real ? c.surface(x, z) !== 'foret' : forest(x, z) < 0.57) continue;
         const near = road(x, z);
         if (near.d < 240) continue;
         const s = 0.8 + rnd() * 0.6;
@@ -954,11 +1012,14 @@ export class World {
       const houses: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
       const wallCols = [0xf1e6d2, 0xe9dcc0, 0xf4efe6, 0xd9c7a6, 0xe8d5bd];
       const roofCols = [0xa8482e, 0xb85a36, 0x8f3d29, 0x5a5f66];
-      for (const frac of [0.05, 0.12, 0.27, 0.43, 0.58, 0.71, 0.82, 0.9]) {
+      // Parcours réel : maisons là où la photo aérienne montre du bâti, près de la route.
+      const spots: number[] = [];
+      if (c.real) for (let k = 0; k < n * 3 && spots.length < 600; k++) spots.push(Math.floor(rnd() * n));
+      const groups = c.real ? [{ frac: 0, count: spots.length }] : [0.05, 0.12, 0.27, 0.43, 0.58, 0.71, 0.82, 0.9].map((frac) => ({ frac, count: 3 + Math.floor(rnd() * 6) }));
+      for (const { frac, count } of groups) {
         const base = Math.floor(frac * n);
-        const count = 3 + Math.floor(rnd() * 6);
         for (let h = 0; h < count; h++) {
-          const i = (base + Math.floor((rnd() - 0.5) * 120) + n) % n;
+          const i = c.real ? spots[h] : (base + Math.floor((rnd() - 0.5) * 120) + n) % n;
           c.at(i * c.ds, this.pt);
           const side = rnd() < 0.5 ? -1 : 1;
           const off = ROAD_WIDTH / 2 + 16 + rnd() * 30;
@@ -966,6 +1027,7 @@ export class World {
           const z = c.z[i] + this.pt.dx * off * side;
           const near = road(x, z);
           if (near.d < ROAD_WIDTH / 2 + 12) continue;
+          if (c.real && c.surface(x, z) !== 'bati') continue;
           if (houses.some((o) => new THREE.Vector3().setFromMatrixPosition(o.m).distanceTo(p.set(x, 0, z)) < 16)) continue;
           // Façade tournée vers la route.
           const yaw = Math.atan2(this.pt.dx, this.pt.dz) + (side > 0 ? Math.PI / 2 : -Math.PI / 2) + (rnd() - 0.5) * 0.3;
@@ -1041,6 +1103,7 @@ export class World {
           const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
           const near = road(x, z);
           if (near.d < 4.4) continue;
+          if (c.real && c.surface(x, z) === 'eau') continue;
           const y = groundAt(x, z, near);
           const s = 0.7 + rnd() * 0.8;
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
@@ -1063,7 +1126,7 @@ export class World {
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin
     await step(84, 'Clôtures et lignes électriques');
-    {
+    if (!c.real) {
       const wood = new THREE.MeshLambertMaterial({ color: 0x6b5440 });
       const fencePosts: THREE.Matrix4[] = [];
       const rails: THREE.Matrix4[] = [];

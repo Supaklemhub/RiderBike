@@ -20,7 +20,7 @@ import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
-import { course } from './scene/course';
+import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
 import { fmt, h } from './ui/dom';
@@ -244,6 +244,7 @@ function sensorCard(link: BleLink, title: string, detail: string[], extra?: HTML
     link.deviceName ? h('div', { class: 'hint' }, link.deviceName) : null,
     ...detail.map((d) => h('div', { class: 'hint' }, d)),
     link.reconnects ? h('div', { class: 'hint' }, `${link.reconnects} reconnexion(s)`) : null,
+    link.note ? h('div', { class: 'hint warn-text' }, link.note) : null,
     h(
       'div',
       { class: 'row' },
@@ -256,8 +257,9 @@ function sensorCard(link: BleLink, title: string, detail: string[], extra?: HTML
 
 /** Reconnecte tous les appareils connus (bouton : geste de l'utilisateur). */
 async function reconnectAll(): Promise<void> {
-  const r = await Promise.all([trainer, hrm, cad, remote].map((l) => l.reconnect().catch(() => false)));
-  const none = [trainer, hrm, cad, remote].filter((_, i) => !r[i]).map((l) => l.name);
+  // L'un après l'autre (home trainer d'abord) : des connexions simultanées échouent souvent sur iPad.
+  const none: string[] = [];
+  for (const l of [trainer, cad, hrm, remote]) if (!(await l.reconnect().catch(() => false))) none.push(l.name);
   if (none.length) log(`Reconnecter tout : rien de connu pour ${none.join(', ')} (bouton Connecter)`);
 }
 
@@ -455,6 +457,7 @@ const accueilCtx: AccueilCtx = {
   },
   showWorkout: (w) => { selectWorkout(w); setTab('seance'); },
   startFree: () => { startRide(seanceCtx, null, true); },
+  chooseCourse: (id) => { void selectCourse(id); },
   go: (t) => setTab(t),
 };
 ride.apply = () => void applyTrainer();
@@ -473,6 +476,21 @@ window.addEventListener('hashchange', () => {
 
 refreshStorage();
 render(true);
+
+/** Active un parcours : position remise à zéro, profil renvoyé à RiderBike Control. */
+async function selectCourse(id: string): Promise<void> {
+  try {
+    await useCourse(id);
+    log(`Parcours : ${course().name}`);
+  } catch (e) {
+    log(`Parcours ${id} indisponible : ${(e as Error).message}`);
+    return;
+  }
+  motion.reset();
+  remote.courseData = [];
+  render(true);
+}
+void selectCourse(savedCourseId());
 
 // Écran de données de RiderBike Control : une mise à jour par seconde.
 window.setInterval(() => {
@@ -524,7 +542,7 @@ window.setInterval(() => {
 
 // Capteurs choisis lors d'une séance précédente : reconnexion sans réappairage.
 void (async () => {
-  await Promise.all([trainer, hrm, cad, remote].map((l) => l.restore().catch(() => false)));
+  for (const l of [trainer, cad, hrm, remote]) await l.restore().catch(() => false);
   render();
 })();
 

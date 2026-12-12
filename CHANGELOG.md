@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.4.0 — 2026-12-12
+- Premier parcours réel : **Tour du lac d'Aiguebelette** (Savoie, 16,8 km, ≈ 94 m de dénivelé). Route réelle (itinéraire IGN), altitude mesurée (RGE ALTI), relief réel jusqu'à 4 km autour, et sol couvert par la **photo aérienne IGN** (chargée au lancement du monde 3D). Arbres placés sur les vraies forêts, maisons sur les zones bâties, rien sur le lac.
+- Accueil : choix du parcours (toucher une carte pour la choisir, puis encore pour rouler) ; le parcours choisi est mémorisé et envoyé à RiderBike Control.
+- Capteurs : un même appareil ne peut plus être pris deux fois (ex. le home trainer choisi comme « capteur de cadence » : les deux se disputaient la liaison, d'où la cadence qui se connectait et se déconnectait en boucle et le home trainer impossible à connecter). Un home trainer choisi comme capteur de cadence est refusé avec un message.
+- Reconnexion : après 5 coupures rapides de suite, on arrête (message dans l'onglet Capteurs) au lieu de boucler ; attente croissante entre les essais ; « Reconnecter tout » et la reprise au lancement connectent les appareils l'un après l'autre, home trainer en premier.
+- Outil `outils/parcours/construire_parcours.py` : construit un parcours à partir de quelques points de passage (d'autres parcours pourront être ajoutés).
+
 ## 0.3.11 — 2026-12-12
 - Changement de vitesse : l'annonce n'est plus au centre de l'écran ; elle surgit à côté de l'indicateur de rapport, floue, puis se dissipe en moins d'une seconde.
 - Sol : plus de marche ni de trait sombre entre le bord de la route (accotements) et les collines (jupe sous les accotements, terrain à sa vraie hauteur dès 52 m).

@@ -36,6 +36,9 @@ export function bluetoothAvailable(): boolean {
  * Un appareil Bluetooth : choisi une fois par l'utilisateur (geste obligatoire),
  * puis reconnecté automatiquement s'il décroche.
  */
+/** Levée par une préparation quand l'appareil choisi n'est pas du bon type : pas de nouvel essai. */
+export class WrongDeviceError extends Error {}
+
 export class BleLink {
   device?: BluetoothDevice;
   server?: BluetoothRemoteGATTServer;
@@ -46,6 +49,13 @@ export class BleLink {
   private listeners = new Set<() => void>();
   /** Reconnexion au lancement : on abandonne au bout de ce délai (appareil éteint). */
   private restoreUntil = 0;
+  /** Coupures rapprochées (moins de 20 s après la connexion) : au-delà de 5, on arrête. */
+  private flaps = 0;
+  private connectedAt = 0;
+  /** Tous les liens, pour qu'un même appareil ne soit pas pris deux fois (ex. home trainer pris comme capteur de cadence). */
+  static readonly all: BleLink[] = [];
+  /** Message à afficher sous l'état (instable, déjà utilisé…). */
+  note = '';
 
   constructor(
     readonly name: string,
@@ -53,7 +63,14 @@ export class BleLink {
     private readonly options: RequestDeviceOptions | RequestDeviceOptions[],
     /** Prépare l'appareil après chaque (re)connexion : notifications, commandes. */
     private readonly setup: (server: BluetoothRemoteGATTServer) => Promise<void>,
-  ) {}
+  ) {
+    BleLink.all.push(this);
+  }
+
+  /** Autre lien qui utilise déjà cet appareil. */
+  private ownerOf(id: string): BleLink | undefined {
+    return BleLink.all.find((l) => l !== this && l.device?.id === id && (l.wanted || l.state === 'connected'));
+  }
 
   onChange(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -91,7 +108,16 @@ export class BleLink {
       this.set(this.server?.connected ? 'connected' : 'off');
       return;
     }
+    const other = this.ownerOf(device.id);
+    if (other) {
+      this.note = `« ${device.name ?? device.id} » est déjà utilisé comme ${other.name} : choisissez un autre appareil.`;
+      log(`${this.name} : ${this.note}`);
+      this.set(this.server?.connected ? 'connected' : 'off');
+      return;
+    }
     if (this.device && this.device !== device) await this.disconnect();
+    this.note = '';
+    this.flaps = 0;
     this.device = device;
     device.addEventListener('gattserverdisconnected', this.onDisconnected);
     log(`${this.name} : appareil choisi « ${device.name ?? device.id} »`);
@@ -129,6 +155,11 @@ export class BleLink {
       return false;
     }
     const device = devices.find((d) => d.id === id);
+    if (device && this.ownerOf(device.id)) {
+      log(`${this.name} : appareil mémorisé déjà utilisé par ${this.ownerOf(device.id)!.name}, ignoré`);
+      this.forget();
+      return false;
+    }
     if (!device) {
       log(`${this.name} : appareil mémorisé non autorisé par le navigateur (${devices.length} autorisé(s))`);
       return false;
@@ -152,6 +183,8 @@ export class BleLink {
     if (this.device?.gatt) {
       window.clearTimeout(this.retryTimer);
       this.wanted = true;
+      this.flaps = 0;
+      this.note = '';
       this.restoreUntil = Date.now() + 10 * 60_000;
       log(`${this.name} : reconnexion demandée`);
       await this.connect();
@@ -168,9 +201,21 @@ export class BleLink {
   private onDisconnected = () => {
     if (!this.wanted) return;
     this.reconnects++;
-    log(`${this.name} : connexion perdue, reconnexion automatique`);
+    const quick = this.connectedAt > 0 && performance.now() - this.connectedAt < 20_000;
+    this.connectedAt = 0;
+    this.flaps = quick ? this.flaps + 1 : 0;
+    if (this.flaps >= 5) {
+      // Connexion qui tombe aussitôt établie, en boucle : on arrête pour ne pas gêner les autres appareils.
+      this.wanted = false;
+      this.note = 'Connexion instable (coupée 5 fois de suite) : reconnexion arrêtée. Rapprochez l’appareil ou réveillez-le, puis « Reconnecter ».';
+      log(`${this.name} : ${this.note}`);
+      this.set('off');
+      return;
+    }
+    log(`${this.name} : connexion perdue, reconnexion automatique${quick ? ` (coupure rapide ${this.flaps}/5)` : ''}`);
     this.set('lost');
-    this.scheduleRetry(1000);
+    // Attente croissante si les coupures se répètent.
+    this.scheduleRetry(1000 * 2 ** this.flaps);
   };
 
   private scheduleRetry(delay: number): void {
@@ -186,11 +231,22 @@ export class BleLink {
       this.server = server;
       await this.setup(server);
       this.set('connected');
+      this.connectedAt = performance.now();
       this.restoreUntil = 0;
+      this.note = '';
       log(`${this.name} : connecté`);
     } catch (e) {
       log(`${this.name} : échec de connexion (${describeError(e)})`);
-      if (this.device.gatt.connected) this.device.gatt.disconnect();
+      this.connectedAt = 0;
+      // Ne pas couper la liaison si un autre lien utilise le même appareil.
+      if (this.device.gatt.connected && !this.ownerOf(this.device.id)) this.device.gatt.disconnect();
+      if (e instanceof WrongDeviceError) {
+        this.note = e.message;
+        this.wanted = false;
+        this.forget();
+        this.set('off');
+        return;
+      }
       if (this.restoreUntil && Date.now() > this.restoreUntil) {
         log(`${this.name} : appareil introuvable, reconnexion abandonnée`);
         this.wanted = false;
@@ -210,8 +266,9 @@ export class BleLink {
     this.wanted = false;
     this.restoreUntil = 0;
     window.clearTimeout(this.retryTimer);
-    if (this.device?.gatt?.connected) this.device.gatt.disconnect();
+    if (this.device?.gatt?.connected && !this.ownerOf(this.device.id)) this.device.gatt.disconnect();
     this.server = undefined;
+    this.connectedAt = 0;
     this.set('off');
   }
 }

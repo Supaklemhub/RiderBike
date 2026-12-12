@@ -10,7 +10,7 @@ import { formatDuration, session } from '../app/session';
 import { log } from '../ble/log';
 import type { BleLink } from '../ble/link';
 import { toggleFullscreen } from '../platform/fullscreen';
-import { course } from '../scene/course';
+import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
 import { heroLogo, progressRing, wordmark } from './brand';
@@ -36,8 +36,9 @@ let root: HTMLElement | null = null;
 let timer = 0;
 let showStats = false;
 
+let opening = 0;
 export function worldOpen(): boolean {
-  return !!root;
+  return !!root || opening > 0;
 }
 
 export function gradeColor(g: number): string {
@@ -138,6 +139,17 @@ function drawMap(cv: HTMLCanvasElement): void {
 
 export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<void> {
   closeWorld();
+  const token = ++opening;
+  try {
+    await useCourse(savedCourseId());
+  } catch (e) {
+    log(`Parcours indisponible (${(e as Error).message}) : boucle des Collines`);
+    await useCourse('collines');
+  }
+  // Une autre ouverture a commencé pendant le chargement : elle l'emporte.
+  if (token !== opening) return;
+  opening = 0;
+  if (motion.distance >= course().length) motion.reset();
   const auto = !qName && !savedQuality();
   const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
   const canvas = h('canvas', { class: 'scene-canvas' });
@@ -148,7 +160,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     { class: 'loader' },
     heroLogo(200),
     h('div', { class: 'splash-word' }, wordmark()),
-    h('div', { class: 'load-sub' }, `Boucle de ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
+    h('div', { class: 'load-sub' }, `${course().name} · ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
+    course().real ? h('div', { class: 'load-credit' }, 'Itinéraire, relief et photo aérienne : © IGN (Licence Ouverte) · relief éloigné : Mapzen / EU-DEM') : null,
     ring.el,
     stepEl,
     h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
@@ -295,6 +308,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
 
   const { World } = await import('../scene/world');
   const wd = new World(canvas, q);
+  if (location.search.includes('debug')) (window as unknown as { rbWorld: World }).rbWorld = wd;
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();
