@@ -130,6 +130,13 @@ function textTexture(text: string, color: string): THREE.CanvasTexture {
 /** Inclinaison du vélo à l'arrêt, pied gauche au sol (rad). */
 export const STOP_LEAN = 0.16;
 
+/** Apparence d'un autre cycliste (sinon : profil de l'utilisateur). */
+export interface RiderLook {
+  jersey: string;
+  helmet: 'route' | 'aero' | 'aucun';
+  helmetColor: string;
+}
+
 export class Rider {
   readonly group = new THREE.Group();
   private rear = new THREE.Group();
@@ -149,7 +156,7 @@ export class Rider {
   private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
 
-  constructor(colors: RiderColors = DEFAULT_COLORS) {
+  constructor(colors: RiderColors = DEFAULT_COLORS, private look?: RiderLook) {
     const C = (hex: number) => new THREE.Color(hex);
     const jersey = C(colors.jersey);
     const accent = C(colors.jerseyAccent);
@@ -375,7 +382,15 @@ export class Rider {
     this.update(0, 0, 0);
     // Corps réaliste (MakeHuman) : remplace le corps simplifié dès qu'il est chargé.
     loadAvatarData()
-      .then((data) => this.attachAvatar(data, colors, helmetGeo, shiny, glasses.material as THREE.Material))
+      .then((data) => {
+        // Autre cycliste : couleurs propres, donc géométrie copiée (le maillot est peint dans les sommets).
+        if (this.look) {
+          const geometry = data.geometry.clone();
+          geometry.userData = { ...data.geometry.userData };
+          data = { header: data.header, geometry };
+        }
+        this.attachAvatar(data, colors, helmetGeo, shiny, glasses.material as THREE.Material);
+      })
       .catch((e) => console.warn('avatar indisponible', e));
   }
 
@@ -388,10 +403,11 @@ export class Rider {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
     const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
-    av.setJersey(profile.jerseyColor);
-    if (profile.helmet !== 'aucun') {
+    const look = this.look ?? { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor };
+    av.setJersey(look.jersey);
+    if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
-      av.headGroup.add(av.helmet(profile.helmet, profile.helmetColor, hm));
+      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm));
     }
     void helmetGeo;
     void hs;

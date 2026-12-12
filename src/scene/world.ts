@@ -11,6 +11,8 @@ import { fbm, mulberry32, valueNoise } from './noise';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
+import { Bots } from './bots';
+import { profile } from '../app/profile';
 import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
@@ -1636,6 +1638,8 @@ export class World {
     // ---------------- cycliste
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
+    // Cyclistes IA sur la route.
+    if (this.botCount > 0) this.bots = new Bots(c, this.scene, Math.min(this.botCount, q.name === 'basse' ? 3 : 8), this.state().distance);
 
     await step(90, 'Compilation des shaders');
     this.place(0);
@@ -1647,6 +1651,9 @@ export class World {
   treeCount = 0;
   buildingCount = 0;
   private lean = 0;
+  /** Nombre de cyclistes IA (réglé avant `build`). */
+  botCount = 6;
+  bots: Bots | null = null;
   private water: Water | null = null;
   private buildingMeshes: THREE.Mesh[] = [];
   /** Temps commun des animations (vent, eau). */
@@ -1795,6 +1802,7 @@ export class World {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
+      this.bots?.update(dt, profile.ftp, { distance: this.shown, lane: LANE }, this.camera.position);
       this.animate(now / 1000);
       this.renderer.render(this.scene, this.camera);
       this.frames++;

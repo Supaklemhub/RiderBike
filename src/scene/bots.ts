@@ -1,0 +1,168 @@
+// RiderBike — cyclistes IA sur la route : chacun roule à une part de la FTP de l'utilisateur
+// (avec des variations lentes), vitesse selon la pente, dépassements par la gauche.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as THREE from 'three';
+import type { Course, CoursePoint } from './course';
+import { DEFAULT_COLORS, Rider, type RiderLook } from './rider';
+import { speedFromPower } from '../sim/simulator';
+
+/** Cycliste IA : état de la simulation (pur, testable) et cycliste 3D associé. */
+export interface BotState {
+  name: string;
+  /** Part de la FTP de l'utilisateur tenue en moyenne. */
+  share: number;
+  massKg: number;
+  distance: number;
+  speedKmh: number;
+  cadence: number;
+  /** Décalage latéral courant (m, + à droite). */
+  lane: number;
+  phase: number;
+}
+
+const NAMES = ['Lucas', 'Emma', 'Hugo', 'Chloé', 'Léo', 'Inès', 'Nathan', 'Manon'];
+const LOOKS: RiderLook[] = [
+  { jersey: '#c8102e', helmet: 'route', helmetColor: '#1b1b1b' },
+  { jersey: '#f2b705', helmet: 'route', helmetColor: '#f2f2f2' },
+  { jersey: '#1e8a5a', helmet: 'aero', helmetColor: '#1e8a5a' },
+  { jersey: '#ff7a3d', helmet: 'route', helmetColor: '#f2f2f2' },
+  { jersey: '#6a3fb5', helmet: 'route', helmetColor: '#2b2b2b' },
+  { jersey: '#e5e5e5', helmet: 'route', helmetColor: '#c8102e' },
+  { jersey: '#0f9bd7', helmet: 'aero', helmetColor: '#f2f2f2' },
+  { jersey: '#222428', helmet: 'route', helmetColor: '#f2b705' },
+];
+
+/** Positions et allures de départ : derrière et devant l'utilisateur, des plus lents aux plus forts. */
+export function initialBots(count: number, start: number, length: number): BotState[] {
+  const offsets = [-120, 60, 180, -40, 420, 900, -300, 1500];
+  const shares = [0.95, 0.62, 0.78, 0.7, 0.88, 0.75, 1.02, 0.82];
+  const out: BotState[] = [];
+  for (let k = 0; k < count; k++) {
+    out.push({
+      name: NAMES[k % NAMES.length],
+      share: shares[k % shares.length],
+      massKg: 64 + ((k * 7) % 20) + 8,
+      distance: (((start + offsets[k % offsets.length]) % length) + length) % length,
+      speedKmh: 25,
+      cadence: 82 + ((k * 5) % 14),
+      lane: 1.5,
+      phase: k * 1.7,
+    });
+  }
+  return out;
+}
+
+/** Écart signé b − a le long d'une boucle (m), dans [−L/2, L/2]. */
+export function gap(a: number, b: number, length: number): number {
+  let d = (b - a) % length;
+  if (d > length / 2) d -= length;
+  if (d < -length / 2) d += length;
+  return d;
+}
+
+/**
+ * Un pas de simulation : puissance (part de FTP, variations de ±8 % sur ~40 s, un peu plus en côte),
+ * vitesse avec inertie, voie : à droite, se décale à gauche pour doubler un cycliste proche.
+ */
+export function stepBot(b: BotState, all: { distance: number; lane: number }[], grade: number, ftp: number, t: number, dt: number, length: number): void {
+  const climb = Math.max(0, Math.min(1, grade / 6));
+  const watts = ftp * b.share * (1 + 0.08 * Math.sin(t / 41 + b.phase) + 0.04 * Math.sin(t / 13 + b.phase * 2) + 0.08 * climb);
+  const target = speedFromPower(watts, grade, b.massKg);
+  b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 5);
+  b.distance = (b.distance + (b.speedKmh / 3.6) * dt) % length;
+  // Dépassement : quelqu'un juste devant (moins de 9 m) sur la même voie → voie de gauche.
+  let pass = false;
+  for (const o of all) {
+    if (o === b) continue;
+    const d = gap(b.distance, o.distance, length);
+    if (d > -2.5 && d < 9 && Math.abs(o.lane - b.lane) < 1.1) pass = true;
+  }
+  const want = pass ? 0.1 : 1.5;
+  b.lane += (want - b.lane) * Math.min(1, dt * 0.8);
+  b.cadence = 84 + 8 * Math.sin(t / 30 + b.phase) - grade * 0.8;
+}
+
+/** Étiquette du prénom au-dessus du cycliste. */
+function nameSprite(name: string, color: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(11,11,14,0.62)';
+  g.beginPath();
+  g.roundRect(8, 8, 240, 48, 24);
+  g.fill();
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(36, 32, 9, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = '600 28px system-ui, sans-serif';
+  g.textBaseline = 'middle';
+  g.fillText(name, 56, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: true }));
+  sp.scale.set(1.1, 0.275, 1);
+  sp.position.y = 2.15;
+  return sp;
+}
+
+export class Bots {
+  readonly states: BotState[];
+  readonly riders: Rider[] = [];
+  private leans: number[] = [];
+  private pt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+  private t = 0;
+
+  constructor(
+    private c: Course,
+    scene: THREE.Scene,
+    count: number,
+    start: number,
+  ) {
+    this.states = initialBots(count, start, c.length);
+    this.states.forEach((b, k) => {
+      const look = LOOKS[k % LOOKS.length];
+      const r = new Rider({ ...DEFAULT_COLORS, jersey: new THREE.Color(look.jersey).getHex(), frame: [0x1a1c21, 0xe8e8e8, 0xb3121b, 0x14325c][k % 4] }, look);
+      r.group.add(nameSprite(b.name, look.jersey));
+      scene.add(r.group);
+      this.riders.push(r);
+      this.leans.push(0);
+    });
+  }
+
+  /** Avance les cyclistes et place ceux qui sont proches de la caméra (les autres sont masqués). */
+  update(dt: number, ftp: number, user: { distance: number; lane: number }, camera: THREE.Vector3): void {
+    this.t += dt;
+    const c = this.c;
+    const all = [...this.states, user];
+    this.states.forEach((b, k) => {
+      stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length);
+      const r = this.riders[k];
+      c.at(b.distance, this.pt);
+      const rx = -this.pt.dz;
+      const rz = this.pt.dx;
+      const x = this.pt.x + rx * b.lane;
+      const z = this.pt.z + rz * b.lane;
+      const far = Math.hypot(x - camera.x, z - camera.z) > 320;
+      r.group.visible = !far;
+      if (far) return;
+      r.group.position.set(x, this.pt.y + 0.02, z);
+      r.group.rotation.order = 'YXZ';
+      r.group.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
+      r.group.rotation.x = -Math.atan(this.pt.grade / 100);
+      const h0 = c.at(b.distance - 6);
+      const h1 = c.at(b.distance + 6);
+      let dpsi = Math.atan2(h1.dx, h1.dz) - Math.atan2(h0.dx, h0.dz);
+      if (dpsi > Math.PI) dpsi -= Math.PI * 2;
+      if (dpsi < -Math.PI) dpsi += Math.PI * 2;
+      const v = b.speedKmh / 3.6;
+      const want = -Math.max(-0.55, Math.min(0.55, Math.atan((v * v * (dpsi / 12)) / 9.81)));
+      this.leans[k] += (want - this.leans[k]) * Math.min(1, dt * 3);
+      r.group.rotation.z = this.leans[k];
+      r.update(dt, b.cadence, b.speedKmh);
+    });
+  }
+}
