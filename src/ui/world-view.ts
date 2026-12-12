@@ -189,6 +189,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     gearLadder: h('div', { class: 'g-ladder' }),
     shift: h('div', { class: 'w-shift' }),
     grade: h('div', { class: 'w-grade' }),
+    draft: h('div', { class: 'w-draft' }, h('span', {}, 'Aspiration'), h('i', {})),
     work: h('div', { class: 'w-work' }),
     stats: h('div', { class: 'stats' }),
     pause: h('button', { class: 'chip big' }),
@@ -253,7 +254,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const hud = h(
     'div',
     { class: 'w-hud' },
-    h('div', { class: 'w-left' }, h('div', { class: 'w-label' }, 'Puissance'), el.power, el.p3, h('div', { class: 'w-row' }, cell('Cadence', el.cad), cell('Cardio', el.hr))),
+    h('div', { class: 'w-left' }, h('div', { class: 'w-label' }, 'Puissance'), el.power, el.p3, h('div', { class: 'w-row' }, cell('Cadence', el.cad), cell('Cardio', el.hr)), el.draft),
     el.work,
     h('div', { class: 'w-right' }, h('div', { class: 'w-row' }, cell('Vitesse', el.speed), cell('Distance', el.dist)), h('div', { class: 'w-row' }, cell('Temps', el.time), cell('Braquet', el.gear)), el.grade),
     el.gearBox,
@@ -318,6 +319,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
     el.grade.textContent = `${motion.grade >= 0 ? '↗' : '↘'} ${fmt(motion.grade, 1)} %`;
     el.grade.style.color = gradeColor(motion.grade);
+    // Aspiration derrière un cycliste IA : vitesse virtuelle et résistance du home trainer.
+    motion.draft = world?.draft ?? 0;
+    el.draft.style.opacity = motion.draft > 0.05 ? '1' : '0';
+    (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
     el.pause.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';
     el.pause.style.display = ride.active ? '' : 'none';
     el.end.textContent = !ride.active ? '▶ Rouler (sortie libre)' : confirm ? 'Confirmer la fin' : 'Terminer';
@@ -429,6 +434,7 @@ function onResize(): void {
 }
 
 export function closeWorld(): void {
+  motion.draft = 0;
   window.clearInterval(timer);
   world?.dispose();
   world = null;

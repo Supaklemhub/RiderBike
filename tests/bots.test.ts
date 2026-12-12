@@ -21,3 +21,22 @@ describe('cyclistes IA', () => {
     expect(b.lane).toBeLessThan(0.8);
   });
 });
+
+import { draftFactor } from '../src/scene/bots';
+import { draftGradeRelief } from '../src/sim/simulator';
+
+describe('aspiration', () => {
+  it('maximale dans la roue, nulle loin ou décalé', () => {
+    expect(draftFactor(1.2, 0)).toBe(1);
+    expect(draftFactor(12, 0)).toBe(0);
+    expect(draftFactor(2, 1.2)).toBe(0);
+    expect(draftFactor(-1, 0)).toBe(0);
+    expect(draftFactor(5, 0)).toBeGreaterThan(draftFactor(8, 0));
+  });
+  it('pente équivalente : ≈ 0,8 % à 40 km/h dans la roue', () => {
+    const g = draftGradeRelief(1, 40, 85);
+    expect(g).toBeGreaterThan(0.6);
+    expect(g).toBeLessThan(1.1);
+    expect(draftGradeRelief(1, 10, 85)).toBeLessThan(0.1);
+  });
+});

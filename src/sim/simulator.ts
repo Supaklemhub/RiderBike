@@ -58,3 +58,15 @@ export class Simulator {
 }
 
 export const simulator = new Simulator();
+
+/** Part de CdA économisée à l'abri (aspiration maximale ≈ 30 %). */
+export const DRAFT_SAVING = 0.3;
+
+/**
+ * Pente équivalente (%) au gain d'aspiration : la puissance aérodynamique économisée
+ * ramenée à une pente plus douce pour le home trainer (mode simulation).
+ */
+export function draftGradeRelief(draft: number, speedKmh: number, massKg: number, cda = 0.32): number {
+  const v = speedKmh / 3.6;
+  return ((0.5 * 1.2 * cda * DRAFT_SAVING * draft * v * v) / (massKg * 9.81)) * 100;
+}

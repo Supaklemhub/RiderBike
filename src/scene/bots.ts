@@ -62,6 +62,17 @@ export function gap(a: number, b: number, length: number): number {
 }
 
 /**
+ * Aspiration derrière un cycliste : 1 dans sa roue (≤ 1,5 m), nulle au-delà de 10 m
+ * ou décalé de plus de 0,9 m sur le côté.
+ */
+export function draftFactor(gapM: number, dLane: number): number {
+  if (gapM < 0.3 || gapM > 10) return 0;
+  const lon = Math.min(1, (10 - gapM) / 8.5);
+  const lat = Math.max(0, 1 - Math.abs(dLane) / 0.9);
+  return lon * lat;
+}
+
+/**
  * Un pas de simulation : puissance (part de FTP, variations de ±8 % sur ~40 s, un peu plus en côte),
  * vitesse avec inertie, voie : à droite, se décale à gauche pour doubler un cycliste proche.
  */
@@ -134,6 +145,28 @@ export class Bots {
   }
 
   /** Avance les cyclistes et place ceux qui sont proches de la caméra (les autres sont masqués). */
+  /** Aspiration (0–1) dont profite le cycliste à cette position. */
+  draftFor(user: { distance: number; lane: number }): number {
+    let best = 0;
+    for (const b of this.states) best = Math.max(best, draftFactor(gap(user.distance, b.distance, this.c.length), b.lane - user.lane));
+    return best;
+  }
+
+  /**
+   * Voie du cycliste : il se décale à gauche pour doubler un cycliste plus lent juste devant
+   * (ou à côté), et revient à droite une fois la voie libre.
+   */
+  userLane(user: { distance: number; lane: number; speedKmh: number }, right: number, left: number): number {
+    let pass = false;
+    for (const b of this.states) {
+      const d = gap(user.distance, b.distance, this.c.length);
+      if (Math.abs(b.lane - right) > 1.1) continue;
+      if (d > -3 && d < 1.5) pass = true; // à côté
+      else if (d >= 1.5 && d < 6 && user.speedKmh > b.speedKmh + 1.5) pass = true;
+    }
+    return pass ? left : right;
+  }
+
   update(dt: number, ftp: number, user: { distance: number; lane: number }, camera: THREE.Vector3): void {
     this.t += dt;
     const c = this.c;

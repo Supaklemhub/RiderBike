@@ -13,7 +13,7 @@ import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
 import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
-import { simulator } from './sim/simulator';
+import { draftGradeRelief, simulator } from './sim/simulator';
 import { ride } from './app/ride';
 import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
@@ -383,7 +383,8 @@ window.setInterval(() => {
     lastGradeSent = NaN;
     return;
   }
-  const g = trainerGrade(motion.grade, profile.difficulty, session.gear);
+  // À l'abri derrière un cycliste, la résistance baisse (pente équivalente au gain d'aspiration).
+  const g = trainerGrade(motion.grade - draftGradeRelief(motion.draft, motion.speedKmh, motion.massKg), profile.difficulty, session.gear);
   if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2) {
     lastGradeSent = g;
     void trainer.setGrade(g);

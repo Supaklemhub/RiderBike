@@ -1853,6 +1853,9 @@ export class World {
     // Le nuage de gouttes suit la caméra (au sol).
     r.position.set(this.camera.position.x, this.camera.position.y - 12, this.camera.position.z);
   }
+  /** Voie du cycliste (m à droite de l'axe) et aspiration (0–1) derrière un cycliste IA. */
+  private uLane = LANE;
+  draft = 0;
   /** Nombre de cyclistes IA (réglé avant `build`). */
   botCount = 6;
   bots: Bots | null = null;
@@ -1917,7 +1920,7 @@ export class World {
     const rx = -this.pt.dz;
     const rz = this.pt.dx;
     const r = this.rider.group;
-    r.position.set(this.pt.x + rx * LANE, this.pt.y + 0.02, this.pt.z + rz * LANE);
+    r.position.set(this.pt.x + rx * this.uLane, this.pt.y + 0.02, this.pt.z + rz * this.uLane);
     r.rotation.order = 'YXZ';
     r.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
     r.rotation.x = -Math.atan(this.pt.grade / 100);
@@ -1953,11 +1956,11 @@ export class World {
     } else if (this.view === 3) {
       // Vue haute, loin derrière.
       const far = c.at(dist - 22);
-      wantPos = new THREE.Vector3(far.x + rx * LANE, far.y + 11, far.z + rz * LANE);
-      wantLook = new THREE.Vector3(ahead.x + rx * LANE, ahead.y, ahead.z + rz * LANE);
+      wantPos = new THREE.Vector3(far.x + rx * this.uLane, far.y + 11, far.z + rz * this.uLane);
+      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, ahead.y, ahead.z + rz * this.uLane);
     } else {
-      wantPos = new THREE.Vector3(back.x + rx * (LANE - 0.3), Math.max(back.y, this.pt.y) + 2.0, back.z + rz * (LANE - 0.3));
-      wantLook = new THREE.Vector3(ahead.x + rx * LANE, ahead.y + 1.0, ahead.z + rz * LANE);
+      wantPos = new THREE.Vector3(back.x + rx * (this.uLane - 0.3), Math.max(back.y, this.pt.y) + 2.0, back.z + rz * (this.uLane - 0.3));
+      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, ahead.y + 1.0, ahead.z + rz * this.uLane);
     }
     // Jamais sous le terrain (talus, vue de côté).
     wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.8);
@@ -2005,7 +2008,13 @@ export class World {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
-      this.bots?.update(dt, profile.ftp, { distance: this.shown, lane: LANE }, this.camera.position);
+      if (this.bots) {
+        const me = { distance: this.shown, lane: this.uLane, speedKmh: this.state().speedKmh };
+        this.bots.update(dt, profile.ftp, me, this.camera.position);
+        const want = this.bots.userLane(me, LANE, 0.15);
+        this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
+        this.draft = this.bots.draftFor(me);
+      }
       this.animate(now / 1000);
       this.moveRain(dt);
       this.moveSpray(dt);

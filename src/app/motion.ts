@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { course } from '../scene/course';
-import { speedFromPower } from '../sim/simulator';
+import { DRAFT_SAVING, speedFromPower } from '../sim/simulator';
 import { live } from './live';
 import { profile } from './profile';
 
@@ -18,6 +18,8 @@ class Motion {
   distance = 0;
   grade = 0;
   laps = 0;
+  /** Aspiration (0–1) derrière un autre cycliste, donnée par le monde 3D. */
+  draft = 0;
   private last = performance.now();
   private listeners = new Set<Listener>();
 
@@ -48,7 +50,7 @@ class Motion {
     const c = course();
     this.grade = c.at(this.distance).grade;
     const p = live.stale ? 0 : live.powerW;
-    const target = speedFromPower(p, this.grade, this.massKg);
+    const target = speedFromPower(p, this.grade, this.massKg, 0.32 * (1 - DRAFT_SAVING * this.draft));
     // Inertie : on rejoint la vitesse d'équilibre en quelques secondes (plus vite en freinant en côte).
     const tau = target < this.speedKmh ? 4 : 6;
     this.speedKmh += (target - this.speedKmh) * Math.min(1, dt / tau);

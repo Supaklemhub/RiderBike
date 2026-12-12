@@ -277,3 +277,8 @@ body { background: transparent; }
 .btn.ghost { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); color: var(--text); }
 .footer { border-top: 0; }
 .banner { background: rgba(243,211,122,.12); border-radius: 14px; margin: 6px 14px; }
+
+/* Aspiration (monde 3D) : barre qui se remplit à l'abri d'un cycliste. */
+.w-draft { opacity: 0; transition: opacity .4s; margin-top: 6px; display: grid; gap: 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.w-draft::after { content: ''; display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); grid-row: 2; grid-column: 1; }
+.w-draft i { grid-row: 2; grid-column: 1; height: 6px; border-radius: 3px; background: var(--good); width: 0; transition: width .25s; z-index: 1; }
