@@ -1,12 +1,16 @@
 # Journal des versions — RiderBike
 
 ## 0.4.5 — 2026-12-12
-- Nouveaux parcours réels (données IGN) : Bordeaux en ville (quais, place de la Bourse, pont Chaban-Delmas, rive droite, pont de pierre, plat), tour du lac d'Annecy, Mont Ventoux en boucle (Bédoin – sommet – Malaucène, grande montagne).
-- Vrais bâtiments (BD TOPO de l'IGN : emprise et hauteur réelles) : façades à fenêtres et balcons en ville, maisons à toit à deux pans à la campagne. Les forêts, l'eau et le bâti viennent aussi de la BD TOPO (plus exacts que la photo aérienne).
-- Eau : lacs et rivières avec reflets du ciel et vaguelettes animées.
-- Ponts : la route passe au-dessus de l'eau (tablier, trottoirs, parapets, piles), altitude réelle de la chaussée.
+- Nouveaux parcours réels (données IGN) : **Bordeaux** en ville (quais, place de la Bourse, pont Chaban-Delmas, rive droite, pont de pierre ; 6,9 km, plat) et **tour du lac d'Annecy** (37,4 km, 340 m D+). Aiguebelette refait avec les mêmes données (17,2 km). Mont Ventoux et Alpe d'Huez (21 virages) suivront dans la prochaine version (téléchargement IGN en cours).
+- Vrais bâtiments (BD TOPO de l'IGN : emprise et hauteur réelles) : façades à fenêtres et balcons en ville, maisons à toit à deux pans et teintes variées à la campagne. Les forêts, l'eau et le bâti viennent aussi de la BD TOPO (plus exacts que la photo aérienne).
+- Eau : lacs et rivières avec reflets du ciel et vaguelettes animées. Ponts : la route passe au-dessus de l'eau (tablier, trottoirs, parapets, piles), altitude réelle de la chaussée.
 - Ville : trottoirs dallés avec bordure, lampadaires, arbres dans les parcs ; campagne : bornes kilométriques ; feuilles et herbes qui bougent au vent.
-- Cycliste : se penche dans les virages (selon la vitesse et le rayon), pose le pied gauche à terre à l'arrêt (vélo penché de ce côté), pieds plus petits, mouvement de cheville plus doux.
+- **Jour, soir, nuit, pluie** (bouton ☀️ dans le monde 3D, mémorisé) : la nuit, ciel étoilé, lampadaires allumés avec halo et flaque de lumière, fenêtres éclairées au hasard, phare sur le vélo ; sous la pluie, ciel gris, gouttes, route mouillée et brillante.
+- Poussière soulevée par la roue arrière (temps sec, hors ville) et gerbe d'eau sous la pluie.
+- **Sons** (bouton 🔊) : vent qui forcit avec la vitesse, cliquetis de roue libre quand on ne pédale plus, pluie, oiseaux à la campagne, cloche au loin de temps en temps. Tout est synthétisé, aucun fichier audio.
+- **Cyclistes IA** sur la route (6, 3 en qualité basse), chacun avec son prénom et son maillot, roulant à une part de votre FTP ; ils doublent par la gauche.
+- **Aspiration** : dans la roue d'un cycliste IA, la vitesse virtuelle augmente et la résistance du home trainer baisse (jusqu'à −30 % de traînée) ; barre « Aspiration » sous la cadence. Vous déboîtez automatiquement pour doubler un cycliste plus lent.
+- Cycliste : se penche dans les virages (selon la vitesse et le rayon), **se met en danseuse** par moments dans les côtes de plus de 6 % (vélo qui balance), pose le pied gauche à terre à l'arrêt (vélo penché de ce côté), pieds plus petits, mouvement de cheville plus doux.
 
 ## 0.4.4 — 2026-12-12
 - Nouveau logo, d'après l'idée de l'image envoyée (sans reprendre son tracé) : cycliste au tracé de pinceau (dos en croissant, bras et jambe effilés), cadre fin, roues en anneaux pêche et beurre avec reflet, traits de vitesse. Animé au lancement (roues, cadre, puis cycliste). Icônes de l'appli refaites.

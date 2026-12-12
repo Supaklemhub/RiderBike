@@ -278,8 +278,7 @@ export const COURSES: { id: string; nom: string; meta: string }[] = [
   { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', meta: 'Gironde · ville · 6,9 km · plat' },
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", meta: 'Savoie · 17,2 km · 140 m D+' },
   { id: 'annecy', nom: "Tour du lac d'Annecy", meta: 'Haute-Savoie · 37,4 km · 340 m D+' },
-  { id: 'ventoux', nom: 'Mont Ventoux (Bédoin – Malaucène)', meta: 'Vaucluse · montagne' },
-  { id: 'alpe-huez', nom: "L'Alpe d'Huez, 21 virages", meta: 'Isère · montagne' },
+  // Mont Ventoux et Alpe d'Huez : ajoutés quand leurs données seront construites.
 ];
 
 const KEY = 'riderbike.parcours';
