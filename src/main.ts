@@ -7,7 +7,7 @@ import { live } from './app/live';
 import { formatDuration, session } from './app/session';
 import { bluetoothAvailable, STATE_LABEL, type BleLink } from './ble/link';
 import { clearLog, log, logLines, logText, onLog } from './ble/log';
-import { ObcRemote } from './ble/obc';
+import { COURSE_POINTS, ObcRemote, courseFrames } from './ble/obc';
 import { CadenceSensor, HeartRateMonitor, Trainer } from './ble/trainer';
 import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
@@ -477,6 +477,19 @@ render(true);
 // Écran de données de RiderBike Control : une mise à jour par seconde.
 window.setInterval(() => {
   if (remote.state !== 'connected') return;
+  if (!remote.courseData.length) {
+    const c = course();
+    const alt: number[] = [];
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let k = 0; k < COURSE_POINTS; k++) {
+      const i = Math.floor((k * c.n) / COURSE_POINTS);
+      alt.push(c.y[i]);
+      xs.push(c.x[i]);
+      zs.push(c.z[i]);
+    }
+    remote.courseData = courseFrames(c.length, alt, xs, zs);
+  }
   const erg = session.mode === 'erg';
   const g = GEARS[Math.min(GEARS.length, Math.max(1, session.gear)) - 1];
   const w = ride.workout;

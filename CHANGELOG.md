@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.3.10 — 2026-12-12
+- Parcours envoyé à RiderBike Control 0.3.0 (profil du dénivelé et carte sur le téléphone) : 120 points, à la connexion puis toutes les minutes.
+
 ## 0.3.9 — 2026-12-12
 - Données vers RiderBike Control : un échec d'envoi n'arrête plus l'envoi pour toute la session (il s'arrêtait après quelques secondes) ; écritures confirmées, nouvel essai chaque seconde, échecs notés au Journal.
 - Bouton « ↻ Reconnecter tout » (onglet Capteurs, écran de chargement et menu du monde 3D) : reprend tous les appareils déjà choisis, sans nouvelle recherche.

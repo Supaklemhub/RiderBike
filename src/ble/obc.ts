@@ -127,6 +127,72 @@ export function telemetryFrames(t: Telemetry): Uint8Array[] {
   return [new Uint8Array(a.buffer), new Uint8Array(b.buffer), c];
 }
 
+/** Nombre de points du parcours envoyés (profil et carte). */
+export const COURSE_POINTS = 120;
+
+/**
+ * Parcours pour le profil et la carte de RiderBike Control, en trames de 20 octets au plus :
+ * 0x04 en-tête (nombre de points u8, longueur m u24, altitude min dm i16, max dm i16, empreinte u16) ;
+ * 0x05 altitudes (indice u8, puis jusqu'à 9 × u16 en dm au-dessus du minimum) ;
+ * 0x06 carte (indice u8, puis jusqu'à 4 × (x, z) en m, i16, centrés).
+ * Les points sont régulièrement espacés en distance.
+ */
+export function courseFrames(length: number, alt: ArrayLike<number>, xs: ArrayLike<number>, zs: ArrayLike<number>): Uint8Array[] {
+  const n = Math.min(255, alt.length);
+  let lo = Infinity;
+  let hi = -Infinity;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    lo = Math.min(lo, alt[i]);
+    hi = Math.max(hi, alt[i]);
+    minX = Math.min(minX, xs[i]);
+    maxX = Math.max(maxX, xs[i]);
+    minZ = Math.min(minZ, zs[i]);
+    maxZ = Math.max(maxZ, zs[i]);
+  }
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const prof = Array.from({ length: n }, (_, i) => clampInt((alt[i] - lo) * 10, 0xffff));
+  const map = Array.from({ length: n }, (_, i) => [clampInt(xs[i] - cx, 0x7fff, -0x8000), clampInt(zs[i] - cz, 0x7fff, -0x8000)]);
+  // Empreinte : RiderBike Control ne redessine que si le parcours change.
+  let hash = n * 31 + clampInt(length, 0xffffff);
+  for (let i = 0; i < n; i++) hash = (hash * 33 + prof[i] + map[i][0] * 7 + map[i][1] * 13) >>> 0;
+  const head = new DataView(new ArrayBuffer(11));
+  head.setUint8(0, 0x04);
+  head.setUint8(1, n);
+  const len = clampInt(length, 0xffffff);
+  head.setUint8(2, len & 0xff);
+  head.setUint8(3, (len >> 8) & 0xff);
+  head.setUint8(4, (len >> 16) & 0xff);
+  head.setInt16(5, clampInt(lo * 10, 0x7fff, -0x8000), true);
+  head.setInt16(7, clampInt(hi * 10, 0x7fff, -0x8000), true);
+  head.setUint16(9, hash & 0xffff, true);
+  const out = [new Uint8Array(head.buffer)];
+  for (let i = 0; i < n; i += 9) {
+    const k = Math.min(9, n - i);
+    const dv = new DataView(new ArrayBuffer(2 + k * 2));
+    dv.setUint8(0, 0x05);
+    dv.setUint8(1, i);
+    for (let j = 0; j < k; j++) dv.setUint16(2 + j * 2, prof[i + j], true);
+    out.push(new Uint8Array(dv.buffer));
+  }
+  for (let i = 0; i < n; i += 4) {
+    const k = Math.min(4, n - i);
+    const dv = new DataView(new ArrayBuffer(2 + k * 4));
+    dv.setUint8(0, 0x06);
+    dv.setUint8(1, i);
+    for (let j = 0; j < k; j++) {
+      dv.setInt16(2 + j * 4, map[i + j][0], true);
+      dv.setInt16(4 + j * 4, map[i + j][1], true);
+    }
+    out.push(new Uint8Array(dv.buffer));
+  }
+  return out;
+}
+
 export class ObcRemote extends BleLink {
   private handlers = new Set<(e: ButtonEvent) => void>();
   lastButton = '';
@@ -134,6 +200,9 @@ export class ObcRemote extends BleLink {
   private tele?: BluetoothRemoteGATTCharacteristic;
   private teleBusy = false;
   private teleErrors = 0;
+  /** Trames du parcours, renvoyées à la connexion puis toutes les minutes. */
+  courseData: Uint8Array[] = [];
+  private courseAt = 0;
   private lastLabel = '';
   private labelAt = 0;
 
@@ -160,6 +229,7 @@ export class ObcRemote extends BleLink {
         });
         await c.startNotifications();
         this.tele = undefined;
+        this.courseAt = 0;
         try {
           this.tele = await s.getCharacteristic(OBC.telemetry);
           log('Télécommande : écran de données disponible');
@@ -193,6 +263,11 @@ export class ObcRemote extends BleLink {
         this.lastLabel = t.label;
         this.labelAt = now;
       }
+      // Parcours (profil, carte) : à la connexion, puis toutes les minutes.
+      if (this.courseData.length && now - this.courseAt > 60_000) {
+        frames.unshift(...this.courseData);
+        this.courseAt = now;
+      }
       // Écritures confirmées : mises en file par le navigateur, pas de tampon saturé.
       for (const f of frames) {
         if (typeof c.writeValueWithResponse === 'function') await c.writeValueWithResponse(f as BufferSource);
@@ -202,6 +277,7 @@ export class ObcRemote extends BleLink {
       this.teleErrors = 0;
     } catch (e) {
       // Échec passager (opération GATT en cours…) : on réessaie à la seconde suivante.
+      this.courseAt = 0;
       if (this.teleErrors++ === 0) log(`Télécommande : données non envoyées (${describeError(e)}), nouvel essai`);
     } finally {
       this.teleBusy = false;

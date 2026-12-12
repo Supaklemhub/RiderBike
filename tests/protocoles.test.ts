@@ -13,7 +13,7 @@ import {
   parseIndoorBikeData,
   parsePowerRange,
 } from '../src/ble/ftms-protocol';
-import { appInfoFrame, parseButtonFrame, telemetryFrames } from '../src/ble/obc';
+import { appInfoFrame, parseButtonFrame, telemetryFrames, courseFrames } from '../src/ble/obc';
 import { speedFromPower } from '../src/sim/simulator';
 
 const dv = (...b: number[]) => new DataView(Uint8Array.from(b).buffer);
@@ -132,5 +132,30 @@ describe('Données vers RiderBike Control', () => {
     expect(new DataView(a.buffer).getUint16(1, true)).toBe(0);
     expect(new DataView(b.buffer).getUint16(11, true)).toBe(90);
     expect(b[13] | (b[14] << 8) | (b[15] << 16)).toBe(1800);
+  });
+});
+
+describe('Parcours vers RiderBike Control', () => {
+  it('découpe profil et carte en trames de 20 octets au plus', () => {
+    const n = 120;
+    const alt = Array.from({ length: n }, (_, i) => 100 + Math.sin(i / 10) * 20);
+    const xs = Array.from({ length: n }, (_, i) => 500 + Math.cos((i / n) * 6.283) * 1700);
+    const zs = Array.from({ length: n }, (_, i) => Math.sin((i / n) * 6.283) * 1400);
+    const f = courseFrames(11400, alt, xs, zs);
+    expect(f.every((x) => x.length <= 20)).toBe(true);
+    expect(f.length).toBe(1 + 14 + 30);
+    const h = new DataView(f[0].buffer);
+    expect(f[0][0]).toBe(4);
+    expect(f[0][1]).toBe(120);
+    expect(f[0][2] | (f[0][3] << 8) | (f[0][4] << 16)).toBe(11400);
+    expect(h.getInt16(5, true)).toBe(800);
+    expect(h.getInt16(7, true)).toBe(1200);
+    // Premier point de carte : x centré (500 + 1700 − 500), z = 0.
+    const m = new DataView(f[15].buffer);
+    expect(f[15][0]).toBe(6);
+    expect(m.getInt16(2, true)).toBe(1700);
+    expect(m.getInt16(4, true)).toBe(0);
+    // Altitude du point 0 : (100 − 80) m = 200 dm au-dessus du minimum.
+    expect(new DataView(f[1].buffer).getUint16(2, true)).toBe(200);
   });
 });
