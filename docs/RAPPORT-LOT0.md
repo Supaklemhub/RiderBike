@@ -7,7 +7,7 @@
 | Zwift Click v2 → MyWhoosh (RiderBike Control) | appli Android 0.1.1, changer de vitesse dans MyWhoosh | Click droit reçu ✓, lien MyWhoosh établi ✓, changement de vitesse **à confirmer** |
 | Tenue 30 min écran éteint (RiderBike Control) | sortie de 30 min, téléphone verrouillé | à tester |
 | Home trainer D100 en FTMS | Capteurs → Home trainer → Connecter, puis ERG 150 W et pente 5 % | à tester |
-| Télécommande vers RiderBike (OpenBikeControl) | Capteurs → Télécommande, appuyer sur + / − | 0.1.0 : Bluefy refuse aussitôt la recherche (« undefined ») ; 0.1.1 : recherche de repli, **à retester** |
+| Télécommande vers RiderBike (OpenBikeControl) | Capteurs → Télécommande, appuyer sur + / − | 0.1.0 : Bluefy refuse aussitôt la recherche ; **0.1.1 : connecté, boutons reçus ✓** (Click → RiderBike Control → Bluefy) |
 | Plein écran dans Bluefy | Tests iPad → Tester le plein écran ; puis ajout à l'écran d'accueil | API plein écran **absente** (Bluefy 3.9.3, iPadOS 18.7) ; ajout à l'écran d'accueil à tester |
 | Anti-veille | Tests iPad → Activer, attendre au-delà du verrouillage auto | Wake Lock API acceptée par Bluefy ; tenue dans la durée à confirmer |
 | Stockage persistant | Tests iPad → Demander ; revenir quelques jours plus tard | demande **refusée** (false) : prévoir une sauvegarde / export des données ; durée de conservation à mesurer |
