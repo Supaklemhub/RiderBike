@@ -279,6 +279,7 @@ export const COURSES: { id: string; nom: string; meta: string }[] = [
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", meta: 'Savoie · 16,8 km · données IGN' },
   { id: 'annecy', nom: "Tour du lac d'Annecy", meta: 'Haute-Savoie · lac' },
   { id: 'ventoux', nom: 'Mont Ventoux (Bédoin – Malaucène)', meta: 'Vaucluse · montagne' },
+  { id: 'alpe-huez', nom: "L'Alpe d'Huez, 21 virages", meta: 'Isère · montagne' },
 ];
 
 const KEY = 'riderbike.parcours';

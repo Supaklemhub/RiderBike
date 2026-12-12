@@ -1,0 +1,13 @@
+{
+  "id": "alpe-huez",
+  "nom": "L'Alpe d'Huez et ses 21 virages",
+  "lieu": "Isère",
+  "description": "Montée mythique depuis Bourg-d'Oisans (21 lacets), balcon de Villard-Reculas, descente sur Allemond, retour par la vallée de la Romanche.",
+  "waypoints": [[6.0302, 45.0547], [6.0707, 45.0920], [6.0310, 45.0905], [6.0398, 45.1295], [6.0094, 45.1137]],
+  "pas": 10,
+  "marge": 2200,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}
