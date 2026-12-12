@@ -8,6 +8,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
+import { Spray } from './spray';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
@@ -682,6 +683,7 @@ export class World {
     const h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setPixelRatio(this.maxPixelRatio * this.scale);
     this.renderer.setSize(w, h, false);
+    this.spray.resize(h * this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -917,6 +919,7 @@ export class World {
     };
     const uvAt = (x: number, z: number, out: number[]) => out.push(x / 6, z / 6);
     const city = !!c.real?.ville;
+    this.isCity = city;
     // Couleurs linéaires (≈ gris beige moyen en sRGB) : un sol clair éblouit sous le ciel HDRI.
     const pave = new THREE.Color(0.25, 0.235, 0.21);
     const park = new THREE.Color(0.11, 0.2, 0.06);
@@ -1677,6 +1680,7 @@ export class World {
     // ---------------- cycliste
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
+    this.scene.add(this.spray.points);
     // Cyclistes IA sur la route.
     if (this.botCount > 0) this.bots = new Bots(c, this.scene, Math.min(this.botCount, q.name === 'basse' ? 3 : 8), this.state().distance);
 
@@ -1769,6 +1773,7 @@ export class World {
     this.roadMat.color.setHex(P.roadCol);
     this.roadMat.metalness = a === 'pluie' ? 0.15 : 0;
     // Nuit : lampadaires allumés, étoiles, phare sur le vélo.
+    this.spray.setKind(a === 'pluie' ? 'water' : this.isCity ? 'none' : 'dust');
     for (const o of this.nightGlow) o.visible = a === 'nuit' || a === 'soir';
     this.poolMat.color.setHex(a === 'nuit' ? 0x8a6a40 : a === 'pluie' ? 0x000000 : a === 'soir' ? 0x1a120a : 0x000000);
     this.haloMat.color.setHex(a === 'nuit' ? 0xffc890 : a === 'soir' ? 0x40301c : 0x000000);
@@ -1815,6 +1820,18 @@ export class World {
     if (this.rain) this.rain.visible = a === 'pluie';
   }
 
+  private spray = new Spray();
+  private isCity = false;
+  private sprayAt = new THREE.Vector3();
+  private sprayBack = new THREE.Vector3();
+  private moveSpray(dt: number): void {
+    if (this.spray.kind === 'none') return;
+    const g = this.rider.group;
+    this.sprayAt.set(0, 0, -0.5).applyMatrix4(g.matrixWorld);
+    this.sprayBack.set(0, 0, -1).applyQuaternion(g.quaternion).setY(0).normalize();
+    const st = this.state();
+    this.spray.update(dt, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.sprayAt, this.sprayBack);
+  }
   private moveRain(dt: number): void {
     const r = this.rain;
     if (!r?.visible) return;
@@ -1987,6 +2004,7 @@ export class World {
       this.bots?.update(dt, profile.ftp, { distance: this.shown, lane: LANE }, this.camera.position);
       this.animate(now / 1000);
       this.moveRain(dt);
+      this.moveSpray(dt);
       this.renderer.render(this.scene, this.camera);
       this.frames++;
       if (now - this.fpsTime >= 1000) {
