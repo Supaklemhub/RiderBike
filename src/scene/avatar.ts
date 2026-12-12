@@ -527,7 +527,9 @@ export class Avatar {
     const hipL = this.restHead[this.n('upperleg01.L')];
     const hipR = this.restHead[this.n('upperleg01.R')];
     const mid = hipL.clone().add(hipR).multiplyScalar(0.5).sub(this.restHead[root]).applyQuaternion(this.wq[root]);
-    this.wp[root].copy(this.bike.hip).sub(mid);
+    // Danseuse : bassin au-dessus du pédalier, un peu plus haut ; il balance à l'opposé du vélo.
+    const st = smoothstep(Math.min(1, this.act.stand));
+    this.wp[root].copy(this.bike.hip).sub(mid).add(V(-sway * 0.25 * st, 0.05 * st, 0.21 * st));
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
     const lean = this.lean + extraLean;
     spine.forEach((s, k) => this.setWorld(this.n(s), rotX(tilt + ((lean - tilt) * (k + 1)) / spine.length)));
@@ -550,7 +552,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   readonly mouth = V();
@@ -569,7 +571,9 @@ export class Avatar {
   pose(angle: number): void {
     // Haut du corps quasi immobile : très léger roulis ; il se penche pour attraper le bidon.
     const dp = this.drinkPhase(this.act.drink);
-    this.solveTorso(Math.sin(angle) * 0.008 - dp.reach * 0.1, dp.reach * 0.16);
+    // En danseuse, le buste compense le roulis du vélo (il reste presque vertical).
+    const stand = smoothstep(Math.min(1, this.act.stand));
+    this.solveTorso(Math.sin(angle) * 0.008 - Math.cos(angle) * 0.11 * stand - dp.reach * 0.1, dp.reach * 0.16 - 0.12 * stand);
     const head = this.n('head');
     this.mouth
       .copy(V(...this.header.eyes).add(V(0, -0.075, 0.015)))

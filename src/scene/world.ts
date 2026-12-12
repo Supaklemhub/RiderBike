@@ -1932,7 +1932,8 @@ export class World {
       const want = -Math.max(-0.55, Math.min(0.55, Math.atan(((v * v) * (dpsi / 12)) / 9.81)));
       this.lean += (want - this.lean) * Math.min(1, dt * 3);
       // À l'arrêt, le vélo penche à gauche (côté du pied posé).
-      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop;
+      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock;
+      this.rider.grade = this.pt.grade;
     }
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.

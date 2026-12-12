@@ -147,6 +147,14 @@ export class Rider {
   private angle = 0;
   /** 0 en roulant, 1 arrêté pied à terre. */
   stop = 0;
+  /** Danseuse (0 assis, 1 debout) et pente courante (%) donnée par le monde. */
+  stand = 0;
+  grade = 0;
+  private standT = { on: false, until: 0, next: 6, t: 0 };
+  /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
+  get rock(): number {
+    return Math.cos(this.angle) * 0.13 * this.stand;
+  }
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;
   private bottleTop = new THREE.Vector3();
@@ -552,7 +560,23 @@ export class Rider {
       leg.shoe.position.copy(pedal).add(P(0, 0.035, 0));
       leg.shoe.rotation.set(pitch, 0, 0);
     }
+    // Danseuse : dans les côtes (> 6 %), par périodes de 6 à 18 s, plus souvent quand ça monte fort.
+    {
+      const s = this.standT;
+      s.t += dt;
+      const climbing = this.grade > 6 && cadenceRpm > 35 && this.stop === 0;
+      if (s.on && (s.t > s.until || !climbing)) {
+        s.on = false;
+        s.next = s.t + Math.max(8, 50 - this.grade * 3) * (0.6 + Math.random() * 0.8);
+      } else if (!s.on && climbing && s.t > s.next) {
+        s.on = true;
+        s.until = s.t + 6 + Math.random() * 12;
+      }
+      const want = s.on ? 1 : 0;
+      this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 1.6);
+    }
     if (this.avatar) {
+      this.avatar.act.stand = this.stand;
       this.gestures(dt, cadenceRpm);
       this.avatar.act.stop = this.stop;
       this.avatar.act.lean = STOP_LEAN * this.stop;
