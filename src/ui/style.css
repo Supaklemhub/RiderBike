@@ -260,9 +260,10 @@ button { font: inherit; color: inherit; }
   --accent: #ffa477; --accent2: #f3d37a; --ink: #24130c;
   --warm: linear-gradient(135deg, rgba(122,58,44,.82), rgba(70,50,64,.72) 55%, rgba(38,42,51,.6));
 }
+/* Halo peint sur le fond de la page (pas de calque fixe : le geste de Bluefy pour masquer sa barre reste libre). */
 html, body { background: var(--bg); }
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(120% 60% at 30% 0%, #5a2a22 0%, #2c1c22 38%, transparent 70%), radial-gradient(80% 50% at 100% 10%, #3a2a3a 0%, transparent 60%), var(--bg); }
+html { background: radial-gradient(120% 900px at 30% 0%, #5a2a22 0%, #2c1c22 38%, transparent 70%) no-repeat, radial-gradient(80% 700px at 100% 0%, #3a2a3a 0%, transparent 60%) no-repeat, var(--bg); }
+body { background: transparent; }
 .topbar, .tabs { background: transparent; border-bottom: 0; }
 .tabs { gap: 6px; }
 .tab { border-radius: 999px; border: 1px solid transparent; }

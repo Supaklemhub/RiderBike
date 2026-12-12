@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.4.2 — 2026-12-12
+- Parcours réel : le sol n'est plus la photo aérienne plaquée (floue et étirée de près, moirée). Il reprend la texture nette et l'éclairage du monde 3D, et la photo IGN sert seulement à le colorer comme les vrais champs, forêts et villages.
+- Thème : le halo du fond n'est plus un calque fixe au-dessus de la page (soupçonné de gêner le geste de Bluefy qui masque sa barre).
+
 ## 0.4.1 — 2026-12-12
 - Nouveau thème « Verre » (même esprit que RiderBike Control 0.4.0) : fond dégradé chaud, cartes translucides floutées, onglets en pastilles, boutons arrondis pêche. Le monde 3D ne change pas.
 

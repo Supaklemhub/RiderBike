@@ -633,29 +633,58 @@ export class World {
       return Math.floor(valueNoise(Math.floor(wx / 140) * 1.7, Math.floor(wz / 110) * 1.3) * palette.length) % palette.length;
     };
     // Parcours réel : photo aérienne IGN plaquée sur le sol (sinon couleurs tirées du masque).
-    let ortho: THREE.Texture | null = null;
+    // Parcours réel : la photo aérienne IGN ne sert qu'à colorer le sol (champs, forêts, villages,
+    // à ≈ 8 m près) ; le grain vient de la texture de sol habituelle, éclairée normalement.
+    // (Plaquée telle quelle, une photo vue d'avion est floue et étirée au ras du sol.)
+    let pix: { w: number; h: number; data: Uint8ClampedArray } | null = null;
     if (c.real) {
       await step(20, 'Photo aérienne IGN');
-      ortho = await loadOrtho(c.real, q.name === 'haute' ? 4096 : 2048, this.renderer.capabilities.getMaxAnisotropy());
-      this.envSource += ortho ? ' · photo aérienne IGN' : ' · photo aérienne indisponible';
+      const tex = await loadOrtho(c.real, 2048, 1);
+      if (tex) {
+        const n = 1024;
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = n;
+        const g = cv.getContext('2d', { willReadFrequently: true })!;
+        g.filter = 'blur(1px)';
+        g.drawImage(tex.image as CanvasImageSource, 0, 0, n, n);
+        pix = { w: n, h: n, data: g.getImageData(0, 0, n, n).data };
+        tex.dispose();
+      }
+      this.envSource += pix ? ' · couleurs : photo aérienne IGN' : ' · photo aérienne indisponible';
     }
     const water = new THREE.Color(0.2, 0.4, 0.46);
     const built = new THREE.Color(0.62, 0.6, 0.56);
     const orthoU = (x: number) => (c.real ? (x - c.real.relief.x0) / ((c.real.relief.nx - 1) * c.real.relief.maille) : 0);
-    const orthoV = (z: number) => (c.real ? 1 - (z - c.real.relief.z0) / ((c.real.relief.nz - 1) * c.real.relief.maille) : 0);
-    const uvAt = (x: number, z: number, out: number[]) => (ortho ? out.push(orthoU(x), orthoV(z)) : out.push(x / 12, z / 12));
+    const orthoV = (z: number) => (c.real ? (z - c.real.relief.z0) / ((c.real.relief.nz - 1) * c.real.relief.maille) : 0);
+    /** Couleur de la photo au point (bilinéaire), en valeurs 0–1. */
+    const photo = (x: number, z: number, out: THREE.Color) => {
+      const P = pix!;
+      const fx = Math.min(P.w - 1.001, Math.max(0, orthoU(x) * (P.w - 1)));
+      const fz = Math.min(P.h - 1.001, Math.max(0, orthoV(z) * (P.h - 1)));
+      const i = Math.floor(fx);
+      const j = Math.floor(fz);
+      const u = fx - i;
+      const v = fz - j;
+      const at = (ii: number, jj: number, k: number) => P.data[(jj * P.w + ii) * 4 + k];
+      const ch = (k: number) =>
+        ((at(i, j, k) * (1 - u) + at(i + 1, j, k) * u) * (1 - v) + (at(i, j + 1, k) * (1 - u) + at(i + 1, j + 1, k) * u) * v) / 255;
+      out.setRGB(ch(0), ch(1), ch(2));
+      // Plus de couleur et un peu plus clair : la photo est terne et prise en plein jour.
+      const l = (out.r + out.g + out.b) / 3;
+      const k = 1.9;
+      out.setRGB((l + (out.r - l) * k) * 0.97, (l + (out.g - l) * k) * 1.06, (l + (out.b - l) * k) * 0.78);
+      return out;
+    };
+    const uvAt = (x: number, z: number, out: number[]) => out.push(x / 12, z / 12);
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
-      if (ortho) {
-        // La photo contient déjà la lumière : rendu non éclairé, ombrage seulement selon la pente.
-        const e = 3;
-        const nx = heightAt(x - e, z) - heightAt(x + e, z);
-        const nz = heightAt(x, z - e) - heightAt(x, z + e);
-        const ny = 2 * e;
-        const dot = (nx * sunDir.x + ny * sunDir.y + nz * sunDir.z) / Math.hypot(nx, ny, nz);
-        const k = Math.min(1.25, Math.max(0.55, 0.45 + 0.75 * dot)) * (d < 4.5 ? 0.85 : 1.08);
-        // Près de la route, la photo (≈ 4 m par pixel) montre surtout l'asphalte flou : teinte d'herbe.
-        const g = d < 4.5 ? 0 : 1 - smooth(d, 8, 18);
-        return out.setRGB(k * (1 - 0.2 * g), k, k * (1 - 0.35 * g));
+      if (pix) {
+        if (d < 4.5) return out.copy(gravel);
+        const sf = c.surface(x, z);
+        if (sf === 'eau') return out.copy(water);
+        // Près de la route, la photo montre l'asphalte : on la prend un peu plus loin du bord, et on verdit.
+        photo(x, z, out);
+        if (d < 22) out.lerp(verge, (1 - Math.max(0, d - 6) / 16) * 0.75);
+        return out.multiplyScalar(0.92 + fbm(x / 30, z / 30, 2) * 0.16);
       }
       if (d < 4.5) return out.copy(gravel);
       if (c.real) {
@@ -672,9 +701,7 @@ export class World {
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
     const ground = groundTexture();
-    const groundMat = ortho
-      ? new THREE.MeshBasicMaterial({ map: ortho, vertexColors: true })
-      : new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
+    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
 
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
     // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
