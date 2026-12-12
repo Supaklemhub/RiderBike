@@ -118,15 +118,31 @@ export class Course {
     out.y = this.y[i] + (this.y[j] - this.y[i]) * f;
     out.z = this.z[i] + (this.z[j] - this.z[i]) * f;
     out.grade = this.grade[i] + (this.grade[j] - this.grade[i]) * f;
-    // Direction lissée sur ±6 m.
-    const a = (i - 3 + n) % n;
-    const b = (i + 3) % n;
-    const dx = this.x[b] - this.x[a];
-    const dz = this.z[b] - this.z[a];
+    // Direction continue (pas de paliers d'un échantillon à l'autre) : différence des positions à ±4 m.
+    const ax = this.px(u - 2);
+    const az = this.pz(u - 2);
+    const dx = this.px(u + 2) - ax;
+    const dz = this.pz(u + 2) - az;
     const l = Math.hypot(dx, dz) || 1;
     out.dx = dx / l;
     out.dz = dz / l;
     return out;
+  }
+
+  private px(u: number): number {
+    return this.lerp(this.x, u);
+  }
+
+  private pz(u: number): number {
+    return this.lerp(this.z, u);
+  }
+
+  private lerp(arr: Float32Array, u: number): number {
+    const n = this.n;
+    const f = Math.floor(u);
+    const i = ((f % n) + n) % n;
+    const j = (i + 1) % n;
+    return arr[i] + (arr[j] - arr[i]) * (u - f);
   }
 
   /** Pente moyenne sur les `ahead` mètres à venir. */

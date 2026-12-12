@@ -194,6 +194,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('button', { class: 'chip', onclick: () => ctx.back() }, '← Retour'),
     h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
     ...qButtons,
+    h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
     h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
     el.stats,
   );

@@ -1,16 +1,19 @@
-// RiderBike — cycliste et vélo générés par le code (avatar v1).
-// Pédalage : cinématique inverse à deux segments (cuisse, jambe) vers la pédale, à la cadence réelle.
-// Repère local : avant = +z, haut = +y, droite = −x.
+// RiderBike — cycliste et vélo générés par le code (avatar v2).
+// Corps en surfaces de révolution galbées (muscles), couleurs par sommet (maillot, cuissard,
+// chaussettes…), un seul matériau pour le corps. Jambes et bras en cinématique inverse à deux segments.
+// Repère local : avant = +z, haut = +y, côté droit = −x.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const WHEEL_R = 0.34;
-const CRANK = 0.17;
+const WHEEL_R = 0.345;
+const CRANK = 0.1725;
 const BB = new THREE.Vector3(0, 0.28, -0.06);
 const THIGH = 0.45;
-const SHIN = 0.46;
+const SHIN = 0.455;
+const UPPER_ARM = 0.31;
+const FOREARM = 0.3;
 
 export interface RiderColors {
   jersey: number;
@@ -23,183 +26,321 @@ export interface RiderColors {
 }
 
 export const DEFAULT_COLORS: RiderColors = {
-  jersey: 0x1f5fbf,
-  jerseyAccent: 0xf2f2f2,
-  bib: 0x15161a,
-  skin: 0xd9a37e,
-  helmet: 0xf4f4f4,
-  frame: 0x1b1d22,
-  frameAccent: 0xd23c2a,
+  jersey: 0x1d4f9c,
+  jerseyAccent: 0xf3f3f3,
+  bib: 0x141518,
+  skin: 0xc08560,
+  helmet: 0xf5f5f5,
+  frame: 0x1a1c21,
+  frameAccent: 0xd33a26,
 };
 
-/** Cylindre unitaire (axe y, de 0 à 1) à étirer entre deux points. */
-function tube(r0: number, r1 = r0, seg = 8): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(r1, r0, 1, seg, 1).translate(0, 0.5, 0);
-}
-
 const UP = new THREE.Vector3(0, 1, 0);
-const tmp = new THREE.Vector3();
+const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/** Place un objet « tube » entre a et b. */
-function span(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3): void {
-  tmp.subVectors(b, a);
-  const l = tmp.length();
-  o.position.copy(a);
-  o.quaternion.setFromUnitVectors(UP, tmp.divideScalar(l || 1));
-  o.scale.set(1, l, 1);
-}
-
-/** Géométrie d'un tube fixe entre deux points (pour les fusions). */
-function staticTube(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 8): THREE.BufferGeometry {
-  const g = tube(r0, r1, seg);
-  const d = new THREE.Vector3().subVectors(b, a);
-  const m = new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), new THREE.Vector3(1, d.length(), 1));
-  return g.applyMatrix4(m);
-}
-
-function wheel(rim: THREE.Material, tire: THREE.Material, spokeMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const t = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.014, 0.014, 8, 40).rotateY(Math.PI / 2), tire);
-  const r = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.04, 0.012, 6, 40).rotateY(Math.PI / 2), rim);
-  const spokes: THREE.BufferGeometry[] = [];
-  const hub = new THREE.Vector3();
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const side = i % 2 ? 0.025 : -0.025;
-    spokes.push(staticTube(new THREE.Vector3(side, 0, 0), new THREE.Vector3(0, Math.cos(a) * (WHEEL_R - 0.05), Math.sin(a) * (WHEEL_R - 0.05)), 0.0018, 0.0018, 3));
+/** Couleur par sommet selon la position le long de l'axe (t de 0 à 1) et l'angle autour de l'axe. */
+function colorize(g: THREE.BufferGeometry, length: number, fn: (t: number, angle: number) => THREE.Color): THREE.BufferGeometry {
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const c = fn(p.getY(i) / length, Math.atan2(p.getZ(i), p.getX(i)));
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
   }
-  spokes.push(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10).rotateZ(Math.PI / 2).translate(hub.x, hub.y, hub.z));
-  const s = new THREE.Mesh(mergeGeometries(spokes)!, spokeMat);
-  g.add(t, r, s);
-  for (const m of [t, r, s]) m.castShadow = true;
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
+}
+
+/** Membre galbé : profil de rayons [t, r] le long de l'axe y (0 → longueur). */
+function limb(length: number, profile: [number, number][], seg = 12, sx = 1, sz = 1): THREE.BufferGeometry {
+  // Profil densifié : transitions de couleur nettes (sinon dégradés entre anneaux éloignés).
+  const dense: [number, number][] = [];
+  for (let i = 0; i < profile.length; i++) {
+    const [t0, r0] = profile[i];
+    dense.push([t0, r0]);
+    const nx = profile[i + 1];
+    if (!nx) continue;
+    const n = Math.floor((nx[0] - t0) / 0.03);
+    for (let k = 1; k < n; k++) {
+      const f = k / n;
+      dense.push([t0 + (nx[0] - t0) * f, r0 + (nx[1] - r0) * f]);
+    }
+  }
+  const pts = [new THREE.Vector2(0.0001, 0), ...dense.map(([t, r]) => new THREE.Vector2(r, t * length)), new THREE.Vector2(0.0001, length)];
+  const g = new THREE.LatheGeometry(pts, seg);
+  g.scale(sx, 1, sz);
+  return g;
+}
+
+/** Oriente un objet dont l'axe local +y va de a vers b. */
+function aim(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3): void {
+  o.position.copy(a);
+  o.quaternion.setFromUnitVectors(UP, new THREE.Vector3().subVectors(b, a).normalize());
+}
+
+/** Géométrie fixe orientée de a vers b. */
+function placed(g: THREE.BufferGeometry, a: THREE.Vector3, b: THREE.Vector3): THREE.BufferGeometry {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
+  return g.applyMatrix4(new THREE.Matrix4().compose(a, q, P(1, 1, 1)));
+}
+
+/** Tube effilé (cadre) de a vers b. */
+function tube(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 10, sx = 1): THREE.BufferGeometry {
+  const l = a.distanceTo(b);
+  const g = new THREE.CylinderGeometry(r1, r0, l, seg, 1).translate(0, l / 2, 0).scale(sx, 1, 1);
+  return placed(g, a, b);
+}
+
+/** Cinématique inverse à deux segments : position de l'articulation intermédiaire. */
+function ik2(root: THREE.Vector3, target: THREE.Vector3, l1: number, l2: number, bendHint: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  const d = new THREE.Vector3().subVectors(target, root);
+  const len = Math.min(Math.max(d.length(), Math.abs(l1 - l2) + 0.001), (l1 + l2) * 0.9995);
+  const u = d.normalize();
+  const cosA = (l1 * l1 + len * len - l2 * l2) / (2 * l1 * len);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const n = bendHint.clone().addScaledVector(u, -bendHint.dot(u)).normalize();
+  return out.copy(root).addScaledVector(u, l1 * cosA).addScaledVector(n, l1 * sinA);
+}
+
+function textTexture(text: string, color: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 512;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 64, 512);
+  g.translate(32, 256);
+  g.rotate(-Math.PI / 2);
+  g.fillStyle = color;
+  g.font = 'italic 800 44px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 0, 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export class Rider {
   readonly group = new THREE.Group();
-  private rear: THREE.Group;
-  private front: THREE.Group;
+  private rear = new THREE.Group();
+  private front = new THREE.Group();
   private crank = new THREE.Group();
-  private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; foot: THREE.Mesh; hip: THREE.Vector3; side: number }[] = [];
-  private torso = new THREE.Group();
+  private upper = new THREE.Group();
+  private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; hip: THREE.Vector3; side: number }[] = [];
   private angle = 0;
   private wheelAngle = 0;
 
   constructor(colors: RiderColors = DEFAULT_COLORS) {
-    const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    const frameMat = std(colors.frame, 0.35, 0.3);
-    const accentMat = std(colors.frameAccent, 0.4, 0.2);
-    const metal = std(0xb8bcc2, 0.3, 0.9);
-    const tireMat = std(0x111111, 0.9);
-    const jersey = std(colors.jersey, 0.75);
-    const jerseyAccent = std(colors.jerseyAccent, 0.75);
-    const bib = std(colors.bib, 0.7);
-    const skin = std(colors.skin, 0.65);
-    const helmet = std(colors.helmet, 0.35, 0.1);
-    const black = std(0x151515, 0.5);
+    const C = (hex: number) => new THREE.Color(hex);
+    const jersey = C(colors.jersey);
+    const accent = C(colors.jerseyAccent);
+    const bib = C(colors.bib);
+    const side = C(colors.jersey).multiplyScalar(0.45);
+    const skin = C(colors.skin);
+    const white = C(0xf2f2f2);
+    const black = C(0x141414);
+    const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 });
+    const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.05 });
 
-    // --- Vélo
-    const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    // ================= vélo
+    const frameMat = new THREE.MeshPhysicalMaterial({ color: colors.frame, roughness: 0.38, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 });
+    const accentMat = new THREE.MeshPhysicalMaterial({ color: colors.frameAccent, roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const alu = new THREE.MeshStandardMaterial({ color: 0xaeb3b9, roughness: 0.28, metalness: 0.9 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.4, metalness: 0.7 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.92 });
+    const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.32, metalness: 0.25 });
+    const seatCluster = P(0, 0.79, -0.2);
+    const headTop = P(0, 0.79, 0.37);
+    const headBottom = P(0, 0.62, 0.41);
     const rearAxle = P(0, WHEEL_R, -0.5);
     const frontAxle = P(0, WHEEL_R, 0.5);
-    const seatCluster = P(0, 0.8, -0.22);
-    const headTop = P(0, 0.8, 0.36);
-    const headBottom = P(0, 0.64, 0.4);
-    const frame: THREE.BufferGeometry[] = [
-      staticTube(seatCluster, headTop, 0.019),
-      staticTube(BB, headBottom, 0.026, 0.022),
-      staticTube(BB, seatCluster, 0.02),
-      staticTube(headBottom, headTop, 0.024),
+    const frameParts: THREE.BufferGeometry[] = [
+      tube(seatCluster, headTop, 0.019, 0.021),
+      tube(BB, headBottom, 0.03, 0.026, 12, 0.9),
+      tube(BB, seatCluster, 0.024, 0.019),
+      tube(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026, 0.023, 14),
+      new THREE.SphereGeometry(0.032, 12, 8).translate(BB.x, BB.y, BB.z).scale(1.5, 1, 1),
     ];
     for (const s of [-1, 1]) {
-      frame.push(staticTube(BB, P(0.06 * s, WHEEL_R, -0.5), 0.011));
-      frame.push(staticTube(seatCluster, P(0.06 * s, WHEEL_R, -0.5), 0.009));
-      frame.push(staticTube(headBottom, P(0.05 * s, WHEEL_R, 0.5), 0.012, 0.009));
+      frameParts.push(tube(BB.clone().add(P(0.03 * s, 0, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.014, 0.009));
+      frameParts.push(tube(seatCluster.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01, 0.008));
+      frameParts.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017, 0.009));
     }
-    const frameMesh = new THREE.Mesh(mergeGeometries(frame)!, frameMat);
-    const decal = new THREE.Mesh(staticTube(BB.clone().lerp(headBottom, 0.35), BB.clone().lerp(headBottom, 0.75), 0.0275, 0.0265), accentMat);
-    const cockpit = new THREE.Mesh(
-      mergeGeometries([
-        staticTube(P(0, 0.78, -0.24), P(0, 0.92, -0.27), 0.013), // tige de selle
-        staticTube(headTop, P(0, 0.86, 0.46), 0.015), // potence
-        staticTube(P(0.21, 0.86, 0.46), P(-0.21, 0.86, 0.46), 0.012), // cintre
-        staticTube(P(0.21, 0.86, 0.46), P(0.21, 0.88, 0.54), 0.014), // cocottes
-        staticTube(P(-0.21, 0.86, 0.46), P(-0.21, 0.88, 0.54), 0.014),
-        staticTube(P(0.21, 0.86, 0.46), P(0.21, 0.74, 0.5), 0.012), // drops
-        staticTube(P(-0.21, 0.86, 0.46), P(-0.21, 0.74, 0.5), 0.012),
-        new THREE.BoxGeometry(0.13, 0.04, 0.27).translate(0, 0.94, -0.27), // selle
-      ])!,
-      black,
+    const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
+    // Bandes de couleur et logo inventé sur le tube oblique.
+    const band = new THREE.Mesh(
+      mergeGeometries([tube(BB.clone().lerp(headBottom, 0.86), BB.clone().lerp(headBottom, 0.93), 0.0272, 0.0268, 12, 0.9), tube(seatCluster.clone().lerp(headTop, 0.82), seatCluster.clone().lerp(headTop, 0.9), 0.0212, 0.0213)])!,
+      accentMat,
     );
-    this.rear = wheel(metal, tireMat, metal);
-    this.rear.position.copy(rearAxle);
-    this.front = wheel(metal, tireMat, metal);
-    this.front.position.copy(frontAxle);
-    // Pédalier : plateau + manivelles + pédales (tournent ensemble autour de l'axe x).
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 28).rotateY(Math.PI / 2).translate(-0.06, 0, 0), metal);
-    const crankGeo = mergeGeometries([
-      new THREE.BoxGeometry(0.018, 0.035, CRANK + 0.03).translate(-0.085, 0, CRANK / 2),
-      new THREE.BoxGeometry(0.018, 0.035, CRANK + 0.03).translate(0.085, 0, -CRANK / 2),
-      new THREE.CylinderGeometry(0.014, 0.014, 0.19, 8).rotateZ(Math.PI / 2),
-    ])!;
-    this.crank.add(ring, new THREE.Mesh(crankGeo, black));
-    this.crank.position.copy(BB);
-    const chain = new THREE.Mesh(
-      mergeGeometries([staticTube(P(-0.06, BB.y + 0.1, BB.z), P(-0.06, WHEEL_R + 0.04, -0.5), 0.004), staticTube(P(-0.06, BB.y - 0.1, BB.z), P(-0.06, WHEEL_R - 0.04, -0.5), 0.004)])!,
-      metal,
+    const logo = new THREE.Mesh(
+      tube(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), 0.0305, 0.0265, 16, 0.9),
+      new THREE.MeshPhysicalMaterial({ map: textTexture('RIDERBIKE', '#ffffff'), color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: false }),
     );
-    this.group.add(frameMesh, decal, cockpit, this.rear, this.front, this.crank, chain);
+    (logo.material as THREE.MeshPhysicalMaterial).color.set(0xffffff);
+    // Fourche, potence, tige de selle, selle.
+    const seatTop = P(0, 0.925, -0.265);
+    const cockpitParts: THREE.BufferGeometry[] = [
+      tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
+      tube(headTop.clone().add(P(0, 0.02, 0)), P(0, 0.85, 0.48), 0.017, 0.016),
+    ];
+    const saddleShape = new THREE.Shape();
+    saddleShape.moveTo(0, 0.14);
+    saddleShape.bezierCurveTo(0.018, 0.14, 0.022, 0.06, 0.03, 0.0);
+    saddleShape.bezierCurveTo(0.05, -0.06, 0.07, -0.1, 0.065, -0.13);
+    saddleShape.lineTo(-0.065, -0.13);
+    saddleShape.bezierCurveTo(-0.07, -0.1, -0.05, -0.06, -0.03, 0.0);
+    saddleShape.bezierCurveTo(-0.022, 0.06, -0.018, 0.14, 0, 0.14);
+    const saddle = new THREE.ExtrudeGeometry(saddleShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 8 });
+    saddle.rotateX(-Math.PI / 2).translate(0, 0.935, -0.255);
+    cockpitParts.push(saddle);
+    // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
+    for (const s of [-1, 1]) {
+      const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.73, 0.57), P(0.215 * s, 0.72, 0.5)]);
+      cockpitParts.push(new THREE.TubeGeometry(path, 24, 0.0125, 8));
+      // Cocottes (poignées de frein).
+      cockpitParts.push(new THREE.BoxGeometry(0.03, 0.05, 0.075).translate(0.212 * s, 0.875, 0.575));
+      // Étrier de frein.
+    }
+    cockpitParts.push(new THREE.BoxGeometry(0.05, 0.03, 0.03).translate(0, frontAxle.y + WHEEL_R + 0.01, frontAxle.z - 0.06));
+    cockpitParts.push(new THREE.BoxGeometry(0.05, 0.03, 0.03).translate(0, rearAxle.y + WHEEL_R + 0.005, rearAxle.z + 0.07));
+    const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
+    // Bidon et porte-bidon.
+    const bottleBase = BB.clone().lerp(headBottom, 0.28).add(P(0, 0.035, -0.01));
+    const bottleTop = BB.clone().lerp(headBottom, 0.7).add(P(0, 0.045, -0.02));
+    const bottle = new THREE.Mesh(
+      mergeGeometries([limb(bottleBase.distanceTo(bottleTop), [[0, 0.034], [0.85, 0.035], [0.93, 0.02], [1, 0.012]], 14).applyMatrix4(new THREE.Matrix4().compose(bottleBase, new THREE.Quaternion().setFromUnitVectors(UP, bottleTop.clone().sub(bottleBase).normalize()), P(1, 1, 1)))])!,
+      new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.45 }),
+    );
 
-    // --- Cycliste
-    const hipY = 0.99;
-    const hipZ = -0.26;
-    const pelvis = P(0, hipY, hipZ);
-    const shoulders = P(0, 1.33, 0.16);
-    // Buste incliné : capsule du bassin aux épaules.
-    const torsoGeo = new THREE.CapsuleGeometry(0.15, 1, 6, 12);
-    const torsoMesh = new THREE.Mesh(torsoGeo, jersey);
-    const td = new THREE.Vector3().subVectors(shoulders, pelvis);
-    const tl = td.length();
-    torsoMesh.geometry = new THREE.CapsuleGeometry(0.15, tl - 0.1, 6, 12).scale(1.25, 1, 0.85);
-    torsoMesh.position.copy(pelvis).addScaledVector(td, 0.5);
-    torsoMesh.quaternion.setFromUnitVectors(UP, td.clone().normalize());
-    const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.152, tl * 0.25, 6, 12).scale(1.26, 1, 0.86), jerseyAccent);
-    stripe.position.copy(pelvis).addScaledVector(td, 0.62);
-    stripe.quaternion.copy(torsoMesh.quaternion);
-    const shorts = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8).scale(1.2, 0.8, 1.2), bib);
-    shorts.position.copy(pelvis).add(P(0, 0.02, 0));
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 8), skin);
-    neck.position.copy(shoulders).add(P(0, 0.08, 0.06));
-    neck.rotation.x = 0.9;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12).scale(0.9, 1, 1.05), skin);
-    head.position.copy(shoulders).add(P(0, 0.15, 0.14));
-    const helmetMesh = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 0.9, 1.3), helmet);
-    helmetMesh.position.copy(head.position).add(P(0, 0.02, -0.02));
-    helmetMesh.rotation.x = 0.25;
-    const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.03), black);
-    glasses.position.copy(head.position).add(P(0, 0.01, 0.1));
-    this.torso.add(torsoMesh, stripe, shorts, neck, head, helmetMesh, glasses);
-    // Bras : épaule → coude → main sur les cocottes.
-    for (const s of [-1, 1]) {
-      const sh = P(0.17 * s, shoulders.y - 0.03, shoulders.z);
-      const hand = P(0.21 * s, 0.9, 0.52);
-      const elbow = sh.clone().lerp(hand, 0.5).add(P(0.04 * s, -0.04, -0.06));
-      const upper = new THREE.Mesh(tube(0.05, 0.045), jersey);
-      span(upper, sh, elbow);
-      const fore = new THREE.Mesh(tube(0.04, 0.035), skin);
-      span(fore, elbow, hand);
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), black);
-      glove.position.copy(hand);
-      this.torso.add(upper, fore, glove);
+    // Roues : jante haute carbone, pneu, rayons, moyeu.
+    const rimProfile = [P(0.3, -0.011, 0), P(0.318, -0.0125, 0), P(0.334, -0.011, 0), P(0.334, 0.011, 0), P(0.318, 0.0125, 0), P(0.3, 0.011, 0)].map((v) => new THREE.Vector2(v.x, v.y));
+    const makeWheel = (g: THREE.Group, withCassette: boolean) => {
+      const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.0125, 0.0135, 10, 56).rotateY(Math.PI / 2), rubber);
+      const spokes: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const side = i % 2 ? 0.028 : -0.028;
+        spokes.push(tube(P(side, 0, 0), P(0, Math.cos(a) * 0.302, Math.sin(a) * 0.302), 0.0016, 0.0016, 3));
+      }
+      spokes.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 12).rotateZ(Math.PI / 2));
+      if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
+      const sp = new THREE.Mesh(mergeGeometries(spokes)!, alu);
+      g.add(rim, tire, sp);
+    };
+    makeWheel(this.rear, true);
+    makeWheel(this.front, false);
+    this.rear.position.copy(rearAxle);
+    this.front.position.copy(frontAxle);
+    // Dérailleur arrière (fixe) et chaîne.
+    const drivetrain = new THREE.Mesh(
+      mergeGeometries([
+        new THREE.BoxGeometry(0.012, 0.075, 0.03).translate(-0.065, WHEEL_R - 0.07, -0.49),
+        new THREE.CylinderGeometry(0.014, 0.014, 0.01, 10).rotateZ(Math.PI / 2).translate(-0.065, WHEEL_R - 0.11, -0.48),
+        tube(P(-0.055, BB.y + 0.105, BB.z), P(-0.05, WHEEL_R + 0.045, -0.5), 0.004),
+        tube(P(-0.055, BB.y - 0.105, BB.z), P(-0.062, WHEEL_R - 0.11, -0.48), 0.004),
+      ])!,
+      darkMetal,
+    );
+    // Pédalier (tourne) : deux plateaux, manivelles.
+    const crankParts = [
+      new THREE.TorusGeometry(0.105, 0.006, 6, 40).rotateY(Math.PI / 2).translate(-0.055, 0, 0),
+      new THREE.TorusGeometry(0.075, 0.006, 6, 32).rotateY(Math.PI / 2).translate(-0.047, 0, 0),
+      new THREE.CylinderGeometry(0.06, 0.06, 0.008, 5).rotateZ(Math.PI / 2).translate(-0.052, 0, 0),
+      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(-0.088, 0, CRANK / 2),
+      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(0.088, 0, -CRANK / 2),
+      new THREE.CylinderGeometry(0.013, 0.013, 0.19, 8).rotateZ(Math.PI / 2),
+    ];
+    this.crank.add(new THREE.Mesh(mergeGeometries(crankParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, darkMetal));
+    this.crank.position.copy(BB);
+    this.group.add(frame, band, logo, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
+
+    // ================= cycliste
+    const pelvis = P(0, 0.985, -0.25);
+    const neckBase = P(0, 1.35, 0.15);
+    const torsoLen = pelvis.distanceTo(neckBase);
+    const torso = colorize(
+      limb(torsoLen, [[0, 0.13], [0.12, 0.15], [0.3, 0.13], [0.55, 0.15], [0.78, 0.16], [0.9, 0.14], [0.97, 0.09], [1, 0.05]], 20, 1.22, 0.8),
+      torsoLen,
+      (t, a) => {
+        if (t < 0.17) return bib;
+        if (t > 0.94) return accent; // col
+        if (Math.abs(Math.cos(a)) > 0.96 && t > 0.2) return side; // panneaux latéraux
+        if (t > 0.42 && t < 0.5) return accent; // bande
+        return jersey;
+      },
+    );
+    const torsoMesh = new THREE.Mesh(torso, body);
+    aim(torsoMesh, pelvis, neckBase);
+    // Fessier / cuissard.
+    const seat = new THREE.Mesh(colorize(new THREE.SphereGeometry(0.15, 16, 10).scale(1.2, 0.75, 1.15), 1, () => bib), body);
+    seat.position.copy(pelvis).add(P(0, -0.005, -0.015));
+    // Cou et tête.
+    const headC = neckBase.clone().add(P(0, 0.16, 0.115));
+    const neck = new THREE.Mesh(colorize(limb(0.13, [[0, 0.06], [1, 0.05]], 12), 0.13, () => skin), body);
+    aim(neck, neckBase.clone().add(P(0, -0.01, -0.02)), headC.clone().add(P(0, -0.04, -0.03)));
+    const head = new THREE.Mesh(colorize(new THREE.SphereGeometry(0.1, 20, 14).scale(0.84, 1, 1.02), 1, () => skin), body);
+    head.position.copy(headC);
+    // Casque : coque avec aérations sombres, allongée vers l'arrière.
+    const helmetGeo = new THREE.SphereGeometry(0.128, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.92, 0.88, 1.28);
+    colorize(helmetGeo, 1, () => white);
+    {
+      const p = helmetGeo.attributes.position as THREE.BufferAttribute;
+      const col = helmetGeo.attributes.color as THREE.BufferAttribute;
+      const h = C(colors.helmet);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const y = p.getY(i);
+        const z = p.getZ(i);
+        const vent = y > 0.03 && Math.abs(x) < 0.08 && (Math.abs(x) % 0.04 < 0.014) && z > -0.12 && z < 0.11;
+        const c = vent ? black : y < 0.012 ? C(0x2a2a2a) : h;
+        col.setXYZ(i, c.r, c.g, c.b);
+      }
     }
-    this.group.add(this.torso);
-    // Jambes (mises à jour à chaque image).
+    const helmet = new THREE.Mesh(helmetGeo, shiny);
+    helmet.position.copy(headC).add(P(0, 0.025, -0.01));
+    helmet.rotation.x = 0.32;
+    const glasses = new THREE.Mesh(
+      new THREE.TorusGeometry(0.093, 0.016, 6, 24, Math.PI * 0.85).rotateX(Math.PI / 2).rotateY(Math.PI * 0.075).scale(1, 0.55, 1.05),
+      new THREE.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.08, metalness: 0.6 }),
+    );
+    glasses.position.copy(headC).add(P(0, 0.012, 0.0));
+    glasses.rotation.y = 0;
+    this.upper.add(torsoMesh, seat, neck, head, helmet, glasses);
+    // Bras : épaule → coude (IK) → main sur la cocotte.
     for (const s of [-1, 1]) {
-      const thigh = new THREE.Mesh(tube(0.075, 0.055), bib);
-      const shin = new THREE.Mesh(tube(0.05, 0.035), skin);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.24), std(0xeeeeee, 0.5));
-      this.group.add(thigh, shin, foot);
-      this.legs.push({ thigh, shin, foot, hip: P(0.09 * s, hipY, hipZ), side: s });
+      const sh = P(0.175 * s, neckBase.y - 0.045, neckBase.z - 0.02);
+      const hand = P(0.212 * s, 0.9, 0.57);
+      const elbow = ik2(sh, hand, UPPER_ARM, FOREARM, P(0.5 * s, -0.6, -0.6), new THREE.Vector3());
+      const up = new THREE.Mesh(
+        colorize(limb(UPPER_ARM, [[0, 0.058], [0.25, 0.055], [0.5, 0.05], [0.8, 0.042], [1, 0.038]], 12), UPPER_ARM, (t) => (t < 0.5 ? jersey : t < 0.56 ? accent : skin)),
+        body,
+      );
+      aim(up, sh, elbow);
+      const fore = new THREE.Mesh(colorize(limb(FOREARM, [[0, 0.037], [0.3, 0.04], [0.85, 0.03], [1, 0.028]], 12), FOREARM, (t) => (t > 0.9 ? black : skin)), body);
+      aim(fore, elbow, hand);
+      const glove = new THREE.Mesh(colorize(new THREE.SphereGeometry(0.042, 10, 8).scale(0.85, 0.75, 1.25), 1, () => black), body);
+      glove.position.copy(hand).add(P(0, 0.005, 0.01));
+      const shoulder = new THREE.Mesh(colorize(new THREE.SphereGeometry(0.062, 12, 8), 1, () => jersey), body);
+      shoulder.position.copy(sh);
+      this.upper.add(up, fore, glove, shoulder);
+    }
+    this.group.add(this.upper);
+    // Jambes (mises à jour à chaque image).
+    const shoeGeo = colorize(new THREE.SphereGeometry(1, 16, 10).scale(0.046, 0.042, 0.135), 1, (t) => (t < -0.022 ? black : white));
+    shoeGeo.translate(0, 0, 0.035);
+    for (const s of [-1, 1]) {
+      const thigh = new THREE.Mesh(
+        colorize(limb(THIGH, [[0, 0.088], [0.2, 0.094], [0.45, 0.088], [0.75, 0.07], [0.88, 0.06], [1, 0.054]], 14), THIGH, (t) => (t < 0.74 ? bib : t < 0.8 ? accent : skin)),
+        body,
+      );
+      const shin = new THREE.Mesh(colorize(limb(SHIN, [[0, 0.052], [0.25, 0.058], [0.45, 0.05], [0.78, 0.034], [1, 0.032]], 12), SHIN, (t) => (t > 0.78 ? white : skin)), body);
+      const shoe = new THREE.Mesh(shoeGeo, body);
+      this.group.add(thigh, shin, shoe);
+      this.legs.push({ thigh, shin, shoe, hip: P(0.088 * s, pelvis.y + 0.005, pelvis.z + 0.01), side: s });
     }
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
@@ -216,32 +357,25 @@ export class Rider {
     this.crank.rotation.x = this.angle;
     const knee = new THREE.Vector3();
     const ankle = new THREE.Vector3();
+    const hint = P(0, 0.3, 1);
     for (const leg of this.legs) {
-      // Pédale droite (côté −x) à l'angle a, gauche à a + π.
       const a = this.angle + (leg.side < 0 ? 0 : Math.PI);
-      const pedal = new THREE.Vector3(0.12 * leg.side, BB.y - Math.sin(a) * CRANK, BB.z + Math.cos(a) * CRANK);
-      ankle.copy(pedal).add(new THREE.Vector3(0, 0.07, -0.05));
-      // IK à deux segments dans le plan vertical, genou vers l'avant.
+      const pedal = P(0.118 * leg.side, BB.y - Math.sin(a) * CRANK, BB.z + Math.cos(a) * CRANK);
+      // Cheville : le talon descend en bas du coup de pédale (cheville souple).
+      const pitch = -0.25 + Math.sin(a + 0.6) * 0.18;
+      ankle.copy(pedal).add(P(0, 0.075 * Math.cos(pitch), -0.075 * Math.sin(-pitch) - 0.045));
       const hip = leg.hip;
-      const d = new THREE.Vector3().subVectors(ankle, hip);
-      const len = Math.min(d.length(), (THIGH + SHIN) * 0.999);
-      const u = d.normalize();
-      const cosA = (THIGH * THIGH + len * len - SHIN * SHIN) / (2 * THIGH * len);
-      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-      // Perpendiculaire à u dans le plan (y, z), orientée vers l'avant (+z).
-      let ny = -u.z;
-      let nz = u.y;
-      if (nz < 0) {
-        ny = -ny;
-        nz = -nz;
-      }
-      knee.set(hip.x, hip.y + THIGH * (u.y * cosA + ny * sinA), hip.z + THIGH * (u.z * cosA + nz * sinA));
-      ankle.copy(hip).addScaledVector(u, len);
-      span(leg.thigh, hip, knee);
-      span(leg.shin, knee, ankle);
-      leg.foot.position.copy(pedal).add(new THREE.Vector3(0, 0.03, 0.02));
+      ik2(hip, ankle, THIGH, SHIN, hint, knee);
+      // Jambe : du genou à la cheville (longueur réelle, la cheville est rapprochée si besoin).
+      const d = new THREE.Vector3().subVectors(ankle, knee);
+      ankle.copy(knee).addScaledVector(d.normalize(), SHIN);
+      aim(leg.thigh, hip, knee);
+      aim(leg.shin, knee, ankle);
+      leg.shoe.position.copy(pedal).add(P(0, 0.035, 0));
+      leg.shoe.rotation.set(pitch, 0, 0);
     }
-    // Léger balancement du buste avec le pédalage.
-    this.torso.rotation.z = Math.sin(this.angle * 2) * 0.012;
+    // Légers mouvements du haut du corps avec le pédalage.
+    this.upper.rotation.z = Math.sin(this.angle * 2) * 0.01;
+    this.upper.position.y = Math.abs(Math.sin(this.angle)) * 0.004;
   }
 }

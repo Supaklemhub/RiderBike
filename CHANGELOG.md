@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.3.1 — 2026-12-12 (fluidité et cycliste)
+- Mouvement fluide : position recalculée à chaque image (avant : 10 fois par seconde) et direction continue dans les virages ; fin des petits sauts gauche-droite.
+- Caméra : suit le cycliste sans retard ; bouton « 🎥 Vue » (derrière, côté, face, haute) ; jamais sous le talus.
+- Cycliste refait : corps galbé, maillot à bandes, cuissard, gants, chaussettes, casque à aérations, lunettes, chaussures orientées selon le pédalage, léger balancement.
+- Vélo détaillé : cadre laqué, cintre courbe, cocottes, roues à jante haute et rayons, cassette, dérailleur, chaîne, plateaux.
+- Éclairage : reflets du ciel atténués (couleurs moins délavées).
+
 ## 0.3.0 — 2026-12-12 (lot 2, première partie : monde 3D et cycliste)
 - Onglet « Monde 3D » : on roule dans le décor, en balade libre ou pendant une séance ERG (« Démarrer dans le monde 3D »).
 - Boucle générée de 11,4 km, 132 m de dénivelé, pentes jusqu'à 7 %.

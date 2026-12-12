@@ -335,6 +335,8 @@ export class World {
     const skyScene = new THREE.Scene();
     skyScene.add(sky);
     this.scene.environment = pmrem.fromScene(skyScene, 0, 0.1, 1000).texture;
+    // Le ciel calculé est très lumineux : reflets atténués, sinon tout paraît délavé.
+    this.scene.environmentIntensity = 0.35;
     sky.material.fog = false;
     this.scene.add(sky);
     try {
@@ -342,6 +344,7 @@ export class World {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       this.scene.environment = pmrem.fromEquirectangular(hdr).texture;
       this.scene.background = hdr;
+      this.scene.environmentIntensity = 0.8;
       this.scene.backgroundIntensity = 0.95;
       this.scene.remove(sky);
       this.envSource = 'HDRI Poly Haven';
@@ -721,13 +724,34 @@ export class World {
   }
 
   treeCount = 0;
+  /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute. */
+  view = 0;
+
+  nextView(): void {
+    this.view = (this.view + 1) % 4;
+    this.camInit = false;
+  }
   private sunOffset = new THREE.Vector3();
   heightAt: (x: number, z: number) => number = () => 0;
+
+  /** Distance affichée : avance à chaque image et rejoint en douceur la distance calculée (10 fois par seconde). */
+  private shown = NaN;
 
   private place(dt: number): void {
     const st = this.state();
     const c = this.course;
-    c.at(st.distance, this.pt);
+    if (Number.isNaN(this.shown) || dt === 0) this.shown = st.distance;
+    else {
+      this.shown += (st.speedKmh / 3.6) * dt;
+      let err = st.distance - this.shown;
+      if (err > c.length / 2) err -= c.length;
+      if (err < -c.length / 2) err += c.length;
+      if (Math.abs(err) > 30) this.shown = st.distance;
+      else this.shown += err * Math.min(1, dt * 1.5);
+      this.shown = ((this.shown % c.length) + c.length) % c.length;
+    }
+    const dist = this.shown;
+    c.at(dist, this.pt);
     const rx = -this.pt.dz;
     const rz = this.pt.dx;
     const r = this.rider.group;
@@ -737,10 +761,34 @@ export class World {
     r.rotation.x = -Math.atan(this.pt.grade / 100);
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.
-    const back = c.at(st.distance - 5.5);
-    const ahead = c.at(st.distance + 8);
-    const wantPos = new THREE.Vector3(back.x + rx * (LANE - 0.3), Math.max(back.y, this.pt.y) + 2.0, back.z + rz * (LANE - 0.3));
-    const wantLook = new THREE.Vector3(ahead.x + rx * LANE, ahead.y + 1.0, ahead.z + rz * LANE);
+    const back = c.at(dist - 5.5);
+    const ahead = c.at(dist + 8);
+    let wantPos: THREE.Vector3;
+    let wantLook: THREE.Vector3;
+    const rp = r.position;
+    if (this.view === 1) {
+      // De côté (côté droit, transmission visible).
+      wantPos = new THREE.Vector3(rp.x + rx * 3.2 + this.pt.dx * 0.6, rp.y + 1.1, rp.z + rz * 3.2 + this.pt.dz * 0.6);
+      wantLook = new THREE.Vector3(rp.x, rp.y + 0.75, rp.z);
+    } else if (this.view === 2) {
+      // De face, trois quarts.
+      wantPos = new THREE.Vector3(rp.x + this.pt.dx * 3.6 + rx * 1.2, rp.y + 1.35, rp.z + this.pt.dz * 3.6 + rz * 1.2);
+      wantLook = new THREE.Vector3(rp.x, rp.y + 0.9, rp.z);
+    } else if (this.view === 3) {
+      // Vue haute, loin derrière.
+      const far = c.at(dist - 22);
+      wantPos = new THREE.Vector3(far.x + rx * LANE, far.y + 11, far.z + rz * LANE);
+      wantLook = new THREE.Vector3(ahead.x + rx * LANE, ahead.y, ahead.z + rz * LANE);
+    } else {
+      wantPos = new THREE.Vector3(back.x + rx * (LANE - 0.3), Math.max(back.y, this.pt.y) + 2.0, back.z + rz * (LANE - 0.3));
+      wantLook = new THREE.Vector3(ahead.x + rx * LANE, ahead.y + 1.0, ahead.z + rz * LANE);
+    }
+    // Jamais sous le terrain (talus, vue de côté).
+    wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.8);
+    // Lissage des décalages par rapport au cycliste (pas des positions absolues) :
+    // la caméra suit sans retard et sans à-coups.
+    wantPos.sub(rp);
+    wantLook.sub(rp);
     if (!this.camInit || dt === 0) {
       this.camPos.copy(wantPos);
       this.camLook.copy(wantLook);
@@ -750,8 +798,8 @@ export class World {
       this.camPos.lerp(wantPos, k);
       this.camLook.lerp(wantLook, k);
     }
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this.camera.position.copy(this.camPos).add(rp);
+    this.camera.lookAt(wantLook.copy(this.camLook).add(rp));
     // L'ombre suit le cycliste.
     this.sun.target.position.copy(r.position);
     this.sun.position.copy(r.position).add(this.sunOffset);

@@ -48,5 +48,5 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
-- Mesures d'i/s sur l'iPad 9 avec le monde 0.3.0 (≈ 550 k triangles, ~90 appels de rendu en moyenne).
+- Mesures d'i/s sur l'iPad 9 avec le monde 0.3.1 (≈ 550 k triangles, ~90 appels de rendu en moyenne).
 - Ressenti de la pente sur le D100 (difficulté, décalage des braquets).
