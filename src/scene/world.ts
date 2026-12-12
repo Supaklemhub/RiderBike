@@ -40,7 +40,7 @@ function groundTexture(): THREE.CanvasTexture {
     for (let y = 0; y < s; y++) {
       for (let x = 0; x < s; x++) {
         const n = fbm(x / 20, y / 20, 3) * 0.5 + rnd() * 0.5;
-        const v = 120 + n * 80;
+        const v = 100 + n * 70;
         const i = (y * s + x) * 4;
         img.data[i] = v * 0.97;
         img.data[i + 1] = v;
@@ -77,6 +77,67 @@ function asphaltTexture(): THREE.CanvasTexture {
   });
 }
 
+
+/** Touffe d'herbe (et fleurs) : brins dessinés sur fond transparent. */
+function grassTexture(flowers: boolean): THREE.CanvasTexture {
+  const rnd = mulberry32(flowers ? 23 : 17);
+  const t = canvasTexture(128, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const x = s * (0.08 + rnd() * 0.84);
+      const h = s * (0.35 + rnd() * 0.6);
+      const lean = (rnd() - 0.5) * s * 0.35;
+      const g = 120 + rnd() * 90;
+      ctx.strokeStyle = `rgb(${g * 0.75},${g},${g * 0.55})`;
+      ctx.lineWidth = 1.5 + rnd() * 2;
+      ctx.beginPath();
+      ctx.moveTo(x, s);
+      ctx.quadraticCurveTo(x + lean * 0.3, s - h * 0.6, x + lean, s - h);
+      ctx.stroke();
+    }
+    if (flowers) {
+      const cols = ['#ffffff', '#f4d23c', '#b48be0', '#e9504a'];
+      for (let i = 0; i < 14; i++) {
+        ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        ctx.beginPath();
+        ctx.arc(s * (0.1 + rnd() * 0.8), s * (0.15 + rnd() * 0.45), 3 + rnd() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** Trois plans croisés, normales vers le haut (éclairés comme le sol). */
+function grassGeometry(): THREE.BufferGeometry {
+  const parts = [0, 1, 2].map((k) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.2, 0).rotateY((k * Math.PI) / 3));
+  const g = mergeGeometries(parts)!;
+  const nrm = g.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
+  return g;
+}
+
+/** Paille enroulée. */
+function baleTexture(): THREE.CanvasTexture {
+  const rnd = mulberry32(31);
+  return canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = '#c8a95c';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 500; i++) {
+      const g = 150 + rnd() * 80;
+      ctx.strokeStyle = `rgba(${g},${g * 0.83},${g * 0.45},0.7)`;
+      ctx.lineWidth = 1;
+      const x = rnd() * s;
+      const y = rnd() * s;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (rnd() - 0.5) * 6, y + 6 + rnd() * 10);
+      ctx.stroke();
+    }
+  });
+}
+
 // ------------------------------------------------------------------ végétation et objets
 
 function paint(g: THREE.BufferGeometry, color: THREE.Color, vary: number, rnd: () => number): THREE.BufferGeometry {
@@ -103,49 +164,102 @@ function jitter(g: THREE.BufferGeometry, amount: number, rnd: () => number): THR
   return g;
 }
 
+/**
+ * Normales « de volume » : orientées depuis le centre du feuillage (un peu vers le haut).
+ * Le houppier paraît rond et doux au lieu de montrer ses facettes.
+ */
+function soft(g: THREE.BufferGeometry, center: THREE.Vector3, up = 0.35): THREE.BufferGeometry {
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const nrm = new Float32Array(p.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z).normalize();
+    v.y += up;
+    v.normalize();
+    nrm.set([v.x, v.y, v.z], i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  return g;
+}
+
+/** Tronc lisse. */
+function trunk(r0: number, r1: number, h: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r1, r0, h, 6, 1).translate(0, h / 2, 0);
+  g.computeVertexNormals();
+  return paint(g.toNonIndexed(), bark, 0.2, rnd);
+}
+
+/** Feuillage bosselé : la couleur varie (clair au soleil en haut, sombre dessous). */
+function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(r, detail);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const k = 1 + (valueNoise(x * 1.7 + cx * 3, y * 1.7 + z * 1.3 + cz) - 0.5) * 0.45;
+    p.setXYZ(i, x * k, y * k * sy, z * k);
+  }
+  g.translate(cx, cy, cz);
+  const ng = g.toNonIndexed();
+  const q = ng.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(q.count * 3);
+  for (let i = 0; i < q.count; i++) {
+    const t = (q.getY(i) - cy) / (r * sy); // -1 bas, +1 haut
+    const k = (0.72 + (t + 1) * 0.2) * (1 + (rnd() - 0.5) * 0.22);
+    col.set([green.r * k * (1 + t * 0.05), green.g * k, green.b * k * (1 - t * 0.08)], i * 3);
+  }
+  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return soft(ng, new THREE.Vector3(cx, cy - r * 0.3, cz));
+}
+
 type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher';
 
 function objectGeometry(kind: Kind, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
   const parts: THREE.BufferGeometry[] = [];
   const bark = new THREE.Color(0x4a3526);
-  const N = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
   if (kind === 'pin') {
-    parts.push(paint(N(new THREE.CylinderGeometry(0.12, 0.28, 7, 5).translate(0, 3.5, 0)), bark, 0.2, rnd));
-    const green = new THREE.Color(0x24492b);
+    parts.push(trunk(0.28, 0.12, 7.5, rnd, bark));
+    const green = new THREE.Color(0x26492c);
     for (let i = 0; i < 5; i++) {
-      const r = 2.4 - i * 0.42;
-      const cone = new THREE.ConeGeometry(r, 2.8, 7, 1, true).translate(0, 3 + i * 1.45, 0);
-      parts.push(paint(N(jitter(cone, 0.3, rnd)), green, 0.4, rnd));
+      const r = 2.5 - i * 0.44;
+      const y0 = 2.8 + i * 1.45;
+      const cone = new THREE.ConeGeometry(r, 2.9, 9, 2, true);
+      const p = cone.attributes.position as THREE.BufferAttribute;
+      for (let v = 0; v < p.count; v++) {
+        const k = 1 + (rnd() - 0.5) * 0.3;
+        p.setXYZ(v, p.getX(v) * k, p.getY(v) + (p.getY(v) < 0 ? (rnd() - 0.6) * 0.5 : 0), p.getZ(v) * k);
+      }
+      cone.translate(0, y0 + 1.45, 0);
+      const ng = paint(cone.toNonIndexed(), green, 0.35, rnd);
+      parts.push(soft(ng, new THREE.Vector3(0, y0, 0), 0.6));
     }
   } else if (kind === 'cypres') {
-    parts.push(paint(N(new THREE.CylinderGeometry(0.1, 0.18, 2, 5).translate(0, 1, 0)), bark, 0.2, rnd));
-    const g = new THREE.SphereGeometry(1, 7, 6).scale(1.1, 4.6, 1.1).translate(0, 5.2, 0);
-    parts.push(paint(N(jitter(g, 0.18, rnd)), new THREE.Color(0x26402a), 0.35, rnd));
+    parts.push(trunk(0.18, 0.1, 2, rnd, bark));
+    parts.push(crown(1, 1, 0, 5.2, 0, 4.4, new THREE.Color(0x27432b), rnd));
   } else if (kind === 'feuillu') {
-    parts.push(paint(N(new THREE.CylinderGeometry(0.16, 0.32, 4.4, 6).translate(0, 2.2, 0)), bark, 0.2, rnd));
-    parts.push(paint(N(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 4).rotateZ(0.7).translate(0.7, 4.2, 0)), bark, 0.2, rnd));
-    parts.push(paint(N(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 4).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5)), bark, 0.2, rnd));
-    const green = new THREE.Color(0x45662d);
-    for (let i = 0; i < 4; i++) {
-      const blob = jitter(new THREE.IcosahedronGeometry(1.6 + rnd() * 0.9, 1), 0.35, rnd);
-      blob.translate((rnd() - 0.5) * 2.6, 5.2 + rnd() * 2.2, (rnd() - 0.5) * 2.6);
-      parts.push(paint(N(blob), green, 0.45, rnd));
+    parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
+    parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd));
+    parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd));
+    const tones = [0x43652b, 0x4d7031, 0x3b5a27];
+    const green = new THREE.Color(tones[seed % tones.length]);
+    parts.push(crown(2.6, 1, 0, 6.6, 0, 0.85, green, rnd));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + rnd();
+      parts.push(crown(1.5 + rnd() * 0.6, 1, Math.cos(a) * 1.9, 5.6 + rnd() * 1.6, Math.sin(a) * 1.9, 0.85, green, rnd));
     }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
     for (let i = 0; i < 3; i++) {
-      const blob = jitter(new THREE.IcosahedronGeometry(0.7 + rnd() * 0.5, 0), 0.4, rnd);
-      blob.translate((rnd() - 0.5) * 1.4, 0.5 + rnd() * 0.3, (rnd() - 0.5) * 1.4);
-      parts.push(paint(N(blob), green, 0.4, rnd));
+      parts.push(crown(0.7 + rnd() * 0.4, 1, (rnd() - 0.5) * 1.4, 0.55 + rnd() * 0.3, (rnd() - 0.5) * 1.4, 0.8, green, rnd));
     }
   } else {
-    const g = jitter(new THREE.DodecahedronGeometry(1, 0), 0.5, rnd).scale(1.2, 0.7, 1).translate(0, 0.2, 0);
-    parts.push(paint(N(g), new THREE.Color(0x8a8780), 0.3, rnd));
+    const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.35, rnd).scale(1.2, 0.7, 1).translate(0, 0.2, 0);
+    g.computeVertexNormals();
+    parts.push(paint(g.toNonIndexed(), new THREE.Color(0x8a8780), 0.3, rnd));
   }
-  const g = mergeGeometries(parts)!;
-  g.computeVertexNormals();
-  return g;
+  return mergeGeometries(parts)!;
 }
 
 /** Arbre lointain très simple (quelques triangles). */
@@ -163,7 +277,7 @@ function houseGeometries(): { walls: THREE.BufferGeometry; roof: THREE.BufferGeo
   const w = 9;
   const d = 7;
   const hgt = 5.2;
-  const walls: THREE.BufferGeometry[] = [paint(new THREE.BoxGeometry(w, hgt, d).translate(0, hgt / 2 - 0.5, 0).toNonIndexed(), new THREE.Color(1, 1, 1), 0.04, rnd)];
+  const walls: THREE.BufferGeometry[] = [paint(new THREE.BoxGeometry(w, hgt + 3, d).translate(0, (hgt + 3) / 2 - 3.5, 0).toNonIndexed(), new THREE.Color(1, 1, 1), 0.04, rnd)];
   const dark = new THREE.Color(0.12, 0.13, 0.15);
   for (const z of [-d / 2 - 0.02, d / 2 + 0.02]) {
     for (const x of [-2.6, 0, 2.6]) {
@@ -367,82 +481,40 @@ export class World {
       this.sun.shadow.normalBias = 0.4;
     }
 
-    // ---------------- route et accotements
+    // ---------------- route
     await step(12, 'Construction de la route');
     this.index = new RoadIndex(c);
     const n = c.n;
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    const bankPos: number[] = [];
-    const bankCol: number[] = [];
-    const bankUv: number[] = [];
-    const bankIdx: number[] = [];
-    const prof: [number, number][] = [
-      [ROAD_WIDTH / 2, -0.03],
-      [ROAD_WIDTH / 2 + 1.2, -0.1],
-      [ROAD_WIDTH / 2 + 4, -0.6],
-      [ROAD_WIDTH / 2 + 14, -BANK_DROP],
-    ];
-    const cols = prof.length * 2;
-    for (let k = 0; k <= n; k++) {
-      const i = k % n;
-      c.at(i * c.ds, this.pt);
-      const rx = -this.pt.dz;
-      const rz = this.pt.dx;
-      const y = c.y[i];
-      const along = k * c.ds;
-      pos.push(c.x[i] - rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] - rz * (ROAD_WIDTH / 2), c.x[i] + rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] + rz * (ROAD_WIDTH / 2));
-      uv.push(0, along / 12, 1, along / 12);
-      if (k < n) {
-        const b = k * 2;
-        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-      }
-      for (const s of [-1, 1]) {
-        prof.forEach(([w, dy], j) => {
-          bankPos.push(c.x[i] + rx * w * s, y + dy, c.z[i] + rz * w * s);
-          // Bande stabilisée claire, puis herbe.
-          const g = j === 1 ? [0.66, 0.63, 0.55] : [0.44, 0.56, 0.27];
-          bankCol.push(...g);
-          bankUv.push((w * s) / 14, along / 14);
-        });
-      }
-      if (k < n) {
-        const b = k * cols;
-        for (let side = 0; side < 2; side++) {
-          for (let j = 0; j < prof.length - 1; j++) {
-            const a = b + side * prof.length + j;
-            const d = a + cols;
-            if (side === 0) bankIdx.push(a, d, a + 1, a + 1, d, d + 1);
-            else bankIdx.push(a, a + 1, d, d, a + 1, d + 1);
-          }
+    {
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      for (let k = 0; k <= n; k++) {
+        const i = k % n;
+        c.at(i * c.ds, this.pt);
+        const rx = -this.pt.dz;
+        const rz = this.pt.dx;
+        const y = c.y[i];
+        const along = k * c.ds;
+        pos.push(c.x[i] - rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] - rz * (ROAD_WIDTH / 2), c.x[i] + rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] + rz * (ROAD_WIDTH / 2));
+        uv.push(0, along / 12, 1, along / 12);
+        if (k < n) {
+          const b = k * 2;
+          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
         }
       }
+      const roadGeo = new THREE.BufferGeometry();
+      roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      roadGeo.setIndex(idx);
+      roadGeo.computeVertexNormals();
+      const road = new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x84878c, roughness: 0.93, metalness: 0 }));
+      road.receiveShadow = true;
+      this.scene.add(road);
     }
-    const roadGeo = new THREE.BufferGeometry();
-    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    roadGeo.setIndex(idx);
-    roadGeo.computeVertexNormals();
-    const asphalt = asphaltTexture();
-    const road = new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({ map: asphalt, color: 0x84878c, roughness: 0.93, metalness: 0 }));
-    road.receiveShadow = true;
-    this.scene.add(road);
-    const ground = groundTexture();
-    ground.repeat.set(1, 1);
-    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
-    const bankGeo = new THREE.BufferGeometry();
-    bankGeo.setAttribute('position', new THREE.Float32BufferAttribute(bankPos, 3));
-    bankGeo.setAttribute('color', new THREE.Float32BufferAttribute(bankCol, 3));
-    bankGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bankUv, 2));
-    bankGeo.setIndex(bankIdx);
-    bankGeo.computeVertexNormals();
-    const banks = new THREE.Mesh(bankGeo, groundMat);
-    banks.receiveShadow = true;
-    this.scene.add(banks);
 
-    // ---------------- relief, champs et forêts
-    await step(25, 'Construction du relief');
+    // ---------------- relief : une seule fonction de hauteur pour le sol, les accotements et les objets
+    await step(18, 'Construction du relief');
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
@@ -458,22 +530,59 @@ export class World {
     const sizeZ = maxZ - minZ + 2 * margin;
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
-    const segX = Math.round(q.terrainSegments * (sizeX / Math.max(sizeX, sizeZ)) * 1.4);
-    const segZ = Math.round(q.terrainSegments * (sizeZ / Math.max(sizeX, sizeZ)) * 1.4);
-    const cell = Math.max(sizeX / segX, sizeZ / segZ);
-    const forest = (x: number, z: number) => fbm(x / 650 + 40, z / 650 - 12, 3);
-    const isForest = (x: number, z: number) => forest(x, z) > 0.56;
-    const inner = ROAD_WIDTH / 2 + Math.max(14, cell * 1.5);
-    /** Hauteur du sol : raccordée à la route près d'elle, relief naturel au loin. */
-    const heightAt = (x: number, z: number, near = this.index.nearest(x, z)) => {
-      const natural = c.terrain(x, z) + (fbm(x / 170, z / 170, 4) - 0.5) * 34 * c.heightScale;
-      if (near.i < 0) return natural;
-      const ry = c.y[near.i];
-      if (near.d < inner) return ry - BANK_DROP - 0.4;
-      const k = THREE.MathUtils.smoothstep(near.d, inner, inner + 200);
-      return ry - BANK_DROP + (natural - (ry - BANK_DROP)) * k;
+    const smooth = THREE.MathUtils.smoothstep;
+    // Distance à la route au-delà de la grille : recherche sur un point sur dix.
+    const coarse: number[] = [];
+    for (let i = 0; i < n; i += 10) coarse.push(i);
+    const road = (x: number, z: number): { d: number; i: number } => {
+      const near = this.index.nearest(x, z);
+      if (near.i >= 0) return near;
+      let best = Infinity;
+      for (const i of coarse) best = Math.min(best, (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2);
+      return { d: Math.sqrt(best), i: -1 };
+    };
+    this.roadDistance = (x, z) => road(x, z).d;
+    /** Collines : bosses arrondies et crêtes allongées (entre -0,4 et 1 environ). */
+    const hills = (x: number, z: number) => {
+      const a = fbm(x / 420 + 3, z / 420 - 7, 4);
+      const r = 1 - Math.abs(fbm(x / 950 - 2, z / 950 + 5, 3) * 2 - 1);
+      return (a - 0.42) * 1.7 + r * r * 0.7;
+    };
+    /** Fossé : accotement, creux, puis remontée (profil en travers, m). */
+    const ditch = (d: number) => {
+      if (d < 3.25) return -0.03;
+      if (d < 4.4) return -0.03 - ((d - 3.25) / 1.15) * 0.07;
+      if (d < 6) return -0.1 - ((d - 4.4) / 1.6) * 0.45;
+      if (d < 8) return -0.55 + ((d - 6) / 2) * 0.25;
+      return -0.3;
+    };
+    const ditchAt = ditch;
+    const heightAt = (x: number, z: number, near = road(x, z)) => {
+      const d = near.d;
+      const amp = smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
+      const hh = hills(x, z) * amp;
+      const far = c.terrain(x, z);
+      if (near.i < 0) return far + hh;
+      const i = near.i;
+      const i0 = (i - 1 + n) % n;
+      const i1 = (i + 1) % n;
+      let dx = c.x[i1] - c.x[i0];
+      let dz = c.z[i1] - c.z[i0];
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      // Dévers du terrain : la route est taillée dans le flanc (talus d'un côté, contrebas de l'autre).
+      const lat = (x - c.x[i]) * -dz + (z - c.z[i]) * dx;
+      const slope = (fbm((i * c.ds) / 380 + 0.5, 4.2, 2) - 0.5) * 1.2;
+      const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
+      const latH = slope * latEff * (1 - smooth(d, 150, 235));
+      const base = c.y[i] + ditch(d);
+      return base + (far - base) * smooth(d, 40, 235) + latH + hh;
     };
     this.heightAt = (x, z) => heightAt(x, z);
+
+    const forest = (x: number, z: number) => fbm(x / 650 + 40, z / 650 - 12, 3) + hills(x, z) * 0.1;
+    const isForest = (x: number, z: number) => forest(x, z) > 0.58;
     const palette = [
       new THREE.Color(0.44, 0.57, 0.26),
       new THREE.Color(0.55, 0.63, 0.3),
@@ -483,38 +592,154 @@ export class World {
       new THREE.Color(0.66, 0.68, 0.34),
     ];
     const forestCol = new THREE.Color(0.2, 0.3, 0.15);
-    const verge = new THREE.Color(0.44, 0.56, 0.27);
-    const terrainGeo = new THREE.PlaneGeometry(sizeX, sizeZ, segX, segZ).rotateX(-Math.PI / 2).translate(cx, 0, cz);
-    const tp = terrainGeo.attributes.position as THREE.BufferAttribute;
-    const colors = new Float32Array(tp.count * 3);
+    const verge = new THREE.Color(0.36, 0.52, 0.2);
+    const gravel = new THREE.Color(0.62, 0.6, 0.54);
     const col = new THREE.Color();
-    for (let i = 0; i < tp.count; i++) {
-      const x = tp.getX(i);
-      const z = tp.getZ(i);
-      const near = this.index.nearest(x, z);
-      tp.setY(i, heightAt(x, z, near));
-      // Champs : parcelles irrégulières (bruit quantifié, bords déformés).
+    /** Indice de parcelle (champ) au point donné : bords irréguliers. */
+    const parcel = (x: number, z: number) => {
       const wx = x + (valueNoise(x / 90, z / 90) - 0.5) * 70;
       const wz = z + (valueNoise(x / 90 + 5, z / 90 + 9) - 0.5) * 70;
-      const pick = Math.floor(valueNoise(Math.floor(wx / 140) * 1.7, Math.floor(wz / 110) * 1.3) * palette.length) % palette.length;
-      col.copy(palette[pick]);
+      return Math.floor(valueNoise(Math.floor(wx / 140) * 1.7, Math.floor(wz / 110) * 1.3) * palette.length) % palette.length;
+    };
+    const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
+      if (d < 4.5) return out.copy(gravel);
+      out.copy(palette[parcel(x, z)]);
       const f = forest(x, z);
-      if (f > 0.53) col.lerp(forestCol, Math.min(1, (f - 0.53) / 0.05));
-      if (near.d < 40) col.lerp(verge, 1 - near.d / 40);
-      const shade = 0.9 + fbm(x / 60, z / 60, 2) * 0.2;
-      colors[i * 3] = col.r * shade;
-      colors[i * 3 + 1] = col.g * shade;
-      colors[i * 3 + 2] = col.b * shade;
-    }
-    terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    // UV en mètres / 12 pour la texture d'herbe.
-    const tuv = terrainGeo.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tp.getX(i) / 12, tp.getZ(i) / 12);
-    terrainGeo.computeVertexNormals();
-    const terrain = new THREE.Mesh(terrainGeo, groundMat);
-    terrain.receiveShadow = true;
-    this.scene.add(terrain);
+      if (f > 0.55) out.lerp(forestCol, Math.min(1, (f - 0.55) / 0.05));
+      if (d < 40) out.lerp(verge, 1 - Math.max(0, d - 8) / 32);
+      return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
+    };
+    const ground = groundTexture();
+    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
 
+    // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
+    {
+      const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58];
+      const cols = W.length * 2;
+      const rowStep = q.name === 'basse' ? 3 : 2;
+      const rowsPerChunk = 150;
+      const rows: number[] = [];
+      for (let i = 0; i < n; i += rowStep) rows.push(i);
+      rows.push(n); // fermeture de la boucle
+      for (let r0 = 0; r0 < rows.length - 1; r0 += rowsPerChunk) {
+        const r1 = Math.min(rows.length - 1, r0 + rowsPerChunk);
+        const sp: number[] = [];
+        const sc: number[] = [];
+        const su: number[] = [];
+        const si: number[] = [];
+        for (let r = r0; r <= r1; r++) {
+          const i = rows[r] % n;
+          c.at(i * c.ds, this.pt);
+          const rx = -this.pt.dz;
+          const rz = this.pt.dx;
+          for (let k = 0; k < cols; k++) {
+            // Colonnes de gauche (de loin vers la route), puis de droite.
+            const w = k < W.length ? -W[W.length - 1 - k] : W[k - W.length];
+            const x = c.x[i] + rx * w;
+            const z = c.z[i] + rz * w;
+            const y = Math.abs(w) < 9 ? c.y[i] + ditch(Math.abs(w)) : heightAt(x, z);
+            sp.push(x, y, z);
+            colorAt(x, z, Math.abs(w), col);
+            sc.push(col.r, col.g, col.b);
+            su.push(x / 12, z / 12);
+          }
+          if (r < r1) {
+            const b = (r - r0) * cols;
+            for (let k = 0; k < cols - 1; k++) {
+              if (k === W.length - 1) continue; // la route est entre les deux côtés
+              const a = b + k;
+              si.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+            }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2));
+        g.setIndex(si);
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, groundMat);
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+      }
+    }
+
+    // Terrain général : hauteurs calculées une fois sur une grille, puis découpé en tuiles
+    // (seules les tuiles dans le champ de la caméra sont dessinées).
+    await step(28, 'Collines et vallons');
+    {
+      const segX = Math.round(q.terrainSegments * (sizeX / Math.max(sizeX, sizeZ)) * 1.4);
+      const segZ = Math.round(q.terrainSegments * (sizeZ / Math.max(sizeX, sizeZ)) * 1.4);
+      const nx = segX + 1;
+      const nz = segZ + 1;
+      const hx = sizeX / segX;
+      const hz = sizeZ / segZ;
+      const x0 = cx - sizeX / 2;
+      const z0 = cz - sizeZ / 2;
+      const H = new Float32Array(nx * nz);
+      const Cc = new Float32Array(nx * nz * 3);
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          const x = x0 + i * hx;
+          const z = z0 + j * hz;
+          const near = road(x, z);
+          // Sous les accotements fins, le terrain général s'efface (enfoncé).
+          const sink = (1 - smooth(near.d, 40, 58)) * 3;
+          H[j * nx + i] = heightAt(x, z, near) - sink;
+          colorAt(x, z, near.d, col);
+          Cc.set([col.r, col.g, col.b], (j * nx + i) * 3);
+        }
+        if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');
+      }
+      const T = 6;
+      for (let tj = 0; tj < T; tj++) {
+        for (let ti = 0; ti < T; ti++) {
+          const ia = Math.floor((ti * segX) / T);
+          const ib = Math.floor(((ti + 1) * segX) / T);
+          const ja = Math.floor((tj * segZ) / T);
+          const jb = Math.floor(((tj + 1) * segZ) / T);
+          const w = ib - ia + 1;
+          const tp: number[] = [];
+          const tn: number[] = [];
+          const tc: number[] = [];
+          const tu: number[] = [];
+          const ti2: number[] = [];
+          for (let j = ja; j <= jb; j++) {
+            for (let i = ia; i <= ib; i++) {
+              const x = x0 + i * hx;
+              const z = z0 + j * hz;
+              const h = H[j * nx + i];
+              tp.push(x, h, z);
+              // Normale par différences centrées sur la grille : pas de couture entre tuiles.
+              const hl = H[j * nx + Math.max(0, i - 1)];
+              const hr = H[j * nx + Math.min(nx - 1, i + 1)];
+              const hd = H[Math.max(0, j - 1) * nx + i];
+              const hu = H[Math.min(nz - 1, j + 1) * nx + i];
+              const v = new THREE.Vector3(-(hr - hl) / (2 * hx), 1, -(hu - hd) / (2 * hz)).normalize();
+              tn.push(v.x, v.y, v.z);
+              const o = (j * nx + i) * 3;
+              tc.push(Cc[o], Cc[o + 1], Cc[o + 2]);
+              tu.push(x / 12, z / 12);
+              if (i < ib && j < jb) {
+                const a = (j - ja) * w + (i - ia);
+                ti2.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+              }
+            }
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+          g.setAttribute('normal', new THREE.Float32BufferAttribute(tn, 3));
+          g.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2));
+          g.setIndex(ti2);
+          g.computeBoundingSphere();
+          const mesh = new THREE.Mesh(g, groundMat);
+          mesh.receiveShadow = true;
+          this.scene.add(mesh);
+        }
+      }
+    }
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
     await step(38, 'Montagnes');
     {
@@ -584,7 +809,7 @@ export class World {
         const off = ROAD_WIDTH / 2 + 7 + Math.pow(rnd(), 1.6) * 230;
         const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 8;
         const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 8;
-        const near = this.index.nearest(x, z);
+        const near = road(x, z);
         if (near.d < ROAD_WIDTH / 2 + 6) continue;
         const inForest = isForest(x, z);
         let kind: Kind;
@@ -631,7 +856,7 @@ export class World {
         const x = cx + (rnd() - 0.5) * sizeX * 0.97;
         const z = cz + (rnd() - 0.5) * sizeZ * 0.97;
         if (forest(x, z) < 0.57) continue;
-        const near = this.index.nearest(x, z, 3);
+        const near = road(x, z);
         if (near.d < 240) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
@@ -652,9 +877,9 @@ export class World {
       const houses: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
       const wallCols = [0xf1e6d2, 0xe9dcc0, 0xf4efe6, 0xd9c7a6, 0xe8d5bd];
       const roofCols = [0xa8482e, 0xb85a36, 0x8f3d29, 0x5a5f66];
-      for (const frac of [0.12, 0.43, 0.71, 0.9]) {
+      for (const frac of [0.05, 0.12, 0.27, 0.43, 0.58, 0.71, 0.82, 0.9]) {
         const base = Math.floor(frac * n);
-        const count = 4 + Math.floor(rnd() * 5);
+        const count = 3 + Math.floor(rnd() * 6);
         for (let h = 0; h < count; h++) {
           const i = (base + Math.floor((rnd() - 0.5) * 120) + n) % n;
           c.at(i * c.ds, this.pt);
@@ -662,17 +887,21 @@ export class World {
           const off = ROAD_WIDTH / 2 + 16 + rnd() * 30;
           const x = c.x[i] - this.pt.dz * off * side;
           const z = c.z[i] + this.pt.dx * off * side;
-          const near = this.index.nearest(x, z);
+          const near = road(x, z);
           if (near.d < ROAD_WIDTH / 2 + 12) continue;
           if (houses.some((o) => new THREE.Vector3().setFromMatrixPosition(o.m).distanceTo(p.set(x, 0, z)) < 16)) continue;
           // Façade tournée vers la route.
           const yaw = Math.atan2(this.pt.dx, this.pt.dz) + (side > 0 ? Math.PI / 2 : -Math.PI / 2) + (rnd() - 0.5) * 0.3;
           quat.setFromAxisAngle(yAxis, yaw);
           const s = 0.85 + rnd() * 0.35;
+          // Pas de maison sur une pente trop forte ; posée sur le coin le plus bas (soubassement enterré).
+          const hs = [heightAt(x + 5, z + 5), heightAt(x - 5, z + 5), heightAt(x + 5, z - 5), heightAt(x - 5, z - 5)];
+          if (Math.max(...hs) - Math.min(...hs) > 3.5) continue;
+          const barn = rnd() < 0.25;
           houses.push({
-            m: m.compose(p.set(x, heightAt(x, z, near) + 0.2, z), quat, scl.set(s, 0.9 + rnd() * 0.3, s)).clone(),
-            wall: new THREE.Color(wallCols[Math.floor(rnd() * wallCols.length)]),
-            roof: new THREE.Color(roofCols[Math.floor(rnd() * roofCols.length)]),
+            m: m.compose(p.set(x, Math.min(...hs) + 0.3, z), quat, scl.set(s * (barn ? 1.7 : 1), 0.9 + rnd() * 0.3, s)).clone(),
+            wall: new THREE.Color(barn ? [0x8a7a66, 0x9a948a, 0x7b5d44][Math.floor(rnd() * 3)] : wallCols[Math.floor(rnd() * wallCols.length)]),
+            roof: new THREE.Color(barn ? 0x6a6e73 : roofCols[Math.floor(rnd() * roofCols.length)]),
           });
         }
       }
@@ -712,6 +941,168 @@ export class World {
       this.scene.add(posts);
     }
 
+    // ---------------- herbes hautes et fleurs au bord de la route (par tronçons)
+    if (q.grass > 0) {
+      await step(82, 'Herbes et fleurs');
+      const tuft = grassGeometry();
+      const mats = [false, true].map(
+        (flowers) =>
+          new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false }),
+      );
+      const chunk = 300;
+      const per = Math.ceil(q.grass / Math.ceil(n / chunk));
+      const tint = new THREE.Color();
+      for (let start = 0; start < n; start += chunk) {
+        const lists: THREE.Matrix4[][] = [[], []];
+        const tints: THREE.Color[][] = [[], []];
+        for (let k = 0; k < per; k++) {
+          const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
+          c.at(i * c.ds, this.pt);
+          const side = rnd() < 0.5 ? -1 : 1;
+          const off = 4.6 + Math.pow(rnd(), 1.8) * 26;
+          const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 2;
+          const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
+          const near = road(x, z);
+          if (near.d < 4.4) continue;
+          const y = near.d < 9 && near.i >= 0 ? c.y[near.i] + ditchAt(near.d) : heightAt(x, z, near);
+          const s = 0.7 + rnd() * 0.8;
+          quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
+          const f = rnd() < 0.16 ? 1 : 0;
+          lists[f].push(m.compose(p.set(x, y - 0.03, z), quat, scl.set(s, s * (0.8 + rnd() * 0.6), s)).clone());
+          tints[f].push(tint.setHSL(0.2 + rnd() * 0.06, 0.45, 0.32 + rnd() * 0.12).clone());
+        }
+        for (const f of [0, 1]) {
+          if (!lists[f].length) continue;
+          const mesh = new THREE.InstancedMesh(tuft, mats[f], lists[f].length);
+          lists[f].forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, tints[f][j]);
+          });
+          mesh.computeBoundingSphere();
+          this.scene.add(mesh);
+        }
+      }
+    }
+
+    // ---------------- clôtures de pâture, poteaux électriques, balles de foin
+    await step(84, 'Clôtures et lignes électriques');
+    {
+      const wood = new THREE.MeshLambertMaterial({ color: 0x6b5440 });
+      const fencePosts: THREE.Matrix4[] = [];
+      const rails: THREE.Matrix4[] = [];
+      const poles: THREE.Matrix4[] = [];
+      const wires: number[] = [];
+      const step = Math.round(3 / c.ds);
+      let prev: THREE.Vector3 | null = null;
+      for (let i = 0; i < n; i += step) {
+        const along = i * c.ds;
+        const on = valueNoise(along / 260, 9.1) > 0.58;
+        if (!on) {
+          prev = null;
+          continue;
+        }
+        const side = valueNoise(along / 900, 2.3) > 0.5 ? 1 : -1;
+        c.at(along, this.pt);
+        const off = 9.5;
+        const x = c.x[i] - this.pt.dz * off * side;
+        const z = c.z[i] + this.pt.dx * off * side;
+        const y = heightAt(x, z);
+        const cur = new THREE.Vector3(x, y, z);
+        quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
+        fencePosts.push(m.compose(p.set(x, y, z), quat, scl.set(1, 1, 1)).clone());
+        if (prev && prev.distanceTo(cur) < 6) {
+          const mid = prev.clone().add(cur).multiplyScalar(0.5);
+          const dir = cur.clone().sub(prev);
+          const len = dir.length();
+          const qr = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
+          for (const h of [0.55, 1.0]) rails.push(m.compose(p.set(mid.x, mid.y + h, mid.z), qr, scl.set(len, 1, 1)).clone());
+        }
+        prev = cur;
+      }
+      // Ligne électrique : un poteau tous les 48 m sur une partie du tour, câbles en chaînette.
+      const every = Math.round(48 / c.ds);
+      let last: THREE.Vector3 | null = null;
+      for (let i = 0; i < n; i += every) {
+        const along = i * c.ds;
+        if (valueNoise(along / 1400, 5.5) < 0.42) {
+          last = null;
+          continue;
+        }
+        c.at(along, this.pt);
+        const off = -14;
+        const x = c.x[i] - this.pt.dz * off;
+        const z = c.z[i] + this.pt.dx * off;
+        const y = heightAt(x, z);
+        const yaw = Math.atan2(this.pt.dx, this.pt.dz);
+        quat.setFromAxisAngle(yAxis, yaw);
+        poles.push(m.compose(p.set(x, y, z), quat, scl.set(1, 1, 1)).clone());
+        const top = new THREE.Vector3(x, y + 8.6, z);
+        const ox = Math.cos(yaw) * 0.7;
+        const oz = -Math.sin(yaw) * 0.7;
+        if (last) {
+          for (const sgn of [-1, 0, 1]) {
+            const a = last.clone().add(new THREE.Vector3(ox * sgn, sgn === 0 ? 0.35 : 0, oz * sgn));
+            const b = top.clone().add(new THREE.Vector3(ox * sgn, sgn === 0 ? 0.35 : 0, oz * sgn));
+            const segs = 8;
+            for (let k = 0; k < segs; k++) {
+              for (const t of [k / segs, (k + 1) / segs]) {
+                const sag = 4 * t * (1 - t) * 0.9;
+                wires.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag, a.z + (b.z - a.z) * t);
+              }
+            }
+          }
+        }
+        last = top;
+      }
+      const postGeo = new THREE.BoxGeometry(0.12, 1.25, 0.12).translate(0, 0.55, 0);
+      const railGeo = new THREE.BoxGeometry(1, 0.09, 0.04);
+      const poleGeo = mergeGeometries([
+        new THREE.CylinderGeometry(0.11, 0.15, 9, 6).translate(0, 4.5, 0),
+        new THREE.BoxGeometry(1.8, 0.12, 0.12).translate(0, 8.5, 0).rotateY(Math.PI / 2),
+      ])!;
+      for (const [geo, list, shadow] of [
+        [postGeo, fencePosts, true],
+        [railGeo, rails, true],
+        [poleGeo, poles, true],
+      ] as [THREE.BufferGeometry, THREE.Matrix4[], boolean][]) {
+        if (!list.length) continue;
+        const mesh = new THREE.InstancedMesh(geo, wood, list.length);
+        list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+        mesh.computeBoundingSphere();
+        mesh.castShadow = shadow && q.shadows > 0;
+        this.scene.add(mesh);
+      }
+      if (wires.length) {
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+        this.scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2a2c2e })));
+      }
+      // Balles de foin rondes dans les champs moissonnés (parcelles blondes).
+      const bales: THREE.Matrix4[] = [];
+      let guard = 0;
+      while (bales.length < 260 && guard++ < 20000) {
+        const i = Math.floor(rnd() * n);
+        c.at(i * c.ds, this.pt);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const off = 18 + rnd() * 160;
+        const x = c.x[i] - this.pt.dz * off * side;
+        const z = c.z[i] + this.pt.dx * off * side;
+        if (parcel(x, z) !== 2 || isForest(x, z)) continue;
+        const near = road(x, z);
+        if (near.d < 14) continue;
+        const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * Math.PI, Math.PI / 2));
+        bales.push(m.compose(p.set(x, heightAt(x, z, near) + 0.72, z), qq, scl.set(1, 1, 1)).clone());
+      }
+      if (bales.length) {
+        const bg = new THREE.CylinderGeometry(0.75, 0.75, 1.2, 14, 1);
+        const mesh = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ map: baleTexture(), color: 0xffffff }), bales.length);
+        bales.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+        mesh.computeBoundingSphere();
+        mesh.castShadow = q.shadows > 0;
+        this.scene.add(mesh);
+      }
+    }
+
     // ---------------- cycliste
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
@@ -733,6 +1124,7 @@ export class World {
   }
   private sunOffset = new THREE.Vector3();
   heightAt: (x: number, z: number) => number = () => 0;
+  roadDistance: (x: number, z: number) => number = () => 0;
 
   /** Distance affichée : avance à chaque image et rejoint en douceur la distance calculée (10 fois par seconde). */
   private shown = NaN;

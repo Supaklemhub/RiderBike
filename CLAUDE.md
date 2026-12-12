@@ -40,7 +40,8 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.2.0 : profil, séances (Intervals.icu, .zwo/.erg/.mrc, intégrées), déroulé ERG, annonces vocales, reprise après plantage.
   - 0.4.0 prévue : historique, export .fit, fichier de sauvegarde (export/import), test FTP (rampe, 20 min). (Reportée : l'utilisateur a demandé le monde 3D d'abord.)
 - **Lot 2 (en cours, demandé en priorité)** — 0.3.0 : `src/scene/course.ts` (boucle générée 11,4 km, altitude lissée et mise à l'échelle pour 7 % max, partagée par le monde et la physique), `src/app/motion.ts` (vitesse virtuelle, position), `src/app/gears.ts` (2×12, pente envoyée = pente × difficulté + décalage selon le braquet), `src/scene/rider.ts` (cycliste et vélo par le code, IK des jambes), `src/scene/world.ts` (décor par tronçons de 600 m), `src/ui/world-view.ts` (surimpression, profil, mini-carte). Parcours inventé : GPX réels au lot 3, monde réel IGN au lot 4. Biketerra : idées d'ergonomie seulement.
-  - À venir : sons (vent, oiseaux), avatar plus réaliste (MakeHuman/MPFB), danseuse en côte, survol du parcours.
+  - 0.3.1 : mouvement fluide (distance interpolée à chaque image), caméra « Vue », cycliste v2. 0.3.2 : relief (fonction `heightAt` unique : fossé, dévers, collines), accotements fins par tronçons, terrain en tuiles, herbes/fleurs, clôtures, ligne électrique, balles de foin.
+  - À venir (demandé) : avatar réaliste (MakeHuman CC0), écran d'accueil et identité visuelle de toute l'appli ; puis sons (vent, oiseaux), danseuse en côte, survol du parcours.
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
@@ -48,5 +49,5 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
-- Mesures d'i/s sur l'iPad 9 avec le monde 0.3.1 (≈ 550 k triangles, ~90 appels de rendu en moyenne).
+- Mesures d'i/s sur l'iPad 9 avec le monde 0.3.2 (moyenne : ≈ 590 k triangles, ~130 appels de rendu).
 - Ressenti de la pente sur le D100 (difficulté, décalage des braquets).

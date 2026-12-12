@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.3.2 — 2026-12-12 (décor : relief et bord de route)
+- Relief : collines et vallons autour de la route (40 à 60 m près d'elle, jusqu'à ~200 m au loin), route taillée dans le flanc (talus d'un côté, contrebas de l'autre).
+- Bord de route : accotement en gravier, fossé, herbes hautes et fleurs (qualités moyenne et haute).
+- Clôtures de pâture, ligne électrique sur poteaux bois avec câbles, balles de foin rondes dans les champs moissonnés.
+- Hameaux plus nombreux (8), granges, maisons posées sur leur soubassement (jamais sur une pente trop forte).
+- Arbres : feuillages arrondis et ombrés en douceur (fin des facettes), couleurs variées.
+- Sol découpé en tuiles et accotements par tronçons : seules les parties visibles sont dessinées.
+
 ## 0.3.1 — 2026-12-12 (fluidité et cycliste)
 - Mouvement fluide : position recalculée à chaque image (avant : 10 fois par seconde) et direction continue dans les virages ; fin des petits sauts gauche-droite.
 - Caméra : suit le cycliste sans retard ; bouton « 🎥 Vue » (derrière, côté, face, haute) ; jamais sous le talus.
