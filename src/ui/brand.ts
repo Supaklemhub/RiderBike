@@ -91,8 +91,8 @@ export function splash(version: string, done: () => void): HTMLElement {
 
 /** Couleurs du thème (pour les dessins en canvas). */
 export const THEME = {
-  bg: '#0f141b',
-  card: '#18202b',
+  bg: '#0b0b0e',
+  card: '#1f1b20',
   card2: '#222c39',
   line: '#2a3442',
   text: '#eef3f8',

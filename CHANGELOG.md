@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.4.1 — 2026-12-12
+- Nouveau thème « Verre » (même esprit que RiderBike Control 0.4.0) : fond dégradé chaud, cartes translucides floutées, onglets en pastilles, boutons arrondis pêche. Le monde 3D ne change pas.
+
 ## 0.4.0 — 2026-12-12
 - Premier parcours réel : **Tour du lac d'Aiguebelette** (Savoie, 16,8 km, ≈ 94 m de dénivelé). Route réelle (itinéraire IGN), altitude mesurée (RGE ALTI), relief réel jusqu'à 4 km autour, et sol couvert par la **photo aérienne IGN** (chargée au lancement du monde 3D). Arbres placés sur les vraies forêts, maisons sur les zones bâties, rien sur le lac.
 - Accueil : choix du parcours (toucher une carte pour la choisir, puis encore pour rouler) ; le parcours choisi est mémorisé et envoyé à RiderBike Control.

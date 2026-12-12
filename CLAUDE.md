@@ -33,7 +33,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - `src/app/ride.ts` : sortie en cours (déroulé ERG, annonces, enregistrement 1 point/s, sauvegarde IndexedDB `current`, sorties dans `rides`) ; `profile.ts`, `speech.ts`.
 - `src/net/intervals.ts` : calendrier Intervals.icu.
 - `src/main.ts` : interface (onglets Accueil, Séance, Monde 3D, Capteurs, Réglages, Outils → Tableau de bord, Tests iPad, Journal) ; `src/ui/accueil.ts` : accueil ; `src/ui/brand.ts` : logo et écran de lancement ; `src/ui/seance.ts` : onglets Séance et Réglages.
-- Thème : couleurs uniquement via les variables CSS de `src/ui/style.css` (fond #0f141b, cartes #18202b, accent ciel #7fc4f2, beurre #f3d37a, rose #f2a3b3, menthe #9fdcb0).
+- Thème : couleurs uniquement via les variables CSS de `src/ui/style.css`. Depuis 0.4.1 thème « Verre » (bloc en fin de `style.css`, demandé d'après la capture d'une autre appli) : fond #0b0b0e avec halo chaud, cartes translucides floutées, accent pêche #ffa477, beurre #f3d37a, rose #f2a3b3, menthe #9fdcb0 ; `THEME` dans `brand.ts` pour les canvas. Même thème dans RiderBike Control (`lib/ui/glass.dart`).
 
 ## Lots
 - **Lot 0 (terminé)** : levée des risques — voir `docs/RAPPORT-LOT0.md`. Bluefy : pas d'API plein écran, mais glisser le doigt sur la barre la masque ; Wake Lock OK ; stockage persistant refusé ; 60 i/s en qualité moyenne.
