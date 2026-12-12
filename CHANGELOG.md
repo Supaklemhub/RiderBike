@@ -1,5 +1,16 @@
 # Journal des versions — RiderBike
 
+## 0.3.0 — 2026-12-12 (lot 2, première partie : monde 3D et cycliste)
+- Onglet « Monde 3D » : on roule dans le décor, en balade libre ou pendant une séance ERG (« Démarrer dans le monde 3D »).
+- Boucle générée de 11,4 km, 132 m de dénivelé, pentes jusqu'à 7 %.
+- Vitesse calculée selon la puissance, le poids (profil + 9 kg de vélo) et la pente, roue libre en descente.
+- En balade, la pente est envoyée au home trainer, adoucie par la difficulté (Réglages, 50 % par défaut) ; braquets virtuels 2×12 (34/50 × 11-34) avec les boutons − / + ou la télécommande.
+- Cycliste et vélo générés par le code : pédalage à la cadence réelle, roues qui tournent, caméra derrière le cycliste.
+- Décor : champs, haies, forêts, arbres isolés, cyprès, rochers, quatre hameaux, balises tous les 50 m, accotements, montagnes à l'horizon. Seuls les morceaux de décor visibles sont dessinés.
+- Informations en surimpression : puissance, W/kg, cadence, cardio, vitesse, distance, temps, braquet, pente ; pour une séance : bloc, temps restant, cible.
+- Profil d'altitude coloré selon la pente et mini-carte en bas à droite.
+- L'historique et l'export .fit passent en 0.4.0.
+
 ## 0.2.0 — 2026-12-12 (lot 1, première partie : séances)
 - Onglet Séance : séances prévues par Cycling Coach, lues dans le calendrier Intervals.icu (7 prochains jours), import de fichiers .zwo / .erg / .mrc, trois séances d'essai, sortie libre.
 - Déroulé en ERG : bloc en cours, compte à rebours, cible et puissance 3 s en couleur, bloc suivant, profil de la séance avec curseur, intensité ±5 % (boutons ou télécommande), pause et reprise, bloc suivant, fin de séance.

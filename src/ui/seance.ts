@@ -20,6 +20,8 @@ export interface SeanceCtx {
   render: (now?: boolean) => void;
   togglePause: () => Promise<void>;
   changeIntensity: (d: number) => void;
+  /** Ouvre le monde 3D. */
+  openWorld: () => void;
 }
 
 // ------------------------------------------------------------------ état de l'écran
@@ -44,16 +46,17 @@ export async function checkPending(ctx: SeanceCtx): Promise<boolean> {
   return !!pending;
 }
 
-function startRide(ctx: SeanceCtx, w: Workout | null): void {
+export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): void {
   unlockAudio();
   void enableWakeLock();
   confirmEnd = false;
   lastSummary = '';
   ride.start(w);
+  if (inWorld) ctx.openWorld();
   ctx.render(true);
 }
 
-async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
+export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
   const rec = await ride.finish(save);
   confirmEnd = false;
   selected = null;
@@ -147,7 +150,8 @@ function workoutPreview(ctx: SeanceCtx, w: Workout): HTMLElement {
     h(
       'div',
       { class: 'row' },
-      h('button', { class: 'btn big', onclick: () => startRide(ctx, w) }, '▶ Démarrer la séance'),
+      h('button', { class: 'btn big', onclick: () => startRide(ctx, w, true) }, '▶ Démarrer dans le monde 3D'),
+      h('button', { class: 'btn ghost', onclick: () => startRide(ctx, w) }, 'Démarrer (écran simple)'),
       h('button', { class: 'btn ghost', onclick: () => { selected = null; ctx.render(true); } }, 'Fermer'),
     ),
   );
@@ -218,7 +222,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
         ...BUILTIN.map((w) =>
           h('button', { class: 'listitem', onclick: () => { selected = w; ctx.render(true); window.scrollTo({ top: 0 }); } }, h('span', { class: 'li-name' }, w.name), h('span', { class: 'hint' }, formatClock(totalDuration(w)))),
         ),
-        h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Sortie libre (sans séance)')),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => startRide(ctx, null, true) }, 'Balade libre dans le monde 3D'), h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Sortie libre (écran simple)')),
       ),
     ),
   );
@@ -278,6 +282,7 @@ function runner(ctx: SeanceCtx): HTMLElement {
       w ? h('button', { class: 'btn ghost', onclick: () => ctx.changeIntensity(5) }, '+5 %') : null,
       h('button', { class: 'btn', onclick: () => void ctx.togglePause().then(() => ctx.render(true)) }, session.paused ? '▶ Reprendre' : '❚❚ Pause'),
       w && !ride.workoutDone ? h('button', { class: 'btn ghost', onclick: () => ride.skip() }, 'Bloc suivant ⏭') : null,
+      h('button', { class: 'btn ghost', onclick: () => ctx.openWorld() }, 'Monde 3D'),
       confirmEnd
         ? h('button', { class: 'btn danger', onclick: () => void finishRide(ctx, true) }, 'Confirmer : terminer et enregistrer')
         : h('button', { class: 'btn ghost', onclick: () => { confirmEnd = true; ctx.render(true); window.setTimeout(() => { confirmEnd = false; ctx.render(); }, 5000); } }, 'Terminer'),
@@ -326,6 +331,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
       numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
+      h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),
     ),

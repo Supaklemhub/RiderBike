@@ -6,7 +6,8 @@ import { log } from '../ble/log';
 
 /** Vitesse d'équilibre (km/h) pour une puissance, un poids et une pente donnés. */
 export function speedFromPower(watts: number, grade = 0, massKg = 85, cda = 0.32, crr = 0.004, rho = 1.2): number {
-  if (watts <= 0) return 0;
+  if (watts <= 0 && grade >= 0) return 0;
+  watts = Math.max(0, watts);
   const g = 9.81;
   const slope = Math.atan(grade / 100);
   const fConst = massKg * g * (Math.sin(slope) + crr * Math.cos(slope));

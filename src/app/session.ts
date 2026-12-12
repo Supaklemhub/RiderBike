@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { live } from './live';
+import { motion } from './motion';
+import { NEUTRAL_GEAR } from './gears';
 
 type Listener = () => void;
 
@@ -11,7 +13,7 @@ class Session {
   distanceM = 0;
   paused = false;
   /** Braquet virtuel (1 = le plus petit). */
-  gear = 12;
+  gear = NEUTRAL_GEAR;
   readonly gears = 24;
   ergWatts = 150;
   intensity = 100; // %
@@ -31,7 +33,7 @@ class Session {
     if (this.paused || live.stale || live.powerW <= 0) return;
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
-    this.distanceM += (live.speedKmh / 3.6) * dt;
+    this.distanceM += (motion.speedKmh / 3.6) * dt;
     this.emit();
   }
 
@@ -53,6 +55,7 @@ class Session {
     this.startedAt = 0;
     this.elapsedS = 0;
     this.distanceM = 0;
+    motion.reset();
     this.emit();
   }
 

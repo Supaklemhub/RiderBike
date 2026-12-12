@@ -7,10 +7,12 @@ export interface Profile {
   hrMax: number;
   /** Annonces vocales pendant les séances. */
   voice: boolean;
+  /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
+  difficulty: number;
 }
 
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5 };
 
 export function loadProfile(): Profile {
   try {

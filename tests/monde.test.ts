@@ -1,0 +1,47 @@
+// RiderBike — tests du parcours généré et de la pente envoyée au home trainer.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, it } from 'vitest';
+import { GEARS, NEUTRAL_GEAR, trainerGrade } from '../src/app/gears';
+import { Course } from '../src/scene/course';
+import { speedFromPower } from '../src/sim/simulator';
+
+describe('parcours', () => {
+  const c = new Course();
+  it('boucle de 10 à 15 km aux pentes réalistes', () => {
+    expect(c.length).toBeGreaterThan(10000);
+    expect(c.length).toBeLessThan(15000);
+    expect(c.maxGrade).toBeLessThanOrEqual(7.01);
+    expect(c.climb).toBeGreaterThan(50);
+  });
+  it('boucle fermée : la position revient au départ', () => {
+    const a = c.at(0);
+    const b = c.at(c.length);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.01);
+    expect(Math.hypot(c.at(c.length - 1).x - a.x, c.at(c.length - 1).z - a.z)).toBeLessThan(3);
+  });
+  it('déterministe', () => {
+    expect(new Course().at(5000).y).toBeCloseTo(c.at(5000).y, 5);
+  });
+});
+
+describe('pente envoyée au trainer', () => {
+  it('braquet neutre : pente × difficulté', () => {
+    expect(trainerGrade(6, 0.5, NEUTRAL_GEAR)).toBeCloseTo(3, 1);
+    expect(trainerGrade(6, 1, NEUTRAL_GEAR)).toBeCloseTo(6, 1);
+  });
+  it('un grand braquet durcit, un petit adoucit', () => {
+    expect(trainerGrade(0, 0.5, GEARS.length)).toBeGreaterThan(0);
+    expect(trainerGrade(0, 0.5, 1)).toBeLessThan(0);
+  });
+  it('bornée', () => {
+    expect(trainerGrade(40, 1, GEARS.length)).toBeLessThanOrEqual(20);
+    expect(trainerGrade(-40, 1, 1)).toBeGreaterThanOrEqual(-10);
+  });
+});
+
+describe('vitesse', () => {
+  it('roue libre en descente', () => {
+    expect(speedFromPower(0, -5)).toBeGreaterThan(30);
+    expect(speedFromPower(0, 2)).toBe(0);
+  });
+});

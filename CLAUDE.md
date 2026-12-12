@@ -27,18 +27,20 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - `src/ble/` : Web Bluetooth (FTMS, cardio, OpenBikeControl), journal.
 - `src/app/` : valeurs en direct (`live`) et sortie en cours (`session`).
 - `src/platform/` : navigateur, plein écran, anti-veille, stockage.
-- `src/scene/` : scène 3D (`world.ts`), niveaux de qualité, bruit.
+- `src/scene/` : monde 3D (`world.ts`, `course.ts`, `rider.ts`), niveaux de qualité, bruit.
 - `src/sim/` : simulateur (mode Démo).
 - `src/workout/` : modèle de séance (blocs à % de FTP), lecteurs .zwo, .erg/.mrc, texte Intervals.icu, séances intégrées.
 - `src/app/ride.ts` : sortie en cours (déroulé ERG, annonces, enregistrement 1 point/s, sauvegarde IndexedDB `current`, sorties dans `rides`) ; `profile.ts`, `speech.ts`.
 - `src/net/intervals.ts` : calendrier Intervals.icu.
-- `src/main.ts` : interface (onglets Séance, Tableau de bord, Capteurs, Réglages, Tests iPad, Scène 3D, Journal) ; `src/ui/seance.ts` : onglets Séance et Réglages.
+- `src/main.ts` : interface (onglets Séance, Tableau de bord, Capteurs, Réglages, Tests iPad, Monde 3D, Journal) ; `src/ui/seance.ts` : onglets Séance et Réglages.
 
 ## Lots
 - **Lot 0 (terminé)** : levée des risques — voir `docs/RAPPORT-LOT0.md`. Bluefy : pas d'API plein écran, mais glisser le doigt sur la barre la masque ; Wake Lock OK ; stockage persistant refusé ; 60 i/s en qualité moyenne.
 - **Lot 1 (en cours)** — mécanisme validé avec l'utilisateur : Cycling Coach dépose ses séances dans le calendrier Intervals.icu (événements `WORKOUT`, texte « - 10m ramp 50-75% ») et Rouvy les y lit ; RiderBike lit le même calendrier (`src/net/intervals.ts`, clé API saisie dans l'appli, stockée en local) et télécharge le `.zwo` (`/events/{id}/download.zwo`), sinon lit le texte. Les sorties remonteront plus tard par Intervals.icu (envoi du .fit), où Cycling Coach les récupère déjà.
   - 0.2.0 : profil, séances (Intervals.icu, .zwo/.erg/.mrc, intégrées), déroulé ERG, annonces vocales, reprise après plantage.
-  - 0.3.0 prévue : historique, export .fit, fichier de sauvegarde (export/import), test FTP (rampe, 20 min).
+  - 0.4.0 prévue : historique, export .fit, fichier de sauvegarde (export/import), test FTP (rampe, 20 min). (Reportée : l'utilisateur a demandé le monde 3D d'abord.)
+- **Lot 2 (en cours, demandé en priorité)** — 0.3.0 : `src/scene/course.ts` (boucle générée 11,4 km, altitude lissée et mise à l'échelle pour 7 % max, partagée par le monde et la physique), `src/app/motion.ts` (vitesse virtuelle, position), `src/app/gears.ts` (2×12, pente envoyée = pente × difficulté + décalage selon le braquet), `src/scene/rider.ts` (cycliste et vélo par le code, IK des jambes), `src/scene/world.ts` (décor par tronçons de 600 m), `src/ui/world-view.ts` (surimpression, profil, mini-carte). Parcours inventé : GPX réels au lot 3, monde réel IGN au lot 4. Biketerra : idées d'ergonomie seulement.
+  - À venir : sons (vent, oiseaux), avatar plus réaliste (MakeHuman/MPFB), danseuse en côte, survol du parcours.
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
@@ -46,4 +48,5 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
-- Mesures d'i/s sur l'iPad 9.
+- Mesures d'i/s sur l'iPad 9 avec le monde 0.3.0 (≈ 550 k triangles, ~90 appels de rendu en moyenne).
+- Ressenti de la pente sur le D100 (difficulté, décalage des braquets).

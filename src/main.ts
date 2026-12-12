@@ -15,9 +15,10 @@ import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
-import { checkPending, reglagesView, resetRidesCount, seanceView, type SeanceCtx } from './ui/seance';
-import { QUALITIES, savedQuality, saveQuality, type QualityName } from './scene/quality';
-import type { World } from './scene/world';
+import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, startRide, type SeanceCtx } from './ui/seance';
+import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
+import { gearLabel, motion, trainerGrade } from './app/motion';
+import { profile } from './app/profile';
 import { fmt, h } from './ui/dom';
 
 const VERSION = __APP_VERSION__;
@@ -117,12 +118,12 @@ const TABS: [Tab, string][] = [
   ['capteurs', 'Capteurs'],
   ['reglages', 'Réglages'],
   ['ipad', 'Tests iPad'],
-  ['scene', 'Scène 3D'],
+  ['scene', 'Monde 3D'],
   ['journal', 'Journal'],
 ];
 
 function setTab(t: Tab): void {
-  if (tab === 'scene' && t !== 'scene') closeScene();
+  if (tab === 'scene' && t !== 'scene') closeWorld();
   tab = t;
   if (t === 'reglages') resetRidesCount();
   location.hash = t;
@@ -160,10 +161,10 @@ function dashboard(): HTMLElement {
       metric('Moyenne 3 s', v(live.power3s), ' W', true),
       metric('Cadence', v(live.cadenceRpm), ' tr/min'),
       metric('Cardio', live.heartRate ? fmt(live.heartRate) : '—', ' bpm'),
-      metric('Vitesse', v(live.speedKmh, 1), ' km/h'),
+      metric('Vitesse', v(motion.speedKmh, 1), ' km/h'),
       metric('Temps', formatDuration(session.elapsedS)),
       metric('Distance', fmt(session.distanceM / 1000, 2), ' km'),
-      metric('Braquet', `${session.gear}/${session.gears}`),
+      metric('Braquet', gearLabel(session.gear)),
     ),
     h('div', { class: 'source' }, noData ? 'Aucune donnée : connectez le home trainer (onglet Capteurs) ou lancez la Démo.' : `Source : ${live.source}`),
     h(
@@ -315,93 +316,35 @@ function ipad(): HTMLElement {
   );
 }
 
-// ------------------------------------------------------------------ scène 3D
+// ------------------------------------------------------------------ monde 3D
 
-let world: World | null = null;
-let sceneRoot: HTMLElement | null = null;
+const worldCtx: WorldCtx = {
+  links: [trainer, hrm, remote],
+  stateDot,
+  togglePause,
+  minus: () => (session.mode === 'erg' ? changeIntensity(-5) : session.shift(-1)),
+  plus: () => (session.mode === 'erg' ? changeIntensity(5) : session.shift(1)),
+  back: () => setTab(ride.active ? 'seance' : 'tableau'),
+  startFree: () => startRide(seanceCtx, null),
+  finish: async (save) => {
+    await finishRide(seanceCtx, save);
+    setTab('seance');
+  },
+};
 
-async function openScene(qName?: QualityName): Promise<void> {
-  closeScene();
-  const auto = !qName && !savedQuality();
-  const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
-  const canvas = h('canvas', { class: 'scene-canvas' });
-  const bar = h('div', { class: 'bar-fill' });
-  const pct = h('div', { class: 'load-pct' }, '0 %');
-  const stepEl = h('div', { class: 'load-step' }, 'Chargement…');
-  const loader = h(
-    'div',
-    { class: 'loader' },
-    h('div', { class: 'load-title' }, 'RiderBike'),
-    h('div', { class: 'bar' }, bar),
-    h('div', { class: 'row between' }, stepEl, pct),
-    h(
-      'div',
-      { class: 'load-sensors' },
-      ...[trainer, hrm, remote].map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, stateDot(l), l.name)),
-    ),
-  );
-  const stats = h('div', { class: 'stats' }, '…');
-  const qButtons = (['basse', 'moyenne', 'haute'] as QualityName[]).map((n) =>
-    h('button', { class: `chip ${n === q.name ? 'on' : ''}`, onclick: () => { saveQuality(n); void openScene(n); } }, n),
-  );
-  const overlay = h(
-    'div',
-    { class: 'scene-ui' },
-    h('button', { class: 'chip', onclick: () => setTab('tableau') }, '← Retour'),
-    h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
-    ...qButtons,
-    stats,
-  );
-  const hud = h('div', { class: 'hud' });
-  sceneRoot = h('div', { class: 'scene-root' }, canvas, hud, overlay, loader);
-  document.body.append(sceneRoot);
-
-  const { World } = await import('./scene/world');
-  const w = new World(canvas, q);
-  world = w;
-  w.speedKmh = () => (live.stale ? 28 : live.speedKmh);
-  window.addEventListener('resize', onResize);
-  try {
-    await w.build((p, s) => {
-      bar.style.width = `${p}%`;
-      pct.textContent = `${Math.round(p)} %`;
-      stepEl.textContent = s;
-    });
-  } catch (e) {
-    stepEl.textContent = `Erreur : ${(e as Error).message}`;
-    log(`Scène 3D : erreur ${(e as Error).message}`);
+// Pente envoyée au home trainer en balade (hors ERG), adoucie par la difficulté et décalée par le braquet.
+let lastGradeSent = NaN;
+window.setInterval(() => {
+  if (!trainer.canControl || session.paused || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
+    lastGradeSent = NaN;
     return;
   }
-  if (world !== w) return;
-  loader.remove();
-  log(`Scène 3D : qualité ${q.name}, ${q.trees} arbres, ombres ${q.shadows || 'non'}, ${w.envSource}`);
-  const startedAt = performance.now();
-  let autoDone = !auto;
-  w.start((s) => {
-    stats.textContent = `${fmt(s.fps, 0)} i/s · ${fmt(s.frameMs, 1)} ms · ${s.calls} appels · ${fmt(s.triangles / 1000, 0)} k tri · résolution ×${fmt(s.pixelRatio, 2)}${s.heapMo ? ` · ${fmt(s.heapMo, 0)} Mo` : ''} · ${q.name}`;
-    hud.textContent = live.stale ? 'Démo : 28 km/h' : `${fmt(live.powerW)} W · ${fmt(live.speedKmh, 1)} km/h · ${fmt(live.cadenceRpm)} tr/min`;
-    // Détection automatique au premier lancement.
-    if (!autoDone && performance.now() - startedAt > 6000) {
-      autoDone = true;
-      const chosen: QualityName = s.fps < 40 ? 'basse' : 'moyenne';
-      saveQuality(chosen);
-      log(`Qualité automatique : ${chosen} (${fmt(s.fps, 0)} i/s mesurés)`);
-      if (chosen !== q.name) void openScene(chosen);
-    }
-  });
-}
-
-function onResize(): void {
-  world?.resize();
-}
-
-function closeScene(): void {
-  world?.dispose();
-  world = null;
-  sceneRoot?.remove();
-  sceneRoot = null;
-  window.removeEventListener('resize', onResize);
-}
+  const g = trainerGrade(motion.grade, profile.difficulty, session.gear);
+  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2) {
+    lastGradeSent = g;
+    void trainer.setGrade(g);
+  }
+}, 1000);
 
 // ------------------------------------------------------------------ journal
 
@@ -440,7 +383,7 @@ function render(now = false): void {
   footer.textContent = `RiderBike ${VERSION} · ${browser.name} · Bluetooth ${browser.bluetooth ? 'oui' : 'non'} · affichage ${browser.displayMode}`;
   if (tab === 'scene') {
     content.replaceChildren(h('div', { class: 'hint' }, 'Scène 3D ouverte.'));
-    if (!sceneRoot) void openScene();
+    if (!worldOpen()) void openWorld(worldCtx);
     return;
   }
   // Ne pas reconstruire pendant qu'un curseur est manipulé.
@@ -457,7 +400,7 @@ function render(now = false): void {
   content.replaceChildren(view);
 }
 
-const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity };
+const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene') };
 ride.apply = () => void applyTrainer();
 ride.onChange(() => { if (tab === 'seance') render(); });
 void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
