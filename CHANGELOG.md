@@ -1,6 +1,9 @@
 # Journal des versions — RiderBike
 
 
+## 0.4.4 — 2026-12-12
+- Nouveau logo, d'après l'idée de l'image envoyée (sans reprendre son tracé) : cycliste au tracé de pinceau (dos en croissant, bras et jambe effilés), cadre fin, roues en anneaux pêche et beurre avec reflet, traits de vitesse. Animé au lancement (roues, cadre, puis cycliste). Icônes de l'appli refaites.
+
 ## 0.4.3 — 2026-12-12
 - Chiffres plus calmes : dans le monde 3D, la puissance, la cadence, le cardio, la vitesse, la distance et le temps sont mis à jour une fois par seconde (au lieu de quatre) ; Séance et Tableau de bord aussi.
 - Arbres feuillus, cyprès et buissons : feuillage en grappes de feuilles découpées (texture dessinée par le code) autour d'un cœur sombre, au lieu de boules facettées.

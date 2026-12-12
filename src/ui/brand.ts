@@ -1,22 +1,22 @@
-// RiderBike — identité visuelle : logo (coureur sur un vélo en « R »), écran de lancement, anneau de progression.
+// RiderBike — identité visuelle : logo (cycliste au pinceau, roues en anneaux), écran de lancement, anneau de progression.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { h } from './dom';
 
-// Logo : un coureur au tracé souple (tête, dos en courbe, bras vers le cintre) sur un vélo
-// dont le cadre forme un « R » (tube de selle = jambage, tube horizontal + boucle = panse,
-// fourche = jambe du R jusqu'au moyeu avant), roues en anneaux, traits de vitesse.
-// Dessin original de RiderBike (idée d'un logo vivant, sans reprendre celui d'une autre appli).
+// Logo (0.4.4) : cycliste au tracé de pinceau (dos en croissant, bras et jambe effilés, tête ronde)
+// sur un cadre fin, roues en anneaux pêche et beurre avec reflet, traits de vitesse.
+// Dessin original de RiderBike : l'idée (silhouette calligraphiée, roues en anneaux) vient d'une
+// image montrée par l'utilisateur, sans en reprendre le tracé.
 const svg = (hero: boolean) => `<svg viewBox="0 0 84 64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <g class="speed" stroke-width="2.6"><path d="M3 19h10"/><path d="M7 27h8"/><path d="M2 35h9"/></g>
-  <g class="wheel w1"><circle class="tyre" cx="20" cy="46" r="11" stroke-width="${hero ? 4.4 : 4}" pathLength="1"/><path class="glint" d="M12.5 39.2a10 10 0 0 1 7.5-3.4" stroke-width="1.6"/></g>
-  <g class="wheel w2"><circle class="tyre" cx="62" cy="46" r="11" stroke-width="${hero ? 4.4 : 4}" pathLength="1"/><path class="glint" d="M54.5 39.2a10 10 0 0 1 7.5-3.4" stroke-width="1.6"/></g>
-  <path class="stays" d="M34 46H20L34 30" stroke-width="2.6" pathLength="1"/>
-  <path class="r" d="M34 46V20H46a8 8 0 0 1 0 16H34M42 36L62 46" stroke-width="4.4" pathLength="1"/>
-  <g class="rider">
-    <circle class="head" cx="59.5" cy="9" r="5" fill="currentColor" stroke="none"/>
-    <path class="back" d="M30 19C33 10 45 7 54 13" stroke-width="5.6" pathLength="1"/>
-    <path class="arm" d="M53 13L60 21" stroke-width="3.4" pathLength="1"/>
+  <g class="speed" stroke-width="2.4"><path d="M4 22h9"/><path d="M8 29h7"/><path d="M3 36h8"/></g>
+  <g class="wheel w1"><circle class="tyre" cx="20" cy="46" r="11" stroke-width="${hero ? 4.4 : 4.2}" pathLength="1"/><path class="glint" d="M12.6 40.4a9 9 0 0 1 6-4.2" stroke-width="1.5"/></g>
+  <g class="wheel w2"><circle class="tyre" cx="64" cy="46" r="11" stroke-width="${hero ? 4.4 : 4.2}" pathLength="1"/><path class="glint" d="M56.6 40.4a9 9 0 0 1 6-4.2" stroke-width="1.5"/></g>
+  <path class="frame" d="M20 46H38L33 27M38 46L55 28L64 46M33 27H55" stroke-width="${hero ? 1.9 : 2.6}" pathLength="1"/>
+  <g class="rider" fill="currentColor" stroke="none">
+    <circle class="head" cx="61.5" cy="10" r="4.7"/>
+    <path class="back" d="M30.5 28.5C30 18 40 10.5 53 12.6C55.4 13 57 14.2 57.6 16.2C48 14.6 38.5 18.5 35.2 29Z"/>
+    <path class="arm" d="M54.2 14.2C57 17.4 58.8 21.6 59 27.2L57.1 27.3C56.6 22.7 54.8 19 52 16.4Z"/>
+    <path class="leg" d="M31.5 26.3C39 25.8 45.8 29.3 47.2 34C46.3 39 43.3 43.6 41.2 48.3L38.9 47.6C40.4 42.7 42.3 38.6 42.4 35.2C39 32.6 35 31.6 31 31.2Z"/>
   </g>
 </svg>`;
 
@@ -31,7 +31,7 @@ export function logoMark(size = 40, spin = false): HTMLElement {
 
 /**
  * Grand logo animé (lancement, chargement du monde) : les traits de vitesse arrivent, les roues
- * se dessinent puis tournent, le cadre trace le « R », le coureur se pose dessus.
+ * se dessinent puis tournent, le cadre se trace, le cycliste se pose dessus.
  */
 export function heroLogo(width = 220): HTMLElement {
   const el = h('div', { class: 'hero-logo spin' });

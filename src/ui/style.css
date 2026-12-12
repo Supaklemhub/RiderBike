@@ -128,14 +128,16 @@ button { font: inherit; color: inherit; }
 .mark { display: inline-grid; place-items: center; flex: none; color: var(--ink); background: linear-gradient(140deg, var(--accent), var(--accent2)); box-shadow: 0 6px 22px rgba(127,196,242,.22); }
 .mark svg { width: 86%; height: 86%; overflow: visible; }
 .mark .glint { display: none; }
-/* Animation du logo : vitesse → roues → cadre « R » → coureur → élan. */
+/* Animation du logo : vitesse → roues → cadre → cycliste au pinceau → élan. */
 .mark .tyre, .hero-logo .tyre { stroke-dasharray: 1; animation: rb-draw .55s .1s cubic-bezier(.5,0,.2,1) both; }
 .mark .w2 .tyre, .hero-logo .w2 .tyre { animation-delay: .22s; }
-.mark .r, .mark .stays, .hero-logo .r, .hero-logo .stays { stroke-dasharray: 1; animation: rb-draw .7s .35s cubic-bezier(.6,0,.2,1) both; }
-.mark .stays, .hero-logo .stays { animation-delay: .6s; }
-.mark .back, .mark .arm, .hero-logo .back, .hero-logo .arm { stroke-dasharray: 1; animation: rb-draw .45s .8s cubic-bezier(.5,0,.2,1) both; }
-.mark .arm, .hero-logo .arm { animation-delay: 1.05s; }
-.mark .head, .hero-logo .head { transform-box: fill-box; transform-origin: center; animation: rb-pop .4s 1s cubic-bezier(.3,1.7,.5,1) both; }
+.mark .frame, .hero-logo .frame { stroke-dasharray: 1; animation: rb-draw .7s .35s cubic-bezier(.6,0,.2,1) both; }
+.hero-logo .frame { opacity: .55; }
+.mark .rider path, .hero-logo .rider path { transform-box: fill-box; transform-origin: 0% 100%; animation: rb-brush .45s .8s cubic-bezier(.3,1.3,.5,1) both; }
+.mark .arm, .hero-logo .arm { animation-delay: .95s !important; }
+.mark .leg, .hero-logo .leg { animation-delay: .7s !important; }
+.mark .head, .hero-logo .head { transform-box: fill-box; transform-origin: center; animation: rb-pop .4s 1.05s cubic-bezier(.3,1.7,.5,1) both; }
+@keyframes rb-brush { from { transform: scale(.2, .6) translateX(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
 .mark .speed path, .hero-logo .speed path { animation: rb-speed .6s cubic-bezier(.2,.7,.3,1) both; }
 .mark .speed path:nth-child(2), .hero-logo .speed path:nth-child(2) { animation-delay: .08s; }
 .mark .speed path:nth-child(3), .hero-logo .speed path:nth-child(3) { animation-delay: .16s; }
