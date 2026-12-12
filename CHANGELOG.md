@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+
+## 0.4.3 — 2026-12-12
+- Chiffres plus calmes : dans le monde 3D, la puissance, la cadence, le cardio, la vitesse, la distance et le temps sont mis à jour une fois par seconde (au lieu de quatre) ; Séance et Tableau de bord aussi.
+- Arbres feuillus, cyprès et buissons : feuillage en grappes de feuilles découpées (texture dessinée par le code) autour d'un cœur sombre, au lieu de boules facettées.
+- Sol : herbe plus fine (512 px pour 6 m, brins dessinés), lue à deux échelles et modulée à grande échelle : plus de motif répété visible.
+- Bord de route : bande de terre et gravillons, bord extérieur irrégulier qui mord sur l'herbe.
+
 ## 0.4.2 — 2026-12-12
 - Parcours réel : le sol n'est plus la photo aérienne plaquée (floue et étirée de près, moirée). Il reprend la texture nette et l'éclairage du monde 3D, et la photo IGN sert seulement à le colorer comme les vrais champs, forêts et villages.
 - Thème : le halo du fond n'est plus un calque fixe au-dessus de la page (soupçonné de gêner le geste de Bluefy qui masque sa barre).

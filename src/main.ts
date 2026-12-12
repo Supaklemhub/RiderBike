@@ -461,12 +461,25 @@ const accueilCtx: AccueilCtx = {
   go: (t) => setTab(t),
 };
 ride.apply = () => void applyTrainer();
-ride.onChange(() => { if (tab === 'seance') render(); });
+// Valeurs en direct : au plus un affichage par seconde dans Séance et Tableau de bord
+// (les capteurs envoient plusieurs mesures par seconde : chiffres illisibles sinon).
+let lastLive = 0;
+let liveTimer = 0;
+function renderLive(): void {
+  if (liveTimer) return;
+  const wait = Math.max(0, 1000 - (performance.now() - lastLive));
+  liveTimer = window.setTimeout(() => {
+    liveTimer = 0;
+    lastLive = performance.now();
+    render(true);
+  }, wait);
+}
+ride.onChange(() => { if (tab === 'seance') renderLive(); });
 void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
 
 for (const l of [trainer, hrm, cad, remote]) l.onChange(() => render());
-live.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
-session.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
+live.onChange(() => { if (tab === 'tableau' || tab === 'seance') renderLive(); });
+session.onChange(() => { if (tab === 'tableau' || tab === 'seance') renderLive(); });
 onLog(() => { if (tab === 'journal') render(); });
 document.addEventListener('fullscreenchange', () => render());
 window.addEventListener('hashchange', () => {

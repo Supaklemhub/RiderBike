@@ -243,15 +243,24 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   root = h('div', { class: 'scene-root' }, canvas, hud, menu, loader);
   document.body.append(root);
 
+  let lastNumbers = -Infinity;
+  let lastStale: boolean | null = null;
   const refresh = () => {
     const stale = live.stale;
-    el.power.textContent = stale ? '— W' : `${fmt(live.powerW)} W`;
-    el.p3.textContent = stale ? '' : `3 s : ${fmt(live.power3s)} W · ${fmt(live.power3s / profile.weightKg, 1)} W/kg`;
-    el.cad.textContent = stale ? '—' : `${fmt(live.cadenceRpm)}`;
-    el.hr.textContent = live.heartRate ? `${live.heartRate}` : '—';
-    el.speed.textContent = `${fmt(motion.speedKmh, 1)}`;
-    el.dist.textContent = `${fmt(session.distanceM / 1000, 2)} km`;
-    el.time.textContent = formatDuration(session.elapsedS);
+    // Chiffres : une mise à jour par seconde (comme RiderBike Control), sinon ils sautent
+    // quatre fois par seconde et deviennent difficiles à lire. Le reste suit à 250 ms.
+    const now = performance.now();
+    if (now - lastNumbers >= 1000 || stale !== lastStale) {
+      lastNumbers = now;
+      lastStale = stale;
+      el.power.textContent = stale ? '— W' : `${fmt(live.powerW)} W`;
+      el.p3.textContent = stale ? '' : `3 s : ${fmt(live.power3s)} W · ${fmt(live.power3s / profile.weightKg, 1)} W/kg`;
+      el.cad.textContent = stale ? '—' : `${fmt(live.cadenceRpm)}`;
+      el.hr.textContent = live.heartRate ? `${live.heartRate}` : '—';
+      el.speed.textContent = `${fmt(motion.speedKmh, 1)}`;
+      el.dist.textContent = `${fmt(session.distanceM / 1000, 2)} km`;
+      el.time.textContent = formatDuration(session.elapsedS);
+    }
     const erg = session.mode === 'erg';
     el.gear.textContent = erg ? `ERG ${session.intensity} %` : gearLabel(session.gear);
     el.gearBox.style.display = erg ? 'none' : '';

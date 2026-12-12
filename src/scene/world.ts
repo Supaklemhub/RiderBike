@@ -33,24 +33,149 @@ function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size:
   return t;
 }
 
-/** Herbe en niveaux de gris légèrement verts : la teinte vient des couleurs du relief. */
+/**
+ * Herbe en niveaux de gris légèrement verts (512 px pour 6 m) : fond bruité puis milliers de
+ * brins courts clairs et sombres. La teinte vient des couleurs du relief ; le shader du sol
+ * mélange deux échelles pour casser la répétition (voir `detailGround`).
+ */
 function groundTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(7);
-  return canvasTexture(256, (ctx, s) => {
+  return canvasTexture(512, (ctx, s) => {
     const img = ctx.createImageData(s, s);
     for (let y = 0; y < s; y++) {
       for (let x = 0; x < s; x++) {
-        const n = fbm(x / 20, y / 20, 3) * 0.5 + rnd() * 0.5;
-        const v = 100 + n * 70;
+        // Bruit raccordable (la texture se répète) : somme sur un tore.
+        const a = (x / s) * Math.PI * 2;
+        const b = (y / s) * Math.PI * 2;
+        const n = fbm(Math.cos(a) * 3 + 10, Math.sin(a) * 3 + Math.cos(b) * 3, 3) * 0.4 + fbm(Math.sin(b) * 6 + 4, Math.cos(a) * 6, 2) * 0.3 + rnd() * 0.3;
+        const v = 92 + n * 70;
         const i = (y * s + x) * 4;
-        img.data[i] = v * 0.97;
+        img.data[i] = v * 0.95;
         img.data[i + 1] = v;
-        img.data[i + 2] = v * 0.9;
+        img.data[i + 2] = v * 0.86;
         img.data[i + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
+    // Brins : dessinés aussi décalés de ±s pour se raccorder aux bords.
+    for (let k = 0; k < 9000; k++) {
+      const x = rnd() * s;
+      const y = rnd() * s;
+      const len = 4 + rnd() * 9;
+      const ang = -Math.PI / 2 + (rnd() - 0.5) * 1.6;
+      const g = rnd() < 0.55 ? 150 + rnd() * 80 : 50 + rnd() * 40;
+      ctx.strokeStyle = `rgba(${g * 0.92},${g},${g * 0.78},${0.35 + rnd() * 0.4})`;
+      ctx.lineWidth = 0.8 + rnd() * 1.1;
+      for (const ox of [0, -s, s]) {
+        for (const oy of [0, -s, s]) {
+          const x0 = x + ox;
+          const y0 = y + oy;
+          if (x0 < -16 || x0 > s + 16 || y0 < -16 || y0 > s + 16) continue;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len);
+          ctx.stroke();
+        }
+      }
+    }
   });
+}
+
+/**
+ * Sol : la texture est lue à deux échelles (6 m et ≈ 44 m) et modulée par une troisième
+ * (≈ 300 m) : plus de motif répété visible, ni de près ni de loin.
+ */
+function detailGround(mat: THREE.Material): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec3 gA = texture2D( map, vMapUv ).rgb;
+        vec3 gB = texture2D( map, vMapUv * 0.137 + vec2( 0.31, 0.71 ) ).rgb;
+        float gC = texture2D( map, vMapUv * 0.021 + vec2( 0.57, 0.13 ) ).g;
+        diffuseColor.rgb *= mix( gA, gB, 0.42 ) * ( 0.72 + gC * 1.6 );
+      #endif`,
+    );
+  };
+}
+
+/** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
+function dirtEdgeTexture(): THREE.CanvasTexture {
+  const rnd = mulberry32(19);
+  const W = 128;
+  const H = 1024;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const t = (y / H) * Math.PI * 2;
+    // Limite extérieure variable le long de la route (raccordée en v), plus des dents fines.
+    const outer = 0.5 + (fbm(Math.cos(t) * 5 + 3, Math.sin(t) * 5, 3) - 0.5) * 0.75 + (fbm(Math.cos(t) * 40, Math.sin(t) * 40 + 9, 2) - 0.5) * 0.2;
+    for (let x = 0; x < W; x++) {
+      const u = x / (W - 1);
+      const i = (y * W + x) * 4;
+      const grit = rnd();
+      const n = fbm(x / 9, y / 9, 3);
+      // Terre gris-brun, petits cailloux, plus sombre contre l'asphalte (poussière, humidité).
+      let r = 96 + n * 34;
+      let g = 86 + n * 28;
+      let b = 70 + n * 22;
+      if (grit > 0.93) { r += 34; g += 32; b += 30; } else if (grit < 0.07) { r -= 22; g -= 20; b -= 16; }
+      const shade = 0.8 + Math.min(1, u * 3) * 0.2;
+      img.data[i] = r * shade;
+      img.data[i + 1] = g * shade;
+      img.data[i + 2] = b * shade;
+      const edge = 1 - (u - outer) * 7 + (grit - 0.5) * 0.9;
+      img.data[i + 3] = u < 0.1 || edge > 0.5 ? 255 : 0;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Bouquet de feuilles sur fond transparent : des centaines de petites feuilles (ellipses)
+ * groupées dans un disque aux bords irréguliers. Teinte donnée par les couleurs des sommets.
+ */
+function leafTexture(): THREE.CanvasTexture {
+  const rnd = mulberry32(29);
+  const t = canvasTexture(256, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    for (let k = 0; k < 900; k++) {
+      // Plus dense au centre ; quelques feuilles débordent pour un contour découpé.
+      const a = rnd() * Math.PI * 2;
+      const rr = Math.pow(rnd(), 0.65) * s * 0.46;
+      const x = s / 2 + Math.cos(a) * rr;
+      const y = s / 2 + Math.sin(a) * rr;
+      const depth = rr / (s * 0.46);
+      const g = 120 + rnd() * 110 - depth * 25 + (y < s / 2 ? 18 : -10);
+      ctx.fillStyle = `rgb(${g * 0.86},${g},${g * 0.66})`;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rnd() * Math.PI * 2);
+      const L = 5 + rnd() * 5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, L, L * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Nervure claire.
+      ctx.strokeStyle = `rgba(255,255,230,0.18)`;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.8, 0);
+      ctx.lineTo(L * 0.8, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
 }
 
 function asphaltTexture(): THREE.CanvasTexture {
@@ -214,11 +339,83 @@ function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy
   return soft(ng, new THREE.Vector3(cx, cy - r * 0.3, cz));
 }
 
+/**
+ * Nuage de cartes de feuilles autour d'un centre (rayon r, aplatissement sy). Chaque carte est
+ * doublée (deux faces avec les mêmes normales « de volume ») : éclairage doux des deux côtés
+ * sans `DoubleSide`, qui inverserait la normale au dos.
+ */
+function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, count: number, size: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const dir = new THREE.Vector3();
+  const ax = new THREE.Vector3();
+  const ay = new THREE.Vector3();
+  const nv = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
+  for (let k = 0; k < count; k++) {
+    // Direction un peu plus fréquente vers le haut et les côtés.
+    dir.set(rnd() * 2 - 1, rnd() * 2 - 0.7, rnd() * 2 - 1);
+    if (dir.lengthSq() < 0.01) dir.set(0, 1, 0);
+    dir.normalize();
+    const rr = r * (0.45 + Math.pow(rnd(), 0.5) * 0.55);
+    const px = cx + dir.x * rr;
+    const py = cy + dir.y * rr * sy;
+    const pz = cz + dir.z * rr;
+    // Carte à peu près tangente à la surface, tournée au hasard autour de la normale.
+    q.setFromAxisAngle(dir, rnd() * Math.PI * 2);
+    ax.set(-dir.z, 0, dir.x);
+    if (ax.lengthSq() < 0.01) ax.set(1, 0, 0);
+    ax.normalize().applyQuaternion(q);
+    ay.crossVectors(dir, ax).normalize();
+    // Inclinaison aléatoire : vue de profil, la carte ne disparaît pas.
+    ay.lerp(dir, (rnd() - 0.5) * 0.9).normalize();
+    const h = size * (0.75 + rnd() * 0.5) * 0.5;
+    nv.set(px - cx, (py - cy) / sy - r * 0.15, pz - cz).normalize();
+    nv.y += 0.35;
+    nv.normalize();
+    const t = (py - cy) / (r * sy);
+    const kk = (0.78 + (t + 1) * 0.2) * (1 + (rnd() - 0.5) * 0.25) * (0.9 + Math.min(1, rr / r) * 0.15);
+    const cr = green.r * kk * (1 + t * 0.06);
+    const cg = green.g * kk;
+    const cb = green.b * kk * (1 - t * 0.08);
+    const quad: number[][] = corners.map(([a, b, u, v]) => [px + (ax.x * a + ay.x * b) * h, py + (ax.y * a + ay.y * b) * h, pz + (ax.z * a + ay.z * b) * h, u, v]);
+    for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
+      for (const o of order) {
+        const v = quad[o];
+        pos.push(v[0], v[1], v[2]);
+        uv.push(v[3], v[4]);
+        nrm.push(nv.x, nv.y, nv.z);
+        col.push(cr, cg, cb);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Ajoute des uv nuls (les géométries fusionnées doivent avoir les mêmes attributs). */
+function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  return g;
+}
+
 type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher';
 
-function objectGeometry(kind: Kind, seed: number): THREE.BufferGeometry {
+interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry }
+
+/** Objet du décor : partie pleine (tronc, cœur sombre du feuillage) et cartes de feuilles. */
+function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   const rnd = mulberry32(seed);
   const parts: THREE.BufferGeometry[] = [];
+  const leaves: THREE.BufferGeometry[] = [];
+  const dark = (c: THREE.Color) => c.clone().multiplyScalar(0.55);
   const bark = new THREE.Color(0x4a3526);
   if (kind === 'pin') {
     parts.push(trunk(0.28, 0.12, 7.5, rnd, bark));
@@ -238,29 +435,44 @@ function objectGeometry(kind: Kind, seed: number): THREE.BufferGeometry {
     }
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
-    parts.push(crown(1, 1, 0, 5.2, 0, 4.4, new THREE.Color(0x27432b), rnd));
+    const green = new THREE.Color(0x3d6236);
+    parts.push(crown(0.8, 1, 0, 5.2, 0, 4.4, dark(green), rnd));
+    leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd));
   } else if (kind === 'feuillu') {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
     parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd));
     parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd));
     const tones = [0x43652b, 0x4d7031, 0x3b5a27];
     const green = new THREE.Color(tones[seed % tones.length]);
-    parts.push(crown(2.6, 1, 0, 6.6, 0, 0.85, green, rnd));
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + rnd();
-      parts.push(crown(1.5 + rnd() * 0.6, 1, Math.cos(a) * 1.9, 5.6 + rnd() * 1.6, Math.sin(a) * 1.9, 0.85, green, rnd));
+    const leafy = green.clone().multiplyScalar(1.25);
+    // Cœur sombre (bouche les trous), puis grappes de feuilles autour.
+    parts.push(crown(2.0, 0, 0, 6.6, 0, 0.85, dark(green), rnd));
+    leaves.push(leafCloud(2.7, 0, 6.7, 0, 0.85, 46, 2.1, leafy, rnd));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + rnd();
+      const r = 1.5 + rnd() * 0.6;
+      const x = Math.cos(a) * 1.9;
+      const y = 5.5 + rnd() * 1.7;
+      const z = Math.sin(a) * 1.9;
+      parts.push(crown(r * 0.7, 0, x, y, z, 0.85, dark(green), rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.85, 22, 1.7, leafy, rnd));
     }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
     for (let i = 0; i < 3; i++) {
-      parts.push(crown(0.7 + rnd() * 0.4, 1, (rnd() - 0.5) * 1.4, 0.55 + rnd() * 0.3, (rnd() - 0.5) * 1.4, 0.8, green, rnd));
+      const r = 0.7 + rnd() * 0.4;
+      const x = (rnd() - 0.5) * 1.4;
+      const y = 0.55 + rnd() * 0.3;
+      const z = (rnd() - 0.5) * 1.4;
+      parts.push(crown(r * 0.75, 0, x, y, z, 0.8, dark(green), rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd));
     }
   } else {
     const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.35, rnd).scale(1.2, 0.7, 1).translate(0, 0.2, 0);
     g.computeVertexNormals();
     parts.push(paint(g.toNonIndexed(), new THREE.Color(0x8a8780), 0.3, rnd));
   }
-  return mergeGeometries(parts)!;
+  return { solid: mergeGeometries(parts.map(withUv))!, leaves: leaves.length ? mergeGeometries(leaves)! : undefined };
 }
 
 /** Arbre lointain très simple (quelques triangles). */
@@ -675,7 +887,7 @@ export class World {
       out.setRGB((l + (out.r - l) * k) * 0.97, (l + (out.g - l) * k) * 1.06, (l + (out.b - l) * k) * 0.78);
       return out;
     };
-    const uvAt = (x: number, z: number, out: number[]) => out.push(x / 12, z / 12);
+    const uvAt = (x: number, z: number, out: number[]) => out.push(x / 6, z / 6);
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
       if (pix) {
         if (d < 4.5) return out.copy(gravel);
@@ -702,6 +914,54 @@ export class World {
     };
     const ground = groundTexture();
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
+    detailGround(groundMat);
+
+    // Bordure de terre de part et d'autre de la route : bord extérieur déchiqueté qui
+    // mord sur l'herbe, au lieu d'une limite droite entre l'asphalte et l'accotement.
+    {
+      const D = [3.24, 3.3, 4.4, 5.6];
+      const lift = [0.028, 0.03, 0.03, 0.04];
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      const step = q.name === 'basse' ? 3 : 2;
+      for (const sg of [-1, 1]) {
+        const base0 = pos.length / 3;
+        let rowsDone = 0;
+        for (let k = 0; k <= n; k += step) {
+          const i = Math.min(k, n) % n;
+          c.at(i * c.ds, this.pt);
+          const rx = -this.pt.dz;
+          const rz = this.pt.dx;
+          // Décalage de v par côté : les deux bords ne sont pas identiques.
+          const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
+          D.forEach((d, j) => {
+            const y = c.y[i] + (d < 3.25 ? 0.02 : ditch(d)) + lift[j];
+            pos.push(c.x[i] + rx * d * sg, y, c.z[i] + rz * d * sg);
+            uv.push((d - D[0]) / (D[D.length - 1] - D[0]), v);
+          });
+          if (rowsDone > 0) {
+            const a = base0 + (rowsDone - 1) * D.length;
+            const b = a + D.length;
+            for (let j = 0; j < D.length - 1; j++) {
+              // Faces vers le haut des deux côtés (l'ordre des colonnes s'inverse à gauche).
+              if (sg > 0) idx.push(a + j, a + j + 1, b + j, a + j + 1, b + j + 1, b + j);
+              else idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+            }
+          }
+          rowsDone++;
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      const edge = new THREE.Mesh(g, mat);
+      edge.receiveShadow = true;
+      this.scene.add(edge);
+    }
 
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
     // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
@@ -942,8 +1202,9 @@ export class World {
     // ---------------- végétation par tronçons (seuls les tronçons visibles sont dessinés)
     await step(48, 'Plantation des forêts');
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher'];
-    const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, THREE.BufferGeometry>;
+    const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     const rnd = mulberry32(42);
     const chunkLen = 300; // échantillons (≈ 600 m)
     const m = new THREE.Matrix4();
@@ -996,13 +1257,16 @@ export class World {
       for (const k of kinds) {
         const list = lists[k];
         if (!list.length) continue;
-        const mesh = new THREE.InstancedMesh(geos[k], vegMat, list.length);
-        list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
-        mesh.computeBoundingSphere();
-        // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine tout le tronçon).
-        mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
-        mesh.receiveShadow = false;
-        this.scene.add(mesh);
+        for (const [geo, mat] of [[geos[k].solid, vegMat], [geos[k].leaves, leafMat]] as const) {
+          if (!geo) continue;
+          const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+          list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+          mesh.computeBoundingSphere();
+          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine tout le tronçon).
+          mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
+          mesh.receiveShadow = false;
+          this.scene.add(mesh);
+        }
       }
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
