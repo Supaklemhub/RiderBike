@@ -18,6 +18,8 @@ export interface Header {
   bones: BoneInfo[];
   headBox: { min: [number, number, number]; max: [number, number, number] };
   eyes: [number, number, number];
+  /** Œil gauche (articulation MakeHuman). */
+  eyeL?: [number, number, number];
   kit: { jersey: [number, number, number] };
   footBox: { min: [number, number, number]; max: [number, number, number] };
 }
@@ -356,6 +358,96 @@ export class Avatar {
     const m = new THREE.Mesh(hg, material);
     m.castShadow = true;
     return m;
+  }
+
+  /** Points de la tête (repère de l'avatar), pour les objets ajustés au visage. */
+  private headPoints(minY: number): number[] {
+    const pos = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const si = this.mesh.geometry.attributes.skinIndex as THREE.BufferAttribute;
+    const head = this.n('head');
+    const out: number[] = [];
+    for (let i = 0; i < pos.count; i++) if (si.getX(i) === head && pos.getY(i) > minY) out.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    return out;
+  }
+
+  /**
+   * Lunettes enveloppantes ajustées au visage : pour chaque hauteur et chaque direction
+   * horizontale, l'écran passe 1,1 cm devant le point du visage le plus avancé (nez compris),
+   * d'une tempe à l'autre. Repère : headGroup.
+   */
+  glasses(material: THREE.Material): THREE.Mesh {
+    const eye = V(...this.header.eyes);
+    const pts = this.headPoints(eye.y - 0.05);
+    const c = V(0, eye.y, eye.z - 0.075);
+    const rows = [-0.017, -0.008, 0, 0.008, 0.015];
+    const T = 32;
+    const P: number[] = [];
+    const C: number[] = [];
+    const lens = new THREE.Color(0x30465f);
+    const frame = new THREE.Color(0x121417);
+    const off = V(...this.headCenter.toArray()).negate();
+    const p = V();
+    rows.forEach((dy, j) => {
+      for (let t = 0; t <= T; t++) {
+        const th = -1.05 + (2.1 * t) / T;
+        // Deux verres : plus étroits au pont du nez et vers les branches.
+        const a = Math.abs(th);
+        const f = a < 0.45 ? 0.55 + (a / 0.45) * 0.45 : 1 - ((a - 0.45) / 0.6) * 0.35;
+        const y = eye.y + 0.002 + dy * f;
+        const dx = Math.sin(th);
+        const dz = Math.cos(th);
+        let r = 0;
+        for (let i = 0; i < pts.length; i += 3) {
+          if (Math.abs(pts[i + 1] - y) > 0.012) continue;
+          r = Math.max(r, (pts[i] - c.x) * dx + (pts[i + 2] - c.z) * dz);
+        }
+        // Monture légèrement tendue (pas de creux entre les yeux) : rayon lissé vers le haut.
+        p.set(c.x + dx * (r + 0.015), y, c.z + dz * (r + 0.015)).add(off);
+        P.push(p.x, p.y, p.z);
+        const col = j === rows.length - 1 || t === 0 || t === T ? frame : lens;
+        C.push(col.r, col.g, col.b);
+      }
+    });
+    // Lissage horizontal des rayons (évite que le nez dessine une bosse).
+    for (let pass = 0; pass < 3; pass++) {
+      for (let j = 0; j < rows.length; j++) {
+        for (let t = 1; t < T; t++) {
+          const k = (j * (T + 1) + t) * 3;
+          for (const a of [0, 2]) P[k + a] = (P[k + a - 3] + 2 * P[k + a] + P[k + a + 3]) / 4;
+        }
+      }
+    }
+    const I: number[] = [];
+    for (let j = 0; j < rows.length - 1; j++) {
+      for (let t = 0; t < T; t++) {
+        const a = j * (T + 1) + t;
+        const b = a + T + 1;
+        I.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, material);
+  }
+
+  /** Globes oculaires (le corps MakeHuman a des orbites vides). Repère : headGroup. */
+  eyeballs(): THREE.Group {
+    const g = new THREE.Group();
+    const e = this.header.eyeL ? V(...this.header.eyeL) : V(...this.header.eyes).add(V(0.03, 0, 0));
+    const white = new THREE.MeshStandardMaterial({ color: 0xe8e4de, roughness: 0.3 });
+    const iris = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.2 });
+    for (const sx of [1, -1]) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0118, 16, 12), white);
+      ball.position.set(e.x * sx, e.y, e.z - 0.009).sub(this.headCenter);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 12, 8), iris);
+      pupil.position.set(0, 0, 0.0085);
+      ball.add(pupil);
+      g.add(ball);
+    }
+    return g;
   }
 
   readonly headSize: THREE.Vector3;

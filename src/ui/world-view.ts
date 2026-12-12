@@ -161,6 +161,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     dist: h('div', { class: 'w-val' }),
     time: h('div', { class: 'w-val' }),
     gear: h('div', { class: 'w-val' }),
+    gearBox: h('div', { class: 'w-gear' }),
+    gearNum: h('div', { class: 'g-num' }),
+    gearLbl: h('div', { class: 'g-lbl' }),
+    gearLadder: h('div', { class: 'g-ladder' }),
+    shift: h('div', { class: 'w-shift' }),
     grade: h('div', { class: 'w-grade' }),
     work: h('div', { class: 'w-work' }),
     stats: h('div', { class: 'stats' }),
@@ -205,6 +210,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('div', { class: 'w-left' }, h('div', { class: 'w-label' }, 'Puissance'), el.power, el.p3, h('div', { class: 'w-row' }, cell('Cadence', el.cad), cell('Cardio', el.hr))),
     el.work,
     h('div', { class: 'w-right' }, h('div', { class: 'w-row' }, cell('Vitesse', el.speed), cell('Distance', el.dist)), h('div', { class: 'w-row' }, cell('Temps', el.time), cell('Braquet', el.gear)), el.grade),
+    el.gearBox,
+    el.shift,
     el.banner,
     h(
       'div',
@@ -213,6 +220,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       h('div', { class: 'w-graphs' }, profileCv, mapCv),
     ),
   );
+  // Indicateur de vitesse : numéro, braquet, échelle des 24 vitesses (petit puis grand plateau).
+  el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder);
+  for (let g = 1; g <= session.gears; g++) el.gearLadder.append(h('i', { class: g === 13 ? 'big' : '' }));
+  let lastGear = session.gear;
+  let shiftTimer = 0;
   root = h('div', { class: 'scene-root' }, canvas, hud, menu, loader);
   document.body.append(root);
 
@@ -227,6 +239,28 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.time.textContent = formatDuration(session.elapsedS);
     const erg = session.mode === 'erg';
     el.gear.textContent = erg ? `ERG ${session.intensity} %` : gearLabel(session.gear);
+    el.gearBox.style.display = erg ? 'none' : '';
+    if (!erg) {
+      el.gearNum.textContent = `${session.gear}`;
+      el.gearLbl.textContent = gearLabel(session.gear);
+      el.gearLadder.querySelectorAll('i').forEach((t, k) => {
+        t.classList.toggle('on', k + 1 === session.gear);
+        t.classList.toggle('below', k + 1 < session.gear);
+      });
+      if (session.gear !== lastGear) {
+        // Changement de vitesse (Click, boutons + / −) : annonce bien visible.
+        const up = session.gear > lastGear;
+        el.shift.textContent = `${up ? '▲' : '▼'} ${session.gear}  ·  ${gearLabel(session.gear)}`;
+        el.shift.className = `w-shift show ${up ? 'up' : 'down'}`;
+        el.gearBox.classList.remove('pulse');
+        void el.gearBox.offsetWidth;
+        el.gearBox.classList.add('pulse', up ? 'up' : 'down');
+        el.gearBox.classList.remove(up ? 'down' : 'up');
+        window.clearTimeout(shiftTimer);
+        shiftTimer = window.setTimeout(() => el.shift.classList.remove('show'), 1100);
+        lastGear = session.gear;
+      }
+    }
     el.grade.textContent = `${motion.grade >= 0 ? '↗' : '↘'} ${fmt(motion.grade, 1)} %`;
     el.grade.style.color = gradeColor(motion.grade);
     el.pause.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';

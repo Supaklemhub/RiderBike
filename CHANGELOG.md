@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.3.7 — 2026-12-12
+- Monde 3D : indicateur de **rapport** à droite (numéro sur 24, braquet, échelle des vitesses) ; à chaque changement (Click ou boutons + / −), annonce « ▲ 18 · 50×17 » au centre de l'écran et l'indicateur s'anime (jaune en montant, bleu en descendant).
+- Visage du cycliste corrigé : yeux ajoutés (les orbites étaient vides), lunettes de sport enveloppantes ajustées au visage (verres teintés brillants), ligne des cheveux naturelle (plus de trait droit sur le front), col du maillot net.
+- Ombres adoucies : elles ne virent plus au noir sous un soleil bas (clôtures, buissons).
+- Caméra au doigt : on peut zoomer plus près, et le zoom se recentre sur le haut du corps.
+
 ## 0.3.6 — 2026-12-12
 - Logo animé refait : un coureur au tracé souple sur le vélo en « R ». Au lancement, les traits de vitesse arrivent, les roues (ciel et beurre) se dessinent puis tournent, le cadre trace le « R », le coureur se pose, petit élan ; anneau de progression avec pourcentage (lancement et chargement du monde 3D). Nouvelle icône.
 - Capteurs : **capteur de cadence** séparé (pédale ou manivelle, Bluetooth « vitesse/cadence » ou pédale à capteur de puissance). Une fois connecté, sa cadence remplace celle du home trainer ; retour à 0 après 3 s sans tour.

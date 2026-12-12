@@ -468,7 +468,7 @@ export class World {
     pmrem.dispose();
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x55623a, 0.55));
+    this.scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x6b7a4a, 0.75));
     if (q.shadows > 0) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(q.shadows, q.shadows);
@@ -479,6 +479,8 @@ export class World {
       cam.far = 400;
       this.sun.shadow.bias = -0.0005;
       this.sun.shadow.normalBias = 0.4;
+      // Ombres adoucies : le ciel éclaire aussi les zones à l'ombre (sinon elles virent au noir).
+      this.sun.shadow.intensity = 0.6;
     }
 
     // ---------------- route
@@ -1199,7 +1201,7 @@ export class World {
   }
 
   zoomBy(f: number): void {
-    this.zoom = Math.max(0.2, Math.min(4, this.zoom * f));
+    this.zoom = Math.max(0.12, Math.min(4, this.zoom * f));
   }
 
   resetOrbit(): void {
@@ -1271,8 +1273,10 @@ export class World {
     wantPos.sub(rp);
     wantLook.sub(rp);
     if (this.orbiting) {
-      // Autour d'un pivot au niveau du buste : rotation horizontale, élévation, distance.
-      const pivot = new THREE.Vector3(0, 0.95, 0);
+      // Autour d'un pivot au niveau du buste (il monte vers la tête quand on zoome fort) :
+      // rotation horizontale, élévation, distance.
+      const near = 1 - Math.min(1, Math.max(0, (this.zoom - 0.15) / 0.5));
+      const pivot = new THREE.Vector3(0, 0.95 + near * 0.38, 0);
       const v = wantPos.clone().sub(pivot);
       const dist = v.length() * this.zoom;
       const yaw = Math.atan2(v.x, v.z) + this.orbitYaw;

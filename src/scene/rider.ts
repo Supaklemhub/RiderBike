@@ -390,12 +390,12 @@ export class Rider {
     }
     void helmetGeo;
     void hs;
-    // Lunettes enveloppantes : bandeau courbe devant les yeux.
-    const R = 0.072;
-    const glasses = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.028, 24, 1, true, -1.1, 2.2), glassMat);
-    (glassMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-    glasses.position.copy(av.eyes).add(P(0, 0.003, -(R - 0.022)));
-    av.headGroup.add(glasses);
+    // Yeux, puis lunettes enveloppantes ajustées au visage.
+    av.headGroup.add(av.eyeballs());
+    // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
+    const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 1.6 });
+    av.headGroup.add(av.glasses(lensMat));
+    void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;
     const hi = av.footMax;

@@ -123,6 +123,7 @@ ankle = J('foot.L')[1]
 wrist = J('wrist.L')
 waist = J('spine04')[1]
 neckb = J('neck01')[1]
+neck_x, neck_z = J('neck02')[0], J('neck02')[2]
 sh_l = J('upperarm01.L')
 elbow_l = J('lowerarm01.L')
 
@@ -166,7 +167,7 @@ def classify(p, reg):
         if y < ankle + 0.14:
             return WHITE  # chaussette
         return SKIN if y < knee + 0.08 else BIB
-    if reg == 'tronc':
+    if reg == 'tronc' and y < neckb - 0.01:
         return BIB if y < waist + 0.03 else JERSEY
     if reg == 'bras':
         sh = sh_l * [sgn, 1, 1]
@@ -176,11 +177,19 @@ def classify(p, reg):
         if t < 0.58 * t_elbow:
             return WHITE  # bord de manche
         return GLOVE if t > t_glove else SKIN
+    if reg in ('cou', 'tronc') and y > neckb - 0.01:
+        # Col rond : peau au-dessus du col, près de l'axe du cou (même règle pour le cou et le
+        # tronc, sinon la limite suit les os et devient irrégulière).
+        r = np.hypot(x - neck_x, (z - neck_z) * 0.9)
+        return SKIN if (y > neckb + 0.012 and r < 0.078) else JERSEY
     if reg == 'cou':
-        return JERSEY if y < neckb + 0.01 else SKIN
-    if (y > eye[1] + 0.045) or (z < eye[2] - 0.085 and y > eye[1] - 0.06):
-        return HAIR  # cheveux courts
-    return SKIN
+        return JERSEY
+    # Cheveux courts : ligne de front naturelle, plus basse sur les tempes et la nuque.
+    back = min(1.0, max(0.0, (eye[2] - 0.02 - z) / 0.13))
+    line = eye[1] + 0.072 - 0.135 * back * back * (3 - 2 * back)
+    if abs(x) > 0.062 and z > eye[2] - 0.11 and y < eye[1] + 0.03:
+        return SKIN  # oreilles et joues
+    return HAIR if y > line else SKIN
 
 
 regs = [region(n.split('.')[0]) for n in name]
@@ -295,6 +304,7 @@ header = {
     ],
     'headBox': head_box,
     'eyes': eye.tolist(),
+    'eyeL': (joint('eye.L____head') * 0.1 - [0, shift, 0]).tolist(),
     'kit': {'jersey': [int(v * 255) for v in JERSEY]},
     'footBox': {'min': P[[KEEP[d] == 'foot.L' for d in dom]].min(axis=0).tolist(), 'max': P[[KEEP[d] == 'foot.L' for d in dom]].max(axis=0).tolist()},
 }

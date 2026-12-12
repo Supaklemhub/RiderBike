@@ -221,3 +221,22 @@ button { font: inherit; color: inherit; }
 .tools .card { margin: 0; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
 @media (max-width: 900px) { .home { grid-template-columns: 1fr; } .routes { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .hchips { flex-wrap: nowrap; gap: 4px; } .hchip { padding: 7px; } .hero-top { flex-direction: column; } .hero-route { text-align: left; } .routes { grid-template-columns: 1fr; } .hero h1 { font-size: 22px; } .facts { gap: 16px; } .hchip span.lbl { display: none; } .word { font-size: 18px; } }
+
+/* Indicateur de vitesse (monde 3D) */
+.w-gear { position: absolute; right: calc(10px + var(--sar)); top: calc(230px + var(--sat)); width: 92px; text-align: center; background: rgba(15,20,27,.62); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 10px 10px 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.w-gear .g-num { font-size: 40px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.w-gear .g-lbl { font-size: 13px; color: #b9c6d6; font-variant-numeric: tabular-nums; }
+.g-ladder { display: flex; flex-direction: column-reverse; gap: 2px; margin-top: 8px; align-items: center; }
+.g-ladder i { display: block; height: 4px; width: 40px; border-radius: 2px; background: rgba(255,255,255,.16); transition: background .2s, width .2s; }
+.g-ladder i.big { margin-bottom: 5px; }
+.g-ladder i.below { background: rgba(127,196,242,.45); }
+.g-ladder i.on { background: var(--accent2); width: 62px; height: 5px; }
+.w-gear.pulse.up { animation: g-pulse-up .5s ease-out; }
+.w-gear.pulse.down { animation: g-pulse-down .5s ease-out; }
+@keyframes g-pulse-up { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(243,211,122,.7); } 30% { transform: scale(1.08); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(243,211,122,0); } }
+@keyframes g-pulse-down { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(127,196,242,.7); } 30% { transform: scale(1.08); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(127,196,242,0); } }
+.w-shift { position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) scale(.9); padding: 10px 22px; border-radius: 999px; font-size: 26px; font-weight: 800; background: rgba(15,20,27,.75); opacity: 0; transition: opacity .2s, transform .2s; white-space: pre; pointer-events: none; }
+.w-shift.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.w-shift.up { color: var(--accent2); }
+.w-shift.down { color: var(--accent); }
+@media (max-width: 700px) { .w-gear { top: auto; bottom: calc(200px + var(--sab)); width: 72px; padding: 8px; } .w-gear .g-num { font-size: 30px; } .g-ladder i { width: 30px; height: 3px; } .g-ladder i.on { width: 46px; } }
