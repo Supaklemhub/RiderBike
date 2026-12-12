@@ -7,11 +7,11 @@
 #  - tracé : calcul d'itinéraire IGN Géoplateforme (BD TOPO), Licence Ouverte 2.0 ;
 #  - altitude de la route : IGN RGE ALTI (service d'altimétrie de la Géoplateforme), Licence Ouverte 2.0 ;
 #  - relief alentour : tuiles « Terrarium » (Mapzen / Tilezen, AWS Open Data ; en Europe EU-DEM, Copernicus) ;
-#  - masque forêt / eau : déduit de la BD ORTHO IGN (Licence Ouverte 2.0).
+#  - masque forêt / eau / bâti et bâtiments (emprise, hauteur), ponts : BD TOPO IGN (WFS), Licence Ouverte 2.0.
 # La photo aérienne elle-même n'est pas versionnée : l'appli la demande au service WMS de l'IGN.
 #
 # Sorties dans public/parcours/<id>/ : parcours.json, relief.bin (Uint16, décimètres au-dessus de
-# « base »), masque.png (rouge = forêt, vert = eau, bleu = bâti).
+# « base »), masque.png (rouge = forêt, vert = eau, bleu = bâti), batiments.bin, apercu.jpg.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import io
@@ -42,9 +42,9 @@ def get(url, data=None, timeout=120, tries=4):
             time.sleep(2 + 3 * k)
 
 
-def itineraire(wps):
+def itineraire(wps, profil='car', optimisation='shortest'):
     a = wps[0]
-    q = dict(resource='bdtopo-osrm', profile='car', optimization='shortest',
+    q = dict(resource='bdtopo-osrm', profile=profil, optimization=optimisation,
              start=f'{a[0]},{a[1]}', end=f'{a[0]},{a[1]}',
              intermediates='|'.join(f'{x},{y}' for x, y in wps[1:]),
              geometryFormat='geojson', getSteps='false')
@@ -154,6 +154,209 @@ def ortho(bbox, size):
     return Image.open(io.BytesIO(get(f'{GEOPF}/wms-r?' + urllib.parse.urlencode(q)))).convert('RGB')
 
 
+
+def wfs(couche, bbox, props, pas=0.04):
+    """Objets BD TOPO (WFS Géoplateforme) dans l'emprise [lon1, lat1, lon2, lat2], par carreaux."""
+    lon1, lat1, lon2, lat2 = bbox
+    vus, out = set(), []
+    nx = max(1, math.ceil((lon2 - lon1) / pas))
+    ny = max(1, math.ceil((lat2 - lat1) / pas))
+    for j in range(ny):
+        for i in range(nx):
+            a, b = lon1 + i * (lon2 - lon1) / nx, lat1 + j * (lat2 - lat1) / ny
+            c, d = lon1 + (i + 1) * (lon2 - lon1) / nx, lat1 + (j + 1) * (lat2 - lat1) / ny
+            debut = 0
+            while True:
+                q = dict(SERVICE='WFS', VERSION='2.0.0', REQUEST='GetFeature', TYPENAMES=f'BDTOPO_V3:{couche}',
+                         BBOX=f'{b},{a},{d},{c},urn:ogc:def:crs:EPSG::4326', OUTPUTFORMAT='application/json',
+                         COUNT=5000, STARTINDEX=debut, PROPERTYNAME=','.join(['cleabs', 'geometrie'] + props))
+                fs = json.loads(get(f'{GEOPF}/wfs/ows?' + urllib.parse.urlencode(q)))['features']
+                for f in fs:
+                    k = f['properties']['cleabs']
+                    if k not in vus and f['geometry']:
+                        vus.add(k)
+                        out.append(f)
+                if len(fs) < 5000:
+                    break
+                debut += 5000
+    print(f'  {couche} : {len(out)} objets')
+    return out
+
+
+def anneaux(geom):
+    """Anneaux (extérieur, trous) de chaque polygone d'une géométrie GeoJSON."""
+    t, c = geom['type'], geom['coordinates']
+    if t == 'Polygon':
+        return [c]
+    if t == 'MultiPolygon':
+        return c
+    return []
+
+
+FORET = {'Bois', 'Forêt fermée de feuillus', 'Forêt fermée de conifères', 'Forêt fermée mixte', 'Forêt ouverte',
+         'Peupleraie', 'Haie', 'Lande ligneuse', 'Verger', 'Vigne'}
+
+
+def masque_bdtopo(bbox, size, veg, eau, bati):
+    """Masque exact (rouge = végétation arborée, vert = eau, bleu = bâti) dessiné depuis la BD TOPO."""
+    from PIL import ImageDraw
+    lon1, lat1, lon2, lat2 = bbox
+
+    def px(p):
+        return ((p[0] - lon1) / (lon2 - lon1) * size, (lat2 - p[1]) / (lat2 - lat1) * size)
+
+    canaux = []
+    for objs in (veg, eau, bati):
+        im = Image.new('L', (size, size), 0)
+        dr = ImageDraw.Draw(im)
+        for f in objs:
+            for poly in anneaux(f['geometry']):
+                for k, ring in enumerate(poly):
+                    if len(ring) >= 3:
+                        dr.polygon([px(p) for p in ring], fill=0 if k else 255)
+        canaux.append(im)
+    return Image.merge('RGB', canaux)
+
+
+def simplifie(pts, tol):
+    """Douglas-Peucker (pts : liste de (x, z) en m)."""
+    if len(pts) < 3:
+        return pts
+    a, b = pts[0], pts[-1]
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    L = math.hypot(dx, dz) or 1e-9
+    best, k = -1, 0
+    for i in range(1, len(pts) - 1):
+        d = abs((pts[i][0] - a[0]) * dz - (pts[i][1] - a[1]) * dx) / L
+        if d > best:
+            best, k = d, i
+    if best <= tol:
+        return [a, b]
+    return simplifie(pts[:k + 1], tol)[:-1] + simplifie(pts[k:], tol)
+
+
+class Proche:
+    """Distance approchée à la route (points tous les ~10 m, grille de 50 m)."""
+
+    def __init__(self, route, cell=50):
+        self.cell = cell
+        self.g = {}
+        for k, (x, z) in enumerate(route):
+            self.g.setdefault((int(x // cell), int(z // cell)), []).append((x, z, k))
+
+    def __call__(self, x, z, r):
+        c = self.cell
+        n = int(r // c) + 1
+        best, bk = r * r, -1
+        cx, cz = int(x // c), int(z // c)
+        for j in range(cz - n, cz + n + 1):
+            for i in range(cx - n, cx + n + 1):
+                for px_, pz, k in self.g.get((i, j), ()):
+                    d = (px_ - x) ** 2 + (pz - z) ** 2
+                    if d < best:
+                        best, bk = d, k
+        return math.sqrt(best), bk
+
+
+def genre(p):
+    """0 habitation, 1 industriel / agricole / commercial, 2 monument (église, château…), 3 annexe légère."""
+    nat = p.get('nature') or ''
+    if p.get('construction_legere'):
+        return 3
+    if nat in ('Eglise', 'Chapelle', 'Château', 'Tour, donjon', 'Monument', 'Fort, blockhaus, casemate', 'Arc de triomphe'):
+        return 2
+    if nat.startswith('Industriel') or nat in ('Silo', 'Serre'):
+        return 1
+    return 0
+
+
+def batiments(objs, proj, proche, rayon, out_path):
+    """batiments.bin : Int16 [n, puis par bâtiment : hauteur (dm), genre, nb points, x, z… (pas de 0,5 m)]."""
+    import struct
+    data = []
+    n = 0
+    for f in objs:
+        p = f['properties']
+        polys = anneaux(f['geometry'])
+        if not polys:
+            continue
+        ring = max(polys, key=lambda q: len(q[0]))[0]
+        xz = [proj.xz(c[0], c[1]) for c in ring]
+        mx = sum(x for x, _ in xz) / len(xz)
+        mz = sum(z for _, z in xz) / len(xz)
+        if proche(mx, mz, rayon)[1] < 0:
+            continue
+        if xz[0] == xz[-1]:
+            xz = xz[:-1]
+        net = []
+        for q in xz:
+            if not net or math.dist(net[-1], q) > 0.4:
+                net.append(q)
+        # Anneau fermé : coupé au sommet le plus éloigné du premier, chaque moitié simplifiée.
+        if len(net) > 4:
+            k = max(range(len(net)), key=lambda i: math.dist(net[0], net[i]))
+            net = simplifie(net[:k + 1], 0.35)[:-1] + simplifie(net[k:] + [net[0]], 0.35)[:-1]
+        if len(net) < 3 or len(net) > 400:
+            continue
+        h = p.get('hauteur')
+        if not h:
+            h = (p.get('nombre_d_etages') or 2) * 3.0
+        h = max(2.5, min(150.0, float(h)))
+        pts = []
+        for x, z in net:
+            ix, iz = round(x * 2), round(z * 2)
+            if not (-32767 <= ix <= 32767 and -32767 <= iz <= 32767):
+                pts = None
+                break
+            pts += [ix, iz]
+        if not pts:
+            continue
+        data += [round(h * 10), genre(p), len(net)] + pts
+        n += 1
+    with open(out_path, 'wb') as fh:
+        fh.write(struct.pack(f'<{len(data) + 1}h', n, *data))
+    print(f'  {n} bâtiments gardés ({os.path.getsize(out_path) // 1024} Ko)')
+
+
+def ponts(objs, proj, route, alt, proche):
+    """Altitude des ponts (géométrie 3D BD TOPO, la chaussée) ; renvoie les plages d'indices sur un pont."""
+    seg = []
+    for f in objs:
+        p = f['properties']
+        if str(p.get('position_par_rapport_au_sol')) in ('0', 'None', ''):
+            continue  # au sol ; sinon pont (> 0) ou tunnel (< 0) : altitude de la chaussée
+        if f['geometry']['type'] != 'LineString':
+            continue
+        c = f['geometry']['coordinates']
+        pts = [(*proj.xz(q[0], q[1]), q[2] if len(q) > 2 else None) for q in c]
+        for a, b in zip(pts, pts[1:]):
+            seg.append((a, b, int(p['position_par_rapport_au_sol'])))
+    sur = [False] * len(route)
+    for k, (x, z) in enumerate(route):
+        for a, b, pos in seg:
+            if a[2] is None or b[2] is None:
+                continue
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            L2 = dx * dx + dz * dz or 1e-9
+            t = max(0.0, min(1.0, ((x - a[0]) * dx + (z - a[1]) * dz) / L2))
+            if math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 4:
+                alt[k] = a[2] + (b[2] - a[2]) * t
+                sur[k] = pos >= 1
+                break
+    plages, k = [], 0
+    while k < len(sur):
+        if sur[k]:
+            d = k
+            while k < len(sur) and sur[k]:
+                k += 1
+            if k - d >= 3:
+                plages.append([d, k - 1])
+        else:
+            k += 1
+    print(f'  ponts : {plages}')
+    return plages
+
+
 def masque(img, size):
     """Forêt (vert sombre), eau (bleu-vert franc), bâti (gris clair) : seuils mesurés sur la BD ORTHO."""
     from PIL import ImageFilter
@@ -179,7 +382,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     print('Itinéraire IGN…')
-    pts, dist = itineraire(cfg['waypoints'])
+    pts, dist = itineraire(cfg['waypoints'], cfg.get('profil', 'car'), cfg.get('optimisation', 'shortest'))
     pts = sans_impasses(pts)
     lons = [p[0] for p in pts]
     lats = [p[1] for p in pts]
@@ -190,6 +393,12 @@ def main():
 
     print('Altitude de la route (RGE ALTI)…')
     alt = altitudes_ign([proj.lonlat(x, z) for x, z in route])
+    proche = Proche(route)
+    ll = [proj.lonlat(x, z) for x, z in route]
+    mg = (cfg.get('rayon_bati', 260) + 50) / 70000
+    rb = [min(a for a, _ in ll) - mg, min(b for _, b in ll) - mg, max(a for a, _ in ll) + mg, max(b for _, b in ll) + mg]
+    print('Ponts (BD TOPO)…')
+    plages = ponts(wfs('troncon_de_route', rb, ['position_par_rapport_au_sol'], 0.03), proj, route, alt, proche)
 
     # Grille du relief : emprise de la route + marge.
     m = cfg.get('marge', 2200)
@@ -216,10 +425,16 @@ def main():
     lon1, lat2 = proj.lonlat(gx0, gz0)
     lon2, lat1 = proj.lonlat(gx0 + (nx - 1) * sp, gz0 + (nz - 1) * sp)
     bbox = [lon1, lat1, lon2, lat2]
-    print('Photo aérienne (masque forêt / eau)…')
+    print('Photo aérienne (aperçu)…')
     img = ortho(bbox, 2048) if not os.environ.get('ORTHO') else Image.open(os.environ['ORTHO']).convert('RGB')
-    masque(img, cfg.get('masque', 512)).save(os.path.join(out_dir, 'masque.png'), optimize=True)
     img.resize((512, 512), Image.LANCZOS).save(os.path.join(out_dir, 'apercu.jpg'), quality=80)
+    print('BD TOPO : végétation, eau, bâtiments…')
+    veg = [f for f in wfs('zone_de_vegetation', bbox, ['nature']) if f['properties'].get('nature') in FORET]
+    eau = [f for f in wfs('surface_hydrographique', bbox, ['persistance']) if f['properties'].get('persistance') != 'Intermittent']
+    rayon = cfg.get('rayon_bati', 260)
+    bati = wfs('batiment', rb if rayon < 600 else bbox, ['hauteur', 'nombre_d_etages', 'nature', 'construction_legere'], 0.02)
+    masque_bdtopo(bbox, cfg.get('masque', 1024), veg, eau, bati).save(os.path.join(out_dir, 'masque.png'), optimize=True)
+    batiments(bati, proj, proche, rayon, os.path.join(out_dir, 'batiments.bin'))
 
     data = {
         'id': cfg['id'],
@@ -232,7 +447,9 @@ def main():
                   'y': [round(a, 2) for a in alt]},
         'relief': {'x0': gx0, 'z0': gz0, 'maille': sp, 'nx': nx, 'nz': nz, 'base': base},
         'emprise': bbox,
-        'credits': 'IGN – BD TOPO, RGE ALTI, BD ORTHO (Licence Ouverte 2.0) ; relief Mapzen/Tilezen (EU-DEM, Copernicus)',
+        'ponts': plages,
+        'ville': bool(cfg.get('ville')),
+        'credits': 'IGN – BD TOPO (bâtiments, eau, végétation, ponts), RGE ALTI, BD ORTHO (Licence Ouverte 2.0) ; relief Mapzen/Tilezen (EU-DEM, Copernicus)',
     }
     with open(os.path.join(out_dir, 'parcours.json'), 'w') as f:
         json.dump(data, f, separators=(',', ':'), ensure_ascii=False)

@@ -1,0 +1,13 @@
+{
+  "id": "annecy",
+  "nom": "Tour du lac d'Annecy",
+  "lieu": "Haute-Savoie",
+  "description": "Le tour complet du lac : Talloires et la rive est, le bout du lac à Doussard, Duingt et Sevrier sur la rive ouest.",
+  "waypoints": [[6.1290, 45.8990], [6.2137, 45.8406], [6.2194, 45.7770], [6.1970, 45.8280], [6.1420, 45.8640]],
+  "pas": 10,
+  "marge": 2200,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

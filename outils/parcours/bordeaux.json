@@ -1,0 +1,15 @@
+{
+  "id": "bordeaux",
+  "nom": "Bordeaux, les quais et les ponts",
+  "lieu": "Gironde",
+  "description": "Boucle en ville : place de la Bourse, quai des Chartrons, pont Chaban-Delmas, rive droite, pont de pierre.",
+  "waypoints": [[-0.5690, 44.8415], [-0.5667, 44.8537], [-0.5517, 44.8582], [-0.5622, 44.8492], [-0.5580, 44.8383], [-0.5628, 44.8385]],
+  "profil": "pedestrian",
+  "ville": true,
+  "pas": 10,
+  "marge": 1500,
+  "maille": 10,
+  "zoom_relief": 14,
+  "masque": 2048,
+  "rayon_bati": 420
+}

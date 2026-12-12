@@ -8,5 +8,6 @@
   "marge": 2200,
   "maille": 20,
   "zoom_relief": 13,
-  "masque": 512
+  "masque": 1024,
+  "rayon_bati": 240
 }

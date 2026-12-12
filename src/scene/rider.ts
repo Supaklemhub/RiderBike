@@ -127,6 +127,9 @@ function textTexture(text: string, color: string): THREE.CanvasTexture {
   return t;
 }
 
+/** Inclinaison du vélo à l'arrêt, pied gauche au sol (rad). */
+export const STOP_LEAN = 0.16;
+
 export class Rider {
   readonly group = new THREE.Group();
   private rear = new THREE.Group();
@@ -135,6 +138,8 @@ export class Rider {
   private upper = new THREE.Group();
   private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; hip: THREE.Vector3; side: number }[] = [];
   private angle = 0;
+  /** 0 en roulant, 1 arrêté pied à terre. */
+  stop = 0;
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;
   private bottleTop = new THREE.Vector3();
@@ -497,6 +502,17 @@ export class Rider {
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */
   update(dt: number, cadenceRpm: number, speedKmh: number): void {
     this.angle = (this.angle + (cadenceRpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+    // Arrêt (ni pédalage ni vitesse) : pied gauche à terre, vélo penché à gauche ; il repart
+    // dès que la cadence revient. Manivelle droite ramenée en avant-haut, prête à pousser.
+    const want = cadenceRpm < 3 && speedKmh < 2.5 ? 1 : 0;
+    this.stop += Math.sign(want - this.stop) * Math.min(Math.abs(want - this.stop), dt * (want ? 0.9 : 2.2));
+    if (this.stop > 0) {
+      const target = -0.5 - Math.PI;
+      let d = (target - this.angle) % (Math.PI * 2);
+      if (d > Math.PI) d -= Math.PI * 2;
+      if (d < -Math.PI) d += Math.PI * 2;
+      this.angle += d * Math.min(1, dt * 3 * this.stop);
+    }
     this.wheelAngle = (this.wheelAngle + (speedKmh / 3.6 / WHEEL_R) * dt) % (Math.PI * 2);
     this.rear.rotation.x = this.wheelAngle;
     this.front.rotation.x = this.wheelAngle;
@@ -522,6 +538,8 @@ export class Rider {
     }
     if (this.avatar) {
       this.gestures(dt, cadenceRpm);
+      this.avatar.act.stop = this.stop;
+      this.avatar.act.lean = STOP_LEAN * this.stop;
       this.avatar.pose(this.angle);
       this.placeBottle();
       return;

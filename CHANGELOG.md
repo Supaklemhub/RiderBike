@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.4.5 — 2026-12-12
+- Nouveaux parcours réels (données IGN) : Bordeaux en ville (quais, place de la Bourse, pont Chaban-Delmas, rive droite, pont de pierre, plat), tour du lac d'Annecy, Mont Ventoux en boucle (Bédoin – sommet – Malaucène, grande montagne).
+- Vrais bâtiments (BD TOPO de l'IGN : emprise et hauteur réelles) : façades à fenêtres et balcons en ville, maisons à toit à deux pans à la campagne. Les forêts, l'eau et le bâti viennent aussi de la BD TOPO (plus exacts que la photo aérienne).
+- Eau : lacs et rivières avec reflets du ciel et vaguelettes animées.
+- Ponts : la route passe au-dessus de l'eau (tablier, trottoirs, parapets, piles), altitude réelle de la chaussée.
+- Ville : trottoirs dallés avec bordure, lampadaires, arbres dans les parcs ; campagne : bornes kilométriques ; feuilles et herbes qui bougent au vent.
+- Cycliste : se penche dans les virages (selon la vitesse et le rayon), pose le pied gauche à terre à l'arrêt (vélo penché de ce côté), pieds plus petits, mouvement de cheville plus doux.
 
 ## 0.4.4 — 2026-12-12
 - Nouveau logo, d'après l'idée de l'image envoyée (sans reprendre son tracé) : cycliste au tracé de pinceau (dos en croissant, bras et jambe effilés), cadre fin, roues en anneaux pêche et beurre avec reflet, traits de vitesse. Animé au lancement (roues, cadre, puis cycliste). Icônes de l'appli refaites.

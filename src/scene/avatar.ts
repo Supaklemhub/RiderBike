@@ -145,7 +145,7 @@ const rotY = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Ve
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
 /** Cycliste MakeHuman animé par ses os. */
-const FOOT_SCALE = 0.74;
+const FOOT_SCALE = 0.64;
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -550,7 +550,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   readonly mouth = V();
@@ -586,10 +586,23 @@ export class Avatar {
       // Pied : avant-pied sur la pédale, pointe un peu vers le bas (talon plus bas en bas de course).
       // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
       // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
-      const toeDown = 0.3 + Math.sin(a - 0.45) * 0.24;
+      // Amplitude modérée (≈ 8° à 22°), comme un pédalage souple de cycliste entraîné.
+      const toeDown = 0.26 + Math.sin(a - 0.3) * 0.12;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);
+      // À l'arrêt : pied gauche posé au sol à côté du vélo (le vélo penche de ce côté, angle act.lean).
+      const st = this.act.stop;
+      if (s > 0 && st > 0) {
+        const th = this.act.lean;
+        const d = 0.4;
+        const ground = V(d * Math.cos(th), d * Math.sin(th) + 0.085, b.bb.z + 0.06);
+        const flat = V(0, Math.sin(th) * 0.0, 1).normalize();
+        // Le pied se lève un peu en quittant la pédale, puis se pose.
+        const lift = Math.sin(Math.min(1, st) * Math.PI) * 0.06;
+        ankle.lerp(ground, smoothstep(st)).add(V(0, lift, 0));
+        footDir.lerp(flat, smoothstep(st)).normalize();
+      }
       const ul = this.n(`upperleg01.${side}`);
       this.fk(ul);
       const hip = this.wp[ul];

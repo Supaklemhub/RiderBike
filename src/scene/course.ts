@@ -32,13 +32,44 @@ export interface RealCourseData {
   relief: { x0: number; z0: number; maille: number; nx: number; nz: number; base: number };
   /** Emprise de la grille en degrés : [lon ouest, lat sud, lon est, lat nord]. */
   emprise: [number, number, number, number];
+  /** Plages d'indices de `route` sur un pont (chaussée au-dessus du sol). */
+  ponts?: [number, number][];
+  /** Parcours en ville : trottoirs, pas d'herbe ni de bornes en bord de route. */
+  ville?: boolean;
   credits: string;
+}
+
+/** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */
+export interface Building {
+  h: number;
+  /** 0 habitation, 1 industriel/agricole, 2 monument, 3 annexe légère. */
+  kind: number;
+  pts: Float32Array;
+}
+
+/** Lit batiments.bin (Int16 : n, puis hauteur en dm, genre, nombre de points, x, z au pas de 0,5 m). */
+export function parseBuildings(buf: ArrayBuffer): Building[] {
+  const a = new Int16Array(buf);
+  const out: Building[] = [];
+  let o = 1;
+  for (let k = 0; k < a[0] && o + 3 <= a.length; k++) {
+    const h = a[o] / 10;
+    const kind = a[o + 1];
+    const np = a[o + 2];
+    o += 3;
+    const pts = new Float32Array(np * 2);
+    for (let j = 0; j < np * 2; j++) pts[j] = a[o + j] / 2;
+    o += np * 2;
+    out.push({ h, kind, pts });
+  }
+  return out;
 }
 
 export interface RealCourse extends RealCourseData {
   heights: Uint16Array;
   /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
   mask?: { w: number; h: number; data: Uint8ClampedArray };
+  buildings?: Building[];
 }
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati';
@@ -54,6 +85,8 @@ export class Course {
   readonly y: Float32Array;
   readonly z: Float32Array;
   readonly grade: Float32Array;
+  /** 1 si l'échantillon est sur un pont (parcours réel). */
+  readonly bridge: Uint8Array;
   /** Facteur appliqué au relief pour obtenir des pentes réalistes. */
   readonly heightScale: number;
   readonly climb: number;
@@ -103,6 +136,10 @@ export class Course {
       }
       for (let pass = 0; pass < 2; pass++) this.smooth(25);
       this.heightScale = 1;
+      this.bridge = new Uint8Array(this.n);
+      for (const [a, b] of real.ponts ?? []) {
+        for (let i = Math.floor((a / m) * this.n); i <= Math.ceil((b / m) * this.n) && i < this.n; i++) this.bridge[i] = 1;
+      }
     } else {
       // Lissage circulaire (moyenne glissante sur ~240 m, deux passes) : une route ne suit pas chaque bosse.
       for (let pass = 0; pass < 2; pass++) this.smooth(60);
@@ -110,6 +147,7 @@ export class Course {
       let mg = 0;
       for (let i = 0; i < this.n; i++) mg = Math.max(mg, Math.abs(this.rawGrade(i)));
       this.heightScale = mg > 0 ? maxGrade / mg : 1;
+      this.bridge = new Uint8Array(this.n);
     }
     let minY = Infinity;
     let maxY = -Infinity;
@@ -237,7 +275,10 @@ export function course(): Course {
 /** Parcours proposés : la boucle inventée et les parcours réels construits par l'outil. */
 export const COURSES: { id: string; nom: string; meta: string }[] = [
   { id: 'collines', nom: 'Boucle des Collines', meta: 'parcours inventé · 11,4 km' },
+  { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', meta: 'Gironde · ville · 6,9 km · plat' },
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", meta: 'Savoie · 16,8 km · données IGN' },
+  { id: 'annecy', nom: "Tour du lac d'Annecy", meta: 'Haute-Savoie · lac' },
+  { id: 'ventoux', nom: 'Mont Ventoux (Bédoin – Malaucène)', meta: 'Vaucluse · montagne' },
 ];
 
 const KEY = 'riderbike.parcours';
@@ -278,6 +319,12 @@ export function useCourse(id: string): Promise<Course> {
         real.mask = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data };
       } catch {
         /* sans masque : sol uniforme */
+      }
+      try {
+        const r = await fetch(`${base}batiments.bin`);
+        if (r.ok) real.buildings = parseBuildings(await r.arrayBuffer());
+      } catch {
+        /* pas de bâtiments réels : hameaux tirés du masque */
       }
       c = new Course(1, 1750, 7, real);
     }

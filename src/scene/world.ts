@@ -8,8 +8,9 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
+import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
-import { Rider } from './rider';
+import { Rider, STOP_LEAN } from './rider';
 import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
@@ -804,9 +805,13 @@ export class World {
       const d = near.d;
       const amp = c.real ? 0 : smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
       const hh = hills(x, z) * amp;
-      const far = c.terrain(x, z);
+      // Sous l'eau, le fond descend (la surface est dessinée à part, au niveau mesuré).
+      const wet = c.real ? c.surface(x, z) === 'eau' : false;
+      const far = c.terrain(x, z) - (wet ? 2.5 : 0);
       if (near.i < 0) return far + hh;
       const i = near.i;
+      // Sous un pont : le sol (ou la rivière), pas la chaussée.
+      if (c.bridge[i]) return far;
       const i0 = (i - 1 + n) % n;
       const i1 = (i + 1) % n;
       let dx = c.x[i1] - c.x[i0];
@@ -820,7 +825,7 @@ export class World {
       const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
       const latH = c.real ? 0 : slope * latEff * (1 - smooth(d, 150, 235));
       const base = c.y[i] + ditch(d);
-      return base + (far - base) * smooth(d, 40, 235) + latH + hh;
+      return base + (far - base) * (wet ? smooth(d, 6, 26) : smooth(d, 40, 235)) + latH + hh;
     };
     this.heightAt = (x, z) => groundAt(x, z);
 
@@ -864,7 +869,7 @@ export class World {
       }
       this.envSource += pix ? ' · couleurs : photo aérienne IGN' : ' · photo aérienne indisponible';
     }
-    const water = new THREE.Color(0.2, 0.4, 0.46);
+    const water = new THREE.Color(0.16, 0.2, 0.16);
     const built = new THREE.Color(0.62, 0.6, 0.56);
     const orthoU = (x: number) => (c.real ? (x - c.real.relief.x0) / ((c.real.relief.nx - 1) * c.real.relief.maille) : 0);
     const orthoV = (z: number) => (c.real ? (z - c.real.relief.z0) / ((c.real.relief.nz - 1) * c.real.relief.maille) : 0);
@@ -888,7 +893,17 @@ export class World {
       return out;
     };
     const uvAt = (x: number, z: number, out: number[]) => out.push(x / 6, z / 6);
+    const city = !!c.real?.ville;
+    // Couleurs linéaires (≈ gris beige moyen en sRGB) : un sol clair éblouit sous le ciel HDRI.
+    const pave = new THREE.Color(0.25, 0.235, 0.21);
+    const park = new THREE.Color(0.11, 0.2, 0.06);
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
+      if (city) {
+        const sf = c.surface(x, z);
+        if (sf === 'eau') return out.copy(water);
+        out.copy(sf === 'foret' && d > 6 ? park : pave);
+        return out.multiplyScalar(0.9 + fbm(x / 25, z / 25, 2) * 0.2);
+      }
       if (pix) {
         if (d < 4.5) return out.copy(gravel);
         const sf = c.surface(x, z);
@@ -912,15 +927,17 @@ export class World {
       if (d < 40) out.lerp(verge, 1 - Math.max(0, d - 8) / 32);
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
-    const ground = groundTexture();
+    const ground = city ? pavingTexture() : groundTexture();
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
-    detailGround(groundMat);
+    if (city) ground.repeat.set(1.6, 1.6);
+    else detailGround(groundMat);
 
     // Bordure de terre de part et d'autre de la route : bord extérieur déchiqueté qui
     // mord sur l'herbe, au lieu d'une limite droite entre l'asphalte et l'accotement.
     {
-      const D = [3.24, 3.3, 4.4, 5.6];
-      const lift = [0.028, 0.03, 0.03, 0.04];
+      // En ville : bordure de trottoir (marche de 15 cm) et trottoir dallé.
+      const D = city ? [3.25, 3.25, 5.4] : [3.24, 3.3, 4.4, 5.6];
+      const lift = city ? [0.02, 0.17, 0.17] : [0.028, 0.03, 0.03, 0.04];
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
@@ -936,11 +953,11 @@ export class World {
           // Décalage de v par côté : les deux bords ne sont pas identiques.
           const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
           D.forEach((d, j) => {
-            const y = c.y[i] + (d < 3.25 ? 0.02 : ditch(d)) + lift[j];
+            const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditch(d)) + lift[j];
             pos.push(c.x[i] + rx * d * sg, y, c.z[i] + rz * d * sg);
             uv.push((d - D[0]) / (D[D.length - 1] - D[0]), v);
           });
-          if (rowsDone > 0) {
+          if (rowsDone > 0 && !c.bridge[i] && !c.bridge[Math.max(0, k - step) % n]) {
             const a = base0 + (rowsDone - 1) * D.length;
             const b = a + D.length;
             for (let j = 0; j < D.length - 1; j++) {
@@ -957,7 +974,14 @@ export class World {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      const mat = city
+        ? new THREE.MeshLambertMaterial({ map: pavingTexture(), color: 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
+        : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      if (city) {
+        // Uv du trottoir : en mètres (dalles de 0,5 m).
+        const uvs = uv;
+        for (let k = 0; k < uvs.length; k += 2) uvs[k] *= 0.9;
+      }
       const edge = new THREE.Mesh(g, mat);
       edge.receiveShadow = true;
       this.scene.add(edge);
@@ -1040,7 +1064,7 @@ export class World {
             sc.push(col.r, col.g, col.b);
             uvAt(x, z, su);
           }
-          if (r < r1) {
+          if (r < r1 && !c.bridge[i] && !c.bridge[rows[r + 1] % n]) {
             const b = (r - r0) * cols;
             for (let k = 0; k < cols - 1; k++) {
               if (k === W.length - 1) continue; // la route est entre les deux côtés
@@ -1156,6 +1180,32 @@ export class World {
         }
       }
     }
+    // ---------------- parcours réel : eau, ponts, bâtiments BD TOPO
+    if (c.real) {
+      await step(36, 'Lacs et rivières');
+      const w = buildWater(c);
+      if (w) {
+        this.water = w;
+        this.scene.add(w.mesh);
+      }
+      const br = buildBridges(c, ROAD_WIDTH, city, (x, z) => c.terrain(x, z) - (c.surface(x, z) === 'eau' ? 2.5 : 0));
+      if (br) {
+        br.castShadow = q.shadows > 0;
+        this.scene.add(br);
+      }
+      if (c.real.buildings?.length) {
+        await step(37, 'Bâtiments');
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d < ROAD_WIDTH / 2 + 1.5);
+        for (const mesh of set.meshes) {
+          mesh.castShadow = q.shadows > 0;
+          mesh.receiveShadow = true;
+          this.scene.add(mesh);
+        }
+        this.buildingMeshes = set.meshes;
+        this.buildingCount = set.count;
+      }
+    }
+
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
     await step(38, 'Montagnes');
     {
@@ -1173,7 +1223,8 @@ export class World {
           const a = (s / segs) * Math.PI * 2;
           const rad = R + r * 900;
           const ridge = fbm(Math.cos(a) * 6 + 50, Math.sin(a) * 6 + 50, 4);
-          const hmax = 250 + ridge * ridge * 2200;
+          // En ville (plaine) : coteaux bas, pas de sommets enneigés.
+          const hmax = city ? 25 + ridge * 90 : 250 + ridge * ridge * 2200;
           const prof = r === 0 ? 0 : r === rings ? 0.35 : Math.sin((r / rings) * Math.PI * 0.9);
           const hgt = hmax * prof + (r === 0 ? -30 : 0);
           mpos.push(cx + Math.cos(a) * rad, hgt, cz + Math.sin(a) * rad);
@@ -1203,6 +1254,7 @@ export class World {
     await step(48, 'Plantation des forêts');
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
+    windSway(leafMat, this.wind, 0.012, 1.5);
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher'];
     const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     const rnd = mulberry32(42);
@@ -1229,8 +1281,15 @@ export class World {
         const near = road(x, z);
         if (near.d < ROAD_WIDTH / 2 + 6) continue;
         const sf = c.surface(x, z);
-        if (sf === 'eau' || sf === 'bati') continue;
+        if (sf === 'eau' || sf === 'bati' || c.bridge[near.i] === 1) continue;
         const inForest = isForest(x, z);
+        if (city && !inForest) continue; // en ville : arbres des parcs et des alignements seulement
+        if (city) {
+          // Platanes et tilleuls, quelques massifs.
+          lists[rnd() < 0.8 ? 'feuillu' : 'buisson'].push(m.compose(p.set(x, groundAt(x, z, near) - 0.25, z), quat.setFromAxisAngle(yAxis, rnd() * 6.28), scl.setScalar(0.9 + rnd() * 0.5)).clone());
+          placed++;
+          continue;
+        }
         let kind: Kind;
         if (inForest) kind = rnd() < 0.6 ? 'pin' : rnd() < 0.85 ? 'feuillu' : 'buisson';
         else {
@@ -1296,9 +1355,9 @@ export class World {
       }
     }
 
-    // ---------------- hameaux
+    // ---------------- hameaux (parcours inventé, ou parcours réel sans bâtiments BD TOPO)
     await step(78, 'Construction des hameaux');
-    {
+    if (!c.real?.buildings?.length) {
       const { walls, roof } = houseGeometries();
       const houses: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
       const wallCols = [0xf1e6d2, 0xe9dcc0, 0xf4efe6, 0xd9c7a6, 0xe8d5bd];
@@ -1352,14 +1411,52 @@ export class World {
       }
     }
 
+    // ---------------- ville : lampadaires (tous les 28 m, des deux côtés, aussi sur les ponts)
+    if (city) {
+      const every = Math.round(28 / c.ds);
+      const list: THREE.Matrix4[] = [];
+      for (let i = 0; i < n; i += every) {
+        c.at(i * c.ds, this.pt);
+        for (const s of [-1, 1]) {
+          const off = ROAD_WIDTH / 2 + (c.bridge[i] ? 1.5 : 1.1);
+          // Lanterne tournée vers la route.
+          quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
+          list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
+        }
+      }
+      const lamps = new THREE.InstancedMesh(lampGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
+      list.forEach((mt, j) => lamps.setMatrixAt(j, mt));
+      lamps.computeBoundingSphere();
+      lamps.castShadow = q.shadows > 0;
+      this.scene.add(lamps);
+    }
+    // ---------------- bornes kilométriques (tous les kilomètres, à droite)
+    if (!city) {
+      const list: THREE.Matrix4[] = [];
+      for (let d = 1000; d < c.length - 200; d += 1000) {
+        const i = Math.round(d / c.ds) % n;
+        if (c.bridge[i]) continue;
+        c.at(i * c.ds, this.pt);
+        const off = ROAD_WIDTH / 2 + 1.6;
+        quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + Math.PI / 2);
+        list.push(m.compose(p.set(c.x[i] + this.pt.dz * off * -1, c.y[i] - 0.12, c.z[i] + this.pt.dx * off), quat, scl.set(1, 1, 1)).clone());
+      }
+      if (list.length) {
+        const bornes = new THREE.InstancedMesh(borneGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
+        list.forEach((mt, j) => bornes.setMatrixAt(j, mt));
+        bornes.computeBoundingSphere();
+        this.scene.add(bornes);
+      }
+    }
     // ---------------- balises de bord de route (tous les 50 m, des deux côtés)
-    {
+    if (!city) {
       const every = Math.round(50 / c.ds);
       const count = Math.floor(n / every) * 2;
       const posts = new THREE.InstancedMesh(postGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), count);
       let j = 0;
       for (let i = 0; i < n && j < count; i += every) {
         c.at(i * c.ds, this.pt);
+        if (c.bridge[i]) continue;
         for (const s of [-1, 1]) {
           const off = ROAD_WIDTH / 2 + 1.0;
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
@@ -1372,13 +1469,14 @@ export class World {
     }
 
     // ---------------- herbes hautes et fleurs au bord de la route (par tronçons)
-    if (q.grass > 0) {
+    if (q.grass > 0 && !city) {
       await step(82, 'Herbes et fleurs');
       const tuft = grassGeometry();
       const mats = [false, true].map(
         (flowers) =>
           new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false }),
       );
+      for (const mt of mats) windSway(mt, this.wind, 0.07, 0.05);
       const chunk = 300;
       const per = Math.ceil(q.grass / Math.ceil(n / chunk));
       const tint = new THREE.Color();
@@ -1394,7 +1492,8 @@ export class World {
           const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
           const near = road(x, z);
           if (near.d < 4.4) continue;
-          if (c.real && c.surface(x, z) === 'eau') continue;
+          if (c.real && (c.surface(x, z) !== 'champ' && c.surface(x, z) !== 'foret')) continue;
+          if (c.bridge[near.i] === 1) continue;
           const y = groundAt(x, z, near);
           const s = 0.7 + rnd() * 0.8;
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
@@ -1546,6 +1645,12 @@ export class World {
   }
 
   treeCount = 0;
+  buildingCount = 0;
+  private lean = 0;
+  private water: Water | null = null;
+  private buildingMeshes: THREE.Mesh[] = [];
+  /** Temps commun des animations (vent, eau). */
+  private wind = { value: 0 };
   /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute. */
   view = 0;
 
@@ -1607,6 +1712,19 @@ export class World {
     r.rotation.order = 'YXZ';
     r.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
     r.rotation.x = -Math.atan(this.pt.grade / 100);
+    // Inclinaison dans les virages : tan(angle) = v² / (g · R), courbure mesurée sur ±6 m.
+    {
+      const h0 = c.at(dist - 6);
+      const h1 = c.at(dist + 6);
+      let dpsi = Math.atan2(h1.dx, h1.dz) - Math.atan2(h0.dx, h0.dz);
+      if (dpsi > Math.PI) dpsi -= Math.PI * 2;
+      if (dpsi < -Math.PI) dpsi += Math.PI * 2;
+      const v = st.speedKmh / 3.6;
+      const want = -Math.max(-0.55, Math.min(0.55, Math.atan(((v * v) * (dpsi / 12)) / 9.81)));
+      this.lean += (want - this.lean) * Math.min(1, dt * 3);
+      // À l'arrêt, le vélo penche à gauche (côté du pied posé).
+      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop;
+    }
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.
     const back = c.at(dist - 5.5);
@@ -1677,6 +1795,7 @@ export class World {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
+      this.animate(now / 1000);
       this.renderer.render(this.scene, this.camera);
       this.frames++;
       if (now - this.fpsTime >= 1000) {
@@ -1701,6 +1820,18 @@ export class World {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  /** Vent et eau ; bâtiments lointains masqués (au-delà de la distance de vue). */
+  private animate(t: number): void {
+    this.wind.value = t;
+    this.water?.tick(t);
+    const cam = this.camera.position;
+    const far = this.quality.viewDistance * 0.85;
+    for (const m of this.buildingMeshes) {
+      const bs = m.geometry.boundingSphere!;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < far;
+    }
   }
 
   /**

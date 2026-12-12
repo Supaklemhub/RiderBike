@@ -1,0 +1,13 @@
+{
+  "id": "ventoux",
+  "nom": "Mont Ventoux, boucle Bédoin – Malaucène",
+  "lieu": "Vaucluse",
+  "description": "Montée par Bédoin et le Chalet Reynard jusqu'au sommet (1 910 m), descente sur Malaucène, retour par le col de la Madeleine.",
+  "waypoints": [[5.1797, 44.1245], [5.2788, 44.1741], [5.1325, 44.1736], [5.1560, 44.1420]],
+  "pas": 10,
+  "marge": 2200,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}
