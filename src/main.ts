@@ -14,6 +14,8 @@ import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/
 import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { simulator } from './sim/simulator';
+import { ride } from './app/ride';
+import { checkPending, reglagesView, resetRidesCount, seanceView, type SeanceCtx } from './ui/seance';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from './scene/quality';
 import type { World } from './scene/world';
 import { fmt, h } from './ui/dom';
@@ -55,6 +57,9 @@ remote.onButton((e) => {
     case 0x33:
       void togglePause();
       break;
+    case 0x34:
+      if (session.paused) void togglePause();
+      break;
   }
   render();
 });
@@ -66,16 +71,20 @@ function changeIntensity(d: number): void {
 
 async function togglePause(): Promise<void> {
   session.paused = !session.paused;
+  log(session.paused ? 'Pause' : 'Reprise');
   if (session.paused) await trainer.pause();
-  else await trainer.resume();
+  else {
+    await trainer.resume();
+    await applyTrainer();
+  }
   session.emit();
 }
 
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'tableau' | 'capteurs' | 'ipad' | 'scene' | 'journal';
-let tab: Tab = (location.hash.replace('#', '') as Tab) || 'tableau';
+type Tab = 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal';
+let tab: Tab = (location.hash.replace('#', '') as Tab) || 'seance';
 
 const content = h('main', { class: 'content' });
 const tabsBar = h('nav', { class: 'tabs' });
@@ -103,8 +112,10 @@ const warn = !browser.bluetooth
 app.append(header, ...(warn ? [warn] : []), tabsBar, content, footer);
 
 const TABS: [Tab, string][] = [
+  ['seance', 'Séance'],
   ['tableau', 'Tableau de bord'],
   ['capteurs', 'Capteurs'],
+  ['reglages', 'Réglages'],
   ['ipad', 'Tests iPad'],
   ['scene', 'Scène 3D'],
   ['journal', 'Journal'],
@@ -113,6 +124,7 @@ const TABS: [Tab, string][] = [
 function setTab(t: Tab): void {
   if (tab === 'scene' && t !== 'scene') closeScene();
   tab = t;
+  if (t === 'reglages') resetRidesCount();
   location.hash = t;
   render(true);
 }
@@ -432,14 +444,27 @@ function render(now = false): void {
     return;
   }
   // Ne pas reconstruire pendant qu'un curseur est manipulé.
-  if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'range' && content.contains(document.activeElement)) return;
-  const view = tab === 'tableau' ? dashboard() : tab === 'capteurs' ? sensors() : tab === 'ipad' ? ipad() : journal();
+  // Ne pas reconstruire pendant une saisie.
+  const ae = document.activeElement;
+  if (ae instanceof HTMLInputElement && !['checkbox', 'file', 'button'].includes(ae.type) && content.contains(ae)) return;
+  const view =
+    tab === 'seance' ? seanceView(seanceCtx)
+    : tab === 'tableau' ? dashboard()
+    : tab === 'capteurs' ? sensors()
+    : tab === 'reglages' ? reglagesView(seanceCtx)
+    : tab === 'ipad' ? ipad()
+    : journal();
   content.replaceChildren(view);
 }
 
+const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity };
+ride.apply = () => void applyTrainer();
+ride.onChange(() => { if (tab === 'seance') render(); });
+void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
+
 for (const l of [trainer, hrm, remote]) l.onChange(() => render());
-live.onChange(() => { if (tab === 'tableau') render(); });
-session.onChange(() => { if (tab === 'tableau') render(); });
+live.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
+session.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
 onLog(() => { if (tab === 'journal') render(); });
 document.addEventListener('fullscreenchange', () => render());
 window.addEventListener('hashchange', () => {

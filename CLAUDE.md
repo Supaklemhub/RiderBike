@@ -29,14 +29,21 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - `src/platform/` : navigateur, plein écran, anti-veille, stockage.
 - `src/scene/` : scène 3D (`world.ts`), niveaux de qualité, bruit.
 - `src/sim/` : simulateur (mode Démo).
-- `src/main.ts` : interface (onglets Tableau de bord, Capteurs, Tests iPad, Scène 3D, Journal).
+- `src/workout/` : modèle de séance (blocs à % de FTP), lecteurs .zwo, .erg/.mrc, texte Intervals.icu, séances intégrées.
+- `src/app/ride.ts` : sortie en cours (déroulé ERG, annonces, enregistrement 1 point/s, sauvegarde IndexedDB `current`, sorties dans `rides`) ; `profile.ts`, `speech.ts`.
+- `src/net/intervals.ts` : calendrier Intervals.icu.
+- `src/main.ts` : interface (onglets Séance, Tableau de bord, Capteurs, Réglages, Tests iPad, Scène 3D, Journal) ; `src/ui/seance.ts` : onglets Séance et Réglages.
 
 ## Lots
-- **Lot 0 (en cours)** : levée des risques — voir `docs/RAPPORT-LOT0.md`.
-- Lot 1 : avant de coder, étudier comment Cycling Coach envoie les séances vers Rouvy via Intervals.icu.
+- **Lot 0 (terminé)** : levée des risques — voir `docs/RAPPORT-LOT0.md`. Bluefy : pas d'API plein écran, mais glisser le doigt sur la barre la masque ; Wake Lock OK ; stockage persistant refusé ; 60 i/s en qualité moyenne.
+- **Lot 1 (en cours)** — mécanisme validé avec l'utilisateur : Cycling Coach dépose ses séances dans le calendrier Intervals.icu (événements `WORKOUT`, texte « - 10m ramp 50-75% ») et Rouvy les y lit ; RiderBike lit le même calendrier (`src/net/intervals.ts`, clé API saisie dans l'appli, stockée en local) et télécharge le `.zwo` (`/events/{id}/download.zwo`), sinon lit le texte. Les sorties remonteront plus tard par Intervals.icu (envoi du .fit), où Cycling Coach les récupère déjà.
+  - 0.2.0 : profil, séances (Intervals.icu, .zwo/.erg/.mrc, intégrées), déroulé ERG, annonces vocales, reprise après plantage.
+  - 0.3.0 prévue : historique, export .fit, fichier de sauvegarde (export/import), test FTP (rampe, 20 min).
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
+- Appel direct d'Intervals.icu depuis Bluefy (CORS) et téléchargement `.zwo` des événements.
+- Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
 - Mesures d'i/s sur l'iPad 9.

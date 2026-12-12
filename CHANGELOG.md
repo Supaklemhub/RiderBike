@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.2.0 — 2026-12-12 (lot 1, première partie : séances)
+- Onglet Séance : séances prévues par Cycling Coach, lues dans le calendrier Intervals.icu (7 prochains jours), import de fichiers .zwo / .erg / .mrc, trois séances d'essai, sortie libre.
+- Déroulé en ERG : bloc en cours, compte à rebours, cible et puissance 3 s en couleur, bloc suivant, profil de la séance avec curseur, intensité ±5 % (boutons ou télécommande), pause et reprise, bloc suivant, fin de séance.
+- Le chrono de la séance n'avance que lorsque vous pédalez.
+- Annonces vocales (début de bloc, « 30 secondes », « dernier intervalle ») et bips 3-2-1.
+- Sauvegarde automatique toutes les 5 s et à la mise en arrière-plan ; au redémarrage, proposition de reprendre, d'enregistrer ou d'abandonner la sortie interrompue.
+- Sorties enregistrées sur l'appareil (historique détaillé en 0.3.0).
+- Onglet Réglages : profil (poids, FTP, FC max), annonces vocales, clé API Intervals.icu (gardée sur l'appareil) avec test de connexion et reprise de la FTP.
+
 ## 0.1.1 — 2026-12-12
 - Bluetooth : si le navigateur refuse aussitôt la recherche (cas de Bluefy pour la télécommande), RiderBike réessaie avec des critères plus larges, jusqu'à la liste de tous les appareils.
 - Journal : l'erreur exacte du navigateur est notée au lieu de « undefined ».

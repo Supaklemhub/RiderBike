@@ -1,0 +1,371 @@
+// RiderBike — onglets « Séance » et « Réglages ».
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { live } from '../app/live';
+import { profile, updateProfile } from '../app/profile';
+import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide } from '../app/ride';
+import { formatDuration, session } from '../app/session';
+import { say, unlockAudio } from '../app/speech';
+import { log } from '../ble/log';
+import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
+import { enableWakeLock } from '../platform/wakelock';
+import { BUILTIN } from '../workout/builtin';
+import { parseErgMrc } from '../workout/erg';
+import { formatClock, KIND_LABEL, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
+import { parseZwo } from '../workout/zwo';
+import { fmt, h } from './dom';
+import { workoutChart } from './workout-chart';
+
+export interface SeanceCtx {
+  render: (now?: boolean) => void;
+  togglePause: () => Promise<void>;
+  changeIntensity: (d: number) => void;
+}
+
+// ------------------------------------------------------------------ état de l'écran
+
+let selected: Workout | null = null;
+let planned: PlannedWorkout[] | null = null;
+let plannedMsg = '';
+let busy = false;
+let pending: CurrentRide | undefined;
+let confirmEnd = false;
+let lastSummary = '';
+let testMsg = '';
+let intervalsFtp: number | undefined;
+
+export async function checkPending(ctx: SeanceCtx): Promise<boolean> {
+  pending = await pendingRide();
+  if (pending && pending.samples.length < 10 && !pending.workout) {
+    await discardPending();
+    pending = undefined;
+  }
+  ctx.render(true);
+  return !!pending;
+}
+
+function startRide(ctx: SeanceCtx, w: Workout | null): void {
+  unlockAudio();
+  void enableWakeLock();
+  confirmEnd = false;
+  lastSummary = '';
+  ride.start(w);
+  ctx.render(true);
+}
+
+async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
+  const rec = await ride.finish(save);
+  confirmEnd = false;
+  selected = null;
+  lastSummary = rec
+    ? `Sortie enregistrée : ${rec.name} · ${formatDuration(rec.durationS)} · ${fmt(rec.distanceM / 1000, 1)} km · ${rec.avgPower} W moyens · ${rec.kJ} kJ${rec.avgHr ? ` · ${rec.avgHr} bpm` : ''}`
+    : save
+      ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.'
+      : 'Sortie abandonnée.';
+  ctx.render(true);
+}
+
+async function importFile(ctx: SeanceCtx, file: File): Promise<void> {
+  try {
+    const text = await file.text();
+    const base = file.name.replace(/\.[^.]+$/, '');
+    selected = /\.zwo$/i.test(file.name) ? parseZwo(text, base) : parseErgMrc(text, profile.ftp, base);
+    log(`Import : « ${selected.name} » (${selected.steps.length} blocs)`);
+  } catch (e) {
+    plannedMsg = `Import impossible : ${(e as Error).message}`;
+    log(plannedMsg);
+  }
+  ctx.render(true);
+}
+
+async function fetchPlanned(ctx: SeanceCtx): Promise<void> {
+  busy = true;
+  plannedMsg = 'Chargement…';
+  ctx.render(true);
+  try {
+    planned = await plannedWorkouts();
+    plannedMsg = planned.length ? '' : 'Aucune séance prévue dans les 7 prochains jours.';
+  } catch (e) {
+    planned = null;
+    plannedMsg = (e as Error).message;
+    log(`Intervals.icu : ${plannedMsg}`);
+  }
+  busy = false;
+  ctx.render(true);
+}
+
+async function choosePlanned(ctx: SeanceCtx, p: PlannedWorkout): Promise<void> {
+  busy = true;
+  plannedMsg = `Chargement de « ${p.name} »…`;
+  ctx.render(true);
+  try {
+    selected = await loadPlanned(p);
+    plannedMsg = '';
+  } catch (e) {
+    plannedMsg = `Séance illisible : ${(e as Error).message}`;
+    log(plannedMsg);
+  }
+  busy = false;
+  ctx.render(true);
+}
+
+// ------------------------------------------------------------------ vues
+
+function dayLabel(date: string): string {
+  const d = new Date(`${date}T12:00:00`);
+  const today = new Date();
+  const diff = Math.round((d.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12).getTime()) / 86400000);
+  if (diff === 0) return 'Aujourd’hui';
+  if (diff === 1) return 'Demain';
+  return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function workoutPreview(ctx: SeanceCtx, w: Workout): HTMLElement {
+  const total = totalDuration(w);
+  return h(
+    'div',
+    { class: 'card' },
+    h('div', { class: 'row between' }, h('h3', {}, w.name), h('span', { class: 'hint' }, w.source)),
+    h('div', { class: 'hint' }, `${formatClock(total)} · charge ≈ ${Math.round(workoutTss(w))} · ${w.steps.length} blocs · FTP ${profile.ftp} W`),
+    workoutChart(w),
+    w.description ? h('p', { class: 'hint' }, w.description) : null,
+    h(
+      'div',
+      { class: 'steps' },
+      ...w.steps.slice(0, 40).map((s) =>
+        h(
+          'div',
+          { class: 'step' },
+          h('span', { class: 'swatch', style: `background:${zoneColor((s.start + s.end) / 2)}` }),
+          h('span', {}, s.reps && s.reps > 1 ? `${KIND_LABEL[s.kind]} ${s.rep}/${s.reps}` : KIND_LABEL[s.kind]),
+          h('span', { class: 'hint' }, formatClock(s.durationS)),
+          h('span', {}, s.kind === 'libre' ? 'libre' : s.start === s.end ? `${Math.round(s.start * profile.ftp)} W` : `${Math.round(s.start * profile.ftp)} → ${Math.round(s.end * profile.ftp)} W`),
+        ),
+      ),
+      w.steps.length > 40 ? h('div', { class: 'hint' }, `… et ${w.steps.length - 40} autres blocs`) : null,
+    ),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { class: 'btn big', onclick: () => startRide(ctx, w) }, '▶ Démarrer la séance'),
+      h('button', { class: 'btn ghost', onclick: () => { selected = null; ctx.render(true); } }, 'Fermer'),
+    ),
+  );
+}
+
+function pendingCard(ctx: SeanceCtx, p: CurrentRide): HTMLElement {
+  const when = new Date(p.savedAt).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  return h(
+    'div',
+    { class: 'card accent' },
+    h('h3', {}, 'Sortie interrompue'),
+    h('p', { class: 'hint' }, `${p.workout?.name ?? 'Sortie libre'} · ${formatDuration(p.elapsedS)} roulées · dernière sauvegarde ${when}`),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', { class: 'btn', onclick: () => { unlockAudio(); void enableWakeLock(); ride.restore(p); pending = undefined; ctx.render(true); } }, 'Reprendre'),
+      h('button', { class: 'btn ghost', onclick: async () => { const rec = await saveRecord(p, false); await discardPending(); pending = undefined; lastSummary = `Sortie enregistrée : ${rec.name} · ${formatDuration(rec.durationS)}`; ctx.render(true); } }, 'Enregistrer et terminer'),
+      h('button', { class: 'btn ghost', onclick: async () => { await discardPending(); pending = undefined; ctx.render(true); } }, 'Abandonner'),
+    ),
+  );
+}
+
+function chooser(ctx: SeanceCtx): HTMLElement {
+  const hasKey = !!loadIntervals().apiKey;
+  const fileInput = h('input', { type: 'file', accept: '.zwo,.erg,.mrc', class: 'file' }) as HTMLInputElement;
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files?.[0];
+    if (f) void importFile(ctx, f);
+  });
+  return h(
+    'div',
+    {},
+    lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
+    pending ? pendingCard(ctx, pending) : null,
+    selected ? workoutPreview(ctx, selected) : null,
+    h(
+      'div',
+      { class: 'grid' },
+      h(
+        'div',
+        { class: 'card' },
+        h('h3', {}, 'Séances prévues (Cycling Coach via Intervals.icu)'),
+        hasKey
+          ? h('div', { class: 'row' }, h('button', { class: 'btn', disabled: busy, onclick: () => void fetchPlanned(ctx) }, planned ? 'Actualiser' : 'Charger mes séances'))
+          : h('p', { class: 'hint' }, 'Ajoutez votre clé API Intervals.icu dans l’onglet Réglages.'),
+        plannedMsg ? h('p', { class: 'hint' }, plannedMsg) : null,
+        ...(planned ?? []).map((p) =>
+          h(
+            'button',
+            { class: 'listitem', disabled: busy, onclick: () => void choosePlanned(ctx, p) },
+            h('span', { class: 'li-day' }, dayLabel(p.date)),
+            h('span', { class: 'li-name' }, p.name),
+            h('span', { class: 'hint' }, p.durationS ? formatClock(p.durationS) : ''),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'card' },
+        h('h3', {}, 'Importer un fichier'),
+        h('p', { class: 'hint' }, 'Séance .zwo, .erg ou .mrc (en secours).'),
+        fileInput,
+      ),
+      h(
+        'div',
+        { class: 'card' },
+        h('h3', {}, 'Séances d’essai'),
+        ...BUILTIN.map((w) =>
+          h('button', { class: 'listitem', onclick: () => { selected = w; ctx.render(true); window.scrollTo({ top: 0 }); } }, h('span', { class: 'li-name' }, w.name), h('span', { class: 'hint' }, formatClock(totalDuration(w)))),
+        ),
+        h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Sortie libre (sans séance)')),
+      ),
+    ),
+  );
+}
+
+function big(label: string, value: string, cls = ''): HTMLElement {
+  return h('div', { class: `bigm ${cls}` }, h('div', { class: 'm-label' }, label), h('div', { class: 'bigv' }, value));
+}
+
+function runner(ctx: SeanceCtx): HTMLElement {
+  const w = ride.workout;
+  const pos = ride.position;
+  const stale = live.stale;
+  const p3 = stale ? '—' : fmt(live.power3s);
+  const target = session.mode === 'erg' ? session.ergTarget : 0;
+  const diff = target && !stale ? live.power3s - target : 0;
+  const diffCls = !target || stale ? '' : Math.abs(diff) <= Math.max(10, target * 0.05) ? 'ok' : diff < 0 ? 'low' : 'high';
+  let head: HTMLElement;
+  if (w && pos && !ride.workoutDone) {
+    const s = w.steps[pos.index];
+    const next = w.steps[pos.index + 1];
+    head = h(
+      'div',
+      { class: 'run-head', style: `border-color:${zoneColor(pos.power)}` },
+      h('div', { class: 'run-step' }, `${KIND_LABEL[s.kind]}${s.reps && s.reps > 1 ? ` ${s.rep}/${s.reps}` : ''}`, h('span', { class: 'hint' }, ` · bloc ${pos.index + 1}/${w.steps.length}`)),
+      h('div', { class: 'run-row' }, big('Reste', formatClock(pos.remaining), 'countdown'), big('Cible', s.kind === 'libre' ? 'libre' : `${target} W`, 'tgt'), big('Puissance 3 s', `${p3} W`, diffCls)),
+      h('div', { class: 'hint run-next' }, next ? `Ensuite : ${KIND_LABEL[next.kind]} · ${formatClock(next.durationS)} · ${next.kind === 'libre' ? 'libre' : `${Math.round(((next.start + next.end) / 2) * profile.ftp * (session.intensity / 100))} W`}` : 'Dernier bloc'),
+    );
+  } else {
+    head = h(
+      'div',
+      { class: 'run-head' },
+      h('div', { class: 'run-step' }, w ? 'Séance terminée — continuez en libre ou terminez' : 'Sortie libre'),
+      h('div', { class: 'run-row' }, big('Puissance 3 s', `${p3} W`), big('Temps', formatDuration(session.elapsedS)), big('Distance', `${fmt(session.distanceM / 1000, 2)} km`)),
+    );
+  }
+  return h(
+    'div',
+    { class: 'run' },
+    session.paused ? h('div', { class: 'card accent' }, h('b', {}, 'En pause. '), 'Appuyez sur Reprendre (ou bouton pause de la télécommande).') : null,
+    head,
+    h(
+      'div',
+      { class: 'metrics' },
+      h('div', { class: 'metric' }, h('div', { class: 'm-label' }, 'Cadence'), h('div', { class: 'm-value' }, stale ? '—' : fmt(live.cadenceRpm), h('span', { class: 'm-unit' }, ' tr/min'))),
+      h('div', { class: 'metric' }, h('div', { class: 'm-label' }, 'Cardio'), h('div', { class: 'm-value' }, live.heartRate ? fmt(live.heartRate) : '—', h('span', { class: 'm-unit' }, ' bpm'))),
+      h('div', { class: 'metric' }, h('div', { class: 'm-label' }, 'Vitesse'), h('div', { class: 'm-value' }, stale ? '—' : fmt(live.speedKmh, 1), h('span', { class: 'm-unit' }, ' km/h'))),
+      h('div', { class: 'metric' }, h('div', { class: 'm-label' }, w ? 'Séance' : 'Temps'), h('div', { class: 'm-value' }, w ? `${formatClock(ride.t)} / ${formatClock(totalDuration(w))}` : formatDuration(session.elapsedS))),
+      h('div', { class: 'metric' }, h('div', { class: 'm-label' }, 'Distance'), h('div', { class: 'm-value' }, fmt(session.distanceM / 1000, 2), h('span', { class: 'm-unit' }, ' km'))),
+    ),
+    w ? workoutChart(w, ride.t, 90) : null,
+    h(
+      'div',
+      { class: 'row controls' },
+      w ? h('button', { class: 'btn ghost', onclick: () => ctx.changeIntensity(-5) }, '−5 %') : null,
+      w ? h('div', { class: 'target' }, `${session.intensity} %`) : null,
+      w ? h('button', { class: 'btn ghost', onclick: () => ctx.changeIntensity(5) }, '+5 %') : null,
+      h('button', { class: 'btn', onclick: () => void ctx.togglePause().then(() => ctx.render(true)) }, session.paused ? '▶ Reprendre' : '❚❚ Pause'),
+      w && !ride.workoutDone ? h('button', { class: 'btn ghost', onclick: () => ride.skip() }, 'Bloc suivant ⏭') : null,
+      confirmEnd
+        ? h('button', { class: 'btn danger', onclick: () => void finishRide(ctx, true) }, 'Confirmer : terminer et enregistrer')
+        : h('button', { class: 'btn ghost', onclick: () => { confirmEnd = true; ctx.render(true); window.setTimeout(() => { confirmEnd = false; ctx.render(); }, 5000); } }, 'Terminer'),
+      confirmEnd ? h('button', { class: 'btn ghost', onclick: () => void finishRide(ctx, false) }, 'Abandonner sans enregistrer') : null,
+    ),
+    stale ? h('p', { class: 'hint' }, 'Aucune donnée du home trainer : le chrono de la séance attend que vous pédaliez.') : null,
+  );
+}
+
+export function seanceView(ctx: SeanceCtx): HTMLElement {
+  return ride.active ? runner(ctx) : chooser(ctx);
+}
+
+// ------------------------------------------------------------------ réglages
+
+function numField(label: string, value: number, unit: string, onSet: (v: number) => void, min: number, max: number): HTMLElement {
+  const input = h('input', { type: 'number', inputmode: 'numeric', value, min, max, class: 'num' }) as HTMLInputElement;
+  input.addEventListener('change', () => {
+    const v = Number(input.value);
+    if (Number.isFinite(v) && v >= min && v <= max) onSet(v);
+    else input.value = String(value);
+  });
+  return h('label', { class: 'field' }, h('span', {}, label), h('span', { class: 'row' }, input, h('span', { class: 'hint' }, unit)));
+}
+
+let ridesCount: number | null = null;
+
+export function reglagesView(ctx: SeanceCtx): HTMLElement {
+  if (ridesCount === null) {
+    ridesCount = 0;
+    void allRides().then((r) => { ridesCount = r.length; ctx.render(true); });
+  }
+  const s = loadIntervals();
+  const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'Clé API', autocomplete: 'off', class: 'text' }) as HTMLInputElement;
+  const athlete = h('input', { type: 'text', value: s.athleteId, class: 'text short' }) as HTMLInputElement;
+  const save = () => saveIntervals({ apiKey: key.value, athleteId: athlete.value });
+  key.addEventListener('change', save);
+  athlete.addEventListener('change', save);
+  return h(
+    'div',
+    { class: 'grid' },
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, 'Profil'),
+      numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
+      numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
+      numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, 'Intervals.icu'),
+      h('p', { class: 'hint' }, 'Clé API : sur intervals.icu, Settings → Developer Settings. Elle reste sur cet appareil.'),
+      h('label', { class: 'field' }, h('span', {}, 'Clé API'), key),
+      h('label', { class: 'field' }, h('span', {}, 'Identifiant athlète'), athlete, h('span', { class: 'hint' }, '0 = le titulaire de la clé')),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', {
+          class: 'btn',
+          onclick: async () => {
+            save();
+            testMsg = 'Test en cours…';
+            ctx.render(true);
+            try {
+              const r = await testIntervals(loadIntervals());
+              intervalsFtp = r.ftp;
+              testMsg = `Connexion OK${r.ftp ? ` · FTP Intervals.icu : ${r.ftp} W` : ''}`;
+            } catch (e) {
+              testMsg = (e as Error).message;
+              log(`Intervals.icu : ${testMsg}`);
+            }
+            ctx.render(true);
+          },
+        }, 'Enregistrer et tester'),
+        intervalsFtp && intervalsFtp !== profile.ftp
+          ? h('button', { class: 'btn ghost', onclick: () => { updateProfile({ ftp: intervalsFtp! }); ctx.render(true); } }, `Utiliser cette FTP (${intervalsFtp} W)`)
+          : null,
+      ),
+      testMsg ? h('p', { class: 'hint' }, testMsg) : null,
+    ),
+    h('div', { class: 'card' }, h('h3', {}, 'Historique'), h('p', { class: 'hint' }, `${ridesCount} sortie(s) enregistrée(s) sur cet appareil. L’historique détaillé, l’export .fit et la sauvegarde arrivent en 0.3.0.`)),
+  );
+}
+
+export function resetRidesCount(): void {
+  ridesCount = null;
+}

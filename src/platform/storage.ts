@@ -4,10 +4,14 @@
 const DB = 'riderbike';
 const STORE = 'meta';
 
+/** Magasins : meta (divers), rides (sorties terminées), current (sortie en cours, pour la reprise). */
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const name of [STORE, 'rides', 'current']) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -75,4 +79,42 @@ export async function recordVisit(): Promise<StorageReport> {
 export async function requestPersist(): Promise<boolean | 'non pris en charge'> {
   if (!navigator.storage?.persist) return 'non pris en charge';
   return navigator.storage.persist();
+}
+
+export async function idbPut(store: 'rides' | 'current' | 'meta', key: string, value: unknown): Promise<void> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function idbGet<T>(store: 'rides' | 'current' | 'meta', key: string): Promise<T | undefined> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store).objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function idbDelete(store: 'rides' | 'current' | 'meta', key: string): Promise<void> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function idbAll<T>(store: 'rides' | 'current' | 'meta'): Promise<T[]> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store).objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result as T[]);
+    req.onerror = () => reject(req.error);
+  });
 }
