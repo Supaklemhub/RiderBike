@@ -46,10 +46,13 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.3.5 : identité « Encre & Ciel » (thème D choisi sur maquettes : variables dans `src/ui/style.css`, `src/ui/brand.ts` logo « R » = cadre du vélo, animation de lancement, `src/ui/accueil.ts` onglet Accueil par défaut, onglet Outils = Tableau de bord / Tests iPad / Journal) ; casque en coque lisse (enveloppe du crâne), pieds à 84 %, coup de cheville, triangles découpés aux limites de la tenue dans `construire_avatar.py`.
   - 0.3.6 : logo « coureur sur R » (`brand.ts` : `heroLogo`, `progressRing`, inspiré de l'idée d'un logo vivant façon MyWhoosh sans rien en reprendre), capteur de cadence (`CadenceSensor`, CSC 0x1816 ou puissance 0x1818, `live.cadenceSensor` : la cadence FTMS est alors ignorée), gestes du cycliste (`Avatar.act` : yaw, pitch, drink ; tirage au sort dans `Rider.gestures`), géométrie du vélo (fourche 37 cm), `stripAt` dans `world.ts` (hauteur exacte des accotements dessinés).
   - 0.3.7 : indicateur de rapport et annonce de changement (`world-view.ts`, `.w-gear`, `.w-shift`), yeux (`Avatar.eyeballs`), lunettes ajustées (`Avatar.glasses`), ligne des cheveux et col dans `construire_avatar.py` (en-tête `eyeL`), `sun.shadow.intensity` 0,6.
+  - 0.3.8 : capteurs mémorisés (`BleLink.restore`, clé `riderbike.ble.<nom>`, `getDevices`), données vers RiderBike Control (`telemetryFrames` dans `obc.ts`, caractéristique maison 5242c001-…, 3 trames ≤ 20 octets), résolution dynamique sans oscillation (`World.adapt`, plafond), contexte WebGL perdu noté au Journal ; lunettes à branches, découpage multi-passes dans `construire_avatar.py`.
   - À venir (demandé) : sons (vent, oiseaux), danseuse en côte, survol du parcours ; plus de personnalisation (morphologie, peau, cheveux).
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
+- Sol absent / route qui flotte vu sur l'iPad en 0.3.7 (non reproduit ici, en basse, moyenne ou haute) : capture attendue.
+- Reconnexion automatique des capteurs dans Bluefy (`getDevices` disponible ?).
 - Téléchargement `.zwo` des événements Intervals.icu (l'appel direct depuis Bluefy fonctionne : séances listées, vérifié le 12/12).
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.

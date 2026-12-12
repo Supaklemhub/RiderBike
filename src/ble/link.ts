@@ -44,6 +44,8 @@ export class BleLink {
   private wanted = false;
   private retryTimer?: number;
   private listeners = new Set<() => void>();
+  /** Reconnexion au lancement : on abandonne au bout de ce délai (appareil éteint). */
+  private restoreUntil = 0;
 
   constructor(
     readonly name: string,
@@ -93,8 +95,57 @@ export class BleLink {
     this.device = device;
     device.addEventListener('gattserverdisconnected', this.onDisconnected);
     log(`${this.name} : appareil choisi « ${device.name ?? device.id} »`);
+    try {
+      localStorage.setItem(this.storeKey, device.id);
+    } catch {
+      /* stockage indisponible */
+    }
     this.wanted = true;
+    this.restoreUntil = 0;
     await this.connect();
+  }
+
+  private get storeKey(): string {
+    return `riderbike.ble.${this.name}`;
+  }
+
+  /**
+   * Au lancement : reprend l'appareil choisi lors d'une séance précédente, sans geste
+   * (navigator.bluetooth.getDevices, selon le navigateur). Rend false si impossible.
+   */
+  async restore(): Promise<boolean> {
+    const id = localStorage.getItem(this.storeKey);
+    if (!id || !bluetoothAvailable() || this.wanted) return false;
+    const bt = navigator.bluetooth as Bluetooth & { getDevices?: () => Promise<BluetoothDevice[]> };
+    if (typeof bt.getDevices !== 'function') {
+      log(`${this.name} : reconnexion automatique non gérée par ce navigateur (getDevices absent)`);
+      return false;
+    }
+    let devices: BluetoothDevice[] = [];
+    try {
+      devices = await bt.getDevices();
+    } catch (e) {
+      log(`${this.name} : getDevices refusé (${describeError(e)})`);
+      return false;
+    }
+    const device = devices.find((d) => d.id === id);
+    if (!device) {
+      log(`${this.name} : appareil mémorisé non autorisé par le navigateur (${devices.length} autorisé(s))`);
+      return false;
+    }
+    this.device = device;
+    device.addEventListener('gattserverdisconnected', this.onDisconnected);
+    log(`${this.name} : reprise de « ${device.name ?? device.id} »`);
+    this.wanted = true;
+    // Appareil éteint : on réessaie pendant 10 minutes, puis on s'arrête.
+    this.restoreUntil = Date.now() + 10 * 60_000;
+    await this.connect();
+    return true;
+  }
+
+  /** Oublie l'appareil mémorisé (déconnexion demandée par l'utilisateur). */
+  forget(): void {
+    localStorage.removeItem(this.storeKey);
   }
 
   private onDisconnected = () => {
@@ -118,10 +169,18 @@ export class BleLink {
       this.server = server;
       await this.setup(server);
       this.set('connected');
+      this.restoreUntil = 0;
       log(`${this.name} : connecté`);
     } catch (e) {
       log(`${this.name} : échec de connexion (${describeError(e)})`);
       if (this.device.gatt.connected) this.device.gatt.disconnect();
+      if (this.restoreUntil && Date.now() > this.restoreUntil) {
+        log(`${this.name} : appareil introuvable, reconnexion abandonnée`);
+        this.wanted = false;
+        this.restoreUntil = 0;
+        this.set('off');
+        return;
+      }
       if (this.wanted) {
         this.set('lost');
         this.scheduleRetry(Math.min(10000, Math.max(1000, previousDelay * 2)));
@@ -129,8 +188,10 @@ export class BleLink {
     }
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(forget = false): Promise<void> {
+    if (forget) this.forget();
     this.wanted = false;
+    this.restoreUntil = 0;
     window.clearTimeout(this.retryTimer);
     if (this.device?.gatt?.connected) this.device.gatt.disconnect();
     this.server = undefined;

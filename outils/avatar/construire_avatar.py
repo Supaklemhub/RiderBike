@@ -177,18 +177,26 @@ def classify(p, reg):
         if t < 0.58 * t_elbow:
             return WHITE  # bord de manche
         return GLOVE if t > t_glove else SKIN
-    if reg in ('cou', 'tronc') and y > neckb - 0.01:
-        # Col rond : peau au-dessus du col, près de l'axe du cou (même règle pour le cou et le
-        # tronc, sinon la limite suit les os et devient irrégulière).
-        r = np.hypot(x - neck_x, (z - neck_z) * 0.9)
-        return SKIN if (y > neckb + 0.012 and r < 0.078) else JERSEY
+    if reg in ('cou', 'tronc', 'tete') and y > neckb - 0.01 and y < neckb + 0.09:
+        # Col rond, plus bas devant : peau au-dessus du col, près de l'axe du cou. Même règle
+        # pour le cou, le tronc et le bas de la tête (sinon la limite suit les os, en dents).
+        r = np.hypot(x - neck_x, (z - neck_z) * 0.85)
+        front = min(1.0, max(0.0, (z - neck_z) / 0.06))
+        collar = neckb + 0.014 - 0.022 * front
+        if reg != 'tete' or y < collar + 0.01:
+            return SKIN if (y > collar and r < 0.092) else JERSEY
     if reg == 'cou':
         return JERSEY
-    # Cheveux courts : ligne de front naturelle, plus basse sur les tempes et la nuque.
+    if reg == 'tronc':
+        return JERSEY
+    # Cheveux courts : ligne de front arrondie, qui descend doucement sur les tempes puis la nuque.
     back = min(1.0, max(0.0, (eye[2] - 0.02 - z) / 0.13))
-    line = eye[1] + 0.072 - 0.135 * back * back * (3 - 2 * back)
-    if abs(x) > 0.062 and z > eye[2] - 0.11 and y < eye[1] + 0.03:
-        return SKIN  # oreilles et joues
+    side = min(1.0, max(0.0, (abs(x) - 0.035) / 0.035))
+    line = eye[1] + 0.075 - 0.02 * side * side * (3 - 2 * side) - 0.13 * back * back * (3 - 2 * back)
+    # Oreilles en peau (petite zone arrondie autour du conduit).
+    ear = np.hypot((y - (eye[1] - 0.005)) / 0.035, (z - (eye[2] - 0.095)) / 0.025)
+    if abs(x) > 0.066 and ear < 1:
+        return SKIN
     return HAIR if y > line else SKIN
 
 
@@ -250,27 +258,66 @@ def colour_vertex(v, colour):
     return cut_cache[key]
 
 
+def crossing_dir(a, b):
+    """Premier changement de couleur en allant de a vers b : (t, couleur au-delà)."""
+    ca = cols[a]
+    lo, hi = 0.0, 1.0
+    for _ in range(18):
+        m = (lo + hi) / 2
+        if classify(pos[a] * (1 - m) + pos[b] * m, vreg[a]) == ca:
+            lo = m
+        else:
+            hi = m
+    beyond = classify(pos[a] * (1 - hi) + pos[b] * hi, vreg[a])
+    return (lo + hi) / 2, beyond
+
+
+def cut_dir(a, b, colour):
+    t, beyond = crossing_dir(a, b)
+    key = (a, b, colour, 'd')
+    if key not in cut_cache:
+        w = {}
+        for bone, v in wts[a].items():
+            w[bone] = w.get(bone, 0) + v * (1 - t)
+        for bone, v in wts[b].items():
+            w[bone] = w.get(bone, 0) + v * t
+        pos.append(pos[a] * (1 - t) + pos[b] * t)
+        wts.append(w)
+        cols.append(colour)
+        vreg.append(vreg[a])
+        cut_cache[key] = len(pos) - 1
+    return cut_cache[key], beyond
+
+
 out = []
-for (a, b, c) in tris:
+# Chaque triangle à plusieurs couleurs est découpé : le sommet isolé garde sa couleur jusqu'à la
+# première limite ; le reste (quadrilatère) est retraité, ce qui gère aussi les bandes étroites
+# (bord de manche) plus fines qu'un triangle.
+stack = [(a, b, c, 0) for (a, b, c) in tris]
+while stack:
+    a, b, c, depth = stack.pop()
     ca, cb, cc = cols[a], cols[b], cols[c]
     if ca == cb == cc:
         out.append((a, b, c))
         continue
-    if ca != cb and cb != cc and ca != cc:
-        # Trois couleurs (rare) : couleur unique, la première.
+    if depth >= 4:
         out.append((a, colour_vertex(b, ca), colour_vertex(c, ca)))
         continue
-    # Un sommet isolé (couleur A), deux autres (couleur B) : on tourne pour que l'isolé soit en tête.
     t = (a, b, c)
-    while not (cols[t[1]] == cols[t[2]] != cols[t[0]]):
-        t = (t[1], t[2], t[0])
+    if ca != cb and cb != cc and ca != cc:
+        pass  # trois couleurs : on part de a
+    else:
+        while not (cols[t[1]] == cols[t[2]] != cols[t[0]]):
+            t = (t[1], t[2], t[0])
     i0, i1, i2 = t
-    A, B = cols[i0], cols[i1]
-    p1a, p1b = cut_vertex(i0, i1, A), cut_vertex(i0, i1, B)
-    p2a, p2b = cut_vertex(i0, i2, A), cut_vertex(i0, i2, B)
-    out.append((i0, p1a, p2a))
-    out.append((p1b, i1, i2))
-    out.append((p1b, i2, p2b))
+    A = cols[i0]
+    p1, x1 = cut_dir(i0, i1, A)
+    p2, x2 = cut_dir(i0, i2, A)
+    q1, _ = cut_dir(i0, i1, x1)
+    q2, _ = cut_dir(i0, i2, x2)
+    out.append((i0, p1, p2))
+    stack.append((q1, i1, i2, depth + 1))
+    stack.append((q1, i2, q2, depth + 1))
 tris = out
 print('après découpe : sommets', len(pos), 'triangles', len(tris))
 

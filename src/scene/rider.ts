@@ -393,7 +393,7 @@ export class Rider {
     // Yeux, puis lunettes enveloppantes ajustées au visage.
     av.headGroup.add(av.eyeballs());
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
-    const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.08, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 1.6 });
+    const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
     av.headGroup.add(av.glasses(lensMat));
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.

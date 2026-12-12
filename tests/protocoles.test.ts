@@ -13,7 +13,7 @@ import {
   parseIndoorBikeData,
   parsePowerRange,
 } from '../src/ble/ftms-protocol';
-import { appInfoFrame, parseButtonFrame } from '../src/ble/obc';
+import { appInfoFrame, parseButtonFrame, telemetryFrames } from '../src/ble/obc';
 import { speedFromPower } from '../src/sim/simulator';
 
 const dv = (...b: number[]) => new DataView(Uint8Array.from(b).buffer);
@@ -97,5 +97,40 @@ describe('Cadence (capteur séparé)', () => {
     expect(crankCadence({ revs: 10, time: 0 }, { revs: 11, time: 683 })).toBeCloseTo(89.96, 1);
     expect(crankCadence({ revs: 0xffff, time: 0xfe00 }, { revs: 1, time: 0xfe00 + 1365 - 0x10000 })).toBeCloseTo(90, 0);
     expect(crankCadence({ revs: 10, time: 500 }, { revs: 10, time: 500 })).toBeUndefined();
+  });
+});
+
+describe('Données vers RiderBike Control', () => {
+  const base = {
+    powerW: 231, cadenceRpm: 88, heartRate: 142, speedKmh: 32.47, gradePct: -2.3, gear: 17, ring: 50, cog: 19,
+    targetW: 0, paused: false, riding: true, stale: false, elapsedS: 3725.6, distanceM: 28_400, avgPowerW: 205.4,
+    lapLeftM: 5321, label: 'Sortie libre',
+  };
+  it('code les trois trames en 20 octets au plus', () => {
+    const [a, b, c] = telemetryFrames(base);
+    expect(a.length).toBe(15);
+    expect(b.length).toBe(16);
+    const da = new DataView(a.buffer);
+    expect(da.getUint16(1, true)).toBe(231);
+    expect(a[3]).toBe(88);
+    expect(a[4]).toBe(142);
+    expect(da.getUint16(5, true)).toBe(325);
+    expect(da.getInt16(7, true)).toBe(-23);
+    expect([a[9], a[10], a[11], a[14]]).toEqual([17, 50, 19, 2]);
+    const db = new DataView(b.buffer);
+    expect(b[1] | (b[2] << 8) | (b[3] << 16)).toBe(3726);
+    expect(b[4] | (b[5] << 8) | (b[6] << 16)).toBe(28400);
+    expect(db.getUint16(7, true)).toBe(205);
+    expect(db.getUint16(11, true)).toBe(0xffff);
+    expect(b[13] | (b[14] << 8) | (b[15] << 16)).toBe(0xffffff);
+    expect(new TextDecoder().decode(c.slice(1))).toBe('Sortie libre');
+  });
+  it('tronque le libellé sans couper un caractère et borne les valeurs', () => {
+    const [a, b, c] = telemetryFrames({ ...base, powerW: -5, label: 'Récupération active très longue', blockLeftS: 90, workoutLeftS: 1800 });
+    expect(c.length).toBeLessThanOrEqual(20);
+    expect(new TextDecoder('utf-8', { fatal: true }).decode(c.slice(1))).toBe('Récupération acti');
+    expect(new DataView(a.buffer).getUint16(1, true)).toBe(0);
+    expect(new DataView(b.buffer).getUint16(11, true)).toBe(90);
+    expect(b[13] | (b[14] << 8) | (b[15] << 16)).toBe(1800);
   });
 });

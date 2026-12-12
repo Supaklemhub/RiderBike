@@ -19,7 +19,9 @@ import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, se
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
-import { gearLabel, motion, trainerGrade } from './app/motion';
+import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
+import { course } from './scene/course';
+import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
 import { fmt, h } from './ui/dom';
 
@@ -246,7 +248,7 @@ function sensorCard(link: BleLink, title: string, detail: string[], extra?: HTML
       'div',
       { class: 'row' },
       h('button', { class: 'btn', disabled: !bluetoothAvailable(), onclick: () => void link.choose() }, connected ? 'Changer' : 'Connecter'),
-      connected ? h('button', { class: 'btn ghost', onclick: () => void link.disconnect() }, 'Déconnecter') : null,
+      connected ? h('button', { class: 'btn ghost', onclick: () => void link.disconnect(true) }, 'Déconnecter') : null,
     ),
     extra ?? null,
   );
@@ -457,6 +459,46 @@ window.addEventListener('hashchange', () => {
 
 refreshStorage();
 render(true);
+
+// Écran de données de RiderBike Control : une mise à jour par seconde.
+window.setInterval(() => {
+  if (remote.state !== 'connected') return;
+  const erg = session.mode === 'erg';
+  const g = GEARS[Math.min(GEARS.length, Math.max(1, session.gear)) - 1];
+  const w = ride.workout;
+  const pos = ride.position;
+  const inWorkout = !!(w && pos && !ride.workoutDone && ride.active);
+  const step = inWorkout ? w!.steps[pos!.index] : undefined;
+  let avg = 0;
+  if (ride.samples.length) avg = ride.samples.reduce((a, s) => a + s.p, 0) / ride.samples.length;
+  const c = course();
+  void remote.sendTelemetry({
+    powerW: live.stale ? 0 : live.powerW,
+    cadenceRpm: live.stale ? 0 : live.cadenceRpm,
+    heartRate: live.heartRate || 0,
+    speedKmh: motion.speedKmh,
+    gradePct: motion.grade,
+    gear: erg ? 0 : session.gear,
+    ring: g.ring,
+    cog: g.cog,
+    targetW: erg ? session.ergTarget : 0,
+    paused: session.paused,
+    riding: ride.active,
+    stale: live.stale,
+    elapsedS: session.elapsedS,
+    distanceM: session.distanceM,
+    avgPowerW: avg,
+    lapLeftM: c.length - motion.distance,
+    blockLeftS: inWorkout ? pos!.remaining : undefined,
+    workoutLeftS: inWorkout ? totalDuration(w!) - ride.t : undefined,
+    label: step ? `${KIND_LABEL[step.kind]}${step.reps && step.reps > 1 ? ` ${step.rep}/${step.reps}` : ''}` : ride.active ? 'Sortie libre' : 'En attente',
+  });
+}, 1000);
+
+// Capteurs choisis lors d'une séance précédente : reconnexion sans réappairage.
+void (async () => {
+  await Promise.all([trainer, hrm, cad, remote].map((l) => l.restore().catch(() => false)));
+})();
 
 // Écran de lancement : le logo se dessine, puis s'efface.
 {

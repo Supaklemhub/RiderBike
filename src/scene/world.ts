@@ -10,6 +10,7 @@ import { course, type Course, type CoursePoint } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
 import type { Quality } from './quality';
 import { Rider } from './rider';
+import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
 
@@ -386,6 +387,9 @@ export class World {
   private scale = 1;
   private slowSince = 0;
   private fastSince = 0;
+  /** Plafond de résolution : une remontée suivie d'une rechute le fixe (sinon ça oscille). */
+  private ceiling = 1;
+  private raisedAt = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camInit = false;
@@ -402,6 +406,9 @@ export class World {
     readonly quality: Quality,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+    // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
+    canvas.addEventListener('webglcontextlost', () => log('Monde 3D : contexte WebGL perdu (mémoire ?)'));
+    canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1338,24 +1345,33 @@ export class World {
     requestAnimationFrame(loop);
   }
 
-  /** Résolution dynamique : baisse si les i/s chutent, remonte doucement sinon. */
+  /**
+   * Résolution dynamique : baisse si les i/s chutent nettement, remonte rarement.
+   * Chaque changement réalloue l'image (bref clignotement sur iPad) : on évite d'osciller.
+   */
   private adapt(fps: number, now: number): void {
     if (!this.dynamicResolution) return;
-    if (fps < 50) {
+    if (fps < 45) {
       this.fastSince = 0;
       if (!this.slowSince) this.slowSince = now;
-      if (now - this.slowSince > 2000 && this.scale > 0.5) {
-        this.scale = Math.max(0.5, this.scale - 0.1);
+      if (now - this.slowSince > 3000 && this.scale > 0.5) {
+        // Rechute juste après une remontée : ce niveau ne tient pas, on ne le retentera plus.
+        if (this.raisedAt && now - this.raisedAt < 30000) this.ceiling = this.scale - 0.1;
+        this.scale = Math.max(0.5, Math.round((this.scale - 0.1) * 10) / 10);
         this.slowSince = now;
+        this.raisedAt = 0;
         this.resize();
+        log(`Monde 3D : résolution ${Math.round(this.scale * 100)} % (${Math.round(fps)} i/s)`);
       }
     } else if (fps > 58) {
       this.slowSince = 0;
       if (!this.fastSince) this.fastSince = now;
-      if (now - this.fastSince > 5000 && this.scale < 1) {
-        this.scale = Math.min(1, this.scale + 0.1);
+      if (now - this.fastSince > 20000 && this.scale < this.ceiling - 0.05) {
+        this.scale = Math.min(this.ceiling, Math.round((this.scale + 0.1) * 10) / 10);
         this.fastSince = now;
+        this.raisedAt = now;
         this.resize();
+        log(`Monde 3D : résolution ${Math.round(this.scale * 100)} %`);
       }
     } else {
       this.slowSince = this.fastSince = 0;

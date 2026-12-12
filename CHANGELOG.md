@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.3.8 — 2026-12-12
+- Capteurs mémorisés : au lancement, RiderBike se reconnecte seul aux capteurs choisis la fois précédente (home trainer, cardio, cadence, télécommande), s'ils sont allumés, pendant 10 minutes au plus. « Déconnecter » les oublie. Dépend du navigateur (`getDevices`) : le Journal indique si ce n'est pas possible.
+- Données de la sortie envoyées chaque seconde à RiderBike Control 0.2.0 (écran façon compagnon sur le téléphone).
+- Monde 3D : la résolution automatique ne fait plus de va-et-vient (chaque changement faisait clignoter l'écran) ; elle baisse sous 45 i/s, remonte au plus toutes les 20 s, et ne retente plus un niveau qui a rechuté. Changements et pertes du contexte graphique notés dans le Journal.
+- Visage : lunettes plus fines avec branches jusqu'aux oreilles, ligne des cheveux arrondie aux tempes (oreilles dégagées), col net, plus de taches blanches aux manches (découpage des triangles en plusieurs passes).
+
 ## 0.3.7 — 2026-12-12
 - Monde 3D : indicateur de **rapport** à droite (numéro sur 24, braquet, échelle des vitesses) ; à chaque changement (Click ou boutons + / −), annonce « ▲ 18 · 50×17 » au centre de l'écran et l'indicateur s'anime (jaune en montant, bleu en descendant).
 - Visage du cycliste corrigé : yeux ajoutés (les orbites étaient vides), lunettes de sport enveloppantes ajustées au visage (verres teintés brillants), ligne des cheveux naturelle (plus de trait droit sur le front), col du maillot net.

@@ -383,16 +383,16 @@ export class Avatar {
     const T = 32;
     const P: number[] = [];
     const C: number[] = [];
-    const lens = new THREE.Color(0x30465f);
+    const lens = new THREE.Color(0x4a6f96);
     const frame = new THREE.Color(0x121417);
     const off = V(...this.headCenter.toArray()).negate();
     const p = V();
     rows.forEach((dy, j) => {
       for (let t = 0; t <= T; t++) {
-        const th = -1.05 + (2.1 * t) / T;
+        const th = -0.92 + (1.84 * t) / T;
         // Deux verres : plus étroits au pont du nez et vers les branches.
         const a = Math.abs(th);
-        const f = a < 0.45 ? 0.55 + (a / 0.45) * 0.45 : 1 - ((a - 0.45) / 0.6) * 0.35;
+        const f = a < 0.4 ? 0.55 + (a / 0.4) * 0.45 : 1 - ((a - 0.4) / 0.52) * 0.45;
         const y = eye.y + 0.002 + dy * f;
         const dx = Math.sin(th);
         const dz = Math.cos(th);
@@ -404,7 +404,7 @@ export class Avatar {
         // Monture légèrement tendue (pas de creux entre les yeux) : rayon lissé vers le haut.
         p.set(c.x + dx * (r + 0.015), y, c.z + dz * (r + 0.015)).add(off);
         P.push(p.x, p.y, p.z);
-        const col = j === rows.length - 1 || t === 0 || t === T ? frame : lens;
+        const col = j === rows.length - 1 ? frame : lens;
         C.push(col.r, col.g, col.b);
       }
     });
@@ -430,7 +430,20 @@ export class Avatar {
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     g.setIndex(I);
     g.computeVertexNormals();
-    return new THREE.Mesh(g, material);
+    const m = new THREE.Mesh(g, material);
+    // Branches fines jusqu'aux oreilles.
+    const armMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4 });
+    const mid = Math.floor(rows.length / 2) * (T + 1);
+    for (const t of [0, T]) {
+      const a = V(P[(mid + t) * 3], P[(mid + t) * 3 + 1], P[(mid + t) * 3 + 2]);
+      const ear = V(Math.sign(a.x) * (Math.abs(a.x) + 0.004), a.y + 0.004, eye.z - 0.1 + off.z);
+      const len = a.distanceTo(ear);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, len, 6), armMat);
+      arm.position.copy(a).add(ear).multiplyScalar(0.5);
+      arm.quaternion.setFromUnitVectors(V(0, 1, 0), ear.clone().sub(a).normalize());
+      m.add(arm);
+    }
+    return m;
   }
 
   /** Globes oculaires (le corps MakeHuman a des orbites vides). Repère : headGroup. */
