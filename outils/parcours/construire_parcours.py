@@ -103,15 +103,21 @@ def reechantillonne(xz, pas):
     return out, total
 
 
-def altitudes_ign(lonlat):
-    out = []
-    for s in range(0, len(lonlat), 150):
-        part = lonlat[s:s + 150]
+def altitudes_ign(lonlat, lot=100):
+    """Altitudes RGE ALTI, par lots envoyés en parallèle (le service est lent par moments)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def un(s):
+        part = lonlat[s:s + lot]
         q = dict(lon='|'.join(f'{a:.6f}' for a, _ in part), lat='|'.join(f'{b:.6f}' for _, b in part),
                  resource='ign_rge_alti_wld', zonly='true')
-        d = json.loads(get(f'{GEOPF}/altimetrie/1.0/calcul/alti/rest/elevation.json?' + urllib.parse.urlencode(q)))
-        out += d['elevations']
-        print(f'  altitude route {len(out)}/{len(lonlat)}')
+        return json.loads(get(f'{GEOPF}/altimetrie/1.0/calcul/alti/rest/elevation.json?' + urllib.parse.urlencode(q),
+                              timeout=60, tries=6))['elevations']
+
+    with ThreadPoolExecutor(2) as ex:
+        parts = list(ex.map(un, range(0, len(lonlat), lot)))
+    out = [e for p in parts for e in p]
+    print(f'  altitude route {len(out)}/{len(lonlat)}')
     return out
 
 
