@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.1.1 — 2026-12-12
+- Bluetooth : si le navigateur refuse aussitôt la recherche (cas de Bluefy pour la télécommande), RiderBike réessaie avec des critères plus larges, jusqu'à la liste de tous les appareils.
+- Journal : l'erreur exacte du navigateur est notée au lieu de « undefined ».
+
 ## 0.1.0 — 2026-12-12 (lot 0 : levée des risques)
 - Première version publiée sur GitHub Pages.
 - Tableau de bord : puissance, moyenne 3 s, cadence, cardio, vitesse, temps, distance, braquet virtuel.

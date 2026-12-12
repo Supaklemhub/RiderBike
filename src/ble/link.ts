@@ -13,6 +13,21 @@ export const STATE_LABEL: Record<LinkState, string> = {
   lost: 'perdu, reconnexion…',
 };
 
+/** Texte lisible pour une erreur Web Bluetooth (certains navigateurs rejettent sans message). */
+export function describeError(e: unknown): string {
+  if (e instanceof Error) return `${e.name}: ${e.message || 'sans message'}`;
+  if (e && typeof e === 'object') {
+    const o = e as { name?: unknown; message?: unknown };
+    if (o.name || o.message) return `${String(o.name ?? '')}: ${String(o.message ?? '')}`;
+    try {
+      return JSON.stringify(e);
+    } catch {
+      /* rien */
+    }
+  }
+  return String(e);
+}
+
 export function bluetoothAvailable(): boolean {
   return typeof navigator !== 'undefined' && 'bluetooth' in navigator && !!navigator.bluetooth;
 }
@@ -32,7 +47,8 @@ export class BleLink {
 
   constructor(
     readonly name: string,
-    private readonly options: RequestDeviceOptions,
+    /** Options de recherche, de la plus précise à la plus large (repli si le navigateur refuse). */
+    private readonly options: RequestDeviceOptions | RequestDeviceOptions[],
     /** Prépare l'appareil après chaque (re)connexion : notifications, commandes. */
     private readonly setup: (server: BluetoothRemoteGATTServer) => Promise<void>,
   ) {}
@@ -55,11 +71,21 @@ export class BleLink {
   async choose(): Promise<void> {
     if (!bluetoothAvailable()) throw new Error('Web Bluetooth indisponible dans ce navigateur');
     this.set('searching');
-    let device: BluetoothDevice;
-    try {
-      device = await navigator.bluetooth.requestDevice(this.options);
-    } catch (e) {
-      log(`${this.name} : choix annulé (${(e as Error).message})`);
+    const attempts = Array.isArray(this.options) ? this.options : [this.options];
+    let device: BluetoothDevice | undefined;
+    for (let i = 0; i < attempts.length && !device; i++) {
+      const t0 = performance.now();
+      try {
+        device = await navigator.bluetooth.requestDevice(attempts[i]);
+      } catch (e) {
+        const quick = performance.now() - t0 < 700;
+        log(`${this.name} : recherche ${i + 1}/${attempts.length} refusée (${describeError(e)}${quick ? ', immédiat' : ''})`);
+        // Un refus immédiat vient du navigateur (options non gérées) : on essaie plus large.
+        // Un refus après un délai vient de l'utilisateur (liste fermée) : on s'arrête.
+        if (!quick) break;
+      }
+    }
+    if (!device) {
       this.set(this.server?.connected ? 'connected' : 'off');
       return;
     }
@@ -94,7 +120,7 @@ export class BleLink {
       this.set('connected');
       log(`${this.name} : connecté`);
     } catch (e) {
-      log(`${this.name} : échec de connexion (${(e as Error).message})`);
+      log(`${this.name} : échec de connexion (${describeError(e)})`);
       if (this.device.gatt.connected) this.device.gatt.disconnect();
       if (this.wanted) {
         this.set('lost');

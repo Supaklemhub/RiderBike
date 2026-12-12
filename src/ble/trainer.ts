@@ -41,10 +41,11 @@ export class Trainer extends BleLink {
   constructor() {
     super(
       'Home trainer',
-      {
-        filters: [{ services: [FTMS.service] }, { services: [0x1818] }],
-        optionalServices: [FTMS.service, 0x1818, 0x180a],
-      },
+      [
+        { filters: [{ services: [FTMS.service] }, { services: [0x1818] }], optionalServices: [FTMS.service, 0x1818, 0x180a] },
+        { filters: [{ services: [FTMS.service] }], optionalServices: [0x1818] },
+        { acceptAllDevices: true, optionalServices: [FTMS.service, 0x1818] },
+      ],
       (server) => this.prepare(server),
     );
   }
@@ -167,7 +168,8 @@ export class Trainer extends BleLink {
         }, 2000);
       });
       log(`FTMS commande → ${hex(bytes)} (${OP_NAMES[op] ?? op})`);
-      await cp.writeValueWithResponse(bytes as BufferSource);
+      if (typeof cp.writeValueWithResponse === 'function') await cp.writeValueWithResponse(bytes as BufferSource);
+      else await cp.writeValue(bytes as BufferSource);
       const r = await result;
       if (r === -1) log(`FTMS : pas de réponse à « ${OP_NAMES[op] ?? op} »`);
       return r;
@@ -210,7 +212,7 @@ export class HeartRateMonitor extends BleLink {
   constructor() {
     super(
       'Cardio',
-      { filters: [{ services: [0x180d] }] },
+      [{ filters: [{ services: [0x180d] }] }, { acceptAllDevices: true, optionalServices: [0x180d] }],
       async (server) => {
         const s = await server.getPrimaryService(0x180d);
         const c = await s.getCharacteristic(0x2a37);

@@ -2,7 +2,7 @@
 // Protocole : https://github.com/OpenBikeControl/openbikecontrol-protocol (MIT).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { BleLink } from './link';
+import { BleLink, describeError } from './link';
 import { hex, log } from './log';
 
 export const OBC = {
@@ -62,10 +62,11 @@ export class ObcRemote extends BleLink {
   constructor(version: string) {
     super(
       'Télécommande',
-      {
-        filters: [{ services: [OBC.service] }, { namePrefix: 'RiderBike' }, { namePrefix: 'BikeControl' }],
-        optionalServices: [OBC.service],
-      },
+      [
+        { filters: [{ services: [OBC.service] }] },
+        { filters: [{ namePrefix: 'RiderBike' }], optionalServices: [OBC.service] },
+        { acceptAllDevices: true, optionalServices: [OBC.service] },
+      ],
       async (server) => {
         const s = await server.getPrimaryService(OBC.service);
         const c = await s.getCharacteristic(OBC.buttonState);
@@ -82,10 +83,12 @@ export class ObcRemote extends BleLink {
         await c.startNotifications();
         try {
           const info = await s.getCharacteristic(OBC.appInfo);
-          await info.writeValueWithResponse(appInfoFrame('riderbike', version) as BufferSource);
+          const frame = appInfoFrame('riderbike', version) as BufferSource;
+          if (typeof info.writeValueWithResponse === 'function') await info.writeValueWithResponse(frame);
+          else await info.writeValue(frame);
           log('Télécommande : informations RiderBike envoyées');
         } catch (e) {
-          log(`Télécommande : informations non envoyées (${(e as Error).message})`);
+          log(`Télécommande : informations non envoyées (${describeError(e)})`);
         }
       },
     );
