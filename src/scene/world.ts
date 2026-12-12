@@ -621,7 +621,10 @@ export class World {
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
 
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
-    const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58];
+    // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
+    // aucune marche ni fente visible entre les accotements et les collines.
+    const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58, 64];
+    const SKIRT = 1.2;
     const rowStep = q.name === 'basse' ? 3 : 2;
     /** Hauteur d'un sommet des accotements (rangée i, décalage latéral w). */
     const stripPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
@@ -629,7 +632,7 @@ export class World {
       i = ((i % n) + n) % n;
       if (Math.abs(w) < 9) return c.y[i] + ditch(Math.abs(w));
       c.at(i * c.ds, stripPt);
-      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w);
+      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w) - (Math.abs(w) > 60 ? SKIRT : 0);
     };
     /**
      * Hauteur des accotements telle qu'elle est dessinée : mêmes sommets et même découpage
@@ -688,7 +691,7 @@ export class World {
             const w = k < W.length ? -W[W.length - 1 - k] : W[k - W.length];
             const x = c.x[i] + rx * w;
             const z = c.z[i] + rz * w;
-            const y = Math.abs(w) < 9 ? c.y[i] + ditch(Math.abs(w)) : heightAt(x, z);
+            const y = Math.abs(w) < 9 ? c.y[i] + ditch(Math.abs(w)) : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0);
             sp.push(x, y, z);
             colorAt(x, z, Math.abs(w), col);
             sc.push(col.r, col.g, col.b);
@@ -738,7 +741,8 @@ export class World {
           const z = z0 + j * hz;
           const near = road(x, z);
           // Sous les accotements fins, le terrain général s'efface (enfoncé).
-          const sink = (1 - smooth(near.d, 40, 58)) * 3;
+          // Nul dès 52 m : au bord des accotements (58 m), le terrain est à sa vraie hauteur.
+          const sink = (1 - smooth(near.d, 32, 52)) * 3;
           H[j * nx + i] = heightAt(x, z, near) - sink;
           colorAt(x, z, near.d, col);
           Cc.set([col.r, col.g, col.b], (j * nx + i) * 3);

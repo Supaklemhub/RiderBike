@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.3.11 — 2026-12-12
+- Changement de vitesse : l'annonce n'est plus au centre de l'écran ; elle surgit à côté de l'indicateur de rapport, floue, puis se dissipe en moins d'une seconde.
+- Sol : plus de marche ni de trait sombre entre le bord de la route (accotements) et les collines (jupe sous les accotements, terrain à sa vraie hauteur dès 52 m).
+
 ## 0.3.10 — 2026-12-12
 - Parcours envoyé à RiderBike Control 0.3.0 (profil du dénivelé et carte sur le téléphone) : 120 points, à la connexion puis toutes les minutes.
 

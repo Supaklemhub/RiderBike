@@ -227,7 +227,6 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder);
   for (let g = 1; g <= session.gears; g++) el.gearLadder.append(h('i', { class: g === 13 ? 'big' : '' }));
   let lastGear = session.gear;
-  let shiftTimer = 0;
   root = h('div', { class: 'scene-root' }, canvas, hud, menu, loader);
   document.body.append(root);
 
@@ -254,13 +253,14 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
         // Changement de vitesse (Click, boutons + / −) : annonce bien visible.
         const up = session.gear > lastGear;
         el.shift.textContent = `${up ? '▲' : '▼'} ${session.gear}  ·  ${gearLabel(session.gear)}`;
+        // Relance l'animation à chaque changement, même rapproché.
+        el.shift.className = 'w-shift';
+        void el.shift.offsetWidth;
         el.shift.className = `w-shift show ${up ? 'up' : 'down'}`;
         el.gearBox.classList.remove('pulse');
         void el.gearBox.offsetWidth;
         el.gearBox.classList.add('pulse', up ? 'up' : 'down');
         el.gearBox.classList.remove(up ? 'down' : 'up');
-        window.clearTimeout(shiftTimer);
-        shiftTimer = window.setTimeout(() => el.shift.classList.remove('show'), 1100);
         lastGear = session.gear;
       }
     }

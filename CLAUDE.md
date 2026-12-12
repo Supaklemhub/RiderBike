@@ -49,11 +49,12 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.3.8 : capteurs mémorisés (`BleLink.restore`, clé `riderbike.ble.<nom>`, `getDevices`), données vers RiderBike Control (`telemetryFrames` dans `obc.ts`, caractéristique maison 5242c001-…, 3 trames ≤ 20 octets), résolution dynamique sans oscillation (`World.adapt`, plafond), contexte WebGL perdu noté au Journal ; lunettes à branches, découpage multi-passes dans `construire_avatar.py`.
   - 0.3.9 : envoi des données vers RiderBike Control tolérant aux échecs (`sendTelemetry`, écritures confirmées), `BleLink.reconnect` et bouton « Reconnecter tout » (`reconnectAll` dans `main.ts`, aussi dans `WorldCtx`).
   - 0.3.10 : parcours vers RiderBike Control (`courseFrames`, `COURSE_POINTS` = 120, `ObcRemote.courseData`, renvoyé toutes les minutes).
+  - 0.3.11 : annonce de vitesse latérale (`.w-shift`, animation `shift-fx`), jupe des accotements (`W` jusqu'à 64 m, `SKIRT`), enfoncement du terrain entre 32 et 52 m.
   - À venir (demandé) : sons (vent, oiseaux), danseuse en côte, survol du parcours ; plus de personnalisation (morphologie, peau, cheveux). Référence montrée par l'utilisateur (captures Rouvy, 12/12, idées seulement, rien à reprendre) : choix homme/femme, catalogue de tenues à motifs avec couleurs réglables, casques et lunettes au choix, couleurs du vélo, page profil (niveau, progression, charge de la semaine), calendrier.
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
-- Sol absent / route qui flotte vu sur l'iPad en 0.3.7 (non reproduit ici, en basse, moyenne ou haute) : capture attendue.
+- Sol : marche au bord des accotements (capture iPad 0.3.10, vue de côté) corrigée en 0.3.11, à confirmer sur l'iPad.
 - Reconnexion automatique des capteurs dans Bluefy (`getDevices` disponible ?).
 - Téléchargement `.zwo` des événements Intervals.icu (l'appel direct depuis Bluefy fonctionne : séances listées, vérifié le 12/12).
 - Synthèse vocale dans Bluefy.
