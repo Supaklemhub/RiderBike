@@ -579,7 +579,7 @@ export class World {
       const base = c.y[i] + ditch(d);
       return base + (far - base) * smooth(d, 40, 235) + latH + hh;
     };
-    this.heightAt = (x, z) => heightAt(x, z);
+    this.heightAt = (x, z) => groundAt(x, z);
 
     const forest = (x: number, z: number) => fbm(x / 650 + 40, z / 650 - 12, 3) + hills(x, z) * 0.1;
     const isForest = (x: number, z: number) => forest(x, z) > 0.58;
@@ -668,6 +668,8 @@ export class World {
     // Terrain général : hauteurs calculées une fois sur une grille, puis découpé en tuiles
     // (seules les tuiles dans le champ de la caméra sont dessinées).
     await step(28, 'Collines et vallons');
+    /** Hauteur du sol tel qu'il est dessiné (les objets y sont posés, sans flotter). */
+    let groundAt = (x: number, z: number, near = road(x, z)) => heightAt(x, z, near);
     {
       const segX = Math.round(q.terrainSegments * (sizeX / Math.max(sizeX, sizeZ)) * 1.4);
       const segZ = Math.round(q.terrainSegments * (sizeZ / Math.max(sizeX, sizeZ)) * 1.4);
@@ -692,6 +694,22 @@ export class World {
         }
         if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');
       }
+      groundAt = (x, z, near = road(x, z)) => {
+        if (near.d < 58) return heightAt(x, z, near); // accotements fins : maillage serré
+        const gx = Math.min(segX - 1e-6, Math.max(0, (x - x0) / hx));
+        const gz = Math.min(segZ - 1e-6, Math.max(0, (z - z0) / hz));
+        const i = Math.floor(gx);
+        const j = Math.floor(gz);
+        const fx = gx - i;
+        const fz = gz - j;
+        const h00 = H[j * nx + i];
+        const h10 = H[j * nx + i + 1];
+        const h01 = H[(j + 1) * nx + i];
+        const h11 = H[(j + 1) * nx + i + 1];
+        // Même découpage en triangles que le maillage.
+        if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+        return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+      };
       const T = 6;
       for (let tj = 0; tj < T; tj++) {
         for (let ti = 0; ti < T; ti++) {
@@ -824,7 +842,7 @@ export class World {
           else if (r < 0.1 && near.d < 40) kind = 'rocher';
           else continue;
         }
-        const y = heightAt(x, z, near) - 0.2;
+        const y = groundAt(x, z, near) - 0.25;
         const s = kind === 'rocher' ? 0.4 + rnd() * 1.1 : kind === 'buisson' ? 0.7 + rnd() * 0.8 : 0.75 + rnd() * 0.65;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
         lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(s, s * (0.85 + rnd() * 0.3), s)).clone());
@@ -860,7 +878,7 @@ export class World {
         if (near.d < 240) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        far.push(m.compose(p.set(x, heightAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        far.push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
       }
       if (far.length) {
         const mesh = new THREE.InstancedMesh(farTreeGeometry(), vegMat, far.length);
@@ -895,7 +913,7 @@ export class World {
           quat.setFromAxisAngle(yAxis, yaw);
           const s = 0.85 + rnd() * 0.35;
           // Pas de maison sur une pente trop forte ; posée sur le coin le plus bas (soubassement enterré).
-          const hs = [heightAt(x + 5, z + 5), heightAt(x - 5, z + 5), heightAt(x + 5, z - 5), heightAt(x - 5, z - 5)];
+          const hs = [groundAt(x + 5, z + 5), groundAt(x - 5, z + 5), groundAt(x + 5, z - 5), groundAt(x - 5, z - 5), groundAt(x, z)];
           if (Math.max(...hs) - Math.min(...hs) > 3.5) continue;
           const barn = rnd() < 0.25;
           houses.push({
@@ -1091,7 +1109,7 @@ export class World {
         const near = road(x, z);
         if (near.d < 14) continue;
         const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * Math.PI, Math.PI / 2));
-        bales.push(m.compose(p.set(x, heightAt(x, z, near) + 0.72, z), qq, scl.set(1, 1, 1)).clone());
+        bales.push(m.compose(p.set(x, groundAt(x, z, near) + 0.68, z), qq, scl.set(1, 1, 1)).clone());
       }
       if (bales.length) {
         const bg = new THREE.CylinderGeometry(0.75, 0.75, 1.2, 14, 1);

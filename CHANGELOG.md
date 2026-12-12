@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.3.3 — 2026-12-12
+- Arbres, buissons, rochers, maisons et balles de foin posés sur le sol tel qu'il est dessiné (ils flottaient au-dessus des bosses).
+
 ## 0.3.2 — 2026-12-12 (décor : relief et bord de route)
 - Relief : collines et vallons autour de la route (40 à 60 m près d'elle, jusqu'à ~200 m au loin), route taillée dans le flanc (talus d'un côté, contrebas de l'autre).
 - Bord de route : accotement en gravier, fossé, herbes hautes et fleurs (qualités moyenne et haute).
