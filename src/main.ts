@@ -254,6 +254,13 @@ function sensorCard(link: BleLink, title: string, detail: string[], extra?: HTML
   );
 }
 
+/** Reconnecte tous les appareils connus (bouton : geste de l'utilisateur). */
+async function reconnectAll(): Promise<void> {
+  const r = await Promise.all([trainer, hrm, cad, remote].map((l) => l.reconnect().catch(() => false)));
+  const none = [trainer, hrm, cad, remote].filter((_, i) => !r[i]).map((l) => l.name);
+  if (none.length) log(`Reconnecter tout : rien de connu pour ${none.join(', ')} (bouton Connecter)`);
+}
+
 function sensors(): HTMLElement {
   const f = trainer.features;
   const tDetail = [
@@ -264,6 +271,12 @@ function sensors(): HTMLElement {
   return h(
     'div',
     { class: 'grid' },
+    h(
+      'div',
+      { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', {}, 'Tous les capteurs'), h('button', { class: 'btn', onclick: () => void reconnectAll() }, '↻ Reconnecter tout')),
+      h('div', { class: 'hint' }, 'Reprend les appareils déjà choisis, sans nouvelle recherche. Les capteurs choisis sont mémorisés et repris au lancement.'),
+    ),
     sensorCard(trainer, 'Home trainer (FTMS)', tDetail),
     sensorCard(hrm, 'Cardio', live.heartRate ? [`${live.heartRate} bpm`] : []),
     sensorCard(cad, 'Capteur de cadence', cad.state === 'connected' ? [`${live.cadenceRpm} tr/min · remplace la cadence du home trainer`] : ['Capteur sur la pédale ou la manivelle (Bluetooth). S’il est branché, sa cadence remplace celle du home trainer.']),
@@ -347,6 +360,7 @@ function ipad(): HTMLElement {
 
 const worldCtx: WorldCtx = {
   links: [trainer, hrm, cad, remote],
+  reconnectAll: () => void reconnectAll(),
   stateDot,
   togglePause,
   minus: () => (session.mode === 'erg' ? changeIntensity(-5) : session.shift(-1)),
@@ -498,6 +512,7 @@ window.setInterval(() => {
 // Capteurs choisis lors d'une séance précédente : reconnexion sans réappairage.
 void (async () => {
   await Promise.all([trainer, hrm, cad, remote].map((l) => l.restore().catch(() => false)));
+  render();
 })();
 
 // Écran de lancement : le logo se dessine, puis s'efface.

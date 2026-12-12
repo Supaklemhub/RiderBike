@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.3.9 — 2026-12-12
+- Données vers RiderBike Control : un échec d'envoi n'arrête plus l'envoi pour toute la session (il s'arrêtait après quelques secondes) ; écritures confirmées, nouvel essai chaque seconde, échecs notés au Journal.
+- Bouton « ↻ Reconnecter tout » (onglet Capteurs, écran de chargement et menu du monde 3D) : reprend tous les appareils déjà choisis, sans nouvelle recherche.
+
 ## 0.3.8 — 2026-12-12
 - Capteurs mémorisés : au lancement, RiderBike se reconnecte seul aux capteurs choisis la fois précédente (home trainer, cardio, cadence, télécommande), s'ils sont allumés, pendant 10 minutes au plus. « Déconnecter » les oublie. Dépend du navigateur (`getDevices`) : le Journal indique si ce n'est pas possible.
 - Données de la sortie envoyées chaque seconde à RiderBike Control 0.2.0 (écran façon compagnon sur le téléphone).

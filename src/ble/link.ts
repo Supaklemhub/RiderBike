@@ -143,6 +143,23 @@ export class BleLink {
     return true;
   }
 
+  /**
+   * Reconnecte l'appareil connu (déjà choisi pendant cette visite, ou mémorisé) sans
+   * nouvelle recherche. Rend false s'il n'y a rien à reconnecter.
+   */
+  async reconnect(): Promise<boolean> {
+    if (this.state === 'connected') return true;
+    if (this.device?.gatt) {
+      window.clearTimeout(this.retryTimer);
+      this.wanted = true;
+      this.restoreUntil = Date.now() + 10 * 60_000;
+      log(`${this.name} : reconnexion demandée`);
+      await this.connect();
+      return true;
+    }
+    return this.restore();
+  }
+
   /** Oublie l'appareil mémorisé (déconnexion demandée par l'utilisateur). */
   forget(): void {
     localStorage.removeItem(this.storeKey);

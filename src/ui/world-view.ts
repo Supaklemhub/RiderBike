@@ -19,6 +19,8 @@ import { fmt, h } from './dom';
 
 export interface WorldCtx {
   links: BleLink[];
+  /** Reconnecte tous les appareils connus. */
+  reconnectAll: () => void;
   stateDot: (l: BleLink) => HTMLElement;
   togglePause: () => Promise<void>;
   /** Boutons − / + : braquet en libre, intensité en ERG. */
@@ -149,7 +151,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('div', { class: 'load-sub' }, `Boucle de ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
     ring.el,
     stepEl,
-    h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name))),
+    h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
   );
   // --- surimpression
   const el = {
@@ -201,6 +203,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
     ...qButtons,
     h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
+    h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Capteurs'),
     h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
     el.stats,
   );

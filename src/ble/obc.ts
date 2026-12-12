@@ -133,6 +133,7 @@ export class ObcRemote extends BleLink {
   /** Caractéristique « données de la sortie » (RiderBike Control 0.2 et plus). */
   private tele?: BluetoothRemoteGATTCharacteristic;
   private teleBusy = false;
+  private teleErrors = 0;
   private lastLabel = '';
   private labelAt = 0;
 
@@ -192,13 +193,16 @@ export class ObcRemote extends BleLink {
         this.lastLabel = t.label;
         this.labelAt = now;
       }
+      // Écritures confirmées : mises en file par le navigateur, pas de tampon saturé.
       for (const f of frames) {
-        if (typeof c.writeValueWithoutResponse === 'function') await c.writeValueWithoutResponse(f as BufferSource);
+        if (typeof c.writeValueWithResponse === 'function') await c.writeValueWithResponse(f as BufferSource);
         else await c.writeValue(f as BufferSource);
       }
+      if (this.teleErrors) log(`Télécommande : données de nouveau envoyées (après ${this.teleErrors} échec(s))`);
+      this.teleErrors = 0;
     } catch (e) {
-      log(`Télécommande : données non envoyées (${describeError(e)})`);
-      this.tele = undefined;
+      // Échec passager (opération GATT en cours…) : on réessaie à la seconde suivante.
+      if (this.teleErrors++ === 0) log(`Télécommande : données non envoyées (${describeError(e)}), nouvel essai`);
     } finally {
       this.teleBusy = false;
     }
