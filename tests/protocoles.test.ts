@@ -5,7 +5,10 @@ import {
   cmdSimulation,
   cmdStop,
   cmdTargetPower,
+  crankCadence,
   parseCpResponse,
+  parseCscCrank,
+  parsePowerCrank,
   parseHeartRate,
   parseIndoorBikeData,
   parsePowerRange,
@@ -75,5 +78,24 @@ describe('Simulateur', () => {
     expect(v).toBeLessThan(40);
     expect(speedFromPower(200, 8)).toBeLessThan(15);
     expect(speedFromPower(0)).toBeCloseTo(0, 0);
+  });
+});
+
+describe('Cadence (capteur séparé)', () => {
+  it('lit les tours de pédalier (0x2A5B, roue + pédalier)', () => {
+    // drapeaux 3 : roue (4 + 2 octets) puis pédalier : 0x0102 tours, heure 0x0400
+    const r = parseCscCrank(dv(3, 1, 0, 0, 0, 0, 0, 0x02, 0x01, 0x00, 0x04));
+    expect(r).toEqual({ revs: 0x0102, time: 0x0400 });
+    expect(parseCscCrank(dv(1, 1, 0, 0, 0, 0, 0))).toBeUndefined();
+  });
+  it('lit les tours de pédalier d’une pédale à capteur (0x2A63)', () => {
+    // drapeaux 0x21 : équilibre + pédalier ; puissance 200 W
+    const r = parsePowerCrank(dv(0x21, 0, 200, 0, 50, 10, 0, 0x00, 0x08));
+    expect(r).toEqual({ revs: 10, time: 0x0800 });
+  });
+  it('calcule la cadence, y compris au retour à zéro des compteurs', () => {
+    expect(crankCadence({ revs: 10, time: 0 }, { revs: 11, time: 683 })).toBeCloseTo(89.96, 1);
+    expect(crankCadence({ revs: 0xffff, time: 0xfe00 }, { revs: 1, time: 0xfe00 + 1365 - 0x10000 })).toBeCloseTo(90, 0);
+    expect(crankCadence({ revs: 10, time: 500 }, { revs: 10, time: 500 })).toBeUndefined();
   });
 });

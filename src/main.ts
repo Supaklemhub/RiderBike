@@ -8,7 +8,7 @@ import { formatDuration, session } from './app/session';
 import { bluetoothAvailable, STATE_LABEL, type BleLink } from './ble/link';
 import { clearLog, log, logLines, logText, onLog } from './ble/log';
 import { ObcRemote } from './ble/obc';
-import { HeartRateMonitor, Trainer } from './ble/trainer';
+import { CadenceSensor, HeartRateMonitor, Trainer } from './ble/trainer';
 import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
 import { recordVisit, requestPersist } from './platform/storage';
@@ -27,6 +27,7 @@ const VERSION = __APP_VERSION__;
 const browser = detectBrowser();
 const trainer = new Trainer();
 const hrm = new HeartRateMonitor();
+const cad = new CadenceSensor();
 const remote = new ObcRemote(VERSION);
 
 log(`RiderBike ${VERSION} — ${browser.name} — affichage ${browser.displayMode}`);
@@ -142,7 +143,7 @@ function tools(): HTMLElement {
 
 function headerChips(): HTMLElement[] {
   const chip = (l: BleLink, label: string) => h('span', { class: 'hchip', onclick: () => setTab('capteurs') }, stateDot(l), h('span', { class: 'lbl' }, label));
-  return [chip(trainer, 'Home trainer'), chip(hrm, 'Cardio'), chip(remote, 'Click')];
+  return [chip(trainer, 'Home trainer'), chip(hrm, 'Cardio'), chip(cad, 'Cadence'), chip(remote, 'Click')];
 }
 
 function setTab(t: Tab): void {
@@ -263,6 +264,7 @@ function sensors(): HTMLElement {
     { class: 'grid' },
     sensorCard(trainer, 'Home trainer (FTMS)', tDetail),
     sensorCard(hrm, 'Cardio', live.heartRate ? [`${live.heartRate} bpm`] : []),
+    sensorCard(cad, 'Capteur de cadence', cad.state === 'connected' ? [`${live.cadenceRpm} tr/min · remplace la cadence du home trainer`] : ['Capteur sur la pédale ou la manivelle (Bluetooth). S’il est branché, sa cadence remplace celle du home trainer.']),
     sensorCard(remote, 'Télécommande (RiderBike Control)', remote.lastButton ? [`Dernier bouton : ${remote.lastButton}`] : ['Ouvrez RiderBike Control sur le téléphone, puis Connecter.']),
     h(
       'div',
@@ -342,7 +344,7 @@ function ipad(): HTMLElement {
 // ------------------------------------------------------------------ monde 3D
 
 const worldCtx: WorldCtx = {
-  links: [trainer, hrm, remote],
+  links: [trainer, hrm, cad, remote],
   stateDot,
   togglePause,
   minus: () => (session.mode === 'erg' ? changeIntensity(-5) : session.shift(-1)),
@@ -443,7 +445,7 @@ ride.apply = () => void applyTrainer();
 ride.onChange(() => { if (tab === 'seance') render(); });
 void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
 
-for (const l of [trainer, hrm, remote]) l.onChange(() => render());
+for (const l of [trainer, hrm, cad, remote]) l.onChange(() => render());
 live.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
 session.onChange(() => { if (tab === 'tableau' || tab === 'seance') render(); });
 onLog(() => { if (tab === 'journal') render(); });
@@ -458,12 +460,11 @@ render(true);
 
 // Écran de lancement : le logo se dessine, puis s'efface.
 {
-  const sp = splash(VERSION);
-  document.body.append(sp);
-  setTimeout(() => {
+  const sp = splash(VERSION, () => {
     sp.classList.add('out');
     setTimeout(() => sp.remove(), 500);
-  }, 1500);
+  });
+  document.body.append(sp);
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

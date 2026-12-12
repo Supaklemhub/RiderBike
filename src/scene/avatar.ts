@@ -135,10 +135,15 @@ export interface BikeContacts {
   bb: THREE.Vector3;
   crank: number;
   pedalX: number;
+  /** Haut du bidon dans son porte-bidon (pour aller le prendre). */
+  bottle: THREE.Vector3;
 }
 
+const rotY = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
 /** Cycliste MakeHuman animé par ses os. */
-const FOOT_SCALE = 0.84;
+const FOOT_SCALE = 0.74;
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -408,7 +413,7 @@ export class Avatar {
   }
 
   /** Buste : bassin basculé, dos arrondi, cou relevé pour regarder la route. */
-  private solveTorso(sway: number): void {
+  private solveTorso(sway: number, extraLean = 0): void {
     const tilt = this.pelvisTilt;
     const root = this.n('root');
     this.wq[root].copy(rotX(tilt)).premultiply(new THREE.Quaternion().setFromAxisAngle(Z, sway));
@@ -419,11 +424,13 @@ export class Avatar {
     const mid = hipL.clone().add(hipR).multiplyScalar(0.5).sub(this.restHead[root]).applyQuaternion(this.wq[root]);
     this.wp[root].copy(this.bike.hip).sub(mid);
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
-    spine.forEach((s, k) => this.setWorld(this.n(s), rotX(tilt + ((this.lean - tilt) * (k + 1)) / spine.length)));
-    // Cou puis tête : la tête se relève (regard vers l'avant).
-    const headA = 0.35;
-    ['neck01', 'neck02', 'neck03'].forEach((s, k) => this.setWorld(this.n(s), rotX(this.lean + ((headA - this.lean) * (k + 1)) / 4)));
-    this.setWorld(this.n('head'), rotX(headA));
+    const lean = this.lean + extraLean;
+    spine.forEach((s, k) => this.setWorld(this.n(s), rotX(tilt + ((lean - tilt) * (k + 1)) / spine.length)));
+    // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
+    const headA = 0.35 + this.act.pitch;
+    const yaw = this.act.yaw;
+    ['neck01', 'neck02', 'neck03'].forEach((s, k) => this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY((yaw * (k + 1)) / 5))));
+    this.setWorld(this.n('head'), rotX(headA).premultiply(rotY(yaw)));
     for (const side of ['L', 'R']) {
       this.follow(this.n(`pelvis.${side}`));
       this.follow(this.n(`clavicle.${side}`));
@@ -434,10 +441,36 @@ export class Avatar {
 
   private q = new THREE.Quaternion();
 
+  /**
+   * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
+   * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
+   */
+  readonly act = { yaw: 0, pitch: 0, drink: 0 };
+  /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
+  readonly handR = V();
+  readonly mouth = V();
+
+  /** Déroulé de la gorgée : poids du bidon (reach), de la bouche (sip) et position du poignet. */
+  private drinkPhase(d: number): { reach: number; sip: number } {
+    // 0–0,18 : vers le bidon ; 0,18–0,25 : le prend ; 0,25–0,42 : vers la bouche ; 0,42–0,7 : boit ;
+    // 0,7–0,85 : vers le porte-bidon ; 0,85–1 : retour au cintre.
+    const seg = (a: number, b: number) => smoothstep(Math.min(1, Math.max(0, (d - a) / (b - a))));
+    const reach = d < 0.25 ? seg(0, 0.18) : d < 0.42 ? 1 - seg(0.25, 0.42) : d < 0.7 ? 0 : d < 0.85 ? seg(0.7, 0.85) : 1 - seg(0.85, 1);
+    const sip = d < 0.25 ? 0 : d < 0.42 ? seg(0.25, 0.42) : d < 0.7 ? 1 : 1 - seg(0.7, 0.85);
+    return { reach, sip };
+  }
+
   /** Pose complète pour un angle de manivelle (rad, 0 = manivelle gauche vers l'avant). */
   pose(angle: number): void {
-    // Haut du corps quasi immobile : très léger roulis.
-    this.solveTorso(Math.sin(angle) * 0.008);
+    // Haut du corps quasi immobile : très léger roulis ; il se penche pour attraper le bidon.
+    const dp = this.drinkPhase(this.act.drink);
+    this.solveTorso(Math.sin(angle) * 0.008 - dp.reach * 0.1, dp.reach * 0.16);
+    const head = this.n('head');
+    this.mouth
+      .copy(V(...this.header.eyes).add(V(0, -0.075, 0.015)))
+      .sub(this.restHead[head])
+      .applyQuaternion(this.wq[head])
+      .add(this.wp[head]);
     const knee = V();
     const ankle = V();
     for (const [side, s] of [['L', 1], ['R', -1]] as const) {
@@ -448,7 +481,7 @@ export class Avatar {
       // Pied : avant-pied sur la pédale, pointe un peu vers le bas (talon plus bas en bas de course).
       // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
       // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
-      const toeDown = 0.38 + Math.sin(a - 0.3) * 0.22;
+      const toeDown = 0.3 + Math.sin(a - 0.45) * 0.24;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);
@@ -477,6 +510,14 @@ export class Avatar {
       const ua = this.n(`upperarm01.${side}`);
       const sh = this.wp[ua];
       const wrist = this.wristTarget(s);
+      const drinking = s < 0 && this.act.drink > 0;
+      if (drinking) {
+        // Main droite : cintre → bidon → bouche → bidon → cintre.
+        const cage = this.bike.bottle.clone().add(V(-0.035, 0.05, -0.03));
+        const atMouth = this.mouth.clone().add(V(-0.03, -0.1, 0.09));
+        const lowPt = wrist.clone().lerp(cage, dp.reach);
+        wrist.copy(lowPt).lerp(atMouth, dp.sip);
+      }
       const elbow = ik2(sh, wrist, this.upperArm, this.foreArm, V(0.45 * s, -0.55, -0.35), V());
       const upDir = V().subVectors(elbow, sh);
       const foreDir = V().subVectors(wrist, elbow);
@@ -494,7 +535,10 @@ export class Avatar {
       }
       const wr = this.n(`wrist.${side}`);
       this.fk(wr);
-      const handDir = V().subVectors(this.bike.hood.clone().setX(this.bike.hood.x * s), this.wp[wr]).add(V(0, -0.02, 0));
+      const handDir = drinking
+        ? foreDir.clone()
+        : V().subVectors(this.bike.hood.clone().setX(this.bike.hood.x * s), this.wp[wr]).add(V(0, -0.02, 0));
+      if (s < 0) this.handR.copy(this.wp[wr]);
       const restW = V().crossVectors(this.restDir[wr], Z);
       this.setWorld(wr, frameQuat(this.restDir[wr], restW, handDir, bend, this.q));
     }

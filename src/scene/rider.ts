@@ -13,7 +13,7 @@ const WHEEL_R = 0.345;
 const CRANK = 0.1725;
 const BB = new THREE.Vector3(0, 0.28, -0.06);
 /** Milieu des hanches du corps MakeHuman (au-dessus de la selle). */
-const HIP = new THREE.Vector3(0, 1.02, -0.235);
+const HIP = new THREE.Vector3(0, 1.005, -0.235);
 const THIGH = 0.45;
 const SHIN = 0.455;
 const UPPER_ARM = 0.31;
@@ -135,6 +135,11 @@ export class Rider {
   private upper = new THREE.Group();
   private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; hip: THREE.Vector3; side: number }[] = [];
   private angle = 0;
+  private bottle!: THREE.Mesh;
+  private handBottle!: THREE.Mesh;
+  private bottleTop = new THREE.Vector3();
+  /** Gestes en cours : cible du regard, minuteries, gorgée. */
+  private gest = { yaw: 0, pitch: 0, until: 0, next: 6, drinkAt: 40 + Math.random() * 60, drinkT: -1, t: 0 };
   private avatar: Avatar | null = null;
   private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
@@ -159,10 +164,12 @@ export class Rider {
     const rubber = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.92 });
     const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.32, metalness: 0.25 });
     const seatCluster = P(0, 0.79, -0.2);
-    const headTop = P(0, 0.79, 0.37);
-    const headBottom = P(0, 0.62, 0.41);
-    const rearAxle = P(0, WHEEL_R, -0.5);
-    const frontAxle = P(0, WHEEL_R, 0.5);
+    // Géométrie route classique : douille à 73°, fourche de 37 cm (la roue avant ne touche
+    // plus le tube oblique), bases de 40 cm, empattement ≈ 1,0 m.
+    const headTop = P(0, 0.84, 0.395);
+    const headBottom = P(0, 0.7, 0.437);
+    const rearAxle = P(0, WHEEL_R, -0.46);
+    const frontAxle = P(0, WHEEL_R, 0.565);
     const frameParts: THREE.BufferGeometry[] = [
       tube(seatCluster, headTop, 0.019, 0.021),
       tube(BB, headBottom, 0.03, 0.026, 12, 0.9),
@@ -190,7 +197,7 @@ export class Rider {
     const seatTop = P(0, 0.925, -0.265);
     const cockpitParts: THREE.BufferGeometry[] = [
       tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
-      tube(headTop.clone().add(P(0, 0.02, 0)), P(0, 0.85, 0.48), 0.017, 0.016),
+      tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016),
     ];
     const saddleShape = new THREE.Shape();
     saddleShape.moveTo(0, 0.14);
@@ -216,6 +223,7 @@ export class Rider {
     // Bidon et porte-bidon.
     const bottleBase = BB.clone().lerp(headBottom, 0.28).add(P(0, 0.035, -0.01));
     const bottleTop = BB.clone().lerp(headBottom, 0.7).add(P(0, 0.045, -0.02));
+    this.bottleTop.copy(bottleTop);
     const bottle = new THREE.Mesh(
       mergeGeometries([limb(bottleBase.distanceTo(bottleTop), [[0, 0.034], [0.85, 0.035], [0.93, 0.02], [1, 0.012]], 14).applyMatrix4(new THREE.Matrix4().compose(bottleBase, new THREE.Quaternion().setFromUnitVectors(UP, bottleTop.clone().sub(bottleBase).normalize()), P(1, 1, 1)))])!,
       new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.45 }),
@@ -244,10 +252,10 @@ export class Rider {
     // Dérailleur arrière (fixe) et chaîne.
     const drivetrain = new THREE.Mesh(
       mergeGeometries([
-        new THREE.BoxGeometry(0.012, 0.075, 0.03).translate(-0.065, WHEEL_R - 0.07, -0.49),
-        new THREE.CylinderGeometry(0.014, 0.014, 0.01, 10).rotateZ(Math.PI / 2).translate(-0.065, WHEEL_R - 0.11, -0.48),
-        tube(P(-0.055, BB.y + 0.105, BB.z), P(-0.05, WHEEL_R + 0.045, -0.5), 0.004),
-        tube(P(-0.055, BB.y - 0.105, BB.z), P(-0.062, WHEEL_R - 0.11, -0.48), 0.004),
+        new THREE.BoxGeometry(0.012, 0.075, 0.03).translate(-0.065, WHEEL_R - 0.07, rearAxle.z + 0.01),
+        new THREE.CylinderGeometry(0.014, 0.014, 0.01, 10).rotateZ(Math.PI / 2).translate(-0.065, WHEEL_R - 0.11, rearAxle.z + 0.02),
+        tube(P(-0.055, BB.y + 0.105, BB.z), P(-0.05, WHEEL_R + 0.045, rearAxle.z), 0.004),
+        tube(P(-0.055, BB.y - 0.105, BB.z), P(-0.062, WHEEL_R - 0.11, rearAxle.z + 0.02), 0.004),
       ])!,
       darkMetal,
     );
@@ -262,6 +270,13 @@ export class Rider {
     ];
     this.crank.add(new THREE.Mesh(mergeGeometries(crankParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, darkMetal));
     this.crank.position.copy(BB);
+    this.bottle = bottle;
+    this.handBottle = new THREE.Mesh(
+      limb(0.2, [[0, 0.034], [0.85, 0.035], [0.93, 0.02], [1, 0.012]], 14),
+      bottle.material as THREE.Material,
+    );
+    this.handBottle.visible = false;
+    this.group.add(this.handBottle);
     this.group.add(frame, band, logo, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
 
     // ================= cycliste
@@ -366,7 +381,7 @@ export class Rider {
 
   private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
-    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118 });
+    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
     av.setJersey(profile.jerseyColor);
     if (profile.helmet !== 'aucun') {
@@ -422,6 +437,63 @@ export class Rider {
     av.pose(this.angle);
   }
 
+  /**
+   * Gestes au hasard pour ne pas rester figé : coups d'œil à gauche / à droite, tête qui
+   * se lève ou se baisse, et de temps en temps une gorgée au bidon (pas en sprint).
+   */
+  private gestures(dt: number, cadence: number): void {
+    const g = this.gest;
+    const act = this.avatar!.act;
+    g.t += dt;
+    if (g.drinkT >= 0) {
+      g.drinkT += dt / 7; // une gorgée dure ≈ 7 s
+      if (g.drinkT >= 1) {
+        g.drinkT = -1;
+        g.drinkAt = g.t + 90 + Math.random() * 120;
+      }
+    } else if (g.t > g.drinkAt && cadence < 105) {
+      g.drinkT = 0;
+      g.yaw = 0;
+      g.pitch = 0;
+    }
+    act.drink = Math.max(0, g.drinkT);
+    if (g.drinkT < 0) {
+      if (g.t > g.until && (g.yaw !== 0 || g.pitch !== 0)) {
+        g.yaw = 0;
+        g.pitch = 0;
+        g.next = g.t + 3 + Math.random() * 7;
+      } else if (g.t > g.next && g.yaw === 0 && g.pitch === 0) {
+        const r = Math.random();
+        if (r < 0.45) g.yaw = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.35); // coup d'œil
+        else if (r < 0.75) g.pitch = 0.12 + Math.random() * 0.12; // regarde ses jambes / le compteur
+        else g.pitch = -0.1 - Math.random() * 0.08; // relève la tête
+        g.until = g.t + 1.2 + Math.random() * 1.8;
+      }
+    }
+    // Pendant la gorgée, la tête bascule en arrière quand le bidon est à la bouche.
+    const sip = act.drink > 0.3 && act.drink < 0.78 ? 1 : 0;
+    const wantPitch = act.drink > 0 ? -0.28 * sip : g.pitch;
+    const k = 1 - Math.exp(-dt * 4);
+    act.yaw += (g.yaw - act.yaw) * k;
+    act.pitch += (wantPitch - act.pitch) * k;
+  }
+
+  /** Bidon : dans le porte-bidon, ou dans la main droite pendant la gorgée. */
+  private placeBottle(): void {
+    const av = this.avatar!;
+    const d = av.act.drink;
+    const held = d > 0.2 && d < 0.86;
+    this.bottle.visible = !held;
+    this.handBottle.visible = held;
+    if (!held) return;
+    // Orientation : debout en main, puis goulot vers la bouche.
+    const toMouth = av.mouth.clone().sub(av.handR);
+    const w = Math.min(1, Math.max(0, (d - 0.3) / 0.12)) * (d < 0.7 ? 1 : Math.max(0, 1 - (d - 0.7) / 0.1));
+    const dir = new THREE.Vector3(0, 1, 0.15).normalize().lerp(toMouth.normalize(), w).normalize();
+    this.handBottle.quaternion.setFromUnitVectors(UP, dir);
+    this.handBottle.position.copy(av.handR).addScaledVector(dir, -0.07).add(P(0, 0, 0.02));
+  }
+
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */
   update(dt: number, cadenceRpm: number, speedKmh: number): void {
     this.angle = (this.angle + (cadenceRpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
@@ -449,7 +521,9 @@ export class Rider {
       leg.shoe.rotation.set(pitch, 0, 0);
     }
     if (this.avatar) {
+      this.gestures(dt, cadenceRpm);
       this.avatar.pose(this.angle);
+      this.placeBottle();
       return;
     }
     // Légers mouvements du haut du corps avec le pédalage.

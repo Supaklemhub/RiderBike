@@ -15,6 +15,8 @@ class Live {
   cadenceRpm = 0;
   speedKmh = 0;
   heartRate = 0;
+  /** Un capteur de cadence séparé est connecté : sa cadence remplace celle du home trainer. */
+  cadenceSensor = false;
   /** Origine des données (trainer, simulateur…). */
   source = '';
   private powerHistory: { t: number; w: number }[] = [];

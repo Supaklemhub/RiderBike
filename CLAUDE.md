@@ -44,6 +44,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.3.1 : mouvement fluide (distance interpolée à chaque image), caméra « Vue », cycliste v2. 0.3.2 : relief (fonction `heightAt` unique : fossé, dévers, collines), accotements fins par tronçons, terrain en tuiles, herbes/fleurs, clôtures, ligne électrique, balles de foin.
   - 0.3.4 : cycliste MakeHuman (CC0) — `outils/avatar/construire_avatar.py <makehuman/data> public/avatar/cycliste.bin` (dépôt makehumancommunity/makehuman cloné à part, non versionné ici), `src/scene/avatar.ts` (os, IK jambes/bras, doigts repliés, casque ajusté généré depuis le crâne, couleur du maillot), personnalisation dans Réglages › Cycliste (profil : helmet, helmetColor, jerseyColor), caméra au doigt (glisser/pincer).
   - 0.3.5 : identité « Encre & Ciel » (thème D choisi sur maquettes : variables dans `src/ui/style.css`, `src/ui/brand.ts` logo « R » = cadre du vélo, animation de lancement, `src/ui/accueil.ts` onglet Accueil par défaut, onglet Outils = Tableau de bord / Tests iPad / Journal) ; casque en coque lisse (enveloppe du crâne), pieds à 84 %, coup de cheville, triangles découpés aux limites de la tenue dans `construire_avatar.py`.
+  - 0.3.6 : logo « coureur sur R » (`brand.ts` : `heroLogo`, `progressRing`, inspiré de l'idée d'un logo vivant façon MyWhoosh sans rien en reprendre), capteur de cadence (`CadenceSensor`, CSC 0x1816 ou puissance 0x1818, `live.cadenceSensor` : la cadence FTMS est alors ignorée), gestes du cycliste (`Avatar.act` : yaw, pitch, drink ; tirage au sort dans `Rider.gestures`), géométrie du vélo (fourche 37 cm), `stripAt` dans `world.ts` (hauteur exacte des accotements dessinés).
   - À venir (demandé) : sons (vent, oiseaux), danseuse en côte, survol du parcours ; plus de personnalisation (morphologie, peau, cheveux).
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
@@ -53,4 +54,5 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
 - Mesures d'i/s sur l'iPad 9 avec le monde 0.3.2 (moyenne : ≈ 590 k triangles, ~130 appels de rendu).
+- Capteur de cadence de l'utilisateur (sur la pédale) : service exposé (0x1816 ou 0x1818) à confirmer.
 - Ressenti de la pente sur le D100 (difficulté, décalage des braquets).

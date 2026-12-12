@@ -203,3 +203,44 @@ export function parseHeartRate(dv: DataView): number | undefined {
 export function parseCyclingPower(dv: DataView): number | undefined {
   return dv.byteLength >= 4 ? dv.getInt16(2, true) : undefined;
 }
+
+/** Tours de pédalier cumulés et heure du dernier tour (1/1024 s), tels que les capteurs les envoient. */
+export interface CrankRevs {
+  revs: number;
+  time: number;
+}
+
+/** Capteur de vitesse et cadence (0x2A5B) : tours de pédalier, si présents. */
+export function parseCscCrank(dv: DataView): CrankRevs | undefined {
+  if (dv.byteLength < 1) return undefined;
+  const flags = dv.getUint8(0);
+  if (!(flags & 2)) return undefined;
+  const o = 1 + (flags & 1 ? 6 : 0);
+  if (dv.byteLength < o + 4) return undefined;
+  return { revs: dv.getUint16(o, true), time: dv.getUint16(o + 2, true) };
+}
+
+/** Capteur de puissance (0x2A63) : tours de pédalier, si présents (pédales à capteur). */
+export function parsePowerCrank(dv: DataView): CrankRevs | undefined {
+  if (dv.byteLength < 4) return undefined;
+  const flags = dv.getUint16(0, true);
+  if (!(flags & 0x20)) return undefined;
+  let o = 4;
+  if (flags & 0x01) o += 1; // équilibre gauche / droite
+  if (flags & 0x04) o += 2; // couple cumulé
+  if (flags & 0x10) o += 6; // tours de roue
+  if (dv.byteLength < o + 4) return undefined;
+  return { revs: dv.getUint16(o, true), time: dv.getUint16(o + 2, true) };
+}
+
+/**
+ * Cadence (tr/min) entre deux mesures ; undefined si aucun nouveau tour (même heure d'événement).
+ * Gère le retour à zéro des compteurs 16 bits.
+ */
+export function crankCadence(prev: CrankRevs, cur: CrankRevs): number | undefined {
+  const dRevs = (cur.revs - prev.revs) & 0xffff;
+  const dT = ((cur.time - prev.time) & 0xffff) / 1024;
+  if (dT === 0 || dRevs === 0) return undefined;
+  const rpm = (dRevs / dT) * 60;
+  return rpm > 0 && rpm < 250 ? rpm : undefined;
+}

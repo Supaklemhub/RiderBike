@@ -556,7 +556,6 @@ export class World {
       if (d < 8) return -0.55 + ((d - 6) / 2) * 0.25;
       return -0.3;
     };
-    const ditchAt = ditch;
     const heightAt = (x: number, z: number, near = road(x, z)) => {
       const d = near.d;
       const amp = smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
@@ -613,10 +612,53 @@ export class World {
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
 
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
+    const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58];
+    const rowStep = q.name === 'basse' ? 3 : 2;
+    /** Hauteur d'un sommet des accotements (rangée i, décalage latéral w). */
+    const stripPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+    const stripVertex = (i: number, w: number) => {
+      i = ((i % n) + n) % n;
+      if (Math.abs(w) < 9) return c.y[i] + ditch(Math.abs(w));
+      c.at(i * c.ds, stripPt);
+      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w);
+    };
+    /**
+     * Hauteur des accotements telle qu'elle est dessinée : mêmes sommets et même découpage
+     * en triangles que le maillage (les objets posés dessus ne flottent plus).
+     */
+    const stripAt = (x: number, z: number, near: { d: number; i: number }) => {
+      const i0 = near.i;
+      c.at(i0 * c.ds, stripPt);
+      const ddx = x - c.x[i0];
+      const ddz = z - c.z[i0];
+      const w = -ddx * stripPt.dz + ddz * stripPt.dx;
+      const t = (ddx * stripPt.dx + ddz * stripPt.dz) / c.ds;
+      const fr = (i0 + t) / rowStep;
+      const r = Math.floor(fr);
+      const v = fr - r;
+      const ia = r * rowStep;
+      const ib = ia + rowStep;
+      const aw = Math.min(W[W.length - 1] - 1e-6, Math.max(W[0], Math.abs(w)));
+      let k = 0;
+      while (aw > W[k + 1]) k++;
+      let u = (aw - W[k]) / (W[k + 1] - W[k]);
+      const sg = w < 0 ? -1 : 1;
+      // Côté gauche, les colonnes vont de l'extérieur vers la route : sens inversé.
+      let wa = W[k] * sg;
+      let wb = W[k + 1] * sg;
+      if (sg < 0) {
+        [wa, wb] = [wb, wa];
+        u = 1 - u;
+      }
+      const h00 = stripVertex(ia, wa);
+      const h10 = stripVertex(ia, wb);
+      const h01 = stripVertex(ib, wa);
+      const h11 = stripVertex(ib, wb);
+      if (u + v <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
+      return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+    };
     {
-      const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58];
       const cols = W.length * 2;
-      const rowStep = q.name === 'basse' ? 3 : 2;
       const rowsPerChunk = 150;
       const rows: number[] = [];
       for (let i = 0; i < n; i += rowStep) rows.push(i);
@@ -695,7 +737,7 @@ export class World {
         if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');
       }
       groundAt = (x, z, near = road(x, z)) => {
-        if (near.d < 58) return heightAt(x, z, near); // accotements fins : maillage serré
+        if (near.d < 58 && near.i >= 0) return stripAt(x, z, near); // accotements fins
         const gx = Math.min(segX - 1e-6, Math.max(0, (x - x0) / hx));
         const gz = Math.min(segZ - 1e-6, Math.max(0, (z - z0) / hz));
         const i = Math.floor(gx);
@@ -842,8 +884,12 @@ export class World {
           else if (r < 0.1 && near.d < 40) kind = 'rocher';
           else continue;
         }
-        const y = groundAt(x, z, near) - 0.25;
         const s = kind === 'rocher' ? 0.4 + rnd() * 1.1 : kind === 'buisson' ? 0.7 + rnd() * 0.8 : 0.75 + rnd() * 0.65;
+        // Posé au point le plus bas de son emprise (en pente, rien ne flotte côté aval).
+        const fr = kind === 'buisson' || kind === 'rocher' ? 1.1 * s : 0.5;
+        let y = groundAt(x, z, near);
+        for (const [ox, oz] of [[fr, 0], [-fr, 0], [0, fr], [0, -fr]]) y = Math.min(y, groundAt(x + ox, z + oz));
+        y -= kind === 'buisson' ? 0.3 : 0.25;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
         lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(s, s * (0.85 + rnd() * 0.3), s)).clone());
         placed++;
@@ -982,7 +1028,7 @@ export class World {
           const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
           const near = road(x, z);
           if (near.d < 4.4) continue;
-          const y = near.d < 9 && near.i >= 0 ? c.y[near.i] + ditchAt(near.d) : heightAt(x, z, near);
+          const y = groundAt(x, z, near);
           const s = 0.7 + rnd() * 0.8;
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
           const f = rnd() < 0.16 ? 1 : 0;
@@ -1024,7 +1070,7 @@ export class World {
         const off = 9.5;
         const x = c.x[i] - this.pt.dz * off * side;
         const z = c.z[i] + this.pt.dx * off * side;
-        const y = heightAt(x, z);
+        const y = groundAt(x, z) - 0.05;
         const cur = new THREE.Vector3(x, y, z);
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
         fencePosts.push(m.compose(p.set(x, y, z), quat, scl.set(1, 1, 1)).clone());
@@ -1050,7 +1096,7 @@ export class World {
         const off = -14;
         const x = c.x[i] - this.pt.dz * off;
         const z = c.z[i] + this.pt.dx * off;
-        const y = heightAt(x, z);
+        const y = groundAt(x, z) - 0.1;
         const yaw = Math.atan2(this.pt.dx, this.pt.dz);
         quat.setFromAxisAngle(yAxis, yaw);
         poles.push(m.compose(p.set(x, y, z), quat, scl.set(1, 1, 1)).clone());

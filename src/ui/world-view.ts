@@ -13,7 +13,7 @@ import { toggleFullscreen } from '../platform/fullscreen';
 import { course } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
-import { logoMark, wordmark } from './brand';
+import { heroLogo, progressRing, wordmark } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 
@@ -139,17 +139,16 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const auto = !qName && !savedQuality();
   const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
   const canvas = h('canvas', { class: 'scene-canvas' });
-  const bar = h('div', { class: 'bar-fill' });
-  const pct = h('div', { class: 'load-pct' }, '0 %');
+  const ring = progressRing();
   const stepEl = h('div', { class: 'load-step' }, 'Chargement…');
   const loader = h(
     'div',
     { class: 'loader' },
-    h('div', { class: 'load-title' }, logoMark(96, true)),
-    wordmark(),
+    heroLogo(200),
+    h('div', { class: 'splash-word' }, wordmark()),
     h('div', { class: 'load-sub' }, `Boucle de ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
-    h('div', { class: 'bar' }, bar),
-    h('div', { class: 'row between' }, stepEl, pct),
+    ring.el,
+    stepEl,
     h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name))),
   );
   // --- surimpression
@@ -302,8 +301,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {
-      bar.style.width = `${p}%`;
-      pct.textContent = `${Math.round(p)} %`;
+      ring.set(p);
       stepEl.textContent = s;
     });
   } catch (e) {

@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.3.6 — 2026-12-12
+- Logo animé refait : un coureur au tracé souple sur le vélo en « R ». Au lancement, les traits de vitesse arrivent, les roues (ciel et beurre) se dessinent puis tournent, le cadre trace le « R », le coureur se pose, petit élan ; anneau de progression avec pourcentage (lancement et chargement du monde 3D). Nouvelle icône.
+- Capteurs : **capteur de cadence** séparé (pédale ou manivelle, Bluetooth « vitesse/cadence » ou pédale à capteur de puissance). Une fois connecté, sa cadence remplace celle du home trainer ; retour à 0 après 3 s sans tour.
+- Cycliste : gestes au hasard (coups d'œil à gauche et à droite, tête qui se lève ou se baisse) et, de temps en temps, une gorgée : il prend le bidon, boit, le repose. Pieds encore réduits, coup de cheville revu, assis plus bas sur la selle.
+- Vélo : géométrie corrigée (fourche plus longue, douille plus haute) : la roue avant ne rentre plus dans le cadre.
+- Décor : la hauteur du sol des accotements est calculée exactement comme le maillage dessiné ; arbres, buissons et rochers posés au point le plus bas de leur emprise (plus rien ne flotte en pente) ; herbes, clôtures et poteaux aussi.
+
 ## 0.3.5 — 2026-12-12 (identité visuelle « Encre & Ciel »)
 - Nouvelle identité : fond encre, bleu ciel et jaune beurre pastel, cartes arrondies, couleurs de zones et de pente adoucies, panneaux du monde 3D assortis.
 - Logo : le cadre du vélo forme un « R » ; au lancement il se dessine, les roues apparaissent puis tournent pendant le chargement (écran d'accueil et chargement du monde 3D). Nouvelle icône d'appli.

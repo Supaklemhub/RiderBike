@@ -11,7 +11,11 @@ import {
   cmdStart,
   cmdStop,
   cmdTargetPower,
+  crankCadence,
   parseCpResponse,
+  parseCscCrank,
+  parsePowerCrank,
+  type CrankRevs,
   parseCyclingPower,
   parseHeartRate,
   parseFeatures,
@@ -110,7 +114,7 @@ export class Trainer extends BleLink {
       if (this.verbose) log(`FTMS données ← ${hex(dv)}`);
       const d = parseIndoorBikeData(dv);
       live.update(
-        { powerW: d.powerW, cadenceRpm: d.cadenceRpm, speedKmh: d.speedKmh, heartRate: d.heartRate || undefined },
+        { powerW: d.powerW, cadenceRpm: live.cadenceSensor ? undefined : d.cadenceRpm, speedKmh: d.speedKmh, heartRate: d.heartRate || undefined },
         'home trainer',
       );
     });
@@ -224,5 +228,56 @@ export class HeartRateMonitor extends BleLink {
         await c.startNotifications();
       },
     );
+  }
+}
+
+/**
+ * Capteur de cadence séparé (pédale ou manivelle) : service Vitesse et cadence (0x1816) ou
+ * Puissance (0x1818, pédales à capteur ; seule la cadence est utilisée, la puissance reste
+ * celle du home trainer).
+ */
+export class CadenceSensor extends BleLink {
+  private prev?: CrankRevs;
+  private lastRev = 0;
+
+  constructor() {
+    super(
+      'Cadence',
+      [
+        { filters: [{ services: [0x1816] }, { services: [0x1818] }], optionalServices: [0x1816, 0x1818] },
+        { filters: [{ services: [0x1816] }] },
+      ],
+      async (server) => {
+        this.prev = undefined;
+        let service: BluetoothRemoteGATTService;
+        let parse: (dv: DataView) => CrankRevs | undefined;
+        try {
+          service = await server.getPrimaryService(0x1816);
+          parse = parseCscCrank;
+        } catch {
+          service = await server.getPrimaryService(0x1818);
+          parse = parsePowerCrank;
+        }
+        const c = await service.getCharacteristic(service.uuid.startsWith('00001816') ? 0x2a5b : 0x2a63);
+        c.addEventListener('characteristicvaluechanged', (e) => {
+          const cur = parse((e.target as BluetoothRemoteGATTCharacteristic).value!);
+          if (!cur) return;
+          const rpm = this.prev ? crankCadence(this.prev, cur) : undefined;
+          this.prev = cur;
+          if (rpm === undefined) return;
+          this.lastRev = performance.now();
+          live.update({ cadenceRpm: Math.round(rpm) }, live.source || 'cadence');
+        });
+        await c.startNotifications();
+        log(`Cadence : capteur ${service.uuid.startsWith('00001816') ? 'vitesse/cadence' : 'de puissance (pédale)'} prêt`);
+      },
+    );
+    this.onChange(() => {
+      live.cadenceSensor = this.state === 'connected';
+    });
+    // Sans nouveau tour pendant 3 s : on ne pédale plus.
+    window.setInterval(() => {
+      if (live.cadenceSensor && live.cadenceRpm > 0 && performance.now() - this.lastRev > 3000) live.update({ cadenceRpm: 0 }, live.source || 'cadence');
+    }, 1000);
   }
 }
