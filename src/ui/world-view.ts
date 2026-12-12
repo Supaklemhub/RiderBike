@@ -12,7 +12,14 @@ import type { BleLink } from '../ble/link';
 import { toggleFullscreen } from '../platform/fullscreen';
 import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
-import type { World } from '../scene/world';
+import type { Ambiance, World } from '../scene/world';
+
+const AMBIANCES: { id: Ambiance; label: string }[] = [
+  { id: 'jour', label: '☀️ Jour' },
+  { id: 'soir', label: '🌇 Soir' },
+  { id: 'nuit', label: '🌙 Nuit' },
+  { id: 'pluie', label: '🌧️ Pluie' },
+];
 import { heroLogo, progressRing, wordmark } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
@@ -209,6 +216,17 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const qButtons = (['basse', 'moyenne', 'haute'] as QualityName[]).map((n) =>
     h('button', { class: `chip ${n === q.name ? 'on' : ''}`, onclick: () => { saveQuality(n); void openWorld(ctx, n); } }, n),
   );
+  // Ambiance (jour, soir, nuit, pluie) : mémorisée, appliquée sans recharger le monde.
+  const AKEY = 'riderbike.ambiance';
+  let amb = (AMBIANCES.find((x) => x.id === localStorage.getItem(AKEY)) ?? AMBIANCES[0]).id;
+  const ambBtn = h('button', { class: 'chip' }, AMBIANCES.find((x) => x.id === amb)!.label);
+  ambBtn.addEventListener('click', () => {
+    const i = AMBIANCES.findIndex((x) => x.id === amb);
+    amb = AMBIANCES[(i + 1) % AMBIANCES.length].id;
+    localStorage.setItem(AKEY, amb);
+    ambBtn.textContent = AMBIANCES.find((x) => x.id === amb)!.label;
+    world?.setAmbiance(amb);
+  });
   const menu = h(
     'div',
     { class: 'w-menu' },
@@ -216,6 +234,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
     ...qButtons,
     h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
+    ambBtn,
     h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Capteurs'),
     h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
     el.stats,
@@ -357,6 +376,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }, { passive: false });
   }
   world = wd;
+  wd.ambiance = amb;
   wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);
   try {

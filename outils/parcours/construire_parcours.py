@@ -329,14 +329,18 @@ def ponts(objs, proj, route, alt, proche):
     seg = []
     for f in objs:
         p = f['properties']
-        if str(p.get('position_par_rapport_au_sol')) in ('0', 'None', ''):
+        try:
+            pos = int(p.get('position_par_rapport_au_sol'))
+        except (TypeError, ValueError):
+            continue  # « Gué ou radier » et autres : au sol
+        if pos == 0:
             continue  # au sol ; sinon pont (> 0) ou tunnel (< 0) : altitude de la chaussée
         if f['geometry']['type'] != 'LineString':
             continue
         c = f['geometry']['coordinates']
         pts = [(*proj.xz(q[0], q[1]), q[2] if len(q) > 2 else None) for q in c]
         for a, b in zip(pts, pts[1:]):
-            seg.append((a, b, int(p['position_par_rapport_au_sol'])))
+            seg.append((a, b, pos))
     sur = [False] * len(route)
     for k, (x, z) in enumerate(route):
         for a, b, pos in seg:
@@ -398,7 +402,19 @@ def main():
     print(f'  {total:.0f} m (IGN : {dist:.0f} m), {len(route)} points')
 
     print('Altitude de la route (RGE ALTI)…')
-    alt = altitudes_ign([proj.lonlat(x, z) for x, z in route])
+    # Altitudes mémorisées entre deux essais (le service est lent) : outils/parcours/.cache/ (non versionné).
+    cache = os.path.join(os.path.dirname(__file__), '.cache', f"{cfg['id']}-alt.json")
+    key = [round(route[0][0], 2), round(route[0][1], 2), len(route)]
+    alt = None
+    if os.path.exists(cache):
+        c = json.load(open(cache))
+        if c.get('key') == key:
+            alt = c['alt']
+            print('  altitudes reprises du cache')
+    if alt is None:
+        alt = altitudes_ign([proj.lonlat(x, z) for x, z in route])
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        json.dump({'key': key, 'alt': alt}, open(cache, 'w'))
     proche = Proche(route)
     ll = [proj.lonlat(x, z) for x, z in route]
     mg = (cfg.get('rayon_bati', 260) + 50) / 70000

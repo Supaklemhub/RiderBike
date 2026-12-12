@@ -16,6 +16,23 @@ import { profile } from '../app/profile';
 import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
+/** Tache lumineuse radiale (halo, flaque de lumière). */
+function glowTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export type Ambiance = 'jour' | 'soir' | 'nuit' | 'pluie';
 
 const ROAD_WIDTH = 6.5;
 const BANK_DROP = 2.0;
@@ -698,6 +715,7 @@ export class World {
     this.scene.environmentIntensity = 0.35;
     sky.material.fog = false;
     this.scene.add(sky);
+    this.skyMesh = sky;
     try {
       const hdr = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}hdri/ciel.hdr`);
       hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -706,6 +724,7 @@ export class World {
       this.scene.environmentIntensity = 0.8;
       this.scene.backgroundIntensity = 0.95;
       this.scene.remove(sky);
+      this.skyMesh = null;
       this.envSource = 'HDRI Poly Haven';
     } catch {
       this.envSource = 'ciel calculé (HDRI absent)';
@@ -713,7 +732,8 @@ export class World {
     pmrem.dispose();
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x6b7a4a, 0.75));
+    this.scene.add(this.hemi);
+    this.sunDir.copy(sunDir);
     if (q.shadows > 0) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(q.shadows, q.shadows);
@@ -755,7 +775,8 @@ export class World {
       roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
-      const road = new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x84878c, roughness: 0.93, metalness: 0 }));
+      const road = new THREE.Mesh(roadGeo, this.roadMat);
+      this.roadMat.map = asphaltTexture();
       road.receiveShadow = true;
       this.scene.add(road);
     }
@@ -1204,6 +1225,7 @@ export class World {
           this.scene.add(mesh);
         }
         this.buildingMeshes = set.meshes;
+        this.windowGlow = set.glow;
         this.buildingCount = set.count;
       }
     }
@@ -1248,7 +1270,7 @@ export class World {
       mg.setAttribute('color', new THREE.Float32BufferAttribute(mcol, 3));
       mg.setIndex(midx);
       mg.computeVertexNormals();
-      const mountains = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+      const mountains = new THREE.Mesh(mg, this.mountainMat);
       this.scene.add(mountains);
     }
 
@@ -1426,11 +1448,28 @@ export class World {
           list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
         }
       }
-      const lamps = new THREE.InstancedMesh(lampGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
+      const lamps = new THREE.InstancedMesh(lampGeometry(), this.lampMat, list.length);
       list.forEach((mt, j) => lamps.setMatrixAt(j, mt));
       lamps.computeBoundingSphere();
       lamps.castShadow = q.shadows > 0;
       this.scene.add(lamps);
+      // Nuit : flaque de lumière au sol et halo de la lanterne (additifs, sans vraie lumière).
+      const pool = new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(1.6, 0.06, 0);
+      const pools = new THREE.InstancedMesh(pool, this.poolMat, list.length);
+      list.forEach((mt, j) => pools.setMatrixAt(j, mt));
+      pools.computeBoundingSphere();
+      pools.renderOrder = 2;
+      this.scene.add(pools);
+      this.nightGlow.push(pools);
+      const hp = new Float32Array(list.length * 3);
+      const v = new THREE.Vector3();
+      list.forEach((mt, j) => v.set(0.85, 4.75, 0).applyMatrix4(mt).toArray(hp, j * 3));
+      const hg = new THREE.BufferGeometry();
+      hg.setAttribute('position', new THREE.BufferAttribute(hp, 3));
+      const halos = new THREE.Points(hg, this.haloMat);
+      halos.renderOrder = 3;
+      this.scene.add(halos);
+      this.nightGlow.push(halos);
     }
     // ---------------- bornes kilométriques (tous les kilomètres, à droite)
     if (!city) {
@@ -1641,6 +1680,7 @@ export class World {
     // Cyclistes IA sur la route.
     if (this.botCount > 0) this.bots = new Bots(c, this.scene, Math.min(this.botCount, q.name === 'basse' ? 3 : 8), this.state().distance);
 
+    this.setAmbiance(this.ambiance);
     await step(90, 'Compilation des shaders');
     this.place(0);
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -1651,6 +1691,148 @@ export class World {
   treeCount = 0;
   buildingCount = 0;
   private lean = 0;
+  // ---------------- ambiance : jour, soir, nuit, pluie (sans reconstruire le monde)
+  private hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6b7a4a, 0.75);
+  private sunDir = new THREE.Vector3();
+  private roadMat = new THREE.MeshStandardMaterial({ color: 0x84878c, roughness: 0.93, metalness: 0 });
+  private mountainMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+  private lampMat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+    // Seule la lanterne (sommets clairs) s'allume, pas le fût.
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= step(0.8, vColor.r);');
+    };
+    return m;
+  })();
+  private poolMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  private haloMat = new THREE.PointsMaterial({ map: glowTexture(), color: 0x000000, size: 2.6, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  private nightGlow: THREE.Object3D[] = [];
+  private stars: THREE.Points | null = null;
+  private rain: THREE.LineSegments | null = null;
+  private headlight: THREE.SpotLight | null = null;
+  ambiance: Ambiance = 'jour';
+  private skyBg: THREE.Color | THREE.Texture | null | undefined = undefined;
+  private skyEnv: THREE.Texture | null = null;
+  private skyMesh: THREE.Object3D | null = null;
+  private windowGlow: THREE.Color | null = null;
+  private envs: Partial<Record<Ambiance, THREE.Texture>> = {};
+
+  /** Reflet uniforme d'un ciel couvert ou nocturne (couleur unie passée au PMREM). */
+  private flatEnv(a: Ambiance, color: number): THREE.Texture {
+    if (!this.envs[a]) {
+      const sc = new THREE.Scene();
+      sc.background = new THREE.Color(color);
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      this.envs[a] = pm.fromScene(sc, 0, 0.1, 100).texture;
+      pm.dispose();
+    }
+    return this.envs[a]!;
+  }
+
+  /** Change l'éclairage et la météo. */
+  setAmbiance(a: Ambiance): void {
+    this.ambiance = a;
+    const fog = this.scene.fog as THREE.Fog | null;
+    const vd = this.quality.viewDistance;
+    const P = {
+      jour: { sun: 2.4, sunCol: 0xfff1dd, elev: 55, hemi: 0.75, sky: 0xd6e6ff, bg: 0.95, env: 0.8, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c },
+      soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c },
+      nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c },
+      pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63 },
+    }[a];
+    this.sun.intensity = P.sun;
+    this.sun.color.setHex(P.sunCol);
+    this.sunOffset.setFromSphericalCoords(150, THREE.MathUtils.degToRad(P.elev), THREE.MathUtils.degToRad(210));
+    this.hemi.intensity = P.hemi;
+    this.hemi.color.setHex(P.sky);
+    this.scene.backgroundIntensity = P.bg;
+    // Ciel : couvert gris sous la pluie, nuit noire bleutée (étoiles), sinon le ciel d'origine.
+    if (this.skyBg === undefined) {
+      this.skyBg = this.scene.background;
+      this.skyEnv = this.scene.environment;
+    }
+    // La nuit, plus de reflet du ciel (les Lambert l'ignorent dans environmentIntensity).
+    this.scene.environment = a === 'nuit' ? this.flatEnv('nuit', 0x0c1428) : a === 'pluie' ? this.flatEnv('pluie', 0x9aa3ab) : this.skyEnv ?? null;
+    this.windowGlow?.setHex(a === 'nuit' ? 0xffc278 : a === 'soir' ? 0x2a1a0a : 0x000000);
+    if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir';
+    this.scene.background = a === 'pluie' ? new THREE.Color(0x8a939c) : a === 'nuit' ? new THREE.Color(0x05070d) : this.skyBg;
+    this.scene.environmentIntensity = P.env;
+    if (fog) {
+      fog.color.setHex(P.fog);
+      fog.near = vd * P.near;
+      fog.far = vd * P.far;
+    }
+    this.renderer.toneMappingExposure = P.exp;
+    this.mountainMat.color.setScalar(P.mnt);
+    // Route mouillée : plus lisse (reflets du ciel), plus sombre.
+    this.roadMat.roughness = P.road;
+    this.roadMat.color.setHex(P.roadCol);
+    this.roadMat.metalness = a === 'pluie' ? 0.15 : 0;
+    // Nuit : lampadaires allumés, étoiles, phare sur le vélo.
+    for (const o of this.nightGlow) o.visible = a === 'nuit' || a === 'soir';
+    this.poolMat.color.setHex(a === 'nuit' ? 0x8a6a40 : a === 'pluie' ? 0x000000 : a === 'soir' ? 0x1a120a : 0x000000);
+    this.haloMat.color.setHex(a === 'nuit' ? 0xffc890 : a === 'soir' ? 0x40301c : 0x000000);
+    this.lampMat.emissive.setHex(a === 'nuit' ? 0xffd9a0 : a === 'soir' ? 0x553a20 : 0x000000);
+    if (a === 'nuit' && !this.stars) {
+      const rnd = mulberry32(9);
+      const pos: number[] = [];
+      for (let k = 0; k < 1800; k++) {
+        const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 0.9 + 0.08, rnd() * 2 - 1).normalize().multiplyScalar(9000);
+        pos.push(v.x, v.y, v.z);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+      this.stars.frustumCulled = false;
+      this.scene.add(this.stars);
+    }
+    if (this.stars) this.stars.visible = a === 'nuit';
+    if (a === 'nuit' && !this.headlight) {
+      const l = new THREE.SpotLight(0xfff4e0, 60, 45, 0.42, 0.5, 1.6);
+      this.rider.group.add(l, l.target);
+      l.position.set(0, 1.0, 0.6);
+      l.target.position.set(0, 0, 14);
+      this.headlight = l;
+    }
+    if (this.headlight) this.headlight.visible = a === 'nuit';
+    // Pluie : gouttes en traits autour de la caméra.
+    if (a === 'pluie' && !this.rain) {
+      const n = this.quality.name === 'basse' ? 1500 : 4000;
+      const pos = new Float32Array(n * 6);
+      const rnd = mulberry32(4);
+      for (let k = 0; k < n; k++) {
+        const x = (rnd() - 0.5) * 60;
+        const y = rnd() * 30;
+        const z = (rnd() - 0.5) * 60;
+        pos.set([x, y, z, x + 0.03, y - 0.55, z], k * 6);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0.35, fog: false }));
+      this.rain.frustumCulled = false;
+      this.scene.add(this.rain);
+    }
+    if (this.rain) this.rain.visible = a === 'pluie';
+  }
+
+  private moveRain(dt: number): void {
+    const r = this.rain;
+    if (!r?.visible) return;
+    const a = r.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const p = a.array as Float32Array;
+    const fall = 9 * dt;
+    for (let k = 0; k < p.length; k += 6) {
+      p[k + 1] -= fall;
+      p[k + 4] -= fall;
+      if (p[k + 1] < 0) {
+        p[k + 1] += 30;
+        p[k + 4] += 30;
+      }
+    }
+    a.needsUpdate = true;
+    // Le nuage de gouttes suit la caméra (au sol).
+    r.position.set(this.camera.position.x, this.camera.position.y - 12, this.camera.position.z);
+  }
   /** Nombre de cyclistes IA (réglé avant `build`). */
   botCount = 6;
   bots: Bots | null = null;
@@ -1804,6 +1986,7 @@ export class World {
       this.place(dt);
       this.bots?.update(dt, profile.ftp, { distance: this.shown, lane: LANE }, this.camera.position);
       this.animate(now / 1000);
+      this.moveRain(dt);
       this.renderer.render(this.scene, this.camera);
       this.frames++;
       if (now - this.fpsTime >= 1000) {

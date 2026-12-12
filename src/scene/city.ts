@@ -256,6 +256,8 @@ export function buildWater(c: Course): Water | null {
 export interface BuildingSet {
   meshes: THREE.Mesh[];
   count: number;
+  /** Couleur des fenêtres allumées (noir le jour). */
+  glow: THREE.Color;
 }
 
 const CITY_WALLS = [0xeee2c8, 0xe6d6b8, 0xf2eadb, 0xdccbab, 0xe9dcc6, 0xd8cfc2];
@@ -418,6 +420,27 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     count++;
   }
   const wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(city), vertexColors: true });
+  // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
+  const glow = new THREE.Color(0, 0, 0);
+  const lit = new Uint8Array(64 * 64);
+  const lr = mulberry32(5);
+  for (let k = 0; k < lit.length; k++) lit[k] = lr() < 0.4 ? 255 : 0;
+  const litTex = new THREE.DataTexture(lit, 64, 64, THREE.RedFormat, THREE.UnsignedByteType);
+  litTex.wrapS = litTex.wrapT = THREE.RepeatWrapping;
+  litTex.needsUpdate = true;
+  wallMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLit = { value: litTex };
+    sh.uniforms.uGlow = { value: glow };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float wl = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        float on = texture2D(uLit, (floor(vMapUv) + 0.5) / 64.0).r;
+        totalEmissiveRadiance += uGlow * on * (1.0 - smoothstep(0.16, 0.3, wl));`,
+      );
+  };
   const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const meshes: THREE.Mesh[] = [];
   for (const A of cells.values()) {
@@ -437,7 +460,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       meshes.push(new THREE.Mesh(rg, roofMat));
     }
   }
-  return { meshes, count };
+  return { meshes, count, glow };
 }
 
 // ------------------------------------------------------------------ ponts
