@@ -1,0 +1,15 @@
+# Crédits et licences
+
+RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `LICENSE`).
+
+| Élément | Auteur | Licence | Usage |
+|---|---|---|---|
+| [three.js](https://threejs.org) (dont `Sky`, `HDRLoader`, `BufferGeometryUtils`) | auteurs de three.js | MIT | moteur 3D |
+| Ciel HDRI « Kloofendal 48d Partly Cloudy (Pure Sky) » | Greg Zaal, [Poly Haven](https://polyhaven.com) | CC0 | ciel (téléchargé au déploiement) |
+| [OpenBikeControl](https://github.com/OpenBikeControl) | projet OpenBikeControl | MIT | protocole de la télécommande |
+| [BikeControl](https://github.com/jonasbark/swiftcontrol) | Jonas Bark | GPL v3 (code antérieur à février 2026) | base de RiderBike Control |
+| Spécification « Fitness Machine Service » | Bluetooth SIG | spécification publique | protocole du home trainer |
+| [Auuki](https://github.com/dvmarinoff/Auuki) | Dimitar Marinov | AGPL v3 | licence AGPL choisie pour pouvoir le réutiliser ; aucun code repris à ce stade |
+
+Textures de la route et de l'herbe, arbres, relief et icône : générés par le code de RiderBike.
+Aucun code, image ni modèle d'une autre appli de vélo n'est repris.

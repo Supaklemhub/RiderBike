@@ -1,0 +1,226 @@
+// RiderBike — home trainer FTMS (ou capteur de puissance en secours).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { live } from '../app/live';
+import {
+  FTMS,
+  OP_NAMES,
+  RESULT_NAMES,
+  cmdRequestControl,
+  cmdSimulation,
+  cmdStart,
+  cmdStop,
+  cmdTargetPower,
+  parseCpResponse,
+  parseCyclingPower,
+  parseHeartRate,
+  parseFeatures,
+  parseIndoorBikeData,
+  parsePowerRange,
+  parseTenthRange,
+  type Features,
+  type Range,
+} from './ftms-protocol';
+import { BleLink } from './link';
+import { hex, log } from './log';
+
+export type TrainerMode = { kind: 'none' } | { kind: 'erg'; watts: number } | { kind: 'sim'; grade: number };
+
+export class Trainer extends BleLink {
+  features?: Features;
+  powerRange?: Range;
+  resistanceRange?: Range;
+  inclinationRange?: Range;
+  isFtms = false;
+  mode: TrainerMode = { kind: 'none' };
+  verbose = false;
+  private cp?: BluetoothRemoteGATTCharacteristic;
+  private pending?: { op: number; resolve: (r: number) => void };
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor() {
+    super(
+      'Home trainer',
+      {
+        filters: [{ services: [FTMS.service] }, { services: [0x1818] }],
+        optionalServices: [FTMS.service, 0x1818, 0x180a],
+      },
+      (server) => this.prepare(server),
+    );
+  }
+
+  private async prepare(server: BluetoothRemoteGATTServer): Promise<void> {
+    this.cp = undefined;
+    let ftms: BluetoothRemoteGATTService | undefined;
+    try {
+      ftms = await server.getPrimaryService(FTMS.service);
+    } catch {
+      ftms = undefined;
+    }
+    this.isFtms = !!ftms;
+    if (!ftms) {
+      // Secours : capteur de puissance seul (pas de pilotage).
+      const cps = await server.getPrimaryService(0x1818);
+      const m = await cps.getCharacteristic(0x2a63);
+      m.addEventListener('characteristicvaluechanged', (e) => {
+        const dv = (e.target as BluetoothRemoteGATTCharacteristic).value!;
+        const p = parseCyclingPower(dv);
+        if (this.verbose) log(`Puissance ← ${hex(dv)}`);
+        if (p !== undefined) live.update({ powerW: p }, 'capteur de puissance');
+      });
+      await m.startNotifications();
+      log('Home trainer : capteur de puissance seul (pas de FTMS, pas de pilotage)');
+      return;
+    }
+
+    const read = async (uuid: number) => {
+      try {
+        const c = await ftms!.getCharacteristic(uuid);
+        return await c.readValue();
+      } catch {
+        return undefined;
+      }
+    };
+    const feat = await read(FTMS.feature);
+    if (feat) {
+      this.features = parseFeatures(feat);
+      const f = this.features;
+      log(`FTMS fonctions [${hex(feat)}] : ERG ${f.power ? 'oui' : 'non'}, pente ${f.simulation ? 'oui' : 'non'}, résistance ${f.resistance ? 'oui' : 'non'}`);
+    }
+    const pr = await read(FTMS.powerRange);
+    if (pr) {
+      this.powerRange = parsePowerRange(pr);
+      log(`FTMS plage de puissance : ${this.powerRange.min}–${this.powerRange.max} W (pas ${this.powerRange.step})`);
+    }
+    const rr = await read(FTMS.resistanceRange);
+    if (rr) {
+      this.resistanceRange = parseTenthRange(rr);
+      log(`FTMS plage de résistance : ${this.resistanceRange.min}–${this.resistanceRange.max}`);
+    }
+    const ir = await read(FTMS.inclinationRange);
+    if (ir) {
+      this.inclinationRange = parseTenthRange(ir);
+      log(`FTMS plage d'inclinaison : ${this.inclinationRange.min}–${this.inclinationRange.max} %`);
+    }
+
+    const ibd = await ftms.getCharacteristic(FTMS.indoorBikeData);
+    ibd.addEventListener('characteristicvaluechanged', (e) => {
+      const dv = (e.target as BluetoothRemoteGATTCharacteristic).value!;
+      if (this.verbose) log(`FTMS données ← ${hex(dv)}`);
+      const d = parseIndoorBikeData(dv);
+      live.update(
+        { powerW: d.powerW, cadenceRpm: d.cadenceRpm, speedKmh: d.speedKmh, heartRate: d.heartRate || undefined },
+        'home trainer',
+      );
+    });
+    await ibd.startNotifications();
+
+    try {
+      const st = await ftms.getCharacteristic(FTMS.status);
+      st.addEventListener('characteristicvaluechanged', (e) => {
+        log(`FTMS état ← ${hex((e.target as BluetoothRemoteGATTCharacteristic).value!)}`);
+      });
+      await st.startNotifications();
+    } catch {
+      /* facultatif */
+    }
+
+    try {
+      this.cp = await ftms.getCharacteristic(FTMS.controlPoint);
+      this.cp.addEventListener('characteristicvaluechanged', (e) => {
+        const dv = (e.target as BluetoothRemoteGATTCharacteristic).value!;
+        const r = parseCpResponse(dv);
+        log(`FTMS réponse ← ${hex(dv)}${r ? ` (${OP_NAMES[r.request] ?? r.request} : ${RESULT_NAMES[r.result] ?? r.result})` : ''}`);
+        if (r && this.pending && this.pending.op === r.request) {
+          this.pending.resolve(r.result);
+          this.pending = undefined;
+        }
+      });
+      await this.cp.startNotifications();
+      await this.command(cmdRequestControl());
+      await this.command(cmdStart());
+      // Après une reconnexion : on réapplique le mode en cours.
+      await this.applyMode();
+    } catch (e) {
+      log(`FTMS : pilotage indisponible (${(e as Error).message})`);
+      this.cp = undefined;
+    }
+  }
+
+  get canControl(): boolean {
+    return !!this.cp && this.state === 'connected';
+  }
+
+  /** Envoie une commande et attend la réponse (2 s max). Les commandes sont mises en file. */
+  command(bytes: Uint8Array): Promise<number> {
+    const run = async (): Promise<number> => {
+      const cp = this.cp;
+      if (!cp) throw new Error('pas de point de contrôle FTMS');
+      const op = bytes[0];
+      const result = new Promise<number>((resolve) => {
+        this.pending = { op, resolve };
+        window.setTimeout(() => {
+          if (this.pending?.op === op) {
+            this.pending = undefined;
+            resolve(-1);
+          }
+        }, 2000);
+      });
+      log(`FTMS commande → ${hex(bytes)} (${OP_NAMES[op] ?? op})`);
+      await cp.writeValueWithResponse(bytes as BufferSource);
+      const r = await result;
+      if (r === -1) log(`FTMS : pas de réponse à « ${OP_NAMES[op] ?? op} »`);
+      return r;
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => undefined);
+    return p;
+  }
+
+  async setErg(watts: number): Promise<void> {
+    this.mode = { kind: 'erg', watts };
+    await this.applyMode();
+  }
+
+  async setGrade(grade: number): Promise<void> {
+    this.mode = { kind: 'sim', grade };
+    await this.applyMode();
+  }
+
+  async pause(): Promise<void> {
+    if (this.canControl) await this.command(cmdStop(true));
+  }
+
+  async resume(): Promise<void> {
+    if (this.canControl) {
+      await this.command(cmdStart());
+      await this.applyMode();
+    }
+  }
+
+  private async applyMode(): Promise<void> {
+    if (!this.cp) return;
+    const m = this.mode;
+    if (m.kind === 'erg') await this.command(cmdTargetPower(m.watts, this.powerRange));
+    else if (m.kind === 'sim') await this.command(cmdSimulation(m.grade));
+  }
+}
+
+export class HeartRateMonitor extends BleLink {
+  constructor() {
+    super(
+      'Cardio',
+      { filters: [{ services: [0x180d] }] },
+      async (server) => {
+        const s = await server.getPrimaryService(0x180d);
+        const c = await s.getCharacteristic(0x2a37);
+        c.addEventListener('characteristicvaluechanged', (e) => {
+          const dv = (e.target as BluetoothRemoteGATTCharacteristic).value!;
+          const bpm = parseHeartRate(dv);
+          if (bpm) live.update({ heartRate: bpm }, live.source || 'cardio');
+        });
+        await c.startNotifications();
+      },
+    );
+  }
+}
