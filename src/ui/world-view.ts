@@ -257,6 +257,44 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
 
   const { World } = await import('../scene/world');
   const wd = new World(canvas, q);
+  // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
+  {
+    const pts = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const el = canvas as HTMLCanvasElement;
+    el.style.touchAction = 'none';
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pinch = 0;
+    });
+    el.addEventListener('pointermove', (e) => {
+      const old = pts.get(e.pointerId);
+      if (!old) return;
+      const now = { x: e.clientX, y: e.clientY };
+      if (pts.size === 1) {
+        wd.orbit(-(now.x - old.x) * 0.008, (now.y - old.y) * 0.006);
+      } else if (pts.size === 2) {
+        pts.set(e.pointerId, now);
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0 && d > 0) wd.zoomBy(pinch / d);
+        pinch = d;
+        return;
+      }
+      pts.set(e.pointerId, now);
+    });
+    const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      pinch = 0;
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      wd.zoomBy(Math.exp(e.deltaY * 0.001));
+    }, { passive: false });
+  }
   world = wd;
   wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);

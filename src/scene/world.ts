@@ -1139,6 +1139,31 @@ export class World {
   nextView(): void {
     this.view = (this.view + 1) % 4;
     this.camInit = false;
+    this.resetOrbit();
+  }
+
+  /** Caméra pilotée au doigt : rotation autour du cycliste et zoom. */
+  orbitYaw = 0;
+  orbitPitch = 0;
+  zoom = 1;
+
+  orbit(dYaw: number, dPitch: number): void {
+    this.orbitYaw += dYaw;
+    this.orbitPitch = Math.max(-0.5, Math.min(1.2, this.orbitPitch + dPitch));
+  }
+
+  zoomBy(f: number): void {
+    this.zoom = Math.max(0.2, Math.min(4, this.zoom * f));
+  }
+
+  resetOrbit(): void {
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.zoom = 1;
+  }
+
+  private get orbiting(): boolean {
+    return this.orbitYaw !== 0 || this.orbitPitch !== 0 || this.zoom !== 1;
   }
   private sunOffset = new THREE.Vector3();
   heightAt: (x: number, z: number) => number = () => 0;
@@ -1199,6 +1224,19 @@ export class World {
     // la caméra suit sans retard et sans à-coups.
     wantPos.sub(rp);
     wantLook.sub(rp);
+    if (this.orbiting) {
+      // Autour d'un pivot au niveau du buste : rotation horizontale, élévation, distance.
+      const pivot = new THREE.Vector3(0, 0.95, 0);
+      const v = wantPos.clone().sub(pivot);
+      const dist = v.length() * this.zoom;
+      const yaw = Math.atan2(v.x, v.z) + this.orbitYaw;
+      const el = Math.max(-0.15, Math.min(1.45, Math.asin(Math.max(-1, Math.min(1, v.y / (v.length() || 1)))) + this.orbitPitch));
+      wantPos.set(Math.sin(yaw) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(yaw) * Math.cos(el) * dist).add(pivot);
+      wantLook.copy(pivot);
+      wantPos.add(rp);
+      wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.3);
+      wantPos.sub(rp);
+    }
     if (!this.camInit || dt === 0) {
       this.camPos.copy(wantPos);
       this.camLook.copy(wantLook);

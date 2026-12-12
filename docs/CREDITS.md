@@ -6,6 +6,7 @@ RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `L
 |---|---|---|---|
 | [three.js](https://threejs.org) (dont `Sky`, `HDRLoader`, `BufferGeometryUtils`) | auteurs de three.js | MIT | moteur 3D |
 | Ciel HDRI « Kloofendal 48d Partly Cloudy (Pure Sky) » | Greg Zaal, [Poly Haven](https://polyhaven.com) | CC0 | ciel (téléchargé au déploiement) |
+| Corps humain, squelette et poids de peau [MakeHuman](https://github.com/makehumancommunity/makehuman) (maillage de base, cibles « macrodetails », squelette par défaut) | équipe MakeHuman (Manuel Bastioni, Joel Palmius, Jonas Hauquier et al.) | CC0 | cycliste du monde 3D (`public/avatar/cycliste.bin`, préparé par `outils/avatar/construire_avatar.py`) |
 | [OpenBikeControl](https://github.com/OpenBikeControl) | projet OpenBikeControl | MIT | protocole de la télécommande |
 | [BikeControl](https://github.com/jonasbark/swiftcontrol) | Jonas Bark | GPL v3 (code antérieur à février 2026) | base de RiderBike Control |
 | Spécification « Fitness Machine Service » | Bluetooth SIG | spécification publique | protocole du home trainer |

@@ -5,11 +5,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { Avatar, loadAvatarData, type Header } from './avatar';
+import { profile } from '../app/profile';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const WHEEL_R = 0.345;
 const CRANK = 0.1725;
 const BB = new THREE.Vector3(0, 0.28, -0.06);
+/** Milieu des hanches du corps MakeHuman (au-dessus de la selle). */
+const HIP = new THREE.Vector3(0, 1.02, -0.235);
 const THIGH = 0.45;
 const SHIN = 0.455;
 const UPPER_ARM = 0.31;
@@ -131,6 +135,8 @@ export class Rider {
   private upper = new THREE.Group();
   private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; hip: THREE.Vector3; side: number }[] = [];
   private angle = 0;
+  private avatar: Avatar | null = null;
+  private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
 
   constructor(colors: RiderColors = DEFAULT_COLORS) {
@@ -345,7 +351,75 @@ export class Rider {
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
+    this.legacy = [this.upper, ...this.legs.flatMap((l) => [l.thigh, l.shin, l.shoe])];
     this.update(0, 0, 0);
+    // Corps réaliste (MakeHuman) : remplace le corps simplifié dès qu'il est chargé.
+    loadAvatarData()
+      .then((data) => this.attachAvatar(data, colors, helmetGeo, shiny, glasses.material as THREE.Material))
+      .catch((e) => console.warn('avatar indisponible', e));
+  }
+
+  /** Vrai si le corps MakeHuman est en place. */
+  get realistic(): boolean {
+    return this.avatar !== null;
+  }
+
+  private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
+    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118 });
+    const hs = av.headSize;
+    av.setJersey(profile.jerseyColor);
+    if (profile.helmet !== 'aucun') {
+      const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
+      av.headGroup.add(av.helmet(profile.helmet, profile.helmetColor, hm));
+    }
+    void helmetGeo;
+    void hs;
+    // Lunettes enveloppantes : bandeau courbe devant les yeux.
+    const R = 0.072;
+    const glasses = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.028, 24, 1, true, -1.1, 2.2), glassMat);
+    (glassMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    glasses.position.copy(av.eyes).add(P(0, 0.003, -(R - 0.022)));
+    av.headGroup.add(glasses);
+    // Chaussures : coque blanche, semelle noire, à la taille du pied.
+    const lo = av.footMin;
+    const hi = av.footMax;
+    const len = hi.z - lo.z + 0.02;
+    const w = hi.x - lo.x + 0.012;
+    const sole = lo.y - 0.006;
+    const shape = new THREE.Shape();
+    const z0 = lo.z - 0.012;
+    shape.moveTo(z0 + 0.02, sole);
+    shape.lineTo(z0 + len - 0.035, sole);
+    shape.quadraticCurveTo(z0 + len, sole, z0 + len, sole + 0.03);
+    shape.quadraticCurveTo(z0 + len - 0.01, sole + 0.055, z0 + len * 0.55, sole + 0.075);
+    shape.lineTo(z0 + len * 0.28, hi.y - 0.01);
+    shape.lineTo(z0 + 0.01, hi.y - 0.015);
+    shape.quadraticCurveTo(z0 - 0.008, sole + 0.04, z0 + 0.02, sole);
+    const shoeGeo = new THREE.ExtrudeGeometry(shape, { depth: w - 0.02, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 3, curveSegments: 10 });
+    shoeGeo.rotateY(-Math.PI / 2);
+    const sp = shoeGeo.attributes.position as THREE.BufferAttribute;
+    const sc = new Float32Array(sp.count * 3);
+    const cw = new THREE.Color(0xf2f2f0);
+    const cb = new THREE.Color(0x111111);
+    for (let i = 0; i < sp.count; i++) {
+      const c = sp.getY(i) < sole + 0.012 ? cb : cw;
+      sc.set([c.r, c.g, c.b], i * 3);
+    }
+    shoeGeo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+    const cx = (lo.x + hi.x) / 2;
+    av.feet.forEach((g, k) => {
+      const shoe = new THREE.Mesh(shoeGeo, shiny);
+      // L'extrusion part de x = 0 vers -x : recentrée sur le pied (miroir pour le pied droit).
+      shoe.position.x = (k === 0 ? cx : -cx) + (w - 0.02) / 2;
+      shoe.castShadow = true;
+      g.add(shoe);
+    });
+    void colors;
+    for (const o of this.legacy) o.visible = false;
+    this.group.add(av.mesh);
+    this.avatar = av;
+    av.pose(this.angle);
   }
 
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */
@@ -373,6 +447,10 @@ export class Rider {
       aim(leg.shin, knee, ankle);
       leg.shoe.position.copy(pedal).add(P(0, 0.035, 0));
       leg.shoe.rotation.set(pitch, 0, 0);
+    }
+    if (this.avatar) {
+      this.avatar.pose(this.angle);
+      return;
     }
     // Légers mouvements du haut du corps avec le pédalage.
     this.upper.rotation.z = Math.sin(this.angle * 2) * 0.01;

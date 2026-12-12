@@ -9,10 +9,14 @@ export interface Profile {
   voice: boolean;
   /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
   difficulty: number;
+  /** Cycliste du monde 3D : casque (ou aucun), couleurs du casque et du maillot. */
+  helmet: 'route' | 'aero' | 'aucun';
+  helmetColor: string;
+  jerseyColor: string;
 }
 
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5 };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3' };
 
 export function loadProfile(): Profile {
   try {

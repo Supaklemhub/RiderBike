@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.3.4 — 2026-12-12 (cycliste réaliste)
+- Nouveau cycliste : vrai corps humain MakeHuman (CC0), homme mince et musclé, animé par ses os ; jambes sur les pédales, mains serrées sur les cocottes, buste incliné selon la longueur des bras, épaules quasi immobiles.
+- Tenue peinte sur le corps (maillot, cuissard, manchettes, gants), cheveux courts, chaussures modélisées, lunettes enveloppantes.
+- Casque ajusté : la coque reprend la forme du crâne (fini le casque trop grand).
+- Réglages › Cycliste : casque route, aéro ou sans casque ; couleur du casque ; couleur du maillot.
+- Monde 3D : glisser un doigt pour tourner autour du cycliste, écarter deux doigts pour zoomer ; le bouton « Vue » remet la caméra.
+- Corps préparé par `outils/avatar/construire_avatar.py` (fichier `public/avatar/cycliste.bin`).
+
 ## 0.3.3 — 2026-12-12
 - Arbres, buissons, rochers, maisons et balles de foin posés sur le sol tel qu'il est dessiné (ils flottaient au-dessus des bosses).
 

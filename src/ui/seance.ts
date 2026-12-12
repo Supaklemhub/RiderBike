@@ -338,6 +338,24 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
     h(
       'div',
       { class: 'card' },
+      h('h3', {}, 'Cycliste (monde 3D)'),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Casque'),
+        h(
+          'select',
+          { class: 'text', onchange: (e: Event) => updateProfile({ helmet: (e.target as HTMLSelectElement).value as 'route' | 'aero' | 'aucun' }) },
+          ...([['route', 'Route (aéré)'], ['aero', 'Aéro (profilé)'], ['aucun', 'Sans casque']] as const).map(([v, t]) => h('option', { value: v, selected: profile.helmet === v }, t)),
+        ),
+      ),
+      h('label', { class: 'field' }, h('span', {}, 'Couleur du casque'), h('input', { type: 'color', value: profile.helmetColor, onchange: (e: Event) => updateProfile({ helmetColor: (e.target as HTMLInputElement).value }) })),
+      h('label', { class: 'field' }, h('span', {}, 'Couleur du maillot'), h('input', { type: 'color', value: profile.jerseyColor, onchange: (e: Event) => updateProfile({ jerseyColor: (e.target as HTMLInputElement).value }) })),
+      h('p', { class: 'hint' }, 'Pris en compte à la prochaine ouverture du monde 3D.'),
+    ),
+    h(
+      'div',
+      { class: 'card' },
       h('h3', {}, 'Intervals.icu'),
       h('p', { class: 'hint' }, 'Clé API : sur intervals.icu, Settings → Developer Settings. Elle reste sur cet appareil.'),
       h('label', { class: 'field' }, h('span', {}, 'Clé API'), key),
