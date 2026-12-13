@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.5.10 — 2026-12-13
+
+- Page « Bravo ! » à la fin d'une sortie : durée, distance, puissance moyenne et normalisée, dénivelé, dépense, charge, FC moyenne, puis « Enregistrer la sortie sur Intervals.icu ? ». **Oui** par défaut : l'envoi part tout seul après 15 s (ou en fermant la page) ; Non la garde seulement sur l'iPad (envoi possible plus tard depuis Mes sorties).
+- RiderBike Control 0.4.2 peut terminer la sortie (bouton Arrêter) et affiche la même page ; on répond d'un côté ou de l'autre.
+
 ## 0.5.9 — 2026-12-13
 
 - Relief : montées et descentes 1,7 fois plus marquées à l'écran (la pente envoyée au home trainer, le dénivelé et l'altitude enregistrés restent réels). Caméra de poursuite presque à l'horizontale : on voit la route monter devant soi.

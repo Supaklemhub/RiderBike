@@ -7,7 +7,9 @@ import { live } from './app/live';
 import { formatDuration, session } from './app/session';
 import { bluetoothAvailable, STATE_LABEL, type BleLink } from './ble/link';
 import { clearLog, log, logLines, logText, onLog } from './ble/log';
-import { COURSE_POINTS, ObcRemote, courseFrames } from './ble/obc';
+import { COURSE_POINTS, ObcRemote, SEND_STATUS, courseFrames, summaryFrame } from './ble/obc';
+import { congrats, showCongrats } from './ui/congrats';
+if (location.search.includes('debug')) (window as unknown as { rbCongrats: typeof showCongrats }).rbCongrats = showCongrats;
 import { CadenceSensor, HeartRateMonitor, Trainer } from './ble/trainer';
 import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
@@ -67,6 +69,13 @@ remote.onButton((e) => {
       break;
     case 0x34:
       if (session.paused) void togglePause();
+      break;
+    case 0x40: // RiderBike Control : terminer et enregistrer
+      if (ride.active) void worldCtx.finish(true);
+      break;
+    case 0x41: // RiderBike Control : envoyer sur Intervals.icu
+    case 0x42:
+      congrats()?.answer(e.id === 0x41);
       break;
   }
   render();
@@ -541,6 +550,8 @@ window.setInterval(() => {
     }
     remote.courseData = courseFrames(c.length, alt, xs, zs);
   }
+  const cg = congrats();
+  remote.summary = cg ? summaryFrame(cg.stats, SEND_STATUS[cg.status], cg.left) : null;
   const erg = session.mode === 'erg';
   const g = GEARS[Math.min(GEARS.length, Math.max(1, session.gear)) - 1];
   const w = ride.workout;

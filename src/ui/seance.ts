@@ -9,6 +9,7 @@ import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
 import { courseCards } from './course-cards';
 import { rideDetail } from './ride-detail';
+import { showCongrats } from './congrats';
 import type { PartnerSetup } from '../scene/bots';
 import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
@@ -111,15 +112,15 @@ export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
   lastSummary = rec ? '' : save ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.' : 'Sortie abandonnée.';
   ridesList = null;
   ctx.render(true);
-  // Envoi automatique vers Intervals.icu (Cycling Coach la récupère ensuite).
-  if (rec && intervalsReady()) await send(ctx, rec);
+  // Page « Bravo » : envoi vers Intervals.icu proposé, Oui par défaut (Cycling Coach la récupère ensuite).
+  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true));
 }
 
 let lastRide: RideRecord | null = null;
 /** État de l'envoi vers Intervals.icu, par sortie. */
 const sendState = new Map<string, string>();
 
-async function send(ctx: SeanceCtx, rec: RideRecord): Promise<void> {
+async function send(ctx: SeanceCtx, rec: RideRecord, rethrow = false): Promise<void> {
   sendState.set(rec.id, 'Envoi vers Intervals.icu…');
   ctx.render(true);
   try {
@@ -129,6 +130,7 @@ async function send(ctx: SeanceCtx, rec: RideRecord): Promise<void> {
     const m = (e as Error).message;
     log(`Envoi de la sortie : ${m}`);
     sendState.set(rec.id, `Envoi impossible : ${m}`);
+    if (rethrow) { ctx.render(true); throw e; }
   }
   ctx.render(true);
 }

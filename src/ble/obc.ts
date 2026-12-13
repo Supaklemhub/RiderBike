@@ -33,6 +33,10 @@ export const OBC_BUTTONS: Record<number, string> = {
   0x33: 'Pause',
   0x34: 'Reprise',
   0x37: 'Demi-tour',
+  // Extension RiderBike Control (hors protocole) : fin de sortie et réponse à l'envoi.
+  0x40: 'Terminer la sortie',
+  0x41: 'Enregistrer : oui',
+  0x42: 'Enregistrer : non',
 };
 
 export interface ButtonEvent {
@@ -128,6 +132,47 @@ export function telemetryFrames(t: Telemetry): Uint8Array[] {
 }
 
 /** Nombre de points du parcours envoyés (profil et carte). */
+export interface RideSummary {
+  durationS: number;
+  distanceM: number;
+  avgPower: number;
+  normalizedPower: number;
+  kJ: number;
+  ascentM: number;
+  tss?: number;
+  avgHr?: number;
+}
+
+/** État de l'envoi vers Intervals.icu affiché par RiderBike Control. */
+export const SEND_STATUS = { question: 0, envoi: 1, envoyee: 2, echec: 3, non: 4, 'sans-cle': 5 } as const;
+
+/**
+ * Bilan de la sortie terminée (trame 0x07, 20 octets) : durée s u24, distance m u24, puissance moy. u16,
+ * normalisée u16, kJ u16, dénivelé m u16, TSS u16 (0xffff absent), FC moy. u8 (0 absente),
+ * état de l'envoi u8 (SEND_STATUS), secondes avant l'envoi automatique u8.
+ */
+export function summaryFrame(s: RideSummary, status: number, left: number): Uint8Array {
+  const b = new DataView(new ArrayBuffer(20));
+  const u24 = (o: number, v: number) => {
+    const x = clampInt(v, 0xffffff);
+    b.setUint8(o, x & 0xff);
+    b.setUint8(o + 1, (x >> 8) & 0xff);
+    b.setUint8(o + 2, (x >> 16) & 0xff);
+  };
+  b.setUint8(0, 0x07);
+  u24(1, s.durationS);
+  u24(4, s.distanceM);
+  b.setUint16(7, clampInt(s.avgPower, 0xffff), true);
+  b.setUint16(9, clampInt(s.normalizedPower, 0xffff), true);
+  b.setUint16(11, clampInt(s.kJ, 0xffff), true);
+  b.setUint16(13, clampInt(s.ascentM, 0xffff), true);
+  b.setUint16(15, s.tss === undefined ? 0xffff : clampInt(s.tss, 0xfffe), true);
+  b.setUint8(17, clampInt(s.avgHr ?? 0, 0xff));
+  b.setUint8(18, clampInt(status, 0xff));
+  b.setUint8(19, clampInt(left, 0xff));
+  return new Uint8Array(b.buffer);
+}
+
 export const COURSE_POINTS = 120;
 
 /**
@@ -200,6 +245,8 @@ export class ObcRemote extends BleLink {
   private tele?: BluetoothRemoteGATTCharacteristic;
   private teleBusy = false;
   private teleErrors = 0;
+  /** Bilan de la sortie terminée (trame 0x07), envoyé chaque seconde tant que la page « Bravo » est ouverte. */
+  summary: Uint8Array | null = null;
   /** Trames du parcours, renvoyées à la connexion puis toutes les minutes. */
   courseData: Uint8Array[] = [];
   private courseAt = 0;
@@ -256,6 +303,7 @@ export class ObcRemote extends BleLink {
     this.teleBusy = true;
     try {
       const frames = telemetryFrames(t);
+      if (this.summary) frames.unshift(this.summary);
       // Le libellé ne change pas souvent : envoyé quand il change, et toutes les 5 s.
       const now = Date.now();
       if (t.label === this.lastLabel && now - this.labelAt < 5000) frames.pop();
