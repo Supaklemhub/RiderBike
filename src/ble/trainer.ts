@@ -240,6 +240,7 @@ export class HeartRateMonitor extends BleLink {
 export class CadenceSensor extends BleLink {
   private prev?: CrankRevs;
   private lastRev = 0;
+  private wheelMode?: boolean = undefined;
 
   constructor() {
     super(
@@ -252,6 +253,7 @@ export class CadenceSensor extends BleLink {
       ],
       async (server) => {
         this.prev = undefined;
+        this.wheelMode = undefined;
         let step = 'liste des services';
         try {
           // Une seule découverte des services (des demandes de services absents peuvent faire
@@ -277,6 +279,11 @@ export class CadenceSensor extends BleLink {
           c.addEventListener('characteristicvaluechanged', (e) => {
             const cur = parse((e.target as BluetoothRemoteGATTCharacteristic).value!);
             if (!cur) return;
+            if (cur.wheel !== this.wheelMode) {
+              this.wheelMode = cur.wheel;
+              this.prev = undefined;
+              log(cur.wheel ? 'Cadence : capteur en mode vitesse (roue) : ses tours sont pris comme tours de pédalier' : 'Cadence : capteur en mode cadence');
+            }
             const rpm = this.prev ? crankCadence(this.prev, cur) : undefined;
             this.prev = cur;
             if (rpm === undefined) return;

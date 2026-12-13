@@ -208,13 +208,20 @@ export function parseCyclingPower(dv: DataView): number | undefined {
 export interface CrankRevs {
   revs: number;
   time: number;
+  /** Tours lus dans les données de roue (capteur en mode vitesse). */
+  wheel?: boolean;
 }
 
 /** Capteur de vitesse et cadence (0x2A5B) : tours de pédalier, si présents. */
 export function parseCscCrank(dv: DataView): CrankRevs | undefined {
   if (dv.byteLength < 1) return undefined;
   const flags = dv.getUint8(0);
-  if (!(flags & 2)) return undefined;
+  if (!(flags & 2)) {
+    // Capteur double (vitesse ou cadence) resté en mode « roue » mais posé sur la manivelle :
+    // un tour de « roue » est alors un tour de pédalier.
+    if (!(flags & 1) || dv.byteLength < 7) return undefined;
+    return { revs: dv.getUint32(1, true) & 0xffff, time: dv.getUint16(5, true), wheel: true };
+  }
   const o = 1 + (flags & 1 ? 6 : 0);
   if (dv.byteLength < o + 4) return undefined;
   return { revs: dv.getUint16(o, true), time: dv.getUint16(o + 2, true) };

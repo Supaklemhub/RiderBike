@@ -86,7 +86,11 @@ describe('Cadence (capteur séparé)', () => {
     // drapeaux 3 : roue (4 + 2 octets) puis pédalier : 0x0102 tours, heure 0x0400
     const r = parseCscCrank(dv(3, 1, 0, 0, 0, 0, 0, 0x02, 0x01, 0x00, 0x04));
     expect(r).toEqual({ revs: 0x0102, time: 0x0400 });
-    expect(parseCscCrank(dv(1, 1, 0, 0, 0, 0, 0))).toBeUndefined();
+    expect(parseCscCrank(dv(0))).toBeUndefined();
+  });
+  it('prend les tours de roue d’un capteur resté en mode vitesse', () => {
+    // drapeaux 1 : roue seule, 0x00010005 tours, heure 0x0800
+    expect(parseCscCrank(dv(1, 5, 0, 1, 0, 0, 8))).toEqual({ revs: 5, time: 0x0800, wheel: true });
   });
   it('lit les tours de pédalier d’une pédale à capteur (0x2A63)', () => {
     // drapeaux 0x21 : équilibre + pédalier ; puissance 200 W

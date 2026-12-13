@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.4.9 — 2026-12-13
+
+- Capteur double vitesse/cadence resté en mode « vitesse » (après un changement de pile) mais posé sur la pédale : ses tours de roue sont pris comme tours de pédalier, la cadence s'affiche. Le mode détecté est noté au Journal.
+
 ## 0.4.8 — 2026-12-13
 
 - Capteur de cadence qui se coupait en pédalant : une seule découverte des services à la connexion (plus de demande d'un service absent, qui peut faire décrocher certains capteurs sur iPad).
