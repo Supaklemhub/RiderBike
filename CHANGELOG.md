@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.6.17 — 2026-12-13
+
+- Mes sorties : totaux de la semaine et du mois (temps, km, TSS, dénivelé, kJ), avec la semaine et le mois précédents en rappel.
+- Suppression d'une sortie depuis son détail (avec confirmation ; elle reste sur Intervals.icu si elle y a été envoyée).
+- Tests FTP (Bibliothèque › Tests) : à la fin du test rampe (75 % de la meilleure minute, paliers jusqu'à 170 %) ou du test 20 min (95 % de la meilleure moyenne sur 20 min), la nouvelle FTP est proposée sur la page « Bravo », dans le bilan et dans le détail de la sortie ; un appui l'enregistre.
+- Réglages › Profil et monde 3D › Sauvegarde : exporter un fichier (profil, réglages, cycliste, toutes les sorties avec leurs photos) et le réimporter sur un autre appareil. La clé Intervals.icu n'est jamais dans le fichier ; à l'import, celle de l'appareil est gardée et les sorties déjà présentes ne sont pas dupliquées.
+
 ## 0.6.16 — 2026-12-13
 
 - Circulation : quelques voitures et camionnettes sur la route ; celles qui vous rattrapent se décalent pour doubler large (et attendent derrière vous si une voiture arrive en face), d'autres viennent en sens inverse. Plus nombreuses en ville, rares en montagne. Bruit de moteur quand elles passent près.

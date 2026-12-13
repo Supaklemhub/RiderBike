@@ -26,6 +26,10 @@ import { formatClock, KIND_LABEL, totalDuration, workoutTss, zoneColor, type Wor
 import { parseZwo } from '../workout/zwo';
 import { fmt, h } from './dom';
 import { workoutChart } from './workout-chart';
+import { backupCard } from './backup-card';
+import { FTP_TEST_LABEL, ftpFromTest, testOf } from '../app/ftp-test';
+import { monthStart, totals, weekStart, type RideBrief } from '../app/history';
+import { idbDelete } from '../platform/storage';
 
 export interface SeanceCtx {
   render: (now?: boolean) => void;
@@ -115,7 +119,7 @@ export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
   ridesList = null;
   ctx.render(true);
   // Page « Bravo » : envoi vers Intervals.icu proposé, Oui par défaut (Cycling Coach la récupère ensuite).
-  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true));
+  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true), ftpOffer(ctx, rec));
 }
 
 let lastRide: RideRecord | null = null;
@@ -149,6 +153,27 @@ function sendLine(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
   );
 }
 
+/** Fin d'un test FTP : nouvelle FTP proposée (à enregistrer d'un appui). */
+function ftpOffer(ctx: SeanceCtx, rec: RideRecord): HTMLElement | null {
+  const test = testOf(rec.workoutName);
+  if (!test) return null;
+  const res = ftpFromTest(test, rec.samples.map((s) => s.p));
+  if (!res) return h('div', { class: 'ftp-offer' }, h('b', {}, FTP_TEST_LABEL[test]), h('p', { class: 'hint' }, test === 'rampe' ? 'Test trop court pour estimer la FTP (au moins une minute d’effort).' : 'Test trop court pour estimer la FTP (il faut 20 minutes d’effort).'));
+  const box = h('div', { class: 'ftp-offer' });
+  const paint = () => {
+    const same = profile.ftp === res.ftp;
+    box.replaceChildren(
+      h('div', { class: 'eyebrow' }, `${FTP_TEST_LABEL[test]} · ${test === 'rampe' ? 'meilleure minute' : 'meilleures 20 min'} ${res.measured} W`),
+      h('div', {}, 'FTP estimée ', h('span', { class: 'ftp-big' }, `${res.ftp} W`), h('span', { class: 'hint' }, ` · actuelle ${profile.ftp} W${same ? '' : ` (${res.ftp > profile.ftp ? '+' : ''}${res.ftp - profile.ftp} W)`}`)),
+      same
+        ? h('p', { class: 'hint' }, '✓ C’est votre FTP. Pensez à la mettre aussi dans Intervals.icu / Cycling Coach.')
+        : h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { updateProfile({ ftp: res.ftp }); log(`FTP mise à jour après le test : ${res.ftp} W`); paint(); ctx.render(true); } }, `Enregistrer ${res.ftp} W comme FTP`)),
+    );
+  };
+  paint();
+  return box;
+}
+
 /** Bilan de la sortie terminée, avec les mêmes indicateurs que les applis d'analyse. */
 function rideSummary(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
   const st = recordStats(rec);
@@ -174,11 +199,52 @@ function rideSummary(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
       m('Cadence moyenne', st.avgCadence ? String(st.avgCadence) : '—', ' tr/min'),
       m('Puissance max', String(st.maxPower), ' W'),
     ),
+    ftpOffer(ctx, rec),
     sendLine(ctx, rec),
   );
 }
 
 let ridesList: RideRecord[] | null = null;
+/** Charge et dénivelé par sortie (calculés une fois). */
+const briefs = new Map<string, RideBrief>();
+function brief(r: RideRecord): RideBrief {
+  let b = briefs.get(r.id);
+  if (!b) {
+    const st = recordStats(r);
+    b = { startedAt: r.startedAt, durationS: r.durationS, distanceM: r.distanceM, tss: st.tss, ascentM: st.ascentM, kJ: st.kJ };
+    briefs.set(r.id, b);
+  }
+  return b;
+}
+
+/** Totaux de la semaine et du mois (avec la période précédente en rappel). */
+function totalsBlock(rides: RideRecord[]): HTMLElement | null {
+  if (!rides.length) return null;
+  const all = rides.map(brief);
+  const now = Date.now();
+  const w0 = weekStart(now);
+  const m0 = monthStart(now);
+  const prevW = totals(all, w0 - 7 * 86_400_000, w0);
+  const prevM0 = monthStart(m0 - 86_400_000);
+  const box = (title: string, from: number, prev: string) => {
+    const t = totals(all, from);
+    return h(
+      'div',
+      { class: 'hist-total' },
+      h('div', { class: 'eyebrow' }, title),
+      h('div', {}, h('b', {}, formatDuration(t.durationS)), ` · ${fmt(t.distanceM / 1000, 0)} km · ${Math.round(t.tss)} TSS`),
+      h('div', { class: 'hint' }, `${t.rides} sortie${t.rides > 1 ? 's' : ''} · ${Math.round(t.ascentM)} m D+ · ${Math.round(t.kJ)} kJ`),
+      h('div', { class: 'hint' }, prev),
+    );
+  };
+  const pm = totals(all, prevM0, m0);
+  return h(
+    'div',
+    { class: 'hist-totals' },
+    box('Cette semaine', w0, `Semaine dernière : ${formatDuration(prevW.durationS)} · ${Math.round(prevW.tss)} TSS`),
+    box(new Date(now).toLocaleDateString('fr-FR', { month: 'long' }).replace(/^./, (c) => c.toUpperCase()), m0, `${new Date(prevM0).toLocaleDateString('fr-FR', { month: 'long' })} : ${formatDuration(pm.durationS)} · ${fmt(pm.distanceM / 1000, 0)} km`),
+  );
+}
 
 /** Dernières sorties, avec leur envoi vers Intervals.icu. */
 function historyCard(ctx: SeanceCtx): HTMLElement {
@@ -191,6 +257,7 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
     'div',
     { class: 'card' },
     h('h3', {}, 'Mes sorties'),
+    totalsBlock(ridesList),
     list.length ? null : h('p', { class: 'hint' }, 'Aucune sortie enregistrée sur cet appareil.'),
     ...list.map((r) =>
       h(
@@ -206,6 +273,31 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
   );
 }
 let showAllRides = false;
+let confirmDelete = '';
+/** Suppression d'une sortie (sur cet appareil seulement), avec confirmation. */
+function deleteLine(ctx: SeanceCtx, r: RideRecord): HTMLElement {
+  if (confirmDelete !== r.id) return h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { confirmDelete = r.id; ctx.render(true); window.setTimeout(() => { if (confirmDelete === r.id) { confirmDelete = ''; ctx.render(true); } }, 6000); } }, 'Supprimer cette sortie'));
+  return h(
+    'div',
+    { class: 'row' },
+    h('button', {
+      class: 'btn danger',
+      onclick: async () => {
+        await idbDelete('rides', r.id);
+        log(`Sortie supprimée : ${r.name} du ${new Date(r.startedAt).toLocaleString('fr-FR')}`);
+        confirmDelete = '';
+        detailRide = null;
+        if (lastRide?.id === r.id) lastRide = null;
+        ridesList = null;
+        briefs.delete(r.id);
+        refreshAccueil();
+        ctx.render(true);
+      },
+    }, 'Confirmer la suppression'),
+    h('button', { class: 'btn ghost', onclick: () => { confirmDelete = ''; ctx.render(true); } }, 'Annuler'),
+    h('span', { class: 'hint' }, r.intervalsId ? 'Supprimée sur cet appareil seulement (elle reste sur Intervals.icu).' : 'Supprimée de cet appareil.'),
+  );
+}
 /** Sortie ouverte en détail (page Entraînement). */
 let detailRide: RideRecord | null = null;
 
@@ -557,7 +649,7 @@ export function seanceView(ctx: SeanceCtx): HTMLElement {
   if (ride.active) return runner(ctx);
   if (detailRide) {
     const r = detailRide;
-    return rideDetail(r, () => { detailRide = null; ctx.render(true); }, sendLine(ctx, r));
+    return rideDetail(r, () => { detailRide = null; ctx.render(true); }, h('div', {}, ftpOffer(ctx, r), sendLine(ctx, r), deleteLine(ctx, r)));
   }
   return chooser(ctx);
 }
@@ -656,6 +748,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       ),
       testMsg ? h('p', { class: 'hint' }, testMsg) : null,
     ),
+    backupCard(() => ctx.render(true)),
     historyCard(ctx),
   );
 }

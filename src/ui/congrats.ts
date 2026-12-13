@@ -32,7 +32,7 @@ export function congrats(): Congrats | null {
 
 const fmt1 = (x: number) => x.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-export function showCongrats(rec: RideRecord, stats: RideStats, canSend: boolean, send: (rec: RideRecord) => Promise<void>, onClose: () => void): Congrats {
+export function showCongrats(rec: RideRecord, stats: RideStats, canSend: boolean, send: (rec: RideRecord) => Promise<void>, onClose: () => void, extra: HTMLElement | null = null): Congrats {
   current?.close();
   const tile = (label: string, value: string, unit = '') =>
     h('div', { class: 'cg-tile' }, h('div', { class: 'cg-v' }, value, h('small', {}, unit)), h('div', { class: 'cg-l' }, label));
@@ -61,6 +61,7 @@ export function showCongrats(rec: RideRecord, stats: RideStats, canSend: boolean
       h('h1', {}, 'Bravo !'),
       h('p', { class: 'hint' }, `${rec.name}${rec.courseName && rec.courseName !== rec.name ? ` · ${rec.courseName}` : ''}`),
       h('div', { class: 'cg-grid' }, ...lines),
+      extra,
       rec.photos?.length ? photoStrip(rec.photos) : null,
       ask,
       status,

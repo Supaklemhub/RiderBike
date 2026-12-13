@@ -196,9 +196,9 @@ Retour au calme
   {
     id: 'tests',
     name: 'Tests',
-    about: 'Mesurer sa forme. La FTP se met à jour dans Réglages › Profil.',
+    about: 'Mesurer sa forme. La nouvelle FTP est proposée à la fin du test.',
     workouts: [
-      W('Test rampe', '+ 6 % chaque minute jusqu’à l’épuisement ; FTP ≈ 75 % de la meilleure minute.', `Échauffement
+      W('Test rampe', '+ 6 % chaque minute jusqu’à l’épuisement, puis Terminer ; la FTP (75 % de la meilleure minute) est proposée à la fin.', `Échauffement
 - 5m 45%
 Rampe
 - 1m 50%
@@ -219,9 +219,12 @@ Rampe
 - 1m 140%
 - 1m 146%
 - 1m 152%
+- 1m 158%
+- 1m 164%
+- 1m 170%
 Retour au calme
 - 8m 45%`),
-      W('Test 20 min', '20 min à fond en libre ; FTP ≈ 95 % de la moyenne.', `Échauffement
+      W('Test 20 min', '20 min à fond en libre (braquets) ; la FTP (95 % de la moyenne) est proposée à la fin.', `Échauffement
 - 15m ramp 50-75%
 Ouverture 3x
 - 1m 110%
