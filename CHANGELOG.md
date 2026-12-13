@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.6.5 — 2026-12-13
+
+- Chaussée refaite : enrobé gris neutre (plus de teinte bleue), grain de gravillons, traces de roues plus sombres dans chaque voie, poussière sur l'axe et les rives, fissures fines, peinture des lignes usée par endroits ; reprises de goudron et variations lentes de teinte le long de la route (calculées à l'affichage, sans répétition visible).
+
 ## 0.6.4 — 2026-12-13
 
 - Pause café : les kilomètres et le D+ parcourus pendant la pause comptent dans la sortie (demandé), et la sortie continue d'enregistrer (le .fit n'a plus de trou de 3 min).

@@ -384,29 +384,100 @@ function needleBranches(levels: number, height: number, base: number, radius: nu
   return g;
 }
 
+/**
+ * Enrobé (une tuile = largeur de la route × 12 m) : grain de gravillons clairs, traces de roues
+ * plus sombres et lissées dans chaque voie, axe un peu plus clair (poussière), fissures fines,
+ * lignes de rive et axe discontinu nets. Les reprises de goudron et les variations de teinte
+ * à grande échelle sont ajoutées dans le shader (`roadPatches`), pour ne pas se répéter.
+ */
 function asphaltTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(11);
-  return canvasTexture(256, (ctx, s) => {
+  return canvasTexture(512, (ctx, s) => {
     const img = ctx.createImageData(s, s);
+    const tracks = [0.2, 0.36, 0.64, 0.8];
     for (let y = 0; y < s; y++) {
       for (let x = 0; x < s; x++) {
-        const wear = fbm(x / 40, y / 40, 3);
-        // Bandes de roulement un peu plus claires.
-        const track = Math.exp(-(((x / s - 0.3) * 9) ** 2)) + Math.exp(-(((x / s - 0.7) * 9) ** 2));
-        const g = 52 + rnd() * 26 + wear * 16 + track * 8;
+        const u = x / s;
+        const wear = fbm(x / 60, y / 25, 3);
+        let tr = 0;
+        for (const t of tracks) tr += Math.exp(-(((u - t) * 26) ** 2));
+        const dust = Math.exp(-(((u - 0.5) * 9) ** 2)) + Math.exp(-(((u - 0.07) * 18) ** 2)) + Math.exp(-(((u - 0.93) * 18) ** 2));
+        let g = 88 + wear * 20 - tr * 11 + dust * 8 + (rnd() - 0.5) * 24;
+        // Gravillons : quelques grains nettement plus clairs ou plus sombres.
+        const r = rnd();
+        if (r < 0.035) g += 26 + rnd() * 30;
+        else if (r < 0.06) g -= 18;
         const i = (y * s + x) * 4;
-        img.data[i] = g;
-        img.data[i + 1] = g;
-        img.data[i + 2] = g + 4;
+        img.data[i] = g + 2;
+        img.data[i + 1] = g + 1;
+        img.data[i + 2] = g;
         img.data[i + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
-    ctx.fillStyle = 'rgba(230,230,220,0.92)';
-    ctx.fillRect(s * 0.035, 0, s * 0.022, s);
-    ctx.fillRect(s * 0.943, 0, s * 0.022, s);
-    ctx.fillRect(s * 0.492, 0, s * 0.016, s * 0.4);
+    // Fissures : lignes brisées sombres, surtout près des bords et entre les traces.
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 9; k++) {
+      let x = s * (rnd() < 0.5 ? 0.08 + rnd() * 0.15 : 0.4 + rnd() * 0.5);
+      let y = rnd() * s;
+      ctx.strokeStyle = `rgba(24,24,22,${0.22 + rnd() * 0.18})`;
+      ctx.lineWidth = 0.8 + rnd() * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      const steps = 6 + Math.floor(rnd() * 14);
+      const dir = rnd() < 0.7 ? 0 : 1; // plutôt dans le sens de la route
+      for (let j = 0; j < steps; j++) {
+        x += dir ? 6 + rnd() * 8 : (rnd() - 0.5) * 7;
+        y += dir ? (rnd() - 0.5) * 7 : 6 + rnd() * 9;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    // Lignes : rives continues, axe discontinu (3 m sur 12 m de tuile… ici 4,8 m).
+    ctx.fillStyle = 'rgba(236,236,228,0.95)';
+    ctx.fillRect(s * 0.035, 0, s * 0.02, s);
+    ctx.fillRect(s * 0.945, 0, s * 0.02, s);
+    ctx.fillRect(s * 0.4925, 0, s * 0.015, s * 0.4);
+    // Usure de la peinture : quelques points d'enrobé visibles dans les lignes.
+    for (let k = 0; k < 700; k++) {
+      const lx = [0.035, 0.945, 0.4925][k % 3];
+      const lw = k % 3 === 2 ? 0.015 : 0.02;
+      const yy = rnd() * (k % 3 === 2 ? s * 0.4 : s);
+      const g = 70 + rnd() * 40;
+      ctx.fillStyle = `rgba(${g},${g},${g},0.55)`;
+      ctx.fillRect(s * (lx + rnd() * lw), yy, 1.2, 1.2);
+    }
   });
+}
+
+/**
+ * Reprises de goudron (rectangles plus sombres d'une demi-chaussée, tous les ~23 m selon un
+ * tirage) et variation lente de teinte le long de la route ; les lignes peintes ne changent pas.
+ */
+function roadPatches(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      {
+        float along = vMapUv.y * 12.0;
+        float cell = floor(along / 23.0);
+        float h1 = fract(sin(cell * 12.9898) * 43758.5453);
+        float h2 = fract(sin(cell * 78.233) * 43758.5453);
+        float h3 = fract(sin(cell * 39.425) * 43758.5453);
+        float a = along - cell * 23.0;
+        float a0 = h2 * 9.0;
+        float inA = smoothstep(a0, a0 + 0.05, a) * (1.0 - smoothstep(a0 + 4.0 + h3 * 9.0, a0 + 4.05 + h3 * 9.0, a));
+        float x0 = h3 < 0.5 ? 0.06 : 0.5;
+        float inX = smoothstep(x0, x0 + 0.004, vMapUv.x) * (1.0 - smoothstep(x0 + 0.44, x0 + 0.444, vMapUv.x));
+        float patchK = step(0.6, h1) * inA * inX;
+        float slow = 0.5 + 0.5 * sin(along * 0.045 + sin(along * 0.011) * 3.0);
+        float isLine = step(0.45, sampledDiffuseColor.g);
+        diffuseColor.rgb *= mix(mix(1.0, 0.8, patchK) * (0.93 + 0.12 * slow), 1.0, isLine);
+      }`,
+    );
+  };
+  mat.customProgramCacheKey = () => 'road2';
 }
 
 /** Paille enroulée. */
@@ -977,6 +1048,7 @@ export class World {
       roadGeo.computeVertexNormals();
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
       this.roadMat.map = asphaltTexture();
+      roadPatches(this.roadMat);
       road.receiveShadow = true;
       this.scene.add(road);
     }
@@ -2016,7 +2088,7 @@ export class World {
   // ---------------- ambiance : jour, soir, nuit, pluie (sans reconstruire le monde)
   private hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6b7a4a, 0.75);
   private sunDir = new THREE.Vector3();
-  private roadMat = new THREE.MeshStandardMaterial({ color: 0x84878c, roughness: 0.93, metalness: 0 });
+  private roadMat = new THREE.MeshStandardMaterial({ color: 0x8b8985, roughness: 0.93, metalness: 0 });
   private mountainMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
   private lampMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
@@ -2053,11 +2125,11 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 61, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
-    soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
-    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
+    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 61, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
+    soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
+    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
-    aube: { sun: 1.9, sunCol: 0xffc8a0, elev: 80, hemi: 0.62, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.55, fog: 0xe0cfd4, near: 0.08, far: 0.72, exp: 1.0, mnt: 0.8, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
+    aube: { sun: 1.9, sunCol: 0xffc8a0, elev: 80, hemi: 0.62, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.55, fog: 0xe0cfd4, near: 0.08, far: 0.72, exp: 1.0, mnt: 0.8, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
     pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 },
   };
   private ambNow: AmbParams = { ...World.AMB.jour };
