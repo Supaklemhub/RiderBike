@@ -6,6 +6,7 @@ RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `L
 |---|---|---|---|
 | [three.js](https://threejs.org) (dont `Sky`, `HDRLoader`, `BufferGeometryUtils`) | auteurs de three.js | MIT | moteur 3D |
 | Ciel HDRI « Kloofendal 48d Partly Cloudy (Pure Sky) » | Greg Zaal, [Poly Haven](https://polyhaven.com) | CC0 | ciel (téléchargé au déploiement) |
+| Textures d'herbe et d'écorce (identifiants dans `textures/sources.txt` du site publié) | [Poly Haven](https://polyhaven.com) | CC0 | sol et troncs (téléchargées au déploiement) |
 | Corps humain, squelette et poids de peau [MakeHuman](https://github.com/makehumancommunity/makehuman) (maillage de base, cibles « macrodetails », squelette par défaut) | équipe MakeHuman (Manuel Bastioni, Joel Palmius, Jonas Hauquier et al.) | CC0 | cycliste du monde 3D (`public/avatar/cycliste.bin`, préparé par `outils/avatar/construire_avatar.py`) |
 | Itinéraire (BD TOPO, service d'itinéraire), bâtiments, surfaces d'eau, végétation et ponts (BD TOPO, service WFS), altitudes (RGE ALTI) et photo aérienne (BD ORTHO, chargée par l'appli au service WMS) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | parcours réels (`public/parcours/`, préparés par `outils/parcours/construire_parcours.py`) |
 | Relief éloigné : tuiles « Terrarium » ([Mapzen / Tilezen joerd](https://github.com/tilezen/joerd), données EU-DEM Copernicus) | Mapzen, Copernicus | libre, attribution demandée | grille de relief autour des parcours réels |

@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.6.1 — 2026-12-13
+
+Rendu, suite (végétation, herbe, lumière).
+
+- Herbe : texture photo libre CC0 (Poly Haven), téléchargée au déploiement comme le ciel et ramenée à une teinte neutre pour garder les couleurs des prés. Sans elle, l'appli reprend la texture calculée.
+- Prés plus jaunes et plus francs (la photo aérienne tirait sur le bleu-vert).
+- Lumière : soleil plus bas (30°) et plus chaud ; ombres plus longues ; ciel ambiant moins bleu.
+- Arbres feuillus : six masses de feuillage irrégulières au lieu de quatre (silhouette moins ronde) ; dessous et cœur du houppier plus sombres, dessus plus clair ; feuilles plus petites et plus nombreuses, quelques-unes plus jaunes.
+
 ## 0.6.0 — 2026-12-13
 
 Début du chantier « rendu » demandé d'après les captures Biketerra (idées seulement, rien de repris).

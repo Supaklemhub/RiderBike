@@ -103,6 +103,39 @@ function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size:
 }
 
 /**
+ * Texture photo CC0 (Poly Haven, téléchargée au déploiement dans public/textures/) ramenée à une
+ * moyenne grise : chaque canal est divisé par sa moyenne, la teinte vient ensuite des couleurs du
+ * relief comme pour la texture calculée. Rend null si le fichier manque (repli sur le calcul).
+ */
+async function photoTexture(name: string, size: number, mean: number): Promise<THREE.CanvasTexture | null> {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}textures/${name}.jpg`);
+    if (!r.ok) return null;
+    const img = await createImageBitmap(await r.blob());
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, size, size);
+    img.close?.();
+    const d = ctx.getImageData(0, 0, size, size);
+    const px = d.data;
+    const m = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) m[k] += px[i + k];
+    const n = px.length / 4;
+    for (let k = 0; k < 3; k++) m[k] = Math.max(1, m[k] / n);
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, (px[i + k] / m[k]) * mean);
+    ctx.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Herbe en niveaux de gris légèrement verts (512 px pour 6 m) : fond bruité puis milliers de
  * brins courts clairs et sombres. La teinte vient des couleurs du relief ; le shader du sol
  * mélange deux échelles pour casser la répétition (voir `detailGround`).
@@ -217,19 +250,21 @@ function leafTexture(): THREE.Texture {
   const rnd = mulberry32(29);
   const t = cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
-    for (let k = 0; k < 900; k++) {
+    for (let k = 0; k < 1500; k++) {
       // Plus dense au centre ; quelques feuilles débordent pour un contour découpé.
       const a = rnd() * Math.PI * 2;
       const rr = Math.pow(rnd(), 0.65) * s * 0.46;
       const x = s / 2 + Math.cos(a) * rr;
       const y = s / 2 + Math.sin(a) * rr;
       const depth = rr / (s * 0.46);
-      const g = 120 + rnd() * 110 - depth * 25 + (y < s / 2 ? 18 : -10);
-      ctx.fillStyle = `rgb(${g * 0.86},${g},${g * 0.66})`;
+      const g = 110 + rnd() * 125 - depth * 30 + (y < s / 2 ? 22 : -14);
+      // Quelques feuilles plus jaunes (lumière qui traverse), les autres vert franc.
+      const warm = rnd() < 0.18 ? 1.08 : 0.9;
+      ctx.fillStyle = `rgb(${g * 0.86 * warm},${g},${g * 0.6})`;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rnd() * Math.PI * 2);
-      const L = 5 + rnd() * 5;
+      const L = 3.5 + rnd() * 4.5;
       ctx.beginPath();
       ctx.ellipse(0, 0, L, L * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -405,7 +440,8 @@ function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, co
     nv.y += 0.35;
     nv.normalize();
     const t = (py - cy) / (r * sy);
-    const kk = (0.78 + (t + 1) * 0.2) * (1 + (rnd() - 0.5) * 0.25) * (0.9 + Math.min(1, rr / r) * 0.15);
+    // Ombrage du houppier : dessous et cœur sombres, dessus et bord clairs (relief des masses).
+    const kk = (0.6 + (t + 1) * 0.32) * (1 + (rnd() - 0.5) * 0.22) * (0.78 + Math.min(1, rr / r) * 0.3);
     const cr = green.r * kk * (1 + t * 0.06);
     const cg = green.g * kk;
     const cb = green.b * kk * (1 - t * 0.08);
@@ -476,14 +512,16 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     // Cœur sombre (bouche les trous), puis grappes de feuilles autour.
     parts.push(crown(2.0, 0, 0, 6.6, 0, 0.85, dark(green), rnd));
     leaves.push(leafCloud(2.7, 0, 6.7, 0, 0.85, 46, 2.1, leafy, rnd));
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + rnd();
-      const r = 1.5 + rnd() * 0.6;
-      const x = Math.cos(a) * 1.9;
-      const y = 5.5 + rnd() * 1.7;
-      const z = Math.sin(a) * 1.9;
+    // Masses de feuillage irrégulières (silhouette en chou-fleur, plus haute d'un côté).
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rnd() * 0.8;
+      const r = 1.2 + rnd() * 0.8;
+      const d = 1.6 + rnd() * 0.8;
+      const x = Math.cos(a) * d;
+      const y = 5.2 + rnd() * 2.4;
+      const z = Math.sin(a) * d;
       parts.push(crown(r * 0.7, 0, x, y, z, 0.85, dark(green), rnd));
-      leaves.push(leafCloud(r, x, y, z, 0.85, 22, 1.7, leafy, rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.85, 15, 1.6, leafy, rnd));
     }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
@@ -908,7 +946,7 @@ export class World {
       new THREE.Color(0.66, 0.68, 0.34),
     ];
     const forestCol = new THREE.Color(0.2, 0.3, 0.15);
-    const verge = new THREE.Color(0.36, 0.52, 0.2);
+    const verge = new THREE.Color(0.4, 0.55, 0.16);
     const gravel = new THREE.Color(0.62, 0.6, 0.54);
     const col = new THREE.Color();
     /** Indice de parcelle (champ) au point donné : bords irréguliers. */
@@ -958,6 +996,8 @@ export class World {
       const l = (out.r + out.g + out.b) / 3;
       const k = 1.9;
       out.setRGB((l + (out.r - l) * k) * 0.97, (l + (out.g - l) * k) * 1.06, (l + (out.b - l) * k) * 0.78);
+      // Prés : vert plus jaune et plus franc (la photo tire sur le bleu-vert).
+      if (out.g > out.r && out.g > out.b) out.lerp(verge, 0.3);
       return out;
     };
     const uvAt = (x: number, z: number, out: number[]) => out.push(x / 6, z / 6);
@@ -996,7 +1036,13 @@ export class World {
       if (d < 40) out.lerp(verge, 1 - Math.max(0, d - 8) / 32);
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
-    const ground = city ? pavingTexture() : groundTexture();
+    // Herbe : photo CC0 si présente (tuile de 3 m), sinon texture calculée.
+    const photoGrass = city ? null : await photoTexture('herbe', 1024, 140);
+    if (photoGrass) {
+      photoGrass.repeat.set(2, 2);
+      this.envSource += ' · herbe : photo Poly Haven';
+    }
+    const ground = city ? pavingTexture() : photoGrass ?? groundTexture();
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
     if (city) ground.repeat.set(1.6, 1.6);
     else detailGround(groundMat);
@@ -1793,7 +1839,7 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 3.0, sunCol: 0xfff0d8, elev: 55, hemi: 0.55, sky: 0xd6e6ff, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
+    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 61, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
     soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
     nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.

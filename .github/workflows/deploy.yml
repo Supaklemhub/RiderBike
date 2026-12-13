@@ -34,6 +34,25 @@ jobs:
           curl -fsSL --retry 3 -o public/hdri/ciel.hdr \
             https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr
           ls -l public/hdri
+      # Textures photo de Poly Haven (licence CC0), choisies par l'API (premier identifiant trouvé).
+      # Facultatives : sans elles, textures calculées par l'appli.
+      - name: Textures (Poly Haven, CC0)
+        continue-on-error: true
+        run: |
+          mkdir -p public/textures
+          fetch() {
+            out=$1; shift
+            for id in "$@"; do
+              url=$(curl -fsSL --retry 2 "https://api.polyhaven.com/files/$id" | jq -r '.Diffuse["1k"].jpg.url // empty' || true)
+              if [ -n "$url" ] && curl -fsSL --retry 2 -o "public/textures/$out.jpg" "$url"; then
+                echo "$out : $id ($url)"; echo "$out $id" >> public/textures/sources.txt; return 0
+              fi
+            done
+            echo "$out : aucune texture trouvée"
+          }
+          fetch herbe leafy_grass aerial_grass_rock grass_path_2 forrest_ground_01
+          fetch ecorce bark_willow_02 bark_brown_02 pine_bark
+          ls -l public/textures
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

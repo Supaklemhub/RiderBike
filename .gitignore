@@ -3,3 +3,4 @@ dist/
 public/hdri/*.hdr
 *.log
 outils/parcours/.cache/
+public/textures/
