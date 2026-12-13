@@ -15,6 +15,7 @@ import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
+import type { RoadKind } from '../app/physics';
 import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
@@ -2954,6 +2955,20 @@ export class World {
   /** Traversée de bourg (0 à 1) : maisons au bord de la route, trottoir pavé. */
   town = new Float32Array(0);
   draft = 0;
+  /** Revêtement sous le cycliste (résistance au roulement) : bourg, petite route, pont ou route. */
+  roadKindAt(distance: number): RoadKind {
+    const c = this.course;
+    if (!this.halfW.length) return this.isCity ? 'bourg' : 'route';
+    const i = ((Math.round(distance / c.ds) % c.n) + c.n) % c.n;
+    if (c.bridge[i]) return 'pont';
+    if (this.isCity || this.town[i] >= 0.5) return 'bourg';
+    if (this.halfW[i] < 3) return 'petite';
+    return 'route';
+  }
+  /** Chaussée mouillée (pluie). */
+  get wet(): boolean {
+    return this.ambiance === 'pluie';
+  }
   /** Nombre de cyclistes IA (réglé avant `build`). */
   botCount = 6;
   /** Partenaires choisis avant de rouler (0 à 3). */

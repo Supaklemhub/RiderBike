@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.6.14 — 2026-12-13
+
+- Physique réaliste de la vitesse virtuelle (`src/app/physics.ts`, testée) : masse cycliste + vélo, inertie des roues, rendement de la transmission (97,6 %), densité de l'air selon l'altitude, résistance au roulement selon le revêtement (route, petite route, bourg, pont ; un peu plus sous la pluie), vent variable (0–12 km/h, 8–25 km/h sous la pluie, rafales) de face, de dos ou de côté, aspiration par le CdA.
+- Le home trainer reçoit une pente équivalente : la pente du parcours plus l'écart dû au vent, au revêtement, au vélo et à l'aspiration (±3 % au plus).
+- Choix du vélo dans Réglages › Profil : route, aéro, grimpeur, contre-la-montre (poids et CdA).
+- Vent affiché sous la pente pendant la sortie.
+- Fin d'une démo : retour à l'Accueil (et non plus à Entraînement).
+
 ## 0.6.13 — 2026-12-13
 
 - Vue cockpit : petit profil du parcours en bas à droite (à côté de la pente ; sur téléphone, au-dessus).

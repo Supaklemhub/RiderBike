@@ -15,7 +15,7 @@ import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
 import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
-import { draftGradeRelief, simulator } from './sim/simulator';
+import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
 import { cyclisteView } from './ui/cycliste';
 import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
@@ -458,9 +458,11 @@ const worldCtx: WorldCtx = {
   startFree: () => startRide(seanceCtx, null),
   startCoffee: () => startCoffee(),
   finish: async (save) => {
+    // Démo : rien n'est enregistré, retour à l'Accueil (sinon Entraînement, avec le bilan).
+    const demo = ride.demo;
     await finishRide(seanceCtx, save);
     refreshAccueil();
-    setTab('seance');
+    setTab(demo ? 'accueil' : 'seance');
   },
 };
 
@@ -471,8 +473,8 @@ window.setInterval(() => {
     lastGradeSent = NaN;
     return;
   }
-  // À l'abri derrière un cycliste, la résistance baisse (pente équivalente au gain d'aspiration).
-  const g = trainerGrade(motion.grade - draftGradeRelief(motion.draft, motion.speedKmh, motion.massKg), profile.difficulty, session.gear);
+  // Vent, revêtement, altitude et aspiration : écart de résistance ramené à une pente équivalente.
+  const g = trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear);
   if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2) {
     lastGradeSent = g;
     void trainer.setGrade(g);

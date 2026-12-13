@@ -215,7 +215,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     zone: h('div', { class: 'w-zone' }),
     avg: h('div', { class: 'w-avg' }),
     time: h('div', { class: 'w-time' }),
-    grade: h('div', { class: 'w-grade' }),
+    grade: h('span', {}),
+    wind: h('div', { class: 'w-wind' }),
     pdist: h('span', {}),
     pclimb: h('span', {}),
     gearBox: h('div', { class: 'w-gear' }),
@@ -365,7 +366,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.stats,
     el.go,
     h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
-    el.grade,
+    h('div', { class: 'w-grade' }, el.grade, el.wind),
     mapCv,
     panel,
   );
@@ -411,6 +412,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
       el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
       // Compteur sur le cintre (vue cockpit).
+      el.wind.textContent = windLabel();
       world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
     el.grade.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
@@ -441,6 +443,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
     // Aspiration derrière un cycliste IA : vitesse virtuelle et résistance du home trainer.
     motion.draft = world?.draft ?? 0;
+    if (world) {
+      motion.road = world.roadKindAt(motion.distance);
+      motion.wet = world.wet;
+    }
     el.draft.style.opacity = motion.draft > 0.05 ? '1' : '0';
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
     setItem(pauseItem, session.paused ? 'play' : 'pause', session.paused ? 'Reprendre' : 'Pause');
@@ -594,8 +600,19 @@ function onResize(): void {
   world?.resize();
 }
 
+/** Vent ressenti sur la route : de face, de dos ou de côté (km/h). */
+function windLabel(): string {
+  const kmh = motion.wind.speed * 3.6;
+  if (kmh < 2) return 'pas de vent';
+  const along = motion.headwind / Math.max(0.01, motion.wind.speed);
+  const dir = along > 0.5 ? 'de face' : along < -0.5 ? 'de dos' : 'de côté';
+  return `vent ${dir} ${Math.round(kmh)} km/h`;
+}
+
 export function closeWorld(): void {
   motion.draft = 0;
+  motion.road = 'route';
+  motion.wet = false;
   window.clearInterval(timer);
   world?.dispose();
   world = null;

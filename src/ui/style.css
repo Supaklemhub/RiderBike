@@ -593,3 +593,8 @@ body { background: transparent; }
 @media (max-width: 760px) { .cockpit .w-bottom { right: calc(12px + var(--sar)); width: 46vw; } }
 .cockpit .w-stats { transform: scale(.8); transform-origin: left bottom; }
 @media (max-height: 520px) { .cockpit .w-stats { transform: scale(.62); } }
+
+/* 0.6.14 : vent sous la pente. */
+.w-grade > span { display: block; }
+.w-wind { font-size: 11px; font-weight: 600; opacity: .75; color: var(--text, #fff); letter-spacing: .2px; margin-top: 1px; }
+@media (max-height: 520px) { .w-wind { font-size: 10px; } }

@@ -4,6 +4,7 @@ import { clearQuality, saveQuality, savedQuality, type QualityName } from '../sc
 
 import { live } from '../app/live';
 import { profile, updateProfile } from '../app/profile';
+import { BIKES, type BikeType } from '../app/physics';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
@@ -591,6 +592,16 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
       numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Vélo (poids et aérodynamisme pour la vitesse virtuelle)'),
+        h(
+          'select',
+          { onchange: (e: Event) => updateProfile({ bike: (e.target as HTMLSelectElement).value as BikeType }) },
+          ...(Object.keys(BIKES) as BikeType[]).map((k) => h('option', { value: k, selected: profile.bike === k }, `${BIKES[k].label} · ${String(BIKES[k].kg).replace('.', ',')} kg`)),
+        ),
+      ),
       h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),

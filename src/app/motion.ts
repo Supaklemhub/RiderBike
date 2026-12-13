@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { course } from '../scene/course';
-import { DRAFT_SAVING, speedFromPower } from '../sim/simulator';
+import { DRAFT_SAVING } from '../sim/simulator';
+import { airDensity, BIKES, crrFor, equivalentGrade, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
@@ -36,15 +37,43 @@ class Motion {
     return () => this.listeners.delete(fn);
   }
 
+  /** Revêtement sous les roues (donné par le monde 3D) et route mouillée (pluie). */
+  road: RoadKind = 'route';
+  wet = false;
+  /** Vent du moment et sa composante de face (m/s, négative de dos). */
+  wind: Wind = { speed: 0, dx: 1, dz: 0 };
+  headwind = 0;
+  /** Écart de résistance avec la référence du home trainer, en pente équivalente (%). */
+  extraGrade = 0;
+  private clock = 0;
+  private seed = Math.random() * 100;
+  /** Temps sans pédaler ni puissance (s) : au-delà de 5 s le cycliste freine. */
+  private idle = 0;
+
   /** Masse cycliste + vélo. */
   get massKg(): number {
-    return profile.weightKg + 9;
+    return profile.weightKg + BIKES[profile.bike].kg;
+  }
+
+  /** Paramètres physiques du moment (aspiration comprise). */
+  params(): RideParams {
+    const c = course();
+    return {
+      mass: this.massKg,
+      cda: BIKES[profile.bike].cda * (1 - DRAFT_SAVING * this.draft),
+      crr: crrFor(this.road, this.wet),
+      rho: airDensity(c.alt(this.distance)),
+      grade: this.grade,
+      headwind: this.headwind,
+    };
   }
 
   reset(): void {
     this.distance = 0;
     this.laps = 0;
     this.speedKmh = 0;
+    this.clock = 0;
+    this.seed = Math.random() * 100;
   }
 
   private tick(): void {
@@ -52,18 +81,24 @@ class Motion {
     const dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now;
     const c = course();
-    this.grade = c.at(this.distance).grade;
+    const pt = c.at(this.distance);
+    this.grade = pt.grade;
+    this.clock += dt;
+    this.wind = windAt(this.clock, this.seed, this.wet);
+    this.headwind = headwindOf(this.wind, pt.dx, pt.dz);
     // Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP,
     // plus lent en côte), pendant que le home trainer est sans résistance.
     const p = coffee.active ? profile.ftp * COFFEE_PACE : live.stale ? 0 : live.powerW;
-    const target = speedFromPower(p, this.grade, this.massKg, 0.32 * (1 - DRAFT_SAVING * this.draft));
-    // Inertie : on rejoint la vitesse d'équilibre en quelques secondes (plus vite en freinant en côte).
-    const tau = target < this.speedKmh ? 4 : 6;
-    this.speedKmh += (target - this.speedKmh) * Math.min(1, dt / tau);
-    if (p === 0 && this.grade >= 0) this.speedKmh = Math.max(0, this.speedKmh - dt * 3);
-    if (this.speedKmh < 0.3 && target === 0) this.speedKmh = 0;
+    const prm = this.params();
+    let v = stepSpeed(this.speedKmh / 3.6, p, dt, prm);
+    // Arrêt du pédalage plus de 5 s (hors descente) : le cycliste freine jusqu'à l'arrêt.
+    this.idle = p <= 0 && (live.stale || live.cadenceRpm < 3) && !coffee.active ? this.idle + dt : 0;
+    if (this.idle > 5 && this.grade > -1) v = Math.max(0, v - 1.5 * dt);
+    if (v < 0.1 && p <= 0) v = 0;
+    this.speedKmh = v * 3.6;
+    this.extraGrade = equivalentGrade(v, prm);
     const before = this.distance;
-    this.distance = (this.distance + (this.speedKmh / 3.6) * dt) % c.length;
+    this.distance = (this.distance + v * dt) % c.length;
     if (this.distance < before) this.laps++;
     for (const fn of this.listeners) fn();
   }

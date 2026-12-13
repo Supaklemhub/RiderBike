@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { airDensity, crrFor, equivalentGrade, headwindOf, steadySpeed, stepSpeed, windAt, type RideParams } from '../src/app/physics';
+
+const base: RideParams = { mass: 83, cda: 0.32, crr: 0.004, rho: 1.2, grade: 0, headwind: 0 };
+const kmh = (v: number) => v * 3.6;
+
+describe('physique', () => {
+  it('vitesses d’équilibre plausibles', () => {
+    expect(kmh(steadySpeed(200, base))).toBeGreaterThan(30);
+    expect(kmh(steadySpeed(200, base))).toBeLessThan(35);
+    // 250 W à 7 % : 12–14 km/h.
+    const climb = kmh(steadySpeed(250, { ...base, grade: 7 }));
+    expect(climb).toBeGreaterThan(11.5);
+    expect(climb).toBeLessThan(14.5);
+    // Descente à 6 % sans pédaler : 50–65 km/h.
+    const down = kmh(steadySpeed(0, { ...base, grade: -6 }));
+    expect(down).toBeGreaterThan(50);
+    expect(down).toBeLessThan(65);
+  });
+
+  it('vent, altitude, revêtement', () => {
+    const v0 = steadySpeed(200, base);
+    expect(steadySpeed(200, { ...base, headwind: 4 })).toBeLessThan(v0 - 1);
+    expect(steadySpeed(200, { ...base, headwind: -4 })).toBeGreaterThan(v0 + 0.8);
+    expect(steadySpeed(200, { ...base, rho: airDensity(2000) })).toBeGreaterThan(v0);
+    expect(airDensity(0)).toBeCloseTo(1.225, 3);
+    expect(crrFor('petite')).toBeGreaterThan(crrFor('route'));
+    expect(crrFor('route', true)).toBeGreaterThan(crrFor('route'));
+  });
+
+  it('l’intégration rejoint la vitesse d’équilibre', () => {
+    let v = 0;
+    for (let i = 0; i < 1200; i++) v = stepSpeed(v, 200, 0.1, base);
+    expect(v).toBeCloseTo(steadySpeed(200, base), 1);
+    // Départ arrêté : accélération limitée (≈ 1 m/s²).
+    expect(stepSpeed(0, 300, 1, base)).toBeLessThan(2);
+  });
+
+  it('pente équivalente : nulle aux conditions de référence, positive face au vent', () => {
+    expect(equivalentGrade(9, base)).toBeCloseTo(0, 5);
+    expect(equivalentGrade(9, { ...base, headwind: 4 })).toBeGreaterThan(0.5);
+    expect(equivalentGrade(9, { ...base, cda: 0.32 * 0.7 })).toBeLessThan(0);
+    expect(equivalentGrade(20, { ...base, headwind: 15 })).toBe(3);
+  });
+
+  it('vent : borné, sens', () => {
+    for (let t = 0; t < 7200; t += 97) {
+      const w = windAt(t, 1);
+      expect(w.speed).toBeGreaterThanOrEqual(0);
+      expect(w.speed * 3.6).toBeLessThan(15);
+    }
+    const w = { speed: 3, dx: 1, dz: 0 };
+    expect(headwindOf(w, -1, 0)).toBe(3); // on roule contre le vent
+    expect(headwindOf(w, 1, 0)).toBe(-3);
+  });
+});

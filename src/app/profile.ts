@@ -22,12 +22,16 @@ export interface Profile {
   glasses: boolean;
   frameColor: string;
   frameAccent: string;
+  /** Vélo du monde 3D (masse et CdA, 0.6.14). */
+  bike: BikeType;
 }
 
 export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 'degrade';
 
+import type { BikeType } from './physics';
+
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, frameColor: '#1a1c21', frameAccent: '#d33a26' };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
 
 export function loadProfile(): Profile {
   try {
