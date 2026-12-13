@@ -559,3 +559,13 @@ body { background: transparent; }
 .wd-range { flex: 1; accent-color: #9fdcb0; min-width: 80px; height: 28px; }
 .wd-km { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 760px) { .w-demo { width: 92vw; top: calc(58px + var(--sat, 0px)); } .wd-hint { display: none; } }
+
+/* Télécommande : question à valider par un nouvel appui ; pause café (0.5.16). */
+.w-ask { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); padding: 14px 24px; border-radius: 16px; background: rgba(10,10,14,.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--accent); font-size: 20px; font-weight: 700; text-align: center; max-width: 86vw; pointer-events: none; animation: ask-in .25s ease-out; }
+.w-ask.info { border-color: rgba(255,255,255,.25); font-weight: 600; }
+@keyframes ask-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
+.w-coffee { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 18px 30px 16px; border-radius: 22px; background: rgba(10,10,14,.66); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.14); text-align: center; color: var(--accent2); pointer-events: none; }
+.w-coffee .wc-t { color: var(--text); font-size: 18px; font-weight: 700; margin-top: 4px; }
+.w-coffee .wc-n { color: var(--text); font-size: 64px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.w-coffee .wc-s { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.w-item.off { opacity: .5; }

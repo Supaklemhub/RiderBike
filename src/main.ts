@@ -22,7 +22,8 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
+import { closeWorld, nextWorldView, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
+import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
@@ -47,9 +48,72 @@ async function applyTrainer(): Promise<void> {
   else if (session.mode === 'pente') await trainer.setGrade(session.grade);
 }
 
+// ------------------------------------------------------------------ pause café et boutons à appui long
+
+/** Démarre la pause café : le home trainer relâche la résistance, le chrono continue. */
+function startCoffee(): void {
+  if (!ride.active || coffee.active || session.paused) return;
+  coffee.start();
+  log(`Pause café (${coffee.used}e de la sortie)`);
+  void trainer.pause();
+}
+coffee.onEnd = () => {
+  log('Fin de la pause café');
+  void trainer.resume().then(applyTrainer);
+};
+
+/** Bouton « Pause café » : appui long = proposer, appui = valider ; pendant la pause, appui = reprendre. */
+function coffeeAsk(): void {
+  if (!ride.active) return;
+  if (coffee.active) return coffee.stop(true);
+  const wait = coffeeWaitS(session.elapsedS, coffee.used);
+  if (wait > 0) coffee.setAsk('info', `Pause café déjà prise · prochaine dans ${Math.ceil(wait / 60)} min`, 4);
+  else coffee.setAsk('coffee', 'Pause café de 3 min ? Appuyez à nouveau pour valider');
+}
+
+function finishAsk(): void {
+  if (ride.active) coffee.setAsk('finish', 'Terminer la sortie ? Appuyez à nouveau pour valider');
+}
+
+const LONG_MS = 700;
+const holds = new Map<number, number>();
+/** Boutons à appui long (0x43 terminer, 0x44 pause café) : un appui bref valide la question posée. */
+function holdButton(id: number, down: boolean): void {
+  const kind = id === 0x43 ? 'finish' : 'coffee';
+  if (!down) {
+    window.clearTimeout(holds.get(id));
+    holds.delete(id);
+    return;
+  }
+  if (coffee.asking(kind)) {
+    coffee.clearAsk();
+    if (kind === 'finish') void worldCtx.finish(true);
+    else startCoffee();
+    return;
+  }
+  if (kind === 'coffee' && coffee.active) {
+    coffee.stop(true);
+    return;
+  }
+  window.clearTimeout(holds.get(id));
+  holds.set(id, window.setTimeout(() => {
+    holds.delete(id);
+    if (kind === 'finish') finishAsk();
+    else coffeeAsk();
+  }, LONG_MS));
+}
+
 remote.onButton((e) => {
+  if (e.id === 0x43 || e.id === 0x44) {
+    holdButton(e.id, e.state > 0);
+    render();
+    return;
+  }
   if (!e.state) return;
   switch (e.id) {
+    case 0x45: // caméra suivante
+      nextWorldView();
+      break;
     case 0x01: // vitesse +
       if (session.mode === 'erg') changeIntensity(5);
       else session.shift(1);
@@ -392,6 +456,7 @@ const worldCtx: WorldCtx = {
   plus: () => (session.mode === 'erg' ? changeIntensity(5) : session.shift(1)),
   back: () => setTab(ride.active ? 'seance' : beforeWorld),
   startFree: () => startRide(seanceCtx, null),
+  startCoffee: () => startCoffee(),
   finish: async (save) => {
     await finishRide(seanceCtx, save);
     refreshAccueil();
@@ -402,7 +467,7 @@ const worldCtx: WorldCtx = {
 // Pente envoyée au home trainer en balade (hors ERG), adoucie par la difficulté et décalée par le braquet.
 let lastGradeSent = NaN;
 window.setInterval(() => {
-  if (!trainer.canControl || session.paused || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
+  if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
     lastGradeSent = NaN;
     return;
   }

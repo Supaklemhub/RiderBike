@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.5.16 — 2026-12-13
+
+- Télécommande (RiderBike Control 0.4.3), trois actions pour les boutons libres du Click :
+  - **Terminer la sortie (appui long)** : « Terminer la sortie ? Appuyez à nouveau pour valider » (8 s).
+  - **Pause café (appui long)** : proposition puis validation par un nouvel appui. Pendant 3 min, le chrono continue, mais la position sur le parcours et la séance restent figées. Le cycliste pose le pied et le home trainer relâche la résistance. Un compte à rebours s'affiche et la reprise est automatique à zéro (il faut repédaler) ; un appui reprend plus tôt. Une pause par heure entamée (deux sur une sortie de 2 h), sinon « prochaine dans N min ». Aussi dans le menu ☰.
+  - **Caméra suivante** : change de vue à chaque appui.
+- Accueil : les 8 parcours affichés (au lieu de 4), lien « Filtrer par durée ».
+
 ## 0.5.15 — 2026-12-13
 
 - Végétation qui flottait : les touffes d'herbe au bord de la route sont retirées. Sur l'iPad, elles restaient des pavés verts et sombres qui semblaient flotter au-dessus du sol. La texture du sol suffit.

@@ -37,6 +37,10 @@ export const OBC_BUTTONS: Record<number, string> = {
   0x40: 'Terminer la sortie',
   0x41: 'Enregistrer : oui',
   0x42: 'Enregistrer : non',
+  // Boutons libres du Click : appui long pour proposer, appui pour valider ; caméra.
+  0x43: 'Terminer (appui long)',
+  0x44: 'Pause café (appui long)',
+  0x45: 'Caméra suivante',
 };
 
 export interface ButtonEvent {

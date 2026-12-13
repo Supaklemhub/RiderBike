@@ -11,6 +11,7 @@ import { session } from './session';
 import { motion } from './motion';
 import { course } from '../scene/course';
 import { beep, say } from './speech';
+import { coffee } from './coffee';
 
 /** Altitude du cycliste sur le parcours (la boucle inventée est posée à 200 m). */
 function altitudeNow(): number {
@@ -173,6 +174,7 @@ class Ride {
     this.lastRemaining = Infinity;
     this.lastSent = 0;
     session.reset();
+    coffee.reset();
     session.paused = false;
     session.intensity = 100;
     session.mode = workout ? 'erg' : 'libre';
@@ -205,7 +207,8 @@ class Ride {
       log('Sortie en mode Démo : elle ne sera pas enregistrée');
       void idbDelete('current', 'ride').catch(() => undefined);
     }
-    if (this.workout && !this.workoutDone && moving) this.t += dt;
+    // Pause café : la séance attend (le bloc en cours reprend là où il en était).
+    if (this.workout && !this.workoutDone && moving && !coffee.active) this.t += dt;
     this.step(false);
     if (moving) {
       this.sampleAcc += dt;
@@ -323,6 +326,7 @@ class Ride {
     this.t = c.t;
     this.samples = c.samples;
     this.workoutDone = false;
+    coffee.reset();
     session.elapsedS = c.elapsedS;
     session.distanceM = c.distanceM;
     session.intensity = c.intensity;
@@ -342,6 +346,7 @@ class Ride {
     if (!this.active) return null;
     this.active = false;
     session.mode = 'libre';
+    coffee.reset();
     this.apply();
     let rec: RideRecord | null = null;
     if (this.demo) log('Démo terminée : rien n’est enregistré');

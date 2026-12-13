@@ -5,6 +5,7 @@ import { live } from './live';
 import { motion } from './motion';
 import { NEUTRAL_GEAR } from './gears';
 import { course } from '../scene/course';
+import { coffee } from './coffee';
 
 type Listener = () => void;
 
@@ -37,11 +38,12 @@ class Session {
     const now = performance.now();
     const dt = this.lastTick ? (now - this.lastTick) / 1000 : 0;
     this.lastTick = now;
-    if (this.paused || live.stale || live.powerW <= 0) return;
+    // Pause café : le chrono continue même sans pédaler (la position, elle, reste figée).
+    if (this.paused || (!coffee.active && (live.stale || live.powerW <= 0))) return;
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
     this.distanceM += (motion.speedKmh / 3.6) * dt;
-    this.workJ += live.powerW * dt;
+    if (!live.stale) this.workJ += live.powerW * dt;
     this.maxSpeedKmh = Math.max(this.maxSpeedKmh, motion.speedKmh);
     const alt = course().alt(motion.distance);
     if (this.lastAlt !== null && alt > this.lastAlt && alt - this.lastAlt < 20) this.climbM += alt - this.lastAlt;

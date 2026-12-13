@@ -230,11 +230,11 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   // --- parcours
   const c = course();
   const curId = savedCourseId();
-  const shown = [...COURSES.filter((r) => r.id === curId), ...COURSES.filter((r) => r.id !== curId)].slice(0, 4);
+  const shown = [...COURSES.filter((r) => r.id === curId), ...COURSES.filter((r) => r.id !== curId)];
   const routes = h(
     'section',
     {},
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Parcours'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, `Tous les parcours (${COURSES.length}) ›`)),
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Parcours'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, 'Filtrer par durée ›')),
     h(
       'div',
       { class: 'routes' },

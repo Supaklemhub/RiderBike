@@ -17,6 +17,7 @@ import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scen
 import { ico, iconSvg } from './icons';
 import { loadPartners } from '../app/partners';
 import { simulator } from '../sim/simulator';
+import { coffee, coffeeWaitS } from '../app/coffee';
 
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
@@ -34,12 +35,19 @@ export interface WorldCtx {
   back: () => void;
   startFree: () => void;
   finish: (save: boolean) => Promise<void>;
+  /** Pause café (menu ☰) : démarre si elle est permise. */
+  startCoffee: () => void;
 }
 
 let world: World | null = null;
 let root: HTMLElement | null = null;
 let timer = 0;
 let showStats = false;
+
+/** Vue suivante (bouton « Caméra » de la télécommande). */
+export function nextWorldView(): void {
+  world?.nextView();
+}
 
 let opening = 0;
 export function worldOpen(): boolean {
@@ -221,6 +229,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     stats: h('div', { class: 'w-fps' }),
     go: h('button', { class: 'chip big w-go' }, '▶ Rouler (sortie libre)'),
     banner: h('div', { class: 'w-banner' }),
+    ask: h('div', { class: 'w-ask' }),
+    coffee: h('div', { class: 'w-coffee' }),
   };
   const statsBox = h(
     'div',
@@ -255,6 +265,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     return b;
   };
   const pauseItem = item('', () => void ctx.togglePause());
+  const coffeeItem = item('', () => {
+    if (coffee.active) coffee.stop(true);
+    else if (coffeeWaitS(session.elapsedS, coffee.used) === 0) ctx.startCoffee();
+  });
   const endItem = item('', () => {
     if (!confirm) {
       confirm = true;
@@ -285,6 +299,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     'div',
     { class: 'w-panel' },
     pauseItem,
+    coffeeItem,
     endItem,
     item('Changer de vue', () => world?.nextView(), false, 'camera'),
     meteoItem,
@@ -345,6 +360,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.shift,
     el.meteo,
     el.banner,
+    el.ask,
+    el.coffee,
     el.stats,
     el.go,
     h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
@@ -424,6 +441,20 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
     setItem(pauseItem, session.paused ? 'play' : 'pause', session.paused ? 'Reprendre' : 'Pause');
     pauseItem.style.display = ride.active ? '' : 'none';
+    {
+      const wait = coffeeWaitS(session.elapsedS, coffee.used);
+      setItem(coffeeItem, 'cup', coffee.active ? 'Reprendre (fin de la pause café)' : wait > 0 ? `Pause café dans ${Math.ceil(wait / 60)} min` : 'Pause café (3 min)');
+      coffeeItem.style.display = ride.active ? '' : 'none';
+      coffeeItem.classList.toggle('off', !coffee.active && wait > 0);
+    }
+    // Question posée depuis la télécommande (appui long) et compte à rebours de la pause café.
+    el.ask.textContent = coffee.ask && ride.active ? coffee.ask.text : '';
+    el.ask.style.display = el.ask.textContent ? '' : 'none';
+    el.ask.classList.toggle('info', coffee.ask?.kind === 'info');
+    if (coffee.active) {
+      el.coffee.style.display = '';
+      el.coffee.innerHTML = `${iconSvg('cup', 34)}<div class="wc-t">Pause café</div><div class="wc-n">${formatClock(Math.ceil(coffee.remainingS))}</div><div class="wc-s">Le chrono continue · appuyez sur Pause café pour reprendre plus tôt</div>`;
+    } else el.coffee.style.display = 'none';
     setItem(endItem, 'stop', confirm ? 'Confirmer : terminer et enregistrer' : 'Terminer et enregistrer');
     quitItem.style.display = ride.active ? 'none' : '';
     endItem.classList.toggle('danger', confirm);
@@ -464,7 +495,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) (window as unknown as { rbWorld: World }).rbWorld = wd;
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();
@@ -525,7 +556,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     void el.meteo.offsetWidth;
     el.meteo.className = 'w-meteo show';
   };
-  wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+  wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused || coffee.active ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {

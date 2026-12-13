@@ -6,6 +6,7 @@ import { course } from '../scene/course';
 import { DRAFT_SAVING, speedFromPower } from '../sim/simulator';
 import { live } from './live';
 import { profile } from './profile';
+import { coffee } from './coffee';
 
 export { GEARS, NEUTRAL_GEAR, gearLabel, trainerGrade } from './gears';
 
@@ -48,6 +49,12 @@ class Motion {
     const dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now;
     const c = course();
+    // Pause café : on reste à l'endroit où l'on s'est arrêté.
+    if (coffee.active) {
+      this.speedKmh = 0;
+      for (const fn of this.listeners) fn();
+      return;
+    }
     this.grade = c.at(this.distance).grade;
     const p = live.stale ? 0 : live.powerW;
     const target = speedFromPower(p, this.grade, this.massKg, 0.32 * (1 - DRAFT_SAVING * this.draft));
