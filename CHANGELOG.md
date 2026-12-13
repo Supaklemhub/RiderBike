@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.4.12 — 2026-12-13
+
+- D'après le Journal de l'iPad : dans Bluefy, la reprise automatique des capteurs au lancement échoue d'office (erreur « 2 ») et l'appli réessayait en boucle. Elle s'arrête maintenant au deuxième échec et la carte demande de toucher « Connecter ».
+- Un échec de préparation d'un capteur ne compte plus comme une coupure en plus (la déconnexion venait de l'appli elle-même) et ne lance plus deux nouveaux essais à la fois.
+
 ## 0.4.11 — 2026-12-13
 
 - Capteurs qui se connectent et se déconnectent tous en boucle (home trainer, cardio, cadence) : les connexions passent maintenant l'une après l'autre (file commune, 15 s d'attente au plus), au lieu de se lancer en même temps, ce que l'iPad gère mal.

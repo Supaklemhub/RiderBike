@@ -61,6 +61,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.4.9 : le capteur 21722-113 est un capteur double vitesse/cadence (mode choisi par le capteur, peut-être repassé en « vitesse » après le changement de pile) : `parseCscCrank` prend les tours de roue (`wheel: true`) si pas de données de pédalier ; mode noté au Journal.
   - 0.4.10 : capture iPad 0.4.9 « Dernière coupure pendant la préparation » → préparation de la cadence minimale (0x1816 directement ; 0x1818 puis sonde 0x1826 seulement en repli), plus de `getPrimaryServices`.
   - 0.4.11 : tout se déconnectait en boucle sur l'iPad (capture 13/12 9 h 24) → `BleLink.queue` (une connexion + préparation à la fois, 15 s max, `releaseQueue` à l'annulation), `pagehide` coupe les liaisons (`pageshow` persisted : `restore`).
+  - 0.4.12 : Journal iPad 13/12 : Bluefy rejette `gatt.connect` des appareils de `getDevices` avec le nombre 2 (pas une Error), et la 1re option de recherche du home trainer aussi (« 2, immédiat », la 2e marche) → reprise abandonnée au 2e échec non-Error avec note ; `connecting` : `onDisconnected` ignoré pendant `connectNow`.
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (tirées au sort, évoluent pendant la sortie, plus de bouton) ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : à traiter, accotements qui se chevauchent).
@@ -80,7 +81,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Feuillage en cartes (0.4.3) : i/s sur l'iPad (surdessin des feuilles en alphaTest).
 - Parcours réel (0.4.0) sur l'iPad : temps de chargement de la photo aérienne IGN dans Bluefy, mémoire (texture 2048/4096).
 - Sol : marche au bord des accotements (capture iPad 0.3.10, vue de côté) corrigée en 0.3.11, à confirmer sur l'iPad.
-- Reconnexion automatique des capteurs dans Bluefy (`getDevices` disponible ?).
+- Reconnexion automatique des capteurs dans Bluefy : `getDevices` existe mais `gatt.connect` échoue (erreur 2) au lancement ; reconnexion après coupure pendant une sortie à vérifier.
 - Téléchargement `.zwo` des événements Intervals.icu (l'appel direct depuis Bluefy fonctionne : séances listées, vérifié le 12/12).
 - Synthèse vocale dans Bluefy.
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.

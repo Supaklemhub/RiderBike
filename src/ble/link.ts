@@ -244,7 +244,9 @@ export class BleLink {
   }
 
   private onDisconnected = () => {
-    if (!this.wanted) return;
+    // Pendant une connexion, c'est connectNow qui gère l'échec (et c'est souvent nous qui coupons) :
+    // ne pas compter une coupure de plus ni lancer un second essai.
+    if (!this.wanted || this.connecting) return;
     this.reconnects++;
     // Coupure juste après la connexion, ou pendant la préparation : coupure rapide.
     const held = this.connectedAt ? Math.round((performance.now() - this.connectedAt) / 1000) : 0;
@@ -296,7 +298,19 @@ export class BleLink {
     }
   }
 
+  private connecting = false;
+
   private async connectNow(previousDelay: number): Promise<void> {
+    if (!this.device?.gatt || !this.wanted) return;
+    this.connecting = true;
+    try {
+      await this.connectInner(previousDelay);
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  private async connectInner(previousDelay: number): Promise<void> {
     if (!this.device?.gatt || !this.wanted) return;
     const gen = this.gen;
     const stale = () => gen !== this.gen || !this.wanted;
@@ -328,6 +342,16 @@ export class BleLink {
         this.note = e.message;
         this.wanted = false;
         this.forget();
+        this.set('off');
+        return;
+      }
+      if (this.restoreUntil && !(e instanceof Error) && this.fails >= 1) {
+        // Bluefy : un appareil repris au lancement (getDevices) échoue d'office (erreur « 2 ») ;
+        // inutile d'insister, il faut le rechoisir.
+        log(`${this.name} : reprise automatique impossible, à reconnecter à la main`);
+        this.wanted = false;
+        this.restoreUntil = 0;
+        this.note = 'Reprise automatique impossible : touchez « Connecter » et choisissez l’appareil.';
         this.set('off');
         return;
       }

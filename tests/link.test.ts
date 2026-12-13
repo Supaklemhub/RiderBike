@@ -195,4 +195,34 @@ describe('liens Bluetooth', () => {
     expect(b.connects).toBe(1);
     expect(cad.state).toBe('connected');
   });
+  it('abandonne la reprise au lancement si le navigateur rejette par un code (Bluefy)', async () => {
+    const { trainer } = await links();
+    const d = new FakeDevice('t', 'D100');
+    d.gatt.connect = () => Promise.reject(2);
+    devices = [d];
+    store.set('riderbike.ble.Home trainer', 't');
+    await trainer.restore();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(trainer.state).toBe('off');
+    expect(trainer.note).toMatch(/Connecter/);
+  });
+
+  it('un échec de préparation ne compte pas une coupure en plus', async () => {
+    const { BleLink } = await links();
+    let n = 0;
+    const l = new BleLink('X', { acceptAllDevices: true }, async () => {
+      n++;
+      throw new Error('préparation');
+    });
+    const d = new FakeDevice('x', 'X');
+    d.gatt.disconnect = () => {
+      d.gatt.connected = false;
+      d.dispatchEvent(new Event('gattserverdisconnected'));
+    };
+    picked = d;
+    await l.choose();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(n).toBe(2);
+    expect(l.reconnects).toBe(0);
+  });
 });
