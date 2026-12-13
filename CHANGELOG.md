@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.6.12 — 2026-12-13
+
+- Vue cockpit (capture téléphone) : le profil du parcours est masqué et le bloc de chiffres réduit, pour laisser voir le guidon et le compteur. Les autres vues ne changent pas.
+
 ## 0.6.11 — 2026-12-13
 
 - Vue cockpit (5e vue, après la vue haute) : caméra au niveau du casque du cycliste, regard vers la route ; on voit les bras, les mains sur les cocottes, le cintre et un compteur GPS sur support avancé qui affiche la puissance, la vitesse et la pente (mis à jour chaque seconde). La tête du cycliste n'est pas dessinée dans cette vue.

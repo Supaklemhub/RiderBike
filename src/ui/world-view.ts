@@ -380,6 +380,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let lastStale: boolean | null = null;
   function refresh(): void {
     refreshDemo();
+    // Vue cockpit : profil masqué et chiffres réduits (sinon ils cachent le guidon et le compteur).
+    hud.classList.toggle('cockpit', world?.view === 4);
     const stale = live.stale;
     // Chiffres : une mise à jour par seconde (lisibles), le reste suit à 250 ms.
     const now = performance.now();

@@ -584,3 +584,7 @@ body { background: transparent; }
   .w-gear .g-ladder { display: none; }
   .w-shift { top: calc(150px + var(--sat)); }
 }
+/* 0.6.12 : vue cockpit, le bas de l'écran reste au guidon et au compteur. */
+.cockpit .w-bottom { display: none; }
+.cockpit .w-stats { transform: scale(.8); transform-origin: left bottom; }
+@media (max-height: 520px) { .cockpit .w-stats { transform: scale(.62); } }
