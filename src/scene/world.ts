@@ -1171,6 +1171,8 @@ export class World {
   /** Plafond de résolution : une remontée suivie d'une rechute le fixe (sinon ça oscille). */
   private ceiling = 1;
   private raisedAt = 0;
+  /** Baisses de résolution déjà faites (2 au plus par ouverture du monde). */
+  private drops = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camInit = false;
@@ -1205,14 +1207,38 @@ export class World {
     return Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio);
   }
 
-  resize(): void {
+  /** Taille de l'image (px) déjà allouée : toute réallocation efface le canevas (flash sur iPad). */
+  private allocated = '';
+  /** Réallocations de l'image pendant la sortie (diagnostic des flashes, noté au Journal). */
+  private reallocs = 0;
+
+  resize(reason = 'taille'): void {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(this.maxPixelRatio * this.scale);
+    const pr = this.maxPixelRatio * this.scale;
+    const key = `${Math.floor(w * pr)}x${Math.floor(h * pr)}`;
+    // Bluefy envoie des « resize » sans changement de taille (barre d'outils, rotation annulée) :
+    // réécrire la taille du canevas l'efface quand même → image noire d'une trame.
+    if (key === this.allocated) return;
+    const first = !this.allocated;
+    this.allocated = key;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
+    if (!first && this.running) {
+      this.reallocs++;
+      log(`Monde 3D : image réallouée (${reason}) ${key} px`);
+    }
     this.spray.resize(h * this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // Redessin tout de suite : sinon le canevas effacé reste affiché jusqu'à la trame suivante.
+    if (!first && this.running) {
+      try {
+        this.renderer.render(this.scene, this.camera);
+      } catch {
+        /* sans gravité */
+      }
+    }
   }
 
   async build(progress: Progress): Promise<void> {
@@ -3589,6 +3615,7 @@ export class World {
     this.fpsTime = this.last;
     const loop = (now: number) => {
       if (!this.running) return;
+      if (now - this.last > 400 && now - this.last < 10000 && document.visibilityState === "visible" && now - this.startedAt > 12000) log(`Monde 3D : image figée ${Math.round(now - this.last)} ms`);
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
@@ -3672,7 +3699,7 @@ export class World {
     if (fps < 45) {
       this.fastSince = 0;
       if (!this.slowSince) this.slowSince = now;
-      if (now - this.slowSince > 4000 && this.scale > 0.5) {
+      if (now - this.slowSince > 8000 && this.scale > 0.5 && this.drops < 2) {
         // Un seul changement, directement au niveau qui devrait tenir (le coût suit le nombre de
         // pixels, donc le carré de l'échelle) : chaque changement fait clignoter l'image.
         const want = Math.floor(this.scale * Math.sqrt(Math.max(0.25, fps / 55)) * 10) / 10;
@@ -3680,13 +3707,15 @@ export class World {
         this.ceiling = this.scale;
         this.slowSince = now;
         this.raisedAt = 0;
-        this.resize();
+        this.drops++;
+        this.resize('i/s');
         log(`Monde 3D : résolution ${Math.round(this.scale * 100)} % (${Math.round(fps)} i/s)`);
       }
     } else if (fps > 58) {
       this.slowSince = 0;
       if (!this.fastSince) this.fastSince = now;
-      if (now - this.fastSince > 20000 && this.scale < this.ceiling - 0.05) {
+      // Plus de remontée : chaque changement de résolution fait clignoter l'image.
+      if (false && now - this.fastSince > 20000 && this.scale < this.ceiling - 0.05) {
         this.scale = Math.min(this.ceiling, Math.round((this.scale + 0.1) * 10) / 10);
         this.fastSince = now;
         this.raisedAt = now;

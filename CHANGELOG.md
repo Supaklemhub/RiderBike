@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.19 — 2026-12-13
+
+- Flashes à l'écran pendant une sortie : l'image 3D n'est plus réallouée quand Bluefy signale un changement de taille qui n'en est pas un (barre d'outils, etc.) ; en cas de vrai changement, elle est redessinée tout de suite (plus de trame noire). Résolution automatique : 2 baisses au plus par sortie, après 8 s de lenteur, et plus de remontée (chaque changement faisait clignoter l'image).
+- Journal : chaque réallocation de l'image et chaque image figée plus de 0,4 s y sont notées, pour trouver la cause d'un flash restant.
+
 ## 0.6.18 — 2026-12-13
 
 - Survol des parcours (page Parcours › « Survoler le parcours ») : une caméra en hauteur suit le tracé du départ à l'arrivée (un tour en 3 min environ), sans rouler ni rien enregistrer. Lecture/pause, vitesse ×0,5 à ×4, curseur pour aller n'importe où, distance, altitude, pente et sommet suivant affichés, profil et carte qui suivent. Un doigt tourne autour, deux doigts zooment.
