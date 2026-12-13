@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.4.10 — 2026-12-13
+
+- Capteur de cadence coupé « pendant la préparation » : retour à la préparation d'avant la 0.4.0 (directement le service cadence, aucune autre demande). La vérification « est-ce un home trainer ? » ne se fait plus que pour un appareil sans service cadence.
+
 ## 0.4.9 — 2026-12-13
 
 - Capteur double vitesse/cadence resté en mode « vitesse » (après un changement de pile) mais posé sur la pédale : ses tours de roue sont pris comme tours de pédalier, la cadence s'affiche. Le mode détecté est noté au Journal.

@@ -254,25 +254,23 @@ export class CadenceSensor extends BleLink {
       async (server) => {
         this.prev = undefined;
         this.wheelMode = undefined;
-        let step = 'liste des services';
+        let step = 'service cadence';
         try {
-          // Une seule découverte des services (des demandes de services absents peuvent faire
-          // décrocher certains capteurs sur iPad).
-          const uuids = await server.getPrimaryServices().then((l) => l.map((x) => x.uuid), () => [] as string[]);
-          if (uuids.length) log(`Cadence : services ${uuids.map((u) => u.slice(4, 8)).join(', ')}`);
-          // Un home trainer (FTMS) expose aussi la puissance : pris ici, il serait disputé avec l'onglet Home trainer.
-          if (uuids.some((u) => u.startsWith('00001826'))) throw new WrongDeviceError('cet appareil est un home trainer, pas un capteur de cadence : connectez-le dans « Home trainer » (sa cadence est déjà utilisée).');
-          const csc = !uuids.length || uuids.some((u) => u.startsWith('00001816'));
-          step = 'service';
+          // Directement le service cadence, sans autre demande : ce capteur décroche si on
+          // l'interroge davantage pendant la préparation (comme avant la 0.4.0, où il marchait).
           let service: BluetoothRemoteGATTService;
           let parse: (dv: DataView) => CrankRevs | undefined;
           try {
-            if (!csc) throw new Error('pas de CSC');
             service = await server.getPrimaryService(0x1816);
             parse = parseCscCrank;
           } catch {
+            step = 'service puissance';
             service = await server.getPrimaryService(0x1818);
             parse = parsePowerCrank;
+            // Puissance sans CSC : ce peut être un home trainer (FTMS), à laisser à l'onglet Home trainer.
+            step = 'vérification home trainer';
+            const ftms = await server.getPrimaryService(0x1826).then(() => true, () => false);
+            if (ftms) throw new WrongDeviceError('cet appareil est un home trainer, pas un capteur de cadence : connectez-le dans « Home trainer » (sa cadence est déjà utilisée).');
           }
           step = 'caractéristique';
           const c = await service.getCharacteristic(service.uuid.startsWith('00001816') ? 0x2a5b : 0x2a63);
