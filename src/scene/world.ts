@@ -2011,7 +2011,7 @@ export class World {
     r.position.set(this.pt.x + rx * this.uLane, this.pt.y + 0.02, this.pt.z + rz * this.uLane);
     r.rotation.order = 'YXZ';
     r.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
-    r.rotation.x = -Math.atan(this.pt.grade / 100);
+    r.rotation.x = -Math.atan((this.pt.grade * this.course.vis) / 100);
     // Inclinaison dans les virages : tan(angle) = v² / (g · R), courbure mesurée sur ±6 m.
     {
       const h0 = c.at(dist - 6);
@@ -2047,8 +2047,13 @@ export class World {
       wantPos = new THREE.Vector3(far.x + rx * this.uLane, far.y + 11, far.z + rz * this.uLane);
       wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, ahead.y, ahead.z + rz * this.uLane);
     } else {
-      wantPos = new THREE.Vector3(back.x + rx * (this.uLane - 0.3), Math.max(back.y, this.pt.y) + 2.0, back.z + rz * (this.uLane - 0.3));
-      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, ahead.y + 1.0, ahead.z + rz * this.uLane);
+      // Regard presque à l'horizontale (il ne suit qu'un quart de la pente) et caméra posée sur la
+      // route derrière : en montée la route se dresse devant, en descente elle plonge.
+      // Plus on va vite, plus la caméra se rapproche et s'abaisse (effet de vitesse).
+      const fast = Math.min(1, Math.max(0, (st.speedKmh - 25) / 35));
+      const b2 = c.at(dist - 5.5 + fast * 1.2);
+      wantPos = new THREE.Vector3(b2.x + rx * (this.uLane - 0.3), Math.max(b2.y, this.pt.y - 1.2) + 2.0 - fast * 0.45, b2.z + rz * (this.uLane - 0.3));
+      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, this.pt.y + (ahead.y - this.pt.y) * 0.25 + 1.0, ahead.z + rz * this.uLane);
     }
     // Jamais sous le terrain (talus, vue de côté).
     wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.8);
@@ -2082,6 +2087,15 @@ export class World {
     }
     this.camera.position.copy(this.camPos).add(rp);
     this.camera.lookAt(wantLook.copy(this.camLook).add(rp));
+    // Champ de vision : 58° à l'arrêt, jusqu'à 70° vers 60 km/h (le décor défile plus vite sur les côtés).
+    {
+      const fov = 58 + 12 * Math.min(1, Math.max(0, (st.speedKmh - 15) / 45));
+      const f = this.camera.fov + (fov - this.camera.fov) * Math.min(1, dt * 1.5);
+      if (Math.abs(f - this.camera.fov) > 0.01) {
+        this.camera.fov = f;
+        this.camera.updateProjectionMatrix();
+      }
+    }
     // L'ombre suit le cycliste.
     this.sun.target.position.copy(r.position);
     this.sun.position.copy(r.position).add(this.sunOffset);

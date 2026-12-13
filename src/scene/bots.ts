@@ -220,7 +220,7 @@ export class Bots {
       r.group.position.set(x, this.pt.y + 0.02, z);
       r.group.rotation.order = 'YXZ';
       r.group.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
-      r.group.rotation.x = -Math.atan(this.pt.grade / 100);
+      r.group.rotation.x = -Math.atan((this.pt.grade * this.c.vis) / 100);
       const h0 = c.at(b.distance - 6);
       const h1 = c.at(b.distance + 6);
       let dpsi = Math.atan2(h1.dx, h1.dz) - Math.atan2(h0.dx, h0.dz);

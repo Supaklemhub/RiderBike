@@ -8,6 +8,7 @@ import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRi
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
 import { courseCards } from './course-cards';
+import { rideDetail } from './ride-detail';
 import type { PartnerSetup } from '../scene/bots';
 import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
@@ -151,7 +152,7 @@ function rideSummary(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
   return h(
     'div',
     { class: 'card accent' },
-    h('h3', {}, `Sortie terminée · ${rec.name}`),
+    h('h3', {}, `Sortie terminée · ${rec.name}`, ' ', h('button', { class: 'link', onclick: () => { detailRide = rec; ctx.render(true); window.scrollTo(0, 0); } }, 'Détail ›')),
     rec.courseName ? h('p', { class: 'hint' }, rec.courseName) : null,
     h(
       'div',
@@ -191,7 +192,7 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
       h(
         'div',
         { class: 'hist' },
-        h('div', {}, h('b', {}, `${new Date(r.startedAt).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${r.name}`), h('span', { class: 'hint' }, ` · ${formatDuration(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W`)),
+        h('button', { class: 'hist-open', onclick: () => { detailRide = r; ctx.render(true); window.scrollTo(0, 0); } }, h('b', {}, `${new Date(r.startedAt).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${r.name}`), h('span', { class: 'hint' }, ` · ${formatDuration(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W${r.courseName ? ` · ${r.courseName}` : ''}`), h('span', { class: 'go' }, ' Détail ›')),
         sendLine(ctx, r),
       ),
     ),
@@ -201,6 +202,13 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
   );
 }
 let showAllRides = false;
+/** Sortie ouverte en détail (page Entraînement). */
+let detailRide: RideRecord | null = null;
+
+/** Ouvre le détail d'une sortie (depuis l'Accueil). */
+export function openRide(r: RideRecord): void {
+  detailRide = r;
+}
 
 async function importFile(ctx: SeanceCtx, file: File): Promise<void> {
   try {
@@ -512,7 +520,12 @@ function runner(ctx: SeanceCtx): HTMLElement {
 }
 
 export function seanceView(ctx: SeanceCtx): HTMLElement {
-  return ride.active ? runner(ctx) : chooser(ctx);
+  if (ride.active) return runner(ctx);
+  if (detailRide) {
+    const r = detailRide;
+    return rideDetail(r, () => { detailRide = null; ctx.render(true); }, sendLine(ctx, r));
+  }
+  return chooser(ctx);
 }
 
 // ------------------------------------------------------------------ réglages

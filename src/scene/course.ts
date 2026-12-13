@@ -74,6 +74,9 @@ export interface RealCourse extends RealCourseData {
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati';
 
+/** Accentuation du relief à l'affichage (voir `Course.vis`). */
+export const VISUAL_RELIEF = 1.7;
+
 export class Course {
   readonly n: number;
   /** Parcours réel (données IGN) ; absent pour la boucle inventée. */
@@ -93,6 +96,12 @@ export class Course {
   readonly minY: number;
   readonly maxY: number;
   readonly maxGrade: number;
+  /**
+   * Relief accentué à l'affichage (route, terrain, décor) : une pente réelle de 7 % se voit à peine
+   * à l'écran. La physique et la résistance du home trainer utilisent `grade` (pente réelle) ;
+   * l'altitude réelle est `alt(d)`, ou `y / vis`.
+   */
+  readonly vis = VISUAL_RELIEF;
 
   constructor(seed = 1, radius = 1750, maxGrade = 7, real?: RealCourse) {
     this.real = real;
@@ -164,10 +173,16 @@ export class Course {
       const dy = this.y[(i + 1) % this.n] - this.y[i];
       if (dy > 0) climb += dy;
     }
-    this.minY = minY;
-    this.maxY = maxY;
+    for (let i = 0; i < this.n; i++) this.y[i] *= this.vis;
+    this.minY = minY * this.vis;
+    this.maxY = maxY * this.vis;
     this.climb = climb;
     this.maxGrade = maxG;
+  }
+
+  /** Altitude réelle (m) à une distance donnée. */
+  alt(d: number): number {
+    return this.at(d).y / this.vis;
   }
 
   private smooth(half: number): void {
@@ -189,7 +204,7 @@ export class Course {
   /** Hauteur du relief naturel mise à la même échelle que la route (grille mesurée si parcours réel). */
   terrain(x: number, z: number): number {
     const r = this.real;
-    if (!r) return naturalHeight(x, z) * this.heightScale;
+    if (!r) return naturalHeight(x, z) * this.heightScale * this.vis;
     const g = r.relief;
     const gx = Math.min(g.nx - 1.001, Math.max(0, (x - g.x0) / g.maille));
     const gz = Math.min(g.nz - 1.001, Math.max(0, (z - g.z0) / g.maille));
@@ -200,7 +215,7 @@ export class Course {
     const H = r.heights;
     const a = H[j * g.nx + i] + (H[j * g.nx + i + 1] - H[j * g.nx + i]) * fx;
     const b = H[(j + 1) * g.nx + i] + (H[(j + 1) * g.nx + i + 1] - H[(j + 1) * g.nx + i]) * fx;
-    return g.base + (a + (b - a) * fz) / 10;
+    return (g.base + (a + (b - a) * fz) / 10) * this.vis;
   }
 
   /** Nature du sol (parcours réel : masque tiré de la photo aérienne). */

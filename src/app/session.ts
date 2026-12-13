@@ -43,7 +43,7 @@ class Session {
     this.distanceM += (motion.speedKmh / 3.6) * dt;
     this.workJ += live.powerW * dt;
     this.maxSpeedKmh = Math.max(this.maxSpeedKmh, motion.speedKmh);
-    const alt = course().at(motion.distance).y;
+    const alt = course().alt(motion.distance);
     if (this.lastAlt !== null && alt > this.lastAlt && alt - this.lastAlt < 20) this.climbM += alt - this.lastAlt;
     this.lastAlt = alt;
     this.emit();

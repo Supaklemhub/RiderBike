@@ -15,7 +15,7 @@ import { beep, say } from './speech';
 /** Altitude du cycliste sur le parcours (la boucle inventée est posée à 200 m). */
 function altitudeNow(): number {
   const c = course();
-  return c.at(motion.distance).y + (c.real ? 0 : 200);
+  return c.alt(motion.distance) + (c.real ? 0 : 200);
 }
 
 /** Un point par seconde roulée. */
@@ -31,6 +31,8 @@ export interface Sample {
   /** Distance cumulée (m) et altitude sur le parcours (m), depuis la 0.4.15. */
   d?: number;
   alt?: number;
+  /** Position sur la boucle du parcours (m), depuis la 0.5.9 : tracé de la sortie sur la carte. */
+  cp?: number;
 }
 
 export interface CurrentRide {
@@ -61,6 +63,8 @@ export interface RideRecord {
   samples: Sample[];
   /** Parcours roulé (monde 3D). */
   courseName?: string;
+  /** Identifiant du parcours (depuis la 0.5.9). */
+  courseId?: string;
   /** Activité créée sur Intervals.icu (envoi réussi). */
   intervalsId?: string;
 }
@@ -207,6 +211,7 @@ class Ride {
           tgt: session.mode === 'erg' ? session.ergTarget : 0,
           d: Math.round(session.distanceM * 10) / 10,
           alt: Math.round(altitudeNow() * 10) / 10,
+          cp: Math.round(motion.distance),
         });
       }
     }
@@ -348,6 +353,7 @@ export async function saveRecord(c: CurrentRide, completed: boolean): Promise<Ri
     distanceM: Math.round(c.distanceM),
     workoutName: c.workout?.name,
     courseName: course().name,
+    courseId: course().real?.id ?? 'collines',
     completed,
     samples: c.samples,
     ...summarize(c.samples),

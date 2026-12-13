@@ -6,7 +6,18 @@ import type { BleLink } from '../ble/link';
 import { heroLogo } from './brand';
 import { h } from './dom';
 
-const ICON: Record<string, string> = { 'Home trainer': '🚲', Cardio: '❤️', Cadence: '🔄', Télécommande: '🎮' };
+// Icônes au trait, dessinées pour RiderBike (couleur du thème via currentColor).
+const SVG = (body: string) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const ICON: Record<string, string> = {
+  // Vélo sur home trainer (roue arrière dans le support).
+  'Home trainer': SVG('<circle cx="8" cy="19" r="5"/><circle cx="24" cy="19" r="5"/><path d="M8 19l5-9h7l4 9M13 10l3 9h-8M18 7h4"/><path d="M4 28h9M8 24v4" opacity=".6"/>'),
+  // Cœur et tracé du pouls.
+  Cardio: SVG('<path d="M16 27S4 19.5 4 11.5A6 6 0 0 1 16 9a6 6 0 0 1 12 2.5C28 19.5 16 27 16 27z"/><path d="M8 16h4l2-3 3 6 2-3h5" stroke-width="1.6"/>'),
+  // Pédalier : plateau, manivelle et flèche de rotation.
+  Cadence: SVG('<circle cx="16" cy="16" r="5"/><path d="M16 16l6 7M20.5 25h4"/><path d="M27 12A12 12 0 0 0 7 8.5M5 20a12 12 0 0 0 3.5 4.7" /><path d="M7 4.5v4h4"/>'),
+  // Boîtier de commande au guidon (deux boutons + et −).
+  Télécommande: SVG('<rect x="6" y="9" width="20" height="14" rx="7"/><path d="M12 13v6M9 16h6M18 16h5"/><path d="M2 16h4M26 16h4" opacity=".6"/>'),
+};
 
 function stateText(l: BleLink): string {
   switch (l.state) {
@@ -23,12 +34,18 @@ function stateText(l: BleLink): string {
   }
 }
 
+function icon(svg: string | undefined): HTMLElement {
+  const el = h('div', { class: 'pr-icon' });
+  el.innerHTML = svg ?? '';
+  return el;
+}
+
 export function pairingScreen(links: BleLink[], reconnectAll: () => void, done: () => void): HTMLElement {
   const tiles = links.map((l) => {
     const status = h('span', { class: 'pr-state' });
     const btn = h('button', { class: 'btn', onclick: () => void l.choose().catch(() => undefined) });
     const dot = h('span', { class: 'dot' });
-    const tile = h('div', { class: 'pr-tile' }, h('div', { class: 'pr-icon' }, ICON[l.name] ?? '•'), h('div', { class: 'pr-txt' }, h('b', {}, l.name), h('div', { class: 'pr-line' }, dot, status)), btn);
+    const tile = h('div', { class: 'pr-tile' }, icon(ICON[l.name]), h('div', { class: 'pr-txt' }, h('b', {}, l.name), h('div', { class: 'pr-line' }, dot, status)), btn);
     const update = () => {
       status.textContent = stateText(l);
       dot.className = `dot ${l.state}`;

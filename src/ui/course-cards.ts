@@ -10,7 +10,17 @@ interface Trace {
   u: number[];
   v: number[];
   y: number[];
+  /** Fraction de la longueur parcourue à chaque point (0–1) et longueur totale (m). */
+  s: number[];
+  len: number;
   image?: HTMLImageElement;
+}
+
+function along(xs: number[], zs: number[]): { s: number[]; len: number } {
+  const acc = [0];
+  for (let i = 1; i < xs.length; i++) acc.push(acc[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+  const len = acc[acc.length - 1] + Math.hypot(xs[0] - xs[xs.length - 1], zs[0] - zs[zs.length - 1]);
+  return { s: acc.map((a) => a / len), len };
 }
 
 const R = 6378137;
@@ -35,7 +45,7 @@ function trace(id: string): Promise<Trace | null> {
         const c = new Course();
         const xs = Array.from(c.x);
         const zs = Array.from(c.z);
-        return { ...fit(xs, zs), y: Array.from(c.y) };
+        return { ...fit(xs, zs), y: Array.from(c.y), ...along(xs, zs) };
       }
       const base = `${import.meta.env.BASE_URL}parcours/${id}/`;
       const [d, image] = await Promise.all([
@@ -52,7 +62,7 @@ function trace(id: string): Promise<Trace | null> {
         u.push((lon - w) / (e - w));
         v.push((n - lat) / (n - s));
       });
-      return { u, v, y: d.route.y, image };
+      return { u, v, y: d.route.y, image, ...along(d.route.x, d.route.z) };
     } catch {
       return null;
     }
@@ -171,4 +181,98 @@ export function courseCards(current: string, choose: (id: string) => void, grid 
     }),
   );
   return row;
+}
+
+/** Point (u, v) du tracé à une fraction donnée de sa longueur. */
+function pointAt(t: Trace, f: number): [number, number] {
+  f = ((f % 1) + 1) % 1;
+  let lo = 0;
+  let hi = t.s.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (t.s[m] <= f) lo = m;
+    else hi = m;
+  }
+  const a = t.s[lo];
+  const b = hi > lo ? t.s[hi] : 1;
+  const k = b > a ? Math.min(1, Math.max(0, (f - a) / (b - a))) : 0;
+  return [t.u[lo] + (t.u[hi] - t.u[lo]) * k, t.v[lo] + (t.v[hi] - t.v[lo]) * k];
+}
+
+/**
+ * Carte d'une sortie : photo du parcours (ou prairie), tracé complet en pâle et partie roulée
+ * en couleur, départ et arrivée. `cps` : positions sur la boucle (m), une par seconde.
+ */
+export function rideMap(id: string, cps: number[], width: number, height: number): HTMLCanvasElement {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cv = h('canvas', { class: 'ride-map' }) as HTMLCanvasElement;
+  cv.width = Math.round(width * dpr);
+  cv.height = Math.round(height * dpr);
+  cv.style.width = '100%';
+  cv.style.aspectRatio = `${width} / ${height}`;
+  void trace(id).then((t) => {
+    const g = cv.getContext('2d');
+    if (!g || !t) return;
+    const W = cv.width;
+    const H = cv.height;
+    const u0 = Math.min(...t.u);
+    const u1 = Math.max(...t.u);
+    const v0 = Math.min(...t.v);
+    const v1 = Math.max(...t.v);
+    const sc = Math.min(W / ((u1 - u0) * 1.15 || 1), H / ((v1 - v0) * 1.15 || 1));
+    const ox = W / 2 - ((u0 + u1) / 2) * sc;
+    const oy = H / 2 - ((v0 + v1) / 2) * sc;
+    const px = (u: number) => ox + u * sc;
+    const py = (v: number) => oy + v * sc;
+    if (t.image) {
+      g.fillStyle = '#1d2620';
+      g.fillRect(0, 0, W, H);
+      g.drawImage(t.image, ox, oy, sc, sc);
+      g.fillStyle = 'rgba(8,8,12,.25)';
+      g.fillRect(0, 0, W, H);
+    } else {
+      const gr = g.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, '#3f6b3a');
+      gr.addColorStop(1, '#25452a');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+    }
+    g.lineJoin = g.lineCap = 'round';
+    // Tracé complet, pâle.
+    g.beginPath();
+    t.u.forEach((u, i) => (i ? g.lineTo(px(u), py(t.v[i])) : g.moveTo(px(u), py(t.v[i]))));
+    g.closePath();
+    g.lineWidth = 3 * dpr;
+    g.strokeStyle = 'rgba(255,255,255,.45)';
+    g.stroke();
+    if (!cps.length) return;
+    // Partie roulée.
+    for (const [w, c] of [[8, 'rgba(0,0,0,.5)'], [4.5, '#ffa477']] as const) {
+      g.beginPath();
+      let last = -1;
+      for (let i = 0; i < cps.length; i += 3) {
+        const f = cps[i] / t.len;
+        const [u, v] = pointAt(t, f);
+        if (last < 0 || Math.abs((f % 1) - last) > 0.3) g.moveTo(px(u), py(v));
+        else g.lineTo(px(u), py(v));
+        last = ((f % 1) + 1) % 1;
+      }
+      g.lineWidth = w * dpr;
+      g.strokeStyle = c;
+      g.stroke();
+    }
+    const dot = (f: number, col: string) => {
+      const [u, v] = pointAt(t, f);
+      g.beginPath();
+      g.arc(px(u), py(v), 7 * dpr, 0, Math.PI * 2);
+      g.fillStyle = col;
+      g.fill();
+      g.lineWidth = 2.5 * dpr;
+      g.strokeStyle = '#fff';
+      g.stroke();
+    };
+    dot(cps[0] / t.len, '#9fdcb0');
+    dot(cps[cps.length - 1] / t.len, '#f28b8b');
+  });
+  return cv;
 }

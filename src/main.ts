@@ -535,7 +535,7 @@ window.setInterval(() => {
     const zs: number[] = [];
     for (let k = 0; k < COURSE_POINTS; k++) {
       const i = Math.floor((k * c.n) / COURSE_POINTS);
-      alt.push(c.y[i]);
+      alt.push(c.y[i] / c.vis);
       xs.push(c.x[i]);
       zs.push(c.z[i]);
     }

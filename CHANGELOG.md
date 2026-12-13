@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.5.9 — 2026-12-13
+
+- Relief : montées et descentes 1,7 fois plus marquées à l'écran (la pente envoyée au home trainer, le dénivelé et l'altitude enregistrés restent réels). Caméra de poursuite presque à l'horizontale : on voit la route monter devant soi.
+- Effet de vitesse : caméra plus proche et plus basse quand on va vite, champ de vision qui s'élargit de 15 à 60 km/h.
+- Logo animé (démarrage, association, chargement) : roues qui tournent, jambes qui pédalent, traits de vitesse.
+- Association des capteurs : icônes dessinées à la place des émojis.
+- Accueil réorganisé : carte « Prêt à rouler ? » (parcours, profil, boutons Rouler / Entraînements / Changer de parcours) ; la séance du jour n'y figure plus qu'en une ligne (elle est proposée par la fenêtre et dans Entraînement).
+- Mes sorties : toucher une sortie ouvre son détail (carte du parcours effectué, chiffres, courbes puissance / cardio / cadence / vitesse / altitude).
+
 ## 0.5.8 — 2026-12-13
 
 - **Lancement comme Rouvy** : logo sur fond noir, puis page « Connectez vos capteurs » (home trainer, cardio, cadence, télécommande, avec leur état), « ↻ Reconnecter les capteurs mémorisés », puis **Continuer →** (mis en avant quand le home trainer est connecté) ou **Continuer sans capteurs**.

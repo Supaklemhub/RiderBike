@@ -8,6 +8,7 @@ import { COURSES, course, savedCourseId } from '../scene/course';
 import { BUILTIN } from '../workout/builtin';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
+import { openRide } from './seance';
 import { fmt, h } from './dom';
 
 export interface AccueilCtx {
@@ -185,58 +186,44 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   const fromCoach = !!today?.w && !declined;
   const asking = isToday && !answer && !!today?.w;
   const popup = asking && !askLater;
-  const label = !fromCoach ? 'suggestion' : isToday ? 'séance prévue aujourd’hui' : `prochaine séance · ${new Date(`${today!.p!.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })}`;
+  // --- en tête : plus de séance du jour ici (la fenêtre pose la question, la séance est dans
+  // Entraînement) ; on propose de rouler tout de suite sur le parcours choisi.
+  const cc = course();
+  const todayLine = isToday && today?.p
+    ? h(
+        'div',
+        { class: 'today-line' },
+        h('span', {}, answer === 'oui' ? '✓ ' : answer === 'non' ? '· ' : '● ', h('b', {}, today.p.name), answer === 'oui' ? ' · prévue aujourd’hui' : answer === 'non' ? ' · reportée' : ' · prévue aujourd’hui'),
+        answer === 'oui' && today.w
+          ? h('button', { class: 'link', onclick: () => ctx.showWorkout(today!.w!) }, 'Ouvrir ›')
+          : !answer
+            ? h('button', { class: 'link', onclick: () => { askLater = false; ctx.render(true); } }, 'Répondre ›')
+            : h('button', { class: 'link', onclick: () => { localStorage.removeItem(answerKey); askLater = false; ctx.render(true); } }, 'Finalement, je la fais ›'),
+      )
+    : null;
   const hero = h(
     'section',
-    { class: 'card hero' },
+    { class: 'card hero ready' },
     h(
       'div',
       { class: 'hero-top' },
       h(
         'div',
         {},
-        h('div', { class: 'eyebrow' }, `${date} · ${label}`),
-        h('h1', {}, declined ? 'Pas de séance aujourd’hui' : today?.p?.name ?? w?.name ?? 'Chargement de vos séances…'),
-        declined
-          ? h('span', { class: 'src muted-src' }, `« ${today!.p!.name} » reportée · envie de rouler quand même ?`)
-          : fromCoach
-            ? h('span', { class: 'src' }, '● Cycling Coach · via Intervals.icu')
-            : h('span', { class: 'src muted-src' }, hasKey ? (plannedErr ? `Intervals.icu : ${plannedErr}` : planned?.length === 0 ? 'Aucune séance prévue cette semaine' : 'Intervals.icu…') : 'Séance d’essai · reliez Intervals.icu dans Réglages'),
+        h('div', { class: 'eyebrow' }, date),
+        h('h1', {}, 'Prêt à rouler ?'),
+        h('span', { class: 'src muted-src' }, `${cc.name} · ${fmt(cc.length / 1000, 1)} km · ↑ ${Math.round(cc.climb)} m`),
       ),
-      h('div', { class: 'hero-route' }, h('div', { class: 'eyebrow' }, 'Parcours'), h('b', {}, course().name)),
     ),
-    w && !declined ? zoneBars(w, 70) : null,
-    w && !declined
-      ? h(
-          'div',
-          { class: 'facts' },
-          h('div', {}, h('b', {}, formatClock(totalDuration(w))), 'durée'),
-          h('div', {}, h('b', {}, String(Math.round(workoutTss(w)))), 'TSS'),
-          h('div', {}, h('b', {}, `${profile.ftp} W`), 'FTP'),
-        )
-      : null,
-    asking
-      ? h(
-          'div',
-          { class: 'btns' },
-          h('button', { class: 'btn big', onclick: () => answerWith('oui') }, 'Oui, je la fais'),
-          h('button', { class: 'btn ghost', onclick: () => answerWith('non') }, 'Pas aujourd’hui'),
-        )
-      : declined
-        ? h(
-            'div',
-            { class: 'btns' },
-            h('button', { class: 'btn big', onclick: () => ctx.go('parcours') }, 'Choisir un parcours'),
-            h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Une autre séance'),
-            h('button', { class: 'btn ghost', onclick: () => { localStorage.removeItem(answerKey); ctx.render(true); } }, 'Finalement, je la fais'),
-          )
-        : h(
-            'div',
-            { class: 'btns' },
-            h('button', { class: 'btn big', disabled: !w, onclick: () => w && ctx.startWorkout(w, true) }, `▶ Démarrer sur ${course().name}`),
-            h('button', { class: 'btn ghost', disabled: !w, onclick: () => w && ctx.showWorkout(w) }, 'Voir le détail'),
-            h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Autre séance'),
-          ),
+    courseProfile(THEME.butter),
+    h(
+      'div',
+      { class: 'btns' },
+      h('button', { class: 'btn big', onclick: () => ctx.startFree() }, `▶ Rouler sur ${cc.name}`),
+      h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Entraînements'),
+      h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer de parcours'),
+    ),
+    todayLine,
   );
 
   // --- parcours
@@ -345,7 +332,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
           { class: 'day-rides' },
           h('div', { class: 'eyebrow' }, pickedDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })),
           picked.length
-            ? h('div', {}, ...picked.map((r) => h('button', { class: 'day-ride', onclick: () => ctx.go('seance') }, h('b', {}, r.name), h('span', {}, `${new Date(r.startedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${formatClock(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W${r.courseName ? ` · ${r.courseName}` : ''}${r.intervalsId ? ' · ✓ Intervals.icu' : ''}`))))
+            ? h('div', {}, ...picked.map((r) => h('button', { class: 'day-ride', onclick: () => { openRide(r); ctx.go('seance'); } }, h('b', {}, r.name), h('span', {}, `${new Date(r.startedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${formatClock(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W${r.courseName ? ` · ${r.courseName}` : ''}${r.intervalsId ? ' · ✓ Intervals.icu' : ''}`))))
             : h('p', { class: 'hint' }, 'Pas de sortie ce jour-là.'),
         )
       : null,
