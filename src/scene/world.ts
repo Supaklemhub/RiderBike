@@ -44,6 +44,52 @@ const LANE = 1.5;
 
 // ------------------------------------------------------------------ textures
 
+/**
+ * Texture découpée (alphaTest) sans liseré noir : le canvas garde ses pixels transparents en
+ * noir, que les mipmaps mélangent aux brins et feuilles (carrés sombres au loin, surtout sur
+ * l'iPad). On recopie les pixels dans une DataTexture en donnant aux pixels transparents la
+ * couleur moyenne du dessin.
+ */
+function cutoutTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  draw(ctx, size);
+  const src = ctx.getImageData(0, 0, size, size).data;
+  let r = 0, g = 0, b = 0, w = 0;
+  for (let i = 0; i < src.length; i += 4) {
+    const a = src[i + 3];
+    r += src[i] * a;
+    g += src[i + 1] * a;
+    b += src[i + 2] * a;
+    w += a;
+  }
+  w = Math.max(1, w);
+  const data = new Uint8Array(src.length);
+  // Lignes inversées : même sens que CanvasTexture (flipY).
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const o = ((size - 1 - y) * size + x) * 4;
+      const a = src[i + 3];
+      const k = a / 255;
+      data[o] = Math.round(src[i] * k + (r / w) * (1 - k));
+      data[o + 1] = Math.round(src[i + 1] * k + (g / w) * (1 - k));
+      data[o + 2] = Math.round(src[i + 2] * k + (b / w) * (1 - k));
+      data[o + 3] = a;
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
 function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -167,9 +213,9 @@ function dirtEdgeTexture(): THREE.CanvasTexture {
  * Bouquet de feuilles sur fond transparent : des centaines de petites feuilles (ellipses)
  * groupées dans un disque aux bords irréguliers. Teinte donnée par les couleurs des sommets.
  */
-function leafTexture(): THREE.CanvasTexture {
+function leafTexture(): THREE.Texture {
   const rnd = mulberry32(29);
-  const t = canvasTexture(256, (ctx, s) => {
+  const t = cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
     for (let k = 0; k < 900; k++) {
       // Plus dense au centre ; quelques feuilles débordent pour un contour découpé.
@@ -228,17 +274,19 @@ function asphaltTexture(): THREE.CanvasTexture {
 
 
 /** Touffe d'herbe (et fleurs) : brins dessinés sur fond transparent. */
-function grassTexture(flowers: boolean): THREE.CanvasTexture {
+function grassTexture(flowers: boolean): THREE.Texture {
   const rnd = mulberry32(flowers ? 23 : 17);
-  const t = canvasTexture(128, (ctx, s) => {
+  // 256 px (au lieu de 128) : les brins ne deviennent plus des pavés de près.
+  const t = cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
-    for (let i = 0; i < 70; i++) {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 110; i++) {
       const x = s * (0.08 + rnd() * 0.84);
       const h = s * (0.35 + rnd() * 0.6);
       const lean = (rnd() - 0.5) * s * 0.35;
-      const g = 120 + rnd() * 90;
+      const g = 140 + rnd() * 90;
       ctx.strokeStyle = `rgb(${g * 0.75},${g},${g * 0.55})`;
-      ctx.lineWidth = 1.5 + rnd() * 2;
+      ctx.lineWidth = 2.5 + rnd() * 3;
       ctx.beginPath();
       ctx.moveTo(x, s);
       ctx.quadraticCurveTo(x + lean * 0.3, s - h * 0.6, x + lean, s - h);
@@ -249,12 +297,11 @@ function grassTexture(flowers: boolean): THREE.CanvasTexture {
       for (let i = 0; i < 14; i++) {
         ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
         ctx.beginPath();
-        ctx.arc(s * (0.1 + rnd() * 0.8), s * (0.15 + rnd() * 0.45), 3 + rnd() * 3, 0, Math.PI * 2);
+        ctx.arc(s * (0.1 + rnd() * 0.8), s * (0.15 + rnd() * 0.45), 6 + rnd() * 6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   });
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
 
@@ -2109,13 +2156,13 @@ export class World {
       wantPos = new THREE.Vector3(far.x + rx * this.uLane, far.y + 11, far.z + rz * this.uLane);
       wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, ahead.y, ahead.z + rz * this.uLane);
     } else {
-      // Regard presque à l'horizontale (il ne suit qu'un quart de la pente) et caméra posée sur la
+      // Regard presque à l'horizontale (il ne suit qu'un dixième de la pente) et caméra posée sur la
       // route derrière : en montée la route se dresse devant, en descente elle plonge.
       // Plus on va vite, plus la caméra se rapproche et s'abaisse (effet de vitesse).
       const fast = Math.min(1, Math.max(0, (st.speedKmh - 25) / 35));
       const b2 = c.at(dist - 5.5 + fast * 1.2);
       wantPos = new THREE.Vector3(b2.x + rx * (this.uLane - 0.3), Math.max(b2.y, this.pt.y - 1.2) + 2.0 - fast * 0.45, b2.z + rz * (this.uLane - 0.3));
-      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, this.pt.y + (ahead.y - this.pt.y) * 0.25 + 1.0, ahead.z + rz * this.uLane);
+      wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, this.pt.y + (ahead.y - this.pt.y) * 0.1 + 1.0, ahead.z + rz * this.uLane);
     }
     // Jamais sous le terrain (talus, vue de côté).
     wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.8);

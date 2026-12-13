@@ -75,7 +75,7 @@ export interface RealCourse extends RealCourseData {
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati';
 
 /** Accentuation du relief à l'affichage (voir `Course.vis`). */
-export const VISUAL_RELIEF = 1.7;
+export const VISUAL_RELIEF = 2.1;
 
 export class Course {
   readonly n: number;

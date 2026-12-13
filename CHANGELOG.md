@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.5.14 — 2026-12-13
+
+- Touffes d'herbe : plus de carrés sombres et pixelisés autour de la route (les « objets flottants » des captures du Ventoux). Les bords transparents de la texture viraient au noir dans les mipmaps ; texture refaite en 256 px avec des bords de la couleur des brins. Même correction pour les feuilles des arbres.
+- Pente plus visible : relief affiché ×2,1 (au lieu de ×1,7) et caméra de poursuite qui regarde presque à l'horizontale (un dixième de la pente au lieu d'un quart) : à 8 %, la route se dresse nettement devant. La résistance du home trainer ne change pas.
+
 ## 0.5.13 — 2026-12-13
 
 - Démo : bouton vert « ● Démo active » quand le simulateur tourne ; dans le monde 3D, bandeau « DÉMO · non enregistrée » avec un curseur pour se placer n'importe où sur le parcours (vérifier le décor). Une sortie en Démo n'est jamais enregistrée ni envoyée.
