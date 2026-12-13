@@ -40,3 +40,23 @@ describe('aspiration', () => {
     expect(draftGradeRelief(1, 10, 85)).toBeLessThan(0.1);
   });
 });
+
+describe('partenaires', () => {
+  it('partent avec l’utilisateur, allure ±10 %, et restent groupés', () => {
+    const L = 20000;
+    const bots = initialBots(2, 1000, L, { count: 3, pace: 0.7 });
+    expect(bots.length).toBe(5);
+    const mates = bots.filter((b) => b.mate);
+    expect(mates.map((b) => b.share)).toEqual([0.7, 0.63, 0.77].map((x) => expect.closeTo(x, 5)));
+    for (const m of mates) expect(Math.abs(gap(1000, m.distance, L))).toBeLessThan(10);
+    // L'utilisateur roule à 24 km/h ; le partenaire fort (77 % de 250 W) ne s'échappe pas.
+    const user = { distance: 1000, lane: 1.5 };
+    const strong = mates[2];
+    for (let i = 0; i < 6000; i++) {
+      user.distance = (user.distance + (24 / 3.6) * 0.1) % L;
+      stepBot(strong, [strong, user], 0, 250, i * 0.1, 0.1, L, user);
+    }
+    expect(gap(user.distance, strong.distance, L)).toBeLessThan(200);
+    expect(gap(user.distance, strong.distance, L)).toBeGreaterThan(0);
+  });
+});

@@ -19,6 +19,15 @@ export interface BotState {
   /** Décalage latéral courant (m, + à droite). */
   lane: number;
   phase: number;
+  /** Partenaire : part avec l'utilisateur et l'attend ou revient sur lui. */
+  mate?: boolean;
+}
+
+/** Réglage des partenaires choisis avant de rouler. */
+export interface PartnerSetup {
+  count: number;
+  /** Allure moyenne, part de la FTP de l'utilisateur. */
+  pace: number;
 }
 
 const NAMES = ['Lucas', 'Emma', 'Hugo', 'Chloé', 'Léo', 'Inès', 'Nathan', 'Manon'];
@@ -34,11 +43,28 @@ const LOOKS: RiderLook[] = [
 ];
 
 /** Positions et allures de départ : derrière et devant l'utilisateur, des plus lents aux plus forts. */
-export function initialBots(count: number, start: number, length: number): BotState[] {
+export function initialBots(count: number, start: number, length: number, partners?: PartnerSetup): BotState[] {
   const offsets = [-120, 60, 180, -40, 420, 900, -300, 1500];
   const shares = [0.95, 0.62, 0.78, 0.7, 0.88, 0.75, 1.02, 0.82];
   const out: BotState[] = [];
-  for (let k = 0; k < count; k++) {
+  // Partenaires : à côté de l'utilisateur au départ, allure choisie ±10 % (un plus lent, un plus fort).
+  const pm = [1, 0.9, 1.1];
+  const po = [-4, 4, -9];
+  const np = Math.min(3, partners?.count ?? 0);
+  for (let k = 0; k < np; k++) {
+    out.push({
+      name: NAMES[k],
+      share: partners!.pace * pm[k],
+      massKg: 70 + k * 4,
+      distance: (((start + po[k]) % length) + length) % length,
+      speedKmh: 0,
+      cadence: 86,
+      lane: k === 1 ? 0.6 : 1.5,
+      phase: k * 2.3 + 0.5,
+      mate: true,
+    });
+  }
+  for (let k = np; k < count + np; k++) {
     out.push({
       name: NAMES[k % NAMES.length],
       share: shares[k % shares.length],
@@ -76,9 +102,17 @@ export function draftFactor(gapM: number, dLane: number): number {
  * Un pas de simulation : puissance (part de FTP, variations de ±8 % sur ~40 s, un peu plus en côte),
  * vitesse avec inertie, voie : à droite, se décale à gauche pour doubler un cycliste proche.
  */
-export function stepBot(b: BotState, all: { distance: number; lane: number }[], grade: number, ftp: number, t: number, dt: number, length: number): void {
+export function stepBot(b: BotState, all: { distance: number; lane: number }[], grade: number, ftp: number, t: number, dt: number, length: number, user?: { distance: number }): void {
   const climb = Math.max(0, Math.min(1, grade / 6));
-  const watts = ftp * b.share * (1 + 0.08 * Math.sin(t / 41 + b.phase) + 0.04 * Math.sin(t / 13 + b.phase * 2) + 0.08 * climb);
+  // Partenaire : roule ensemble. Au-delà de 25 m devant, il lève le pied (jusqu’à −70 %) ;
+  // au-delà de 25 m derrière, il appuie pour revenir (jusqu'à +30 %).
+  let together = 1;
+  if (b.mate && user) {
+    const g = gap(user.distance, b.distance, length);
+    const over = Math.abs(g) > 25 ? Math.min(1, (Math.abs(g) - 25) / 80) : 0;
+    together = g > 0 ? 1 - 0.7 * over : 1 + 0.3 * over;
+  }
+  const watts = ftp * b.share * together * (1 + 0.08 * Math.sin(t / 41 + b.phase) + 0.04 * Math.sin(t / 13 + b.phase * 2) + 0.08 * climb);
   const target = speedFromPower(watts, grade, b.massKg);
   b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 5);
   b.distance = (b.distance + (b.speedKmh / 3.6) * dt) % length;
@@ -132,12 +166,13 @@ export class Bots {
     scene: THREE.Scene,
     count: number,
     start: number,
+    partners?: PartnerSetup,
   ) {
-    this.states = initialBots(count, start, c.length);
+    this.states = initialBots(count, start, c.length, partners);
     this.states.forEach((b, k) => {
       const look = LOOKS[k % LOOKS.length];
       const r = new Rider({ ...DEFAULT_COLORS, jersey: new THREE.Color(look.jersey).getHex(), frame: [0x1a1c21, 0xe8e8e8, 0xb3121b, 0x14325c][k % 4] }, look);
-      r.group.add(nameSprite(b.name, look.jersey));
+      r.group.add(nameSprite(b.mate ? `${b.name} ★` : b.name, look.jersey));
       scene.add(r.group);
       this.riders.push(r);
       this.leans.push(0);
@@ -172,7 +207,7 @@ export class Bots {
     const c = this.c;
     const all = [...this.states, user];
     this.states.forEach((b, k) => {
-      stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length);
+      stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length, user);
       const r = this.riders[k];
       c.at(b.distance, this.pt);
       const rx = -this.pt.dz;

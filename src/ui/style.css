@@ -258,6 +258,8 @@ button { font: inherit; color: inherit; }
 @keyframes meteo-fx { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 .warn-text { color: var(--warn); }
 .grid.metrics { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin: 10px 0; }
+.setup-row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+.setup-row .field { margin: 0; }
 .hist { padding: 10px 0; border-top: 1px solid var(--line); }
 .hist .row { margin-top: 6px; flex-wrap: wrap; }
 

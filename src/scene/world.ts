@@ -13,7 +13,7 @@ import { Sounds } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
-import { Bots } from './bots';
+import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { log } from '../ble/log';
 
@@ -1227,7 +1227,7 @@ export class World {
       }
       if (c.real.buildings?.length) {
         await step(37, 'Bâtiments');
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d < ROAD_WIDTH / 2 + 1.5);
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1);
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
           mesh.receiveShadow = true;
@@ -1704,7 +1704,8 @@ export class World {
     this.scene.add(this.rider.group);
     this.scene.add(this.spray.points);
     // Cyclistes IA sur la route.
-    if (this.botCount > 0) this.bots = new Bots(c, this.scene, Math.min(this.botCount, q.name === 'basse' ? 3 : 8), this.state().distance);
+    const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
+    if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
 
     this.setAmbiance(this.ambiance);
     await step(90, 'Compilation des shaders');
@@ -1941,6 +1942,8 @@ export class World {
   draft = 0;
   /** Nombre de cyclistes IA (réglé avant `build`). */
   botCount = 6;
+  /** Partenaires choisis avant de rouler (0 à 3). */
+  partners: PartnerSetup = { count: 0, pace: 0.7 };
   bots: Bots | null = null;
   private water: Water | null = null;
   private buildingMeshes: THREE.Mesh[] = [];

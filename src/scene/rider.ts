@@ -153,7 +153,7 @@ export class Rider {
   private standT = { on: false, until: 0, next: 6, t: 0 };
   /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
   get rock(): number {
-    return Math.cos(this.angle) * 0.13 * this.stand;
+    return Math.cos(this.angle) * 0.15 * this.stand;
   }
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;
@@ -543,11 +543,11 @@ export class Rider {
       leg.shoe.position.copy(pedal).add(P(0, 0.035, 0));
       leg.shoe.rotation.set(pitch, 0, 0);
     }
-    // Danseuse : dans les côtes (> 6 %), par périodes de 6 à 18 s, plus souvent quand ça monte fort.
+    // Danseuse : dans les côtes (> 5 %), par périodes de 6 à 18 s, plus souvent quand ça monte fort.
     {
       const s = this.standT;
       s.t += dt;
-      const climbing = this.grade > 6 && cadenceRpm > 35 && this.stop === 0;
+      const climbing = this.grade > 5 && cadenceRpm > 35 && this.stop === 0;
       if (s.on && (s.t > s.until || !climbing)) {
         s.on = false;
         s.next = s.t + Math.max(8, 50 - this.grade * 3) * (0.6 + Math.random() * 0.8);

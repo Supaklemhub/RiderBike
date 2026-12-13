@@ -4,6 +4,9 @@
 import { live } from '../app/live';
 import { profile, updateProfile } from '../app/profile';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
+import { loadPartners, PACES, savePartners } from '../app/partners';
+import { COURSES, savedCourseId } from '../scene/course';
+import type { PartnerSetup } from '../scene/bots';
 import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
 import { say, unlockAudio } from '../app/speech';
@@ -24,6 +27,8 @@ export interface SeanceCtx {
   changeIntensity: (d: number) => void;
   /** Ouvre le monde 3D. */
   openWorld: () => void;
+  /** Change de parcours (décor du monde 3D). */
+  chooseCourse: (id: string) => void;
 }
 
 // ------------------------------------------------------------------ état de l'écran
@@ -279,6 +284,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
+    rideSetup(ctx),
     selected ? workoutPreview(ctx, selected) : null,
     h(
       'div',
@@ -318,6 +324,33 @@ function chooser(ctx: SeanceCtx): HTMLElement {
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => startRide(ctx, null, true) }, 'Balade libre dans le monde 3D'), h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Sortie libre (écran simple)')),
       ),
     ),
+  );
+}
+
+/** Avant de rouler : décor (parcours) et partenaires virtuels, mémorisés pour les prochaines sorties. */
+function rideSetup(ctx: SeanceCtx): HTMLElement {
+  const p = loadPartners();
+  const cur = savedCourseId();
+  const set = (q: Partial<PartnerSetup>) => { savePartners({ ...p, ...q }); ctx.render(true); };
+  return h(
+    'div',
+    { class: 'card setup' },
+    h('h3', {}, 'Avant de rouler'),
+    h(
+      'div',
+      { class: 'setup-row' },
+      h('label', { class: 'field' }, h('span', {}, 'Parcours'),
+        h('select', { class: 'text', onchange: (e: Event) => { ctx.chooseCourse((e.target as HTMLSelectElement).value); } },
+          ...COURSES.map((c) => h('option', { value: c.id, selected: c.id === cur }, `${c.nom} · ${c.meta}`)))),
+      h('div', { class: 'field' }, h('span', {}, 'Partenaires'),
+        h('div', { class: 'row' }, ...[0, 1, 2, 3].map((n) => h('button', { class: `chip ${p.count === n ? 'on' : ''}`, onclick: () => set({ count: n }) }, n ? String(n) : 'Aucun')))),
+      p.count
+        ? h('label', { class: 'field' }, h('span', {}, 'Leur allure'),
+          h('select', { class: 'text', onchange: (e: Event) => set({ pace: Number((e.target as HTMLSelectElement).value) }) },
+            ...PACES.map((x) => h('option', { value: String(x.share), selected: Math.abs(x.share - p.pace) < 0.01 }, x.label))))
+        : null,
+    ),
+    p.count ? h('p', { class: 'hint' }, `${p.count === 1 ? 'Un partenaire part' : `${p.count} partenaires partent`} avec vous (${Math.round(p.pace * profile.ftp)} W environ${p.count > 1 ? ', ±10 % chacun' : ''}). Ils vous attendent ou reviennent sur vous ; restez dans leur roue pour l’aspiration.`) : null,
   );
 }
 

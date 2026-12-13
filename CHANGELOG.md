@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.4.16 — 2026-12-13
+
+- Avant de rouler (onglet Séance) : choix du parcours (décor) pour une sortie libre comme pour une séance, et des partenaires virtuels : aucun, 1, 2 ou 3, qui partent avec vous à l'allure choisie (de 60 à 100 % de votre FTP, ±10 % entre eux). Ils vous attendent quand ils sont devant et reviennent sur vous quand ils sont derrière : on roule ensemble et on profite de l'aspiration. Marqués ★ sur la route.
+- Danseuse : le cycliste se lève vraiment (bassin devant le bec de selle et bien au-dessus, qui redescend à chaque coup de pédale), le vélo se balance davantage ; dès 5 % de pente.
+- Bâtiments : un bâtiment dont un mur touche la chaussée n'est plus construit (la caméra se retrouvait dans un mur gris).
+
 ## 0.4.15 — 2026-12-13
 
 - Envoi des sorties vers Intervals.icu : en fin de sortie, RiderBike fabrique un fichier .fit (un point par seconde : puissance, cadence, fréquence cardiaque, vitesse, distance, altitude ; sport vélo, sortie virtuelle) et l'envoie avec la clé déjà saisie. Cycling Coach la récupère ensuite comme une sortie Rouvy.

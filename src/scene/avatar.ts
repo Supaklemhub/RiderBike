@@ -147,6 +147,9 @@ const smoothstep = (t: number) => t * t * (3 - 2 * t);
 /** Cycliste MakeHuman animé par ses os. */
 const FOOT_SCALE = 0.64;
 
+/** Danseuse : avancée du bassin (m), qui passe devant le bec de selle. */
+const STAND_FWD = 0.3;
+
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
   /** Point d'attache du casque et des lunettes (suit la tête). */
@@ -642,7 +645,7 @@ export class Avatar {
     const mid = hipL.clone().add(hipR).multiplyScalar(0.5).sub(this.restHead[root]).applyQuaternion(this.wq[root]);
     // Danseuse : bassin au-dessus du pédalier, un peu plus haut ; il balance à l'opposé du vélo.
     const st = smoothstep(Math.min(1, this.act.stand));
-    this.wp[root].copy(this.bike.hip).sub(mid).add(V(-sway * 0.25 * st, 0.05 * st, 0.21 * st));
+    this.wp[root].copy(this.bike.hip).sub(mid).add(V(-sway * 0.25 * st, this.standLift * st, STAND_FWD * st));
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
     const lean = this.lean + extraLean;
     spine.forEach((s, k) => this.setWorld(this.n(s), rotX(tilt + ((lean - tilt) * (k + 1)) / spine.length)));
@@ -660,6 +663,33 @@ export class Avatar {
   }
 
   private q = new THREE.Quaternion();
+  /** Danseuse : hauteur du bassin au-dessus de la selle (m), selon la pédale la plus basse. */
+  private standLift = 0.16;
+
+  /**
+   * En danseuse, le bassin se lève bien au-dessus de la selle (≈ 16 cm) et s'avance au-dessus du
+   * pédalier ; il redescend un peu à chaque coup de pédale pour que la jambe d'appui, presque
+   * tendue, touche encore la pédale du bas.
+   */
+  private liftFor(angle: number): number {
+    const b = this.bike;
+    const reach = (this.thigh + this.shin) * 0.97;
+    let lift = 0.16;
+    for (const s of [1, -1]) {
+      const a = angle + (s > 0 ? 0 : Math.PI);
+      const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(0.26) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(0.26) * this.footLen);
+      const hip = b.hip.clone().add(V(0, lift, STAND_FWD));
+      const d = hip.distanceTo(ankle);
+      if (d > reach) {
+        // Descend le bassin juste ce qu'il faut (le long de la verticale).
+        const dx = hip.x - ankle.x;
+        const dz = hip.z - ankle.z;
+        const dyMax = Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
+        lift = Math.min(lift, ankle.y + dyMax - b.hip.y);
+      }
+    }
+    return Math.max(0.04, lift);
+  }
 
   /**
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
@@ -686,6 +716,7 @@ export class Avatar {
     const dp = this.drinkPhase(this.act.drink);
     // En danseuse, le buste compense le roulis du vélo (il reste presque vertical).
     const stand = smoothstep(Math.min(1, this.act.stand));
+    if (stand > 0) this.standLift = this.liftFor(angle);
     this.solveTorso(Math.sin(angle) * 0.008 - Math.cos(angle) * 0.11 * stand - dp.reach * 0.1, dp.reach * 0.16 - 0.12 * stand);
     const head = this.n('head');
     this.mouth

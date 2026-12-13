@@ -270,7 +270,20 @@ const VILLAGE_ROOFS = [0xa8482e, 0xb85a36, 0x8f3d29, 0x9c4a30, 0x5a5f66];
  * 3,4 m et un étage par 3,1 m), toit plat en ville, toit à deux pans pour les maisons simples
  * hors ville. Regroupés par cases de 260 m (seules les cases visibles sont dessinées).
  */
-export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, avoid: (x: number, z: number) => boolean): BuildingSet {
+/** Un coin ou un point des murs (tous les 2 m) sur la chaussée : bâtiment écarté (sinon mur en travers de la route). */
+function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean): boolean {
+  const np = p.length / 2;
+  for (let k = 0; k < np; k++) {
+    const j = (k + 1) % np;
+    const ax = p[k * 2], az = p[k * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+    for (let t = 0; t < steps; t++) if (onRoad(ax + ((bx - ax) * t) / steps, az + ((bz - az) * t) / steps)) return true;
+  }
+  return false;
+}
+
+export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number): BuildingSet {
+  const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
   type Acc = { wp: number[]; wu: number[]; wc: number[]; rp: number[]; rc: number[] };
@@ -294,7 +307,11 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     mx /= np;
     mz /= np;
     if (Math.abs(area) < 8) continue;
-    if (avoid(mx, mz)) continue;
+    // Contour vérifié seulement si le bâtiment est assez près de la route pour la toucher.
+    let rad = 0;
+    for (let k = 0; k < np; k++) rad = Math.max(rad, Math.hypot(p[k * 2] - mx, p[k * 2 + 1] - mz));
+    const dc = roadDist(mx, mz);
+    if (dc < margin || (dc - rad < margin && touchesRoad(p, avoid))) continue;
     // Sens des sommets : normales des murs vers l'extérieur.
     const ccw = area < 0;
     let base = groundAt(mx, mz);

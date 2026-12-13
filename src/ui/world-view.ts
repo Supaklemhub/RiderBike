@@ -14,6 +14,7 @@ import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_LABEL } from '../scene/weather';
+import { loadPartners } from '../app/partners';
 
 import { heroLogo, progressRing, wordmark } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
@@ -391,6 +392,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   world = wd;
   wd.ambiance = amb;
   wd.weather = plan;
+  wd.partners = loadPartners();
   wd.onWeather = (a) => {
     log(`Météo : ${WEATHER_LABEL[a]}`);
     el.meteo.textContent = WEATHER_LABEL[a];

@@ -449,7 +449,7 @@ function render(now = false): void {
   content.replaceChildren(view);
 }
 
-const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene') };
+const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), chooseCourse: (id) => { void selectCourse(id); } };
 const accueilCtx: AccueilCtx = {
   render,
   startWorkout: (w, inWorld) => {
