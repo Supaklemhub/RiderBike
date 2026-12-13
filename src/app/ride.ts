@@ -8,7 +8,15 @@ import { KIND_LABEL, isLastRep, positionAt, stepStart, totalDuration, type Posit
 import { live } from './live';
 import { profile } from './profile';
 import { session } from './session';
+import { motion } from './motion';
+import { course } from '../scene/course';
 import { beep, say } from './speech';
+
+/** Altitude du cycliste sur le parcours (la boucle inventée est posée à 200 m). */
+function altitudeNow(): number {
+  const c = course();
+  return c.at(motion.distance).y + (c.real ? 0 : 200);
+}
 
 /** Un point par seconde roulée. */
 export interface Sample {
@@ -20,6 +28,9 @@ export interface Sample {
   v: number;
   /** Puissance visée (0 hors ERG). */
   tgt: number;
+  /** Distance cumulée (m) et altitude sur le parcours (m), depuis la 0.4.15. */
+  d?: number;
+  alt?: number;
 }
 
 export interface CurrentRide {
@@ -48,6 +59,10 @@ export interface RideRecord {
   workoutName?: string;
   completed: boolean;
   samples: Sample[];
+  /** Parcours roulé (monde 3D). */
+  courseName?: string;
+  /** Activité créée sur Intervals.icu (envoi réussi). */
+  intervalsId?: string;
 }
 
 export function spokenDuration(sec: number): string {
@@ -190,6 +205,8 @@ class Ride {
           hr: live.heartRate || 0,
           v: Math.round(live.speedKmh * 10) / 10,
           tgt: session.mode === 'erg' ? session.ergTarget : 0,
+          d: Math.round(session.distanceM * 10) / 10,
+          alt: Math.round(altitudeNow() * 10) / 10,
         });
       }
     }
@@ -330,6 +347,7 @@ export async function saveRecord(c: CurrentRide, completed: boolean): Promise<Ri
     durationS: Math.round(c.elapsedS),
     distanceM: Math.round(c.distanceM),
     workoutName: c.workout?.name,
+    courseName: course().name,
     completed,
     samples: c.samples,
     ...summarize(c.samples),

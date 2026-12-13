@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.4.15 — 2026-12-13
+
+- Envoi des sorties vers Intervals.icu : en fin de sortie, RiderBike fabrique un fichier .fit (un point par seconde : puissance, cadence, fréquence cardiaque, vitesse, distance, altitude ; sport vélo, sortie virtuelle) et l'envoie avec la clé déjà saisie. Cycling Coach la récupère ensuite comme une sortie Rouvy.
+- Bilan de fin de sortie : durée, distance, charge (TSS), puissance normalisée et moyenne, intensité (IF), FC moyenne et max, dénivelé, travail, cadence, puissance max.
+- Historique (Réglages) : les 10 dernières sorties, avec « Envoyer » / « Réessayer » si l'envoi n'a pas pu se faire, et « Fichier .fit » (partage ou téléchargement).
+
 ## 0.4.14 — 2026-12-13
 
 - Météo et heure automatiques : à chaque sortie, le départ est tiré au sort (beau temps, soir, nuit ou pluie), puis le temps change en route toutes les 10 à 25 minutes environ (la pluie arrive ou repart, le soir tombe, puis la nuit). Les changements se font en douceur (environ 40 s) et sont annoncés à l'écran. Le bouton ☀️ disparaît.

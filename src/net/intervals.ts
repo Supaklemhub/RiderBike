@@ -102,3 +102,37 @@ export async function loadPlanned(p: PlannedWorkout): Promise<Workout> {
   log(`Intervals.icu : séance « ${p.name} » chargée (texte, ${w.steps.length} blocs)`);
   return { ...w, source: 'Intervals.icu' };
 }
+
+/**
+ * Envoie une sortie (.fit) sur Intervals.icu ; renvoie l'identifiant de l'activité créée.
+ * external_id évite les doublons si la même sortie est renvoyée.
+ */
+export async function uploadActivity(fit: Uint8Array, name: string, externalId: string): Promise<string> {
+  const s = loadIntervals();
+  if (!s.apiKey) throw new Error('Clé API Intervals.icu absente (Réglages)');
+  const form = new FormData();
+  form.append('file', new Blob([fit as BlobPart], { type: 'application/octet-stream' }), `${externalId}.fit`);
+  const q = `name=${encodeURIComponent(name)}&external_id=${encodeURIComponent(externalId)}`;
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/athlete/${encodeURIComponent(s.athleteId)}/activities?${q}`, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${btoa(`API_KEY:${s.apiKey}`)}` },
+      body: form,
+    });
+  } catch (e) {
+    throw new Error(`Intervals.icu injoignable (${(e as Error).message || 'erreur réseau'})`);
+  }
+  if (res.status === 401 || res.status === 403) throw new Error('Intervals.icu refuse la clé API (vérifiez-la dans Réglages)');
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Intervals.icu : erreur ${res.status}${text ? ` (${text.slice(0, 120)})` : ''}`);
+  let id = '';
+  try {
+    const j = JSON.parse(text) as { id?: string | number; activities?: { id?: string | number }[] };
+    id = String(j.id ?? j.activities?.[0]?.id ?? '');
+  } catch {
+    /* réponse sans JSON */
+  }
+  log(`Intervals.icu : sortie envoyée${id ? ` (activité ${id})` : ''}`);
+  return id || 'ok';
+}

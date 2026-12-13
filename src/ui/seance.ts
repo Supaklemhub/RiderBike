@@ -3,7 +3,8 @@
 
 import { live } from '../app/live';
 import { profile, updateProfile } from '../app/profile';
-import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide } from '../app/ride';
+import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
+import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
 import { say, unlockAudio } from '../app/speech';
 import { log } from '../ble/log';
@@ -57,6 +58,7 @@ export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): v
   void enableWakeLock();
   confirmEnd = false;
   lastSummary = '';
+  lastRide = null;
   ride.start(w);
   if (inWorld) ctx.openWorld();
   ctx.render(true);
@@ -66,12 +68,96 @@ export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
   const rec = await ride.finish(save);
   confirmEnd = false;
   selected = null;
-  lastSummary = rec
-    ? `Sortie enregistrée : ${rec.name} · ${formatDuration(rec.durationS)} · ${fmt(rec.distanceM / 1000, 1)} km · ${rec.avgPower} W moyens · ${rec.kJ} kJ${rec.avgHr ? ` · ${rec.avgHr} bpm` : ''}`
-    : save
-      ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.'
-      : 'Sortie abandonnée.';
+  lastRide = rec;
+  lastSummary = rec ? '' : save ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.' : 'Sortie abandonnée.';
+  ridesList = null;
   ctx.render(true);
+  // Envoi automatique vers Intervals.icu (Cycling Coach la récupère ensuite).
+  if (rec && intervalsReady()) await send(ctx, rec);
+}
+
+let lastRide: RideRecord | null = null;
+/** État de l'envoi vers Intervals.icu, par sortie. */
+const sendState = new Map<string, string>();
+
+async function send(ctx: SeanceCtx, rec: RideRecord): Promise<void> {
+  sendState.set(rec.id, 'Envoi vers Intervals.icu…');
+  ctx.render(true);
+  try {
+    await sendToIntervals(rec);
+    sendState.set(rec.id, '✓ Envoyée sur Intervals.icu');
+  } catch (e) {
+    const m = (e as Error).message;
+    log(`Envoi de la sortie : ${m}`);
+    sendState.set(rec.id, `Envoi impossible : ${m}`);
+  }
+  ctx.render(true);
+}
+
+function sendLine(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
+  const st = sendState.get(rec.id) ?? (rec.intervalsId ? '✓ Envoyée sur Intervals.icu' : intervalsReady() ? 'Pas encore envoyée' : 'Clé Intervals.icu absente (Réglages) : pas d’envoi');
+  const busy = st.startsWith('Envoi vers');
+  return h(
+    'div',
+    { class: 'row' },
+    h('span', { class: `hint ${st.startsWith('Envoi impossible') ? 'warn-text' : ''}` }, st),
+    !rec.intervalsId && !busy && intervalsReady() ? h('button', { class: 'btn ghost', onclick: () => void send(ctx, rec) }, st.startsWith('Envoi impossible') ? 'Réessayer' : 'Envoyer') : null,
+    h('button', { class: 'btn ghost', onclick: () => void shareFit(rec).catch((e) => log(`Fichier .fit : ${(e as Error).message}`)) }, 'Fichier .fit'),
+  );
+}
+
+/** Bilan de la sortie terminée, avec les mêmes indicateurs que les applis d'analyse. */
+function rideSummary(ctx: SeanceCtx, rec: RideRecord): HTMLElement {
+  const st = recordStats(rec);
+  const m = (label: string, value: string, unit = '') => h('div', { class: 'metric' }, h('div', { class: 'm-label' }, label), h('div', { class: 'm-value' }, value, h('span', { class: 'm-unit' }, unit)));
+  return h(
+    'div',
+    { class: 'card accent' },
+    h('h3', {}, `Sortie terminée · ${rec.name}`),
+    rec.courseName ? h('p', { class: 'hint' }, rec.courseName) : null,
+    h(
+      'div',
+      { class: 'grid metrics' },
+      m('Durée', formatDuration(st.durationS)),
+      m('Distance', fmt(st.distanceM / 1000, 1), ' km'),
+      m('Charge', st.tss !== undefined ? String(st.tss) : '—', ' TSS'),
+      m('Puissance normalisée', String(st.normalizedPower), ' W'),
+      m('Puissance moyenne', String(st.avgPower), ' W'),
+      m('Intensité', st.intensity !== undefined ? fmt(st.intensity, 2) : '—', ' IF'),
+      m('FC moyenne', st.avgHr ? String(st.avgHr) : '—', ' bpm'),
+      m('FC max', st.maxHr ? String(st.maxHr) : '—', ' bpm'),
+      m('Dénivelé', String(st.ascentM), ' m'),
+      m('Travail', String(st.kJ), ' kJ'),
+      m('Cadence moyenne', st.avgCadence ? String(st.avgCadence) : '—', ' tr/min'),
+      m('Puissance max', String(st.maxPower), ' W'),
+    ),
+    sendLine(ctx, rec),
+  );
+}
+
+let ridesList: RideRecord[] | null = null;
+
+/** Dernières sorties, avec leur envoi vers Intervals.icu. */
+function historyCard(ctx: SeanceCtx): HTMLElement {
+  if (ridesList === null) {
+    ridesList = [];
+    void allRides().then((r) => { ridesList = r; ctx.render(true); });
+  }
+  const list = ridesList.slice(0, 10);
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, 'Historique'),
+    list.length ? null : h('p', { class: 'hint' }, 'Aucune sortie enregistrée sur cet appareil.'),
+    ...list.map((r) =>
+      h(
+        'div',
+        { class: 'hist' },
+        h('div', {}, h('b', {}, `${new Date(r.startedAt).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${r.name}`), h('span', { class: 'hint' }, ` · ${formatDuration(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W`)),
+        sendLine(ctx, r),
+      ),
+    ),
+  );
 }
 
 async function importFile(ctx: SeanceCtx, file: File): Promise<void> {
@@ -190,6 +276,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
   return h(
     'div',
     {},
+    lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
     selected ? workoutPreview(ctx, selected) : null,
@@ -314,13 +401,8 @@ function numField(label: string, value: number, unit: string, onSet: (v: number)
   return h('label', { class: 'field' }, h('span', {}, label), h('span', { class: 'row' }, input, h('span', { class: 'hint' }, unit)));
 }
 
-let ridesCount: number | null = null;
 
 export function reglagesView(ctx: SeanceCtx): HTMLElement {
-  if (ridesCount === null) {
-    ridesCount = 0;
-    void allRides().then((r) => { ridesCount = r.length; ctx.render(true); });
-  }
   const s = loadIntervals();
   const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'Clé API', autocomplete: 'off', class: 'text' }) as HTMLInputElement;
   const athlete = h('input', { type: 'text', value: s.athleteId, class: 'text short' }) as HTMLInputElement;
@@ -392,10 +474,10 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       ),
       testMsg ? h('p', { class: 'hint' }, testMsg) : null,
     ),
-    h('div', { class: 'card' }, h('h3', {}, 'Historique'), h('p', { class: 'hint' }, `${ridesCount} sortie(s) enregistrée(s) sur cet appareil. L’historique détaillé, l’export .fit et la sauvegarde arrivent en 0.3.0.`)),
+    historyCard(ctx),
   );
 }
 
 export function resetRidesCount(): void {
-  ridesCount = null;
+  ridesList = null;
 }
