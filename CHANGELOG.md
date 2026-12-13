@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.6.11 — 2026-12-13
+
+- Vue cockpit (5e vue, après la vue haute) : caméra au niveau du casque du cycliste, regard vers la route ; on voit les bras, les mains sur les cocottes, le cintre et un compteur GPS sur support avancé qui affiche la puissance, la vitesse et la pente (mis à jour chaque seconde). La tête du cycliste n'est pas dessinée dans cette vue.
+
 ## 0.6.10 — 2026-12-13
 
 - Captures de l'île de Ré : plus de toit flottant au-dessus de la route (le toit à deux pans n'est posé que sur une emprise presque rectangulaire, sans débord sur la chaussée ; sinon toit plat).

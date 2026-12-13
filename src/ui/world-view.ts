@@ -408,6 +408,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.time.textContent = formatDuration(session.elapsedS);
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
       el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
+      // Compteur sur le cintre (vue cockpit).
+      world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
     el.grade.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
     el.grade.style.color = gradeColor(motion.grade);

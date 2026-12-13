@@ -2963,11 +2963,16 @@ export class World {
   private buildingMeshes: THREE.Mesh[] = [];
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
-  /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute. */
+  /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute, 4 cockpit (yeux du cycliste). */
   view = 0;
 
+  /** Écran du compteur GPS sur le cintre (une mise à jour par seconde suffit). */
+  setComputer(lines: string[]): void {
+    this.rider.setComputer(lines);
+  }
+
   nextView(): void {
-    this.view = (this.view + 1) % 4;
+    this.view = (this.view + 1) % 5;
     this.camInit = false;
     this.resetOrbit();
   }
@@ -3059,6 +3064,17 @@ export class World {
       // De face, trois quarts.
       wantPos = new THREE.Vector3(rp.x + this.pt.dx * 3.6 + rx * 1.2, rp.y + 1.35, rp.z + this.pt.dz * 3.6 + rz * 1.2);
       wantLook = new THREE.Vector3(rp.x, rp.y + 0.9, rp.z);
+    } else if (this.view === 4) {
+      // Cockpit : aux yeux du cycliste, pour voir les bras, le guidon et le compteur en bas de l'écran.
+      const eye = this.rider.eyeWorld(new THREE.Vector3());
+      const fx = this.pt.dx;
+      const fz = this.pt.dz;
+      const fy = (this.pt.grade * c.vis) / 100;
+      // Comme une caméra sur le casque : 10 cm au-dessus des yeux et 15 cm en arrière (le guidon est
+      // presque à l'aplomb du visage), regard à ~31° sous l'horizon.
+      wantPos = eye.addScaledVector(new THREE.Vector3(fx, 0, fz), -0.15);
+      wantPos.y += 0.1;
+      wantLook = wantPos.clone().add(new THREE.Vector3(fx * 10, fy * 10 - 6.0, fz * 10));
     } else if (this.view === 3) {
       // Vue haute, loin derrière.
       const far = c.at(dist - 22);
@@ -3099,7 +3115,8 @@ export class World {
       this.camLook.copy(wantLook);
       this.camInit = true;
     } else {
-      const k = 1 - Math.exp(-dt * 4);
+      // Cockpit : suivi presque immédiat (sinon la caméra traverse la tête dans les virages).
+      const k = 1 - Math.exp(-dt * (this.view === 4 && !this.orbiting ? 30 : 4));
       this.camPos.lerp(wantPos, k);
       this.camLook.lerp(wantLook, k);
     }
@@ -3107,9 +3124,14 @@ export class World {
     this.camera.lookAt(wantLook.copy(this.camLook).add(rp));
     // Champ de vision : 58° à l'arrêt, jusqu'à 70° vers 60 km/h (le décor défile plus vite sur les côtés).
     {
-      const fov = 58 + 12 * Math.min(1, Math.max(0, (st.speedKmh - 15) / 45));
+      const cockpit = this.view === 4 && !this.orbiting;
+      this.rider.setFirstPerson(cockpit);
+      const fov = cockpit ? 82 : 58 + 12 * Math.min(1, Math.max(0, (st.speedKmh - 15) / 45));
       const f = this.camera.fov + (fov - this.camera.fov) * Math.min(1, dt * 1.5);
-      if (Math.abs(f - this.camera.fov) > 0.01) {
+      // Plan proche à 12 cm en cockpit (les mains sont à ~50 cm), 40 cm sinon (précision au loin).
+      const near = cockpit ? 0.12 : 0.4;
+      if (Math.abs(f - this.camera.fov) > 0.01 || this.camera.near !== near) {
+        this.camera.near = near;
         this.camera.fov = f;
         this.camera.updateProjectionMatrix();
       }

@@ -316,6 +316,33 @@ export class Rider {
     this.handBottle.visible = false;
     this.group.add(this.handBottle);
     this.group.add(frame, band, logo, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
+    // Compteur GPS sur support avancé, devant le cintre (lisible en vue cockpit).
+    {
+      const cv = document.createElement('canvas');
+      cv.width = 128;
+      cv.height = 160;
+      this.screenCanvas = cv;
+      this.screenTex = new THREE.CanvasTexture(cv);
+      this.screenTex.colorSpace = THREE.SRGBColorSpace;
+      this.setComputer(['—', '—', '—']);
+      const body = new THREE.Mesh(
+        mergeGeometries([
+          new THREE.BoxGeometry(0.052, 0.016, 0.082).toNonIndexed(),
+          new THREE.BoxGeometry(0.02, 0.012, 0.06).translate(0, -0.012, -0.03).toNonIndexed(),
+        ])!,
+        new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.6 }),
+      );
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.07), new THREE.MeshBasicMaterial({ map: this.screenTex, toneMapped: false }));
+      // Haut de l'écran vers l'avant du vélo (lisible depuis la selle).
+      screen.rotation.set(-Math.PI / 2, 0, Math.PI);
+      screen.position.y = 0.0085;
+      const unit = new THREE.Group();
+      unit.add(body, screen);
+      // Incliné de 18° vers le cycliste.
+      unit.position.set(0, 0.882, 0.555);
+      unit.rotation.x = -0.31;
+      this.group.add(unit);
+    }
 
     // ================= cycliste
     const pelvis = P(0, 0.985, -0.25);
@@ -507,6 +534,42 @@ export class Rider {
     const k = 1 - Math.exp(-dt * 4);
     act.yaw += (g.yaw - act.yaw) * k;
     act.pitch += (wantPitch - act.pitch) * k;
+  }
+
+  private screenCanvas!: HTMLCanvasElement;
+  private screenTex!: THREE.CanvasTexture;
+  /** Écran du compteur : trois valeurs (puissance, vitesse, pente), redessinées à la demande. */
+  setComputer(lines: string[]): void {
+    const g = this.screenCanvas.getContext('2d');
+    if (!g) return;
+    g.fillStyle = '#c9d2c0';
+    g.fillRect(0, 0, 128, 160);
+    g.fillStyle = '#121410';
+    g.textAlign = 'right';
+    g.font = 'bold 44px system-ui, sans-serif';
+    g.fillText(lines[0] ?? '', 120, 52);
+    g.font = 'bold 30px system-ui, sans-serif';
+    g.fillText(lines[1] ?? '', 120, 100);
+    g.fillText(lines[2] ?? '', 120, 145);
+    g.fillRect(8, 64, 112, 2);
+    g.fillRect(8, 112, 112, 2);
+    this.screenTex.needsUpdate = true;
+  }
+
+  private firstPerson = false;
+  /** Vue cockpit : la tête du cycliste n'est pas dessinée (la caméra est dedans). */
+  setFirstPerson(on: boolean): void {
+    if (on === this.firstPerson || !this.avatar) return;
+    this.firstPerson = on;
+    this.avatar.hideHead(on);
+  }
+
+  /** Position des yeux dans le monde (vue cockpit) ; repli à 1,55 m au-dessus du pédalier. */
+  eyeWorld(out: THREE.Vector3): THREE.Vector3 {
+    if (this.avatar) out.copy(this.avatar.eyeMid);
+    else out.set(0, 1.55, -0.05);
+    this.group.updateWorldMatrix(true, false);
+    return this.group.localToWorld(out);
   }
 
   /** Bidon : dans le porte-bidon, ou dans la main droite pendant la gorgée. */

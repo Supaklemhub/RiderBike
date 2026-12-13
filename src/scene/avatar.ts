@@ -676,6 +676,11 @@ export class Avatar {
     this.wp[i].copy(this.restHead[i]).sub(this.restHead[p]).applyQuaternion(this.wq[p]).add(this.wp[p]);
   }
 
+  /** Vue cockpit : tête (et casque, lunettes, cheveux qui y sont accrochés) réduite à rien. */
+  hideHead(on: boolean): void {
+    this.bones[this.n('head')].scale.setScalar(on ? 1e-3 : 1);
+  }
+
   private setWorld(i: number, q: THREE.Quaternion): void {
     this.wq[i].copy(q);
     this.fk(i);
@@ -796,6 +801,8 @@ export class Avatar {
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   readonly mouth = V();
+  /** Milieu des yeux (repère du vélo), pour la vue cockpit. */
+  readonly eyeMid = V();
 
   /** Déroulé de la gorgée : poids du bidon (reach), de la bouche (sip) et position du poignet. */
   private drinkPhase(d: number): { reach: number; sip: number } {
@@ -819,6 +826,11 @@ export class Avatar {
       dp.reach * 0.16 + (this.standLean - this.lean) * stand,
     );
     const head = this.n('head');
+    this.eyeMid
+      .copy(V(...this.header.eyes))
+      .sub(this.restHead[head])
+      .applyQuaternion(this.wq[head])
+      .add(this.wp[head]);
     this.mouth
       .copy(V(...this.header.eyes).add(V(0, -0.075, 0.015)))
       .sub(this.restHead[head])
