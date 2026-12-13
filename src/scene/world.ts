@@ -1761,6 +1761,8 @@ export class World {
     jour: { sun: 2.4, sunCol: 0xfff1dd, elev: 55, hemi: 0.75, sky: 0xd6e6ff, bg: 0.95, bgCol: 0xa9c2dc, env: 0.8, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
     soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
     nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
+    // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
+    aube: { sun: 1.9, sunCol: 0xffc8a0, elev: 80, hemi: 0.62, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.55, fog: 0xe0cfd4, near: 0.08, far: 0.72, exp: 1.0, mnt: 0.8, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
     pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 },
   };
   private ambNow: AmbParams = { ...World.AMB.jour };
@@ -1862,7 +1864,7 @@ export class World {
     }
     // La nuit, plus de reflet du ciel (les Lambert l'ignorent dans environmentIntensity).
     this.scene.environment = a === 'nuit' ? this.flatEnv('nuit', 0x0c1428) : a === 'pluie' ? this.flatEnv('pluie', 0x9aa3ab) : this.skyEnv ?? null;
-    if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir';
+    if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir' || a === 'aube';
     this.scene.background = a === 'pluie' || a === 'nuit' ? new THREE.Color(this.ambNow.bgCol) : this.skyBg;
     this.spray.setKind(a === 'pluie' ? 'water' : this.isCity ? 'none' : 'dust');
     for (const o of this.nightGlow) o.visible = a === 'nuit' || a === 'soir';

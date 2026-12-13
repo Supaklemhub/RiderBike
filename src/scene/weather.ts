@@ -4,35 +4,32 @@
  */
 import { mulberry32 } from './noise';
 
-export type Ambiance = 'jour' | 'soir' | 'nuit' | 'pluie';
+// La nuit reste possible à la main (?meteo=nuit) mais n'est plus tirée au sort : on n'y voyait
+// rien (demande du 13/12). Le jour peut commencer à l'aube et finir au soir.
+export type Ambiance = 'jour' | 'aube' | 'soir' | 'nuit' | 'pluie';
 export interface WeatherStep {
   /** Secondes depuis l'ouverture du monde. */
   at: number;
   ambiance: Ambiance;
 }
 
-type Sky = 'jour' | 'soir' | 'nuit';
+type Sky = 'aube' | 'jour' | 'soir';
 
 export function planWeather(seed: number, durationS = 4 * 3600): WeatherStep[] {
   const rnd = mulberry32(seed);
   const r = rnd();
-  let sky: Sky = r < 0.6 ? 'jour' : r < 0.85 ? 'soir' : 'nuit';
-  let rain = sky !== 'nuit' && rnd() < 0.2;
-  const amb = (): Ambiance => (rain && sky !== 'nuit' ? 'pluie' : sky);
+  let sky: Sky = r < 0.55 ? 'jour' : r < 0.77 ? 'aube' : 'soir';
+  let rain = rnd() < 0.2;
+  const amb = (): Ambiance => (rain ? 'pluie' : sky);
   const steps: WeatherStep[] = [{ at: 0, ambiance: amb() }];
   // Premier changement possible après 8 min, puis toutes les 10 à 25 min.
   let t = 480 + rnd() * 600;
   while (t < durationS) {
     const e = rnd();
-    if (sky === 'jour') {
-      if (e < 0.25) sky = 'soir';
-      else if (e < 0.55) rain = !rain;
-    } else if (sky === 'soir') {
-      if (e < 0.35) {
-        sky = 'nuit';
-        rain = false;
-      } else if (e < 0.6) rain = !rain;
-    }
+    // L'heure avance (aube → jour → soir, sans retour) ; la pluie va et vient.
+    if (sky === 'aube' && e < 0.45) sky = 'jour';
+    else if (sky === 'jour' && e < 0.2) sky = 'soir';
+    else if (e < 0.5) rain = !rain;
     const a = amb();
     if (a !== steps[steps.length - 1].ambiance) steps.push({ at: Math.round(t), ambiance: a });
     t += 600 + rnd() * 900;
@@ -50,6 +47,7 @@ export function weatherAt(plan: WeatherStep[], t: number): Ambiance {
 export const WEATHER_LABEL: Record<Ambiance, string> = {
   jour: '☀️ Beau temps',
   soir: '🌇 Le soir tombe',
+  aube: '🌅 Lever du jour',
   nuit: '🌙 La nuit tombe',
   pluie: '🌧️ La pluie arrive',
 };

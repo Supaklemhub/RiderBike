@@ -6,17 +6,22 @@ describe('météo automatique', () => {
     expect(planWeather(5)).toEqual(planWeather(5));
     expect(planWeather(5)[0].at).toBe(0);
   });
-  it('suit un ordre plausible (jamais de retour de la nuit, pas de pluie la nuit)', () => {
+  it('suit un ordre plausible (jamais de nuit, l’heure ne recule pas)', () => {
+    const order = { aube: 0, jour: 1, soir: 2 } as Record<string, number>;
     for (let s = 1; s < 400; s++) {
       const p = planWeather(s);
-      let night = false;
+      let hour = 0;
       for (let i = 0; i < p.length; i++) {
+        expect(p[i].ambiance).not.toBe('nuit');
         if (i > 0) {
           expect(p[i].ambiance).not.toBe(p[i - 1].ambiance);
           expect(p[i].at - p[i - 1].at).toBeGreaterThanOrEqual(480);
         }
-        if (night) expect(p[i].ambiance).toBe('nuit');
-        if (p[i].ambiance === 'nuit') night = true;
+        const o = order[p[i].ambiance];
+        if (o !== undefined) {
+          expect(o).toBeGreaterThanOrEqual(hour);
+          hour = o;
+        }
       }
     }
   });

@@ -16,7 +16,8 @@ import { log } from '../ble/log';
 import { refreshAccueil } from './accueil';
 import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
 import { enableWakeLock } from '../platform/wakelock';
-import { BUILTIN } from '../workout/builtin';
+import { LIBRARY } from '../workout/library';
+import { zoneBars } from './accueil';
 import { parseErgMrc } from '../workout/erg';
 import { formatClock, KIND_LABEL, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { parseZwo } from '../workout/zwo';
@@ -287,8 +288,14 @@ function courseLine(ctx: SeanceCtx): HTMLElement {
   );
 }
 
+let autoLoaded = false;
 function chooser(ctx: SeanceCtx): HTMLElement {
   const hasKey = !!loadIntervals().apiKey;
+  // Les séances de la plateforme se chargent d'elles-mêmes à la première visite.
+  if (hasKey && !planned && !busy && !autoLoaded) {
+    autoLoaded = true;
+    void fetchPlanned(ctx);
+  }
   const fileInput = h('input', { type: 'file', accept: '.zwo,.erg,.mrc', class: 'file' }) as HTMLInputElement;
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
@@ -302,42 +309,56 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     pending ? pendingCard(ctx, pending) : null,
     courseLine(ctx),
     selected ? workoutPreview(ctx, selected) : null,
+    // 1. Séances de la plateforme (Cycling Coach via Intervals.icu), en premier.
     h(
       'div',
-      { class: 'grid' },
-      h(
-        'div',
-        { class: 'card' },
-        h('h3', {}, 'Séances prévues (Cycling Coach via Intervals.icu)'),
-        hasKey
-          ? h('div', { class: 'row' }, h('button', { class: 'btn', disabled: busy, onclick: () => void fetchPlanned(ctx) }, planned ? 'Actualiser' : 'Charger mes séances'))
-          : h('p', { class: 'hint' }, 'Ajoutez votre clé API Intervals.icu dans ⚙ Réglages › Profil.'),
-        plannedMsg ? h('p', { class: 'hint' }, plannedMsg) : null,
-        ...(planned ?? []).map((p) =>
-          h(
-            'button',
-            { class: 'listitem', disabled: busy, onclick: () => void choosePlanned(ctx, p) },
-            h('span', { class: 'li-day' }, dayLabel(p.date)),
-            h('span', { class: 'li-name' }, p.name),
-            h('span', { class: 'hint' }, p.durationS ? formatClock(p.durationS) : ''),
-          ),
+      { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', {}, 'Prévues par Cycling Coach'), hasKey ? h('button', { class: 'btn ghost', disabled: busy, onclick: () => void fetchPlanned(ctx) }, 'Actualiser') : null),
+      hasKey ? null : h('p', { class: 'hint' }, 'Reliez Intervals.icu (clé API) dans ⚙ Réglages › Profil et monde 3D pour voir ici les séances de Cycling Coach.'),
+      plannedMsg ? h('p', { class: 'hint' }, plannedMsg) : null,
+      hasKey && planned && !planned.length ? h('p', { class: 'hint' }, 'Aucune séance prévue cette semaine.') : null,
+      ...(planned ?? []).map((p) =>
+        h(
+          'button',
+          { class: 'listitem', disabled: busy, onclick: () => void choosePlanned(ctx, p) },
+          h('span', { class: 'li-day' }, dayLabel(p.date)),
+          h('span', { class: 'li-name' }, p.name),
+          h('span', { class: 'hint' }, `${p.durationS ? formatClock(p.durationS) : ''}${p.load ? ` · ${p.load} TSS` : ''}`),
         ),
       ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h3', {}, 'Importer un fichier'),
-        h('p', { class: 'hint' }, 'Séance .zwo, .erg ou .mrc (en secours).'),
-        fileInput,
-      ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h3', {}, 'Séances d’essai'),
-        ...BUILTIN.map((w) =>
-          h('button', { class: 'listitem', onclick: () => { selected = w; ctx.render(true); window.scrollTo({ top: 0 }); } }, h('span', { class: 'li-name' }, w.name), h('span', { class: 'hint' }, formatClock(totalDuration(w)))),
-        ),
+    ),
+    // 2. Bibliothèque de séances classiques, par type.
+    library(ctx),
+    // 3. Fichier, en secours.
+    h(
+      'div',
+      { class: 'card row between' },
+      h('div', {}, h('h3', {}, 'Importer un fichier'), h('p', { class: 'hint' }, 'Séance .zwo, .erg ou .mrc.')),
+      fileInput,
+    ),
+  );
+}
 
+let libGroup = LIBRARY[1].id;
+function library(ctx: SeanceCtx): HTMLElement {
+  const g = LIBRARY.find((x) => x.id === libGroup) ?? LIBRARY[0];
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, 'Bibliothèque de séances'),
+    h('div', { class: 'row lib-tabs' }, ...LIBRARY.map((x) => h('button', { class: `chip ${x.id === g.id ? 'on' : ''}`, onclick: () => { libGroup = x.id; ctx.render(true); } }, x.name))),
+    h('p', { class: 'hint' }, g.about),
+    h(
+      'div',
+      { class: 'lib-list' },
+      ...g.workouts.map((w) =>
+        h(
+          'button',
+          { class: 'lib-item', onclick: () => { selected = w; ctx.render(true); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+          zoneBars(w, 34),
+          h('div', { class: 'lib-name' }, w.name),
+          h('div', { class: 'hint' }, `${formatClock(totalDuration(w))} · ${Math.round(workoutTss(w))} TSS${w.description ? ` · ${w.description}` : ''}`),
+        ),
       ),
     ),
   );

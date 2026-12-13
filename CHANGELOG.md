@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.5.4 — 2026-12-13
+
+- Entraînement : d'abord les séances prévues par Cycling Coach (chargées toutes seules), puis une bibliothèque de 19 séances classiques rangées par type (récupération, endurance, tempo / sweet spot, seuil, VO2max, anaérobie / sprint, tests rampe et 20 min), chacune avec son profil, sa durée et sa charge ; l'import de fichier passe en dernier.
+- Accueil : une séance prévue aujourd'hui n'est plus imposée ; elle est proposée avec « Oui, je la fais » / « Pas aujourd'hui » (réponse gardée pour la journée, « Finalement, je la fais » pour revenir dessus).
+- Météo : plus de nuit (on n'y voyait rien) ; à la place, le lever du jour (lumière dorée, brume rosée). L'heure avance aube → jour → soir, la pluie va et vient. Nouveau : « Météo » dans le ☰ Menu pour changer d'ambiance pendant la sortie.
+
 ## 0.5.3 — 2026-12-13
 
 - Navigation refaite : Accueil · Parcours · Entraînement · ⚙ Réglages. L'onglet « Monde 3D » disparaît : le monde s'ouvre par « Rouler sur ce parcours » (page Parcours) ou « Démarrer sur … » (séance), qui disent où l'on part ; en le quittant on revient à la page d'où l'on vient.

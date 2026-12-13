@@ -246,12 +246,23 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     localStorage.setItem(SKEY, soundOn ? '1' : '0');
     world?.sound?.setEnabled(soundOn);
   }, true);
+  // Météo choisie à la main (le tirage automatique s'arrête alors pour cette sortie).
+  const SKIES: Ambiance[] = ['jour', 'aube', 'soir', 'pluie'];
+  const meteoItem = item('', () => {
+    if (!world) return;
+    const curA = world.ambiance as Ambiance;
+    const next = SKIES[(SKIES.indexOf(curA) + 1) % SKIES.length];
+    world.weather = null;
+    world.fadeTo(next, 3);
+    meteoItem.textContent = `Météo : ${WEATHER_LABEL[next]}`;
+  }, true);
   const panel = h(
     'div',
     { class: 'w-panel' },
     pauseItem,
     endItem,
     item('🎥 Changer de vue', () => world?.nextView()),
+    meteoItem,
     soundItem,
     item('↻ Reconnecter les capteurs', () => ctx.reconnectAll()),
     item('⛶ Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`))),
@@ -261,6 +272,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰ Menu');
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (world) meteoItem.textContent = `Météo : ${WEATHER_LABEL[world.ambiance as Ambiance]}`;
     panel.classList.toggle('open');
   });
   // Météo et heure automatiques : tirées au sort à chaque sortie, elles changent en route

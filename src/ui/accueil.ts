@@ -73,7 +73,7 @@ export function refreshAccueil(): void {
 
 // ------------------------------------------------------------------ petits dessins
 
-function zoneBars(w: Workout, height: number): HTMLElement {
+export function zoneBars(w: Workout, height: number): HTMLElement {
   const total = totalDuration(w) || 1;
   const box = h('div', { class: 'zbars' });
   box.style.height = `${height}px`;
@@ -172,9 +172,23 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   const hasKey = !!loadIntervals().apiKey;
   const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  // --- séance du jour
-  const w = today?.w ?? (hasKey && planned === null ? null : BUILTIN[1]);
-  const fromCoach = !!today?.w;
+  // --- séance du jour : si Cycling Coach en a prévu une aujourd'hui, on la propose et on
+  // demande (Oui / Pas aujourd'hui) au lieu de l'imposer ; la réponse est gardée pour la journée.
+  const d = new Date();
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const isToday = !!today?.p && today.p.date === iso;
+  const answerKey = isToday ? `riderbike.reponse.${iso}.${today!.p!.id}` : '';
+  const answer = answerKey ? localStorage.getItem(answerKey) : null;
+  const answerWith = (v: 'oui' | 'non') => {
+    localStorage.setItem(answerKey, v);
+    if (v === 'oui' && today?.w) ctx.showWorkout(today.w);
+    else ctx.render(true);
+  };
+  const declined = isToday && answer === 'non';
+  const w = declined ? BUILTIN[1] : today?.w ?? (hasKey && planned === null ? null : BUILTIN[1]);
+  const fromCoach = !!today?.w && !declined;
+  const asking = isToday && !answer && !!today?.w;
+  const label = !fromCoach ? 'suggestion' : isToday ? 'séance prévue aujourd’hui' : `prochaine séance · ${new Date(`${today!.p!.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })}`;
   const hero = h(
     'section',
     { class: 'card hero' },
@@ -184,16 +198,18 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       h(
         'div',
         {},
-        h('div', { class: 'eyebrow' }, `${date} · ${fromCoach ? 'séance prévue' : 'suggestion'}`),
-        h('h1', {}, today?.p?.name ?? w?.name ?? 'Chargement de vos séances…'),
-        fromCoach
-          ? h('span', { class: 'src' }, '● Cycling Coach · via Intervals.icu')
-          : h('span', { class: 'src muted-src' }, hasKey ? (plannedErr ? `Intervals.icu : ${plannedErr}` : planned?.length === 0 ? 'Aucune séance prévue cette semaine' : 'Intervals.icu…') : 'Séance d’essai · reliez Intervals.icu dans Réglages'),
+        h('div', { class: 'eyebrow' }, `${date} · ${label}`),
+        h('h1', {}, declined ? 'Pas de séance aujourd’hui' : today?.p?.name ?? w?.name ?? 'Chargement de vos séances…'),
+        declined
+          ? h('span', { class: 'src muted-src' }, `« ${today!.p!.name} » reportée · envie de rouler quand même ?`)
+          : fromCoach
+            ? h('span', { class: 'src' }, '● Cycling Coach · via Intervals.icu')
+            : h('span', { class: 'src muted-src' }, hasKey ? (plannedErr ? `Intervals.icu : ${plannedErr}` : planned?.length === 0 ? 'Aucune séance prévue cette semaine' : 'Intervals.icu…') : 'Séance d’essai · reliez Intervals.icu dans Réglages'),
       ),
       h('div', { class: 'hero-route' }, h('div', { class: 'eyebrow' }, 'Parcours'), h('b', {}, course().name)),
     ),
-    w ? zoneBars(w, 70) : h('div', { class: 'zbars' }),
-    w
+    w && !declined ? zoneBars(w, 70) : null,
+    w && !declined
       ? h(
           'div',
           { class: 'facts' },
@@ -202,13 +218,33 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
           h('div', {}, h('b', {}, `${profile.ftp} W`), 'FTP'),
         )
       : null,
-    h(
-      'div',
-      { class: 'btns' },
-      h('button', { class: 'btn big', disabled: !w, onclick: () => w && ctx.startWorkout(w, true) }, '▶ Rouler dans le monde 3D'),
-      h('button', { class: 'btn ghost', disabled: !w, onclick: () => w && ctx.startWorkout(w, false) }, 'Écran simple'),
-      h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Autre séance'),
-    ),
+    asking
+      ? h(
+          'div',
+          { class: 'ask' },
+          h('div', { class: 'ask-q' }, 'Vous la faites aujourd’hui ?'),
+          h(
+            'div',
+            { class: 'btns' },
+            h('button', { class: 'btn big', onclick: () => answerWith('oui') }, 'Oui, je la fais'),
+            h('button', { class: 'btn ghost', onclick: () => answerWith('non') }, 'Pas aujourd’hui'),
+          ),
+        )
+      : declined
+        ? h(
+            'div',
+            { class: 'btns' },
+            h('button', { class: 'btn big', onclick: () => ctx.go('parcours') }, 'Choisir un parcours'),
+            h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Une autre séance'),
+            h('button', { class: 'btn ghost', onclick: () => { localStorage.removeItem(answerKey); ctx.render(true); } }, 'Finalement, je la fais'),
+          )
+        : h(
+            'div',
+            { class: 'btns' },
+            h('button', { class: 'btn big', disabled: !w, onclick: () => w && ctx.startWorkout(w, true) }, `▶ Démarrer sur ${course().name}`),
+            h('button', { class: 'btn ghost', disabled: !w, onclick: () => w && ctx.showWorkout(w) }, 'Voir le détail'),
+            h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Autre séance'),
+          ),
   );
 
   // --- parcours

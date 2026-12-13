@@ -390,3 +390,12 @@ body { background: transparent; }
 .go-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
 .go-card h3 { margin: 2px 0; }
 .course-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero .ask { margin-top: 12px; }
+.hero .ask-q { font-weight: 800; font-size: 18px; margin-bottom: 8px; }
+/* Bibliothèque de séances (0.5.4). */
+.lib-tabs { flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
+.lib-item { text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.lib-item:hover, .lib-item:active { background: rgba(255,255,255,.08); }
+.lib-item .zbars { width: 100%; }
+.lib-name { font-weight: 800; }
