@@ -1395,9 +1395,14 @@ export class World {
           const near = road(x, z);
           // Sous les accotements fins, le terrain général s'efface (enfoncé).
           // Nul dès 52 m : au bord des accotements (58 m), le terrain est à sa vraie hauteur.
-          const sink = (1 - smooth(near.d, 32, 52)) * 3;
-          H[j * nx + i] = heightAt(x, z, near) - sink;
-          colorAt(x, z, near.d, col);
+          // Sous un pont, pas d'accotement : le terrain reste à sa hauteur et garde sa couleur.
+          const deck = near.i >= 0 && c.bridge[near.i];
+          const sink = deck ? 0 : (1 - smooth(near.d, 32, 52)) * 3;
+          let hh = heightAt(x, z, near) - sink;
+          // …mais toujours sous le tablier (petits ponts presque au niveau du sol).
+          if (deck) hh = Math.min(hh, c.y[near.i] - 1.6 + smooth(near.d, 8, 30) * 200);
+          H[j * nx + i] = hh;
+          colorAt(x, z, deck ? Math.max(near.d, 60) : near.d, col);
           Cc.set([col.r, col.g, col.b], (j * nx + i) * 3);
         }
         if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');

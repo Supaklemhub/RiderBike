@@ -155,7 +155,8 @@ class Ride {
   }
 
   get moving(): boolean {
-    return !live.stale && (live.powerW > 0 || live.cadenceRpm > 0);
+    // Pause café : le cycliste avance seul, la sortie continue d'enregistrer (distance comprise).
+    return coffee.active || (!live.stale && (live.powerW > 0 || live.cadenceRpm > 0));
   }
 
   /** Sortie roulée avec le simulateur (Démo) : jamais enregistrée ni envoyée. */
@@ -219,7 +220,7 @@ class Ride {
           p: Math.round(live.powerW),
           c: Math.round(live.cadenceRpm),
           hr: live.heartRate || 0,
-          v: Math.round(live.speedKmh * 10) / 10,
+          v: Math.round((coffee.active ? motion.speedKmh : live.speedKmh) * 10) / 10,
           tgt: session.mode === 'erg' ? session.ergTarget : 0,
           d: Math.round(session.distanceM * 10) / 10,
           alt: Math.round(altitudeNow() * 10) / 10,

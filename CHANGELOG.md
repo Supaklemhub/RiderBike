@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.4 — 2026-12-13
+
+- Pause café : les kilomètres et le D+ parcourus pendant la pause comptent dans la sortie (demandé), et la sortie continue d'enregistrer (le .fit n'a plus de trou de 3 min).
+- Ponts : le terrain sous un pont garde sa hauteur et sa couleur naturelles (il était enfoncé et grisé, d'où un rectangle de couleur autour des ponts), tout en restant sous le tablier des petits ponts au ras du sol.
+
 ## 0.6.3 — 2026-12-13
 
 - Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP, plus lent en côte), en pédalant. Le home trainer reste sans résistance, le chrono continue ; ces mètres ne comptent pas dans la distance ni le D+ de la sortie.
