@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.8 — 2026-12-13
+
+- Talus : sur certains tronçons de campagne, un côté de la route est bordé d'un talus herbeux de 1,2 à 2,1 m (de 8 à 15 m de l'axe), intégré aux accotements : arbres, bornes et herbes le suivent. Une partie des talus porte une haie (bocage).
+- Murets de pierre sèche (≈ 1 m, à 8,6 m de l'axe) sur d'autres tronçons, jamais en même temps qu'un talus ou une clôture du même côté ; pas en ville, ni près des ponts, de l'eau, du bâti ou d'un autre passage de la route.
+
 ## 0.6.7 — 2026-12-13
 
 - Lumière rasante à l'aube et au soir : soleil à 11° au-dessus de l'horizon (ombres longues), plus fort, lumière ambiante et reflets du ciel baissés pour que le soleil domine ; brouillard accordé à l'horizon.

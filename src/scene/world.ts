@@ -551,6 +551,49 @@ function grassGeometry(): THREE.BufferGeometry {
 }
 
 /** Paille enroulée. */
+/** Pierres sèches : assises irrégulières de moellons calcaires, joints sombres (u : 1,6 m). */
+function stoneTexture(): THREE.CanvasTexture {
+  const rnd = mulberry32(77);
+  return canvasTexture(256, (g, S) => {
+    g.fillStyle = '#2e2b26';
+    g.fillRect(0, 0, S, S);
+    let y = 0;
+    while (y < S) {
+      const h = Math.min(S - y, 16 + rnd() * 26);
+      let x = -rnd() * 30;
+      while (x < S) {
+        const w = 18 + rnd() * 58;
+        const l = 108 + rnd() * 58;
+        const warm = 6 + rnd() * 22;
+        const draw = (ox: number) => {
+          const x0 = x + ox + 1.5 + rnd() * 2;
+          const y0 = y + 1.5 + rnd() * 2;
+          const ww = w - 3 - rnd() * 3;
+          const hh = h - 3 - rnd() * 3;
+          const gr = g.createLinearGradient(0, y0, 0, y0 + hh);
+          gr.addColorStop(0, `rgb(${l + warm + 14},${l + warm * 0.7 + 10},${l + 4})`);
+          gr.addColorStop(1, `rgb(${l + warm - 34},${l + warm * 0.7 - 36},${l - 40})`);
+          g.fillStyle = gr;
+          g.beginPath();
+          const r = Math.min(ww, hh) * (0.1 + rnd() * 0.22);
+          if (g.roundRect) g.roundRect(x0, y0, ww, hh, r);
+          else g.rect(x0, y0, ww, hh);
+          g.fill();
+          // Grain et lichen.
+          for (let k = 0; k < 10; k++) {
+            g.fillStyle = rnd() < 0.25 ? 'rgba(150,150,90,0.35)' : `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},0.09)`;
+            g.fillRect(x0 + rnd() * ww, y0 + rnd() * hh, 2 + rnd() * 6, 1 + rnd() * 3);
+          }
+        };
+        draw(0);
+        if (x + w > S) draw(-S); // raccord horizontal
+        x += w;
+      }
+      y += h;
+    }
+  });
+}
+
 function baleTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(31);
   return canvasTexture(128, (ctx, s) => {
@@ -1378,6 +1421,66 @@ export class World {
       const gap = Math.abs(nr.i - i);
       return Math.min(gap, n - gap) * c.ds > 60;
     };
+
+    // Talus et murets de pierre (hors ville) : par côté de la route, tronçons tirés au bruit le
+    // long du tracé. Le talus (1,2–2,1 m, de 8 à 15 m de l'axe) fait partie des accotements :
+    // les objets le suivent (groundAt). Le muret (≈ 1 m, à 8,6 m) est construit plus loin.
+    const bankH = [new Float32Array(n), new Float32Array(n)];
+    const wallOn = [new Uint8Array(n), new Uint8Array(n)];
+    if (!city) {
+      const nearBridge = new Uint8Array(n);
+      const reach = Math.ceil(25 / c.ds);
+      for (let i = 0; i < n; i++) if (c.bridge[i]) for (let k = -reach; k <= reach; k++) nearBridge[(i + k + n) % n] = 1;
+      const raw = [new Float32Array(n), new Float32Array(n)];
+      const fenceAt = (along: number) => (c.real || valueNoise(along / 260, 9.1) <= 0.58 ? 0 : valueNoise(along / 900, 2.3) > 0.5 ? 1 : -1);
+      const probe = Math.max(1, Math.round(4 / c.ds));
+      const okPrev = [true, true];
+      for (let i = 0; i < n; i++) {
+        const along = i * c.ds;
+        const fence = fenceAt(along);
+        for (let sd = 0; sd < 2; sd++) {
+          const sg = sd === 0 ? -1 : 1;
+          // Les sondes coûtent (road()) : une tous les ~4 m, valeur reprise entre deux.
+          if (i % probe === 0) {
+            c.at(along, this.pt);
+            let ok = !nearBridge[i];
+            for (const w of [9, 15]) {
+              if (!ok) break;
+              const x = c.x[i] - this.pt.dz * w * sg;
+              const z = c.z[i] + this.pt.dx * w * sg;
+              if (foreign(i, x, z, w * sg)) ok = false;
+              const sf = c.surface(x, z);
+              if (sf === 'eau' || sf === 'bati') ok = false;
+            }
+            okPrev[sd] = ok;
+          }
+          if (!okPrev[sd]) continue;
+          const t = along / 330 + sd * 17.3;
+          const bank = valueNoise(t, 3.7 + sd);
+          const wall = valueNoise(along / 410 + sd * 9.1, 12.2 + sd);
+          if (bank > 0.6 && fence !== sg) raw[sd][i] = smooth(bank, 0.6, 0.68);
+          else if (wall > 0.63 && bank < 0.5 && fence !== sg) wallOn[sd][i] = 1;
+        }
+      }
+      // Lissage le long du tracé (montée et descente du talus sur ~25 m), puis hauteur.
+      const half = Math.max(1, Math.round(12 / c.ds));
+      for (let sd = 0; sd < 2; sd++) {
+        let acc = 0;
+        for (let k = -half; k <= half; k++) acc += raw[sd][(k + n) % n];
+        for (let i = 0; i < n; i++) {
+          const h = 1.2 + 0.9 * valueNoise((i * c.ds) / 70, 21.5 + sd);
+          bankH[sd][i] = (acc / (2 * half + 1)) * h;
+          acc += raw[sd][(i + half + 1) % n] - raw[sd][(i - half + n) % n];
+        }
+      }
+    }
+    /** Surélévation du talus au décalage latéral w (profil : bosse de 8 à 15 m de l'axe). */
+    const bankAt = (i: number, w: number) => {
+      const a = Math.abs(w);
+      if (a <= 8 || a >= 15) return 0;
+      const h = bankH[w < 0 ? 0 : 1][((i % n) + n) % n];
+      return h ? h * smooth(a, 8, 9.6) * (1 - smooth(a, 11.2, 15)) : 0;
+    };
     // Bordure de terre de part et d'autre de la route : bord extérieur déchiqueté qui
     // mord sur l'herbe, au lieu d'une limite droite entre l'asphalte et l'accotement.
     {
@@ -1439,16 +1542,17 @@ export class World {
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
     // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
     // aucune marche ni fente visible entre les accotements et les collines.
-    const W = [3.25, 4.4, 6, 8, 11, 15, 20, 27, 35, 45, 58, 64];
+    const W = [3.25, 4.4, 6, 8, 9.6, 11.2, 13, 15, 20, 27, 35, 45, 58, 64];
     const SKIRT = 1.2;
     const rowStep = q.name === 'basse' ? 3 : 2;
     /** Hauteur d'un sommet des accotements (rangée i, décalage latéral w). */
+    const bankCol = new THREE.Color(0x46612a);
     const stripPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
     const stripVertex = (i: number, w: number) => {
       i = ((i % n) + n) % n;
-      if (Math.abs(w) < 9) return c.y[i] + ditch(Math.abs(w));
+      if (Math.abs(w) < 9) return c.y[i] + ditch(Math.abs(w)) + bankAt(i, w);
       c.at(i * c.ds, stripPt);
-      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w) - (Math.abs(w) > 60 ? SKIRT : 0);
+      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w) - (Math.abs(w) > 60 ? SKIRT : 0) + bankAt(i, w);
     };
     /**
      * Hauteur des accotements telle qu'elle est dessinée : mêmes sommets et même découpage
@@ -1539,12 +1643,14 @@ export class World {
             const z = c.z[i] + rz * w;
             const y = cut
               ? heightAt(x, z)
-              : Math.abs(w) < 9
-                ? c.y[i] + ditch(Math.abs(w))
-                : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0);
+              : (Math.abs(w) < 9
+                  ? c.y[i] + ditch(Math.abs(w))
+                  : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0)) + bankAt(i, w);
             sp.push(x, y, z);
             off.push(first[sd]);
             colorAt(x, z, Math.abs(w), col);
+            const bk = cut ? 0 : bankAt(i, w);
+            if (bk > 0) col.lerp(bankCol, Math.min(0.45, bk * 0.3));
             sc.push(col.r, col.g, col.b);
             uvAt(x, z, su);
           }
@@ -1677,6 +1783,98 @@ export class World {
     /** Sol le plus bas sous un objet de rayon r (en pente, l'objet ne flotte d'aucun côté). */
     const lowest = (x: number, z: number, r: number) =>
       Math.min(groundAt(x, z), groundAt(x + r, z), groundAt(x - r, z), groundAt(x, z + r), groundAt(x, z - r));
+    // ---------------- murets de pierre sèche (tronçons tirés plus haut, à 8,6 m de l'axe)
+    if (!city) {
+      const stoneMat = new THREE.MeshLambertMaterial({ map: stoneTexture(), vertexColors: true, side: THREE.DoubleSide });
+      const every = Math.max(1, Math.round(2 / c.ds));
+      // Profil en travers (décalage depuis le milieu du muret, hauteur relative au haut) : pied
+      // intérieur, haut intérieur, faîte, haut extérieur, pied extérieur.
+      const prof: [number, number][] = [[-0.3, -1], [-0.22, 0], [0, 0.07], [0.22, 0], [0.3, -1]];
+      const wp: number[] = [];
+      const wc: number[] = [];
+      const wu: number[] = [];
+      const wi: number[] = [];
+      const flush = () => {
+        if (!wi.length) return;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
+        g.setIndex(wi.slice());
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, stoneMat);
+        mesh.name = 'muret';
+        mesh.castShadow = q.shadows > 0;
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+        wp.length = wc.length = wu.length = wi.length = 0;
+      };
+      for (let sd = 0; sd < 2; sd++) {
+        const sg = sd === 0 ? -1 : 1;
+        const run: { pts: number[][]; u: number }[] = [];
+        let cur: number[][] = [];
+        const close = () => {
+          if (cur.length >= 3) run.push({ pts: cur, u: 0 });
+          cur = [];
+        };
+        for (let i = 0; i < n; i += every) {
+          if (!wallOn[sd][i]) {
+            close();
+            continue;
+          }
+          c.at(i * c.ds, this.pt);
+          const rx = -this.pt.dz * sg;
+          const rz = this.pt.dx * sg;
+          const mx = c.x[i] + rx * 8.6;
+          const mz = c.z[i] + rz * 8.6;
+          const nr = road(mx, mz);
+          if (nr.d < 7.5) {
+            close(); // virage serré : le muret mordrait sur la chaussée
+            continue;
+          }
+          let g0 = Infinity;
+          for (const o of [-0.35, 0, 0.35]) g0 = Math.min(g0, groundAt(mx + rx * o, mz + rz * o));
+          const top = g0 + 0.82 + 0.22 * valueNoise((i * c.ds) / 9, 40.3 + sd);
+          cur.push([mx, mz, rx, rz, g0 - 0.35, top, (i * c.ds) / 1.6]);
+        }
+        close();
+        for (const { pts } of run) {
+          // Une bande par côté du profil, sommets propres (arêtes vives entre faces).
+          for (let b = 0; b < prof.length - 1; b++) {
+            const base = wp.length / 3;
+            for (const [mx, mz, rx, rz, bot, top, u] of pts) {
+              for (const k of [b, b + 1]) {
+                const [o, hy] = prof[k];
+                const y = hy < 0 ? bot : top + hy;
+                wp.push(mx + rx * o, y, mz + rz * o);
+                // v : hauteur sur les faces, largeur sur le dessus.
+                wu.push(u, b === 0 || b === 3 ? (y - bot) / 1.6 : o / 1.6 + 0.3);
+                const sh = b === 1 || b === 2 ? 0.8 : 0.68;
+                wc.push(sh, sh, sh);
+              }
+            }
+            for (let k = 0; k < pts.length - 1; k++) {
+              const a = base + k * 2;
+              wi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+            }
+          }
+          // Bouts du muret.
+          for (const [mx, mz, rx, rz, bot, top] of [pts[0], pts[pts.length - 1]]) {
+            const base = wp.length / 3;
+            for (const [o, hy] of prof) {
+              const y = hy < 0 ? bot : top + hy;
+              wp.push(mx + rx * o, y, mz + rz * o);
+              wu.push(o / 1.6, (y - bot) / 1.6);
+              wc.push(0.7, 0.7, 0.7);
+            }
+            wi.push(base, base + 1, base + 4, base + 1, base + 3, base + 4, base + 1, base + 2, base + 3);
+          }
+          if (wp.length > 30000) flush();
+        }
+      }
+      flush();
+    }
     // ---------------- parcours réel : eau, ponts, bâtiments BD TOPO
     if (c.real) {
       await step(36, 'Lacs et rivières');
@@ -1890,6 +2088,26 @@ export class World {
           i += Math.floor(rnd() * 3);
         }
         placed += edge;
+      }
+      // Haies plantées sur une partie des talus (bocage) : buissons serrés, un arbre de temps en temps.
+      {
+        const every = Math.max(1, Math.round(3.2 / c.ds));
+        for (let i = start; i < Math.min(n, start + chunkLen); i += every) {
+          for (let sd = 0; sd < 2; sd++) {
+            if (bankH[sd][i] < 0.9 || valueNoise((i * c.ds) / 160 + sd * 5.1, 31.7) < 0.42 || rnd() > 0.8) continue;
+            const sg = sd === 0 ? -1 : 1;
+            c.at(i * c.ds, this.pt);
+            const w = (10.4 + (rnd() - 0.5) * 1.2) * sg;
+            const x = c.x[i] - this.pt.dz * w;
+            const z = c.z[i] + this.pt.dx * w;
+            if (isForest(x, z)) continue;
+            const tree = rnd() < 0.08;
+            const s = tree ? 0.8 + rnd() * 0.5 : 0.75 + rnd() * 0.6;
+            quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+            lists[tree ? 'feuillu' : 'buisson'].push(m.compose(p.set(x, Math.min(groundAt(x, z), lowest(x, z, 0.8 * s)) - 0.25, z), quat, scl.set(s, s * (0.8 + rnd() * 0.35), s)).clone());
+            placed++;
+          }
+        }
       }
       placedTotal += placed;
       for (const k of kinds) {
