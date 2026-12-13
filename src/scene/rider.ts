@@ -166,7 +166,7 @@ export class Rider {
   private standT = { on: false, until: 0, next: 6, t: 0 };
   /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
   get rock(): number {
-    return Math.cos(this.angle) * 0.15 * this.stand;
+    return Math.cos(this.angle) * 0.08 * this.stand;
   }
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;

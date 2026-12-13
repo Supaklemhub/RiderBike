@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.5.15 — 2026-12-13
+
+- Végétation qui flottait : les touffes d'herbe au bord de la route sont retirées. Sur l'iPad, elles restaient des pavés verts et sombres qui semblaient flotter au-dessus du sol. La texture du sol suffit.
+- Danseuse refaite : le cycliste se lève vraiment, avec le bassin avancé au-dessus du pédalier et au-dessus de la selle. Le buste est redressé, les épaules au-dessus du cintre et les bras presque tendus. Le bassin monte et descend doucement (3,5 cm au plus) sans jamais revenir sur la selle. Le roulis du vélo (de 0,15 à 0,08 rad) et le balancement du corps sont réduits de moitié environ.
+
 ## 0.5.14 — 2026-12-13
 
 - Touffes d'herbe : plus de carrés sombres et pixelisés autour de la route (les « objets flottants » des captures du Ventoux). Les bords transparents de la texture viraient au noir dans les mipmaps ; texture refaite en 256 px avec des bords de la couleur des brins. Même correction pour les feuilles des arbres.

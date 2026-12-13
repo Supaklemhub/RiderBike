@@ -272,48 +272,6 @@ function asphaltTexture(): THREE.CanvasTexture {
   });
 }
 
-
-/** Touffe d'herbe (et fleurs) : brins dessinés sur fond transparent. */
-function grassTexture(flowers: boolean): THREE.Texture {
-  const rnd = mulberry32(flowers ? 23 : 17);
-  // 256 px (au lieu de 128) : les brins ne deviennent plus des pavés de près.
-  const t = cutoutTexture(256, (ctx, s) => {
-    ctx.clearRect(0, 0, s, s);
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 110; i++) {
-      const x = s * (0.08 + rnd() * 0.84);
-      const h = s * (0.35 + rnd() * 0.6);
-      const lean = (rnd() - 0.5) * s * 0.35;
-      const g = 140 + rnd() * 90;
-      ctx.strokeStyle = `rgb(${g * 0.75},${g},${g * 0.55})`;
-      ctx.lineWidth = 2.5 + rnd() * 3;
-      ctx.beginPath();
-      ctx.moveTo(x, s);
-      ctx.quadraticCurveTo(x + lean * 0.3, s - h * 0.6, x + lean, s - h);
-      ctx.stroke();
-    }
-    if (flowers) {
-      const cols = ['#ffffff', '#f4d23c', '#b48be0', '#e9504a'];
-      for (let i = 0; i < 14; i++) {
-        ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
-        ctx.beginPath();
-        ctx.arc(s * (0.1 + rnd() * 0.8), s * (0.15 + rnd() * 0.45), 6 + rnd() * 6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  });
-  return t;
-}
-
-/** Trois plans croisés, normales vers le haut (éclairés comme le sol). */
-function grassGeometry(): THREE.BufferGeometry {
-  const parts = [0, 1, 2].map((k) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.2, 0).rotateY((k * Math.PI) / 3));
-  const g = mergeGeometries(parts)!;
-  const nrm = g.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
-  return g;
-}
-
 /** Paille enroulée. */
 function baleTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(31);
@@ -1624,63 +1582,8 @@ export class World {
       this.scene.add(posts);
     }
 
-    // ---------------- herbes hautes et fleurs au bord de la route (par tronçons)
-    if (q.grass > 0 && !city) {
-      await step(82, 'Herbes et fleurs');
-      const tuft = grassGeometry();
-      const mats = [false, true].map(
-        (flowers) =>
-          new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false }),
-      );
-      for (const mt of mats) {
-        windSway(mt, this.wind, 0.07, 0.05);
-        // Au loin, les touffes s'amincissent au lieu de devenir des carrés sombres (mipmaps).
-        const sway = mt.onBeforeCompile.bind(mt);
-        mt.onBeforeCompile = (sh, r) => {
-          sway(sh, r);
-          sh.fragmentShader = sh.fragmentShader.replace(
-            '#include <alphatest_fragment>',
-            'if (diffuseColor.a < 0.5 + 0.4 * smoothstep(12.0, 55.0, length(vViewPosition))) discard;',
-          );
-        };
-      }
-      const chunk = 300;
-      const per = Math.ceil(q.grass / Math.ceil(n / chunk));
-      const tint = new THREE.Color();
-      for (let start = 0; start < n; start += chunk) {
-        const lists: THREE.Matrix4[][] = [[], []];
-        const tints: THREE.Color[][] = [[], []];
-        for (let k = 0; k < per; k++) {
-          const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
-          c.at(i * c.ds, this.pt);
-          const side = rnd() < 0.5 ? -1 : 1;
-          const off = 4.6 + Math.pow(rnd(), 1.8) * 26;
-          const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 2;
-          const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
-          const near = road(x, z);
-          if (near.d < 4.4) continue;
-          if (c.real && (c.surface(x, z) !== 'champ' && c.surface(x, z) !== 'foret')) continue;
-          if (c.bridge[near.i] === 1) continue;
-          const s = 0.7 + rnd() * 0.8;
-          // Point le plus bas sous la touffe : en pente, aucun côté ne flotte.
-          const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * s));
-          quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-          const f = rnd() < 0.16 ? 1 : 0;
-          lists[f].push(m.compose(p.set(x, y - 0.03, z), quat, scl.set(s, s * (0.8 + rnd() * 0.6), s)).clone());
-          tints[f].push(tint.setHSL(0.2 + rnd() * 0.06, 0.45, 0.32 + rnd() * 0.12).clone());
-        }
-        for (const f of [0, 1]) {
-          if (!lists[f].length) continue;
-          const mesh = new THREE.InstancedMesh(tuft, mats[f], lists[f].length);
-          lists[f].forEach((mt, j) => {
-            mesh.setMatrixAt(j, mt);
-            mesh.setColorAt(j, tints[f][j]);
-          });
-          mesh.computeBoundingSphere();
-          this.scene.add(mesh);
-        }
-      }
-    }
+    // Touffes d'herbe retirées en 0.5.15 : sur l'iPad, des pavés verts et sombres qui semblaient
+    // flotter au-dessus du sol (captures du Ventoux). La texture du sol suffit.
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin
     await step(84, 'Clôtures et lignes électriques');

@@ -148,7 +148,9 @@ const smoothstep = (t: number) => t * t * (3 - 2 * t);
 const FOOT_SCALE = 0.64;
 
 /** Danseuse : avancée du bassin (m), qui passe devant le bec de selle. */
-const STAND_FWD = 0.22;
+const STAND_FWD = 0.24;
+/** Danseuse : pointe du pied plus basse (rad), le talon monte et la jambe porte plus haut. */
+const STAND_TOE = 0.2;
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -727,25 +729,64 @@ export class Avatar {
   private standBase = NaN;
   private capAt(angle: number): number {
     const b = this.bike;
-    const reach = this.thigh + this.shin - 0.01;
+    // Jambe tendue (1 cm de marge au plus) : debout, le genou se verrouille en bas du tour.
+    const reach = this.thigh + this.shin + 0.01;
     let cap = Infinity;
     for (const s of [1, -1]) {
       const a = angle + (s > 0 ? 0 : Math.PI);
-      const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(0.26) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(0.26) * this.footLen);
+      const td = 0.26 + STAND_TOE + Math.sin(a - 0.3) * 0.12;
+      const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(td) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(td) * this.footLen);
       const dx = b.hip.x - ankle.x;
       const dz = b.hip.z + STAND_FWD - ankle.z;
       cap = Math.min(cap, ankle.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - b.hip.y);
     }
     return cap;
   }
+  /**
+   * Buste en danseuse : redressé et avancé, épaules au-dessus du cintre, bras presque tendus
+   * (93 % de leur longueur jusqu'aux cocottes). Calculé une fois, comme `fitLean`.
+   */
+  private standLean = 0.6;
+  private fitStandLean(): void {
+    const keepStand = this.act.stand;
+    const keepLift = this.standLift;
+    this.act.stand = 1;
+    this.standLift = this.standBase;
+    let best = this.lean;
+    let err = Infinity;
+    for (let a = 0.3; a <= 1.3; a += 0.01) {
+      this.solveTorso(0, a - this.lean);
+      const sh = this.wp[this.n('upperarm01.L')];
+      const d = sh.distanceTo(this.wristTarget(1)) / (this.upperArm + this.foreArm);
+      if (Math.abs(d - 0.93) < err) {
+        err = Math.abs(d - 0.93);
+        best = a;
+      }
+    }
+    this.standLean = best;
+    this.act.stand = keepStand;
+    this.standLift = keepLift;
+  }
+  private standTop = NaN;
   private liftFor(angle: number): number {
     if (Number.isNaN(this.standBase)) {
-      let m = Infinity;
-      for (let k = 0; k < 48; k++) m = Math.min(m, this.capAt((k / 48) * Math.PI * 2));
-      this.standBase = Math.min(0.09, Math.max(0.02, m - 0.005));
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = 0; k < 48; k++) {
+        const c = this.capAt((k / 48) * Math.PI * 2);
+        lo = Math.min(lo, c);
+        hi = Math.max(hi, c);
+      }
+      this.standBase = Math.min(0.12, Math.max(0.02, lo - 0.003));
+      this.standTop = Math.max(lo + 0.001, hi);
+      this.fitStandLean();
     }
-    return this.standBase + 0.008 * (Math.cos(2 * angle) - 1);
+    // Bassin porté par la jambe tendue : il monte et descend doucement (3,5 cm au plus) en suivant
+    // la hauteur permise, sans jamais revenir sur la selle.
+    const k = (this.capAt(angle) - this.standBase) / (this.standTop - this.standBase);
+    return this.standBase + 0.035 * Math.min(1, Math.max(0, k));
   }
+
 
   /**
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
@@ -773,7 +814,10 @@ export class Avatar {
     // En danseuse, le buste compense le roulis du vélo (il reste presque vertical).
     const stand = smoothstep(Math.min(1, this.act.stand));
     if (stand > 0) this.standLift = this.liftFor(angle);
-    this.solveTorso(Math.sin(angle) * 0.008 - Math.cos(angle) * 0.11 * stand - dp.reach * 0.1, dp.reach * 0.16 - 0.12 * stand);
+    this.solveTorso(
+      Math.sin(angle) * 0.008 - Math.cos(angle) * 0.06 * stand - dp.reach * 0.1,
+      dp.reach * 0.16 + (this.standLean - this.lean) * stand,
+    );
     const head = this.n('head');
     this.mouth
       .copy(V(...this.header.eyes).add(V(0, -0.075, 0.015)))
@@ -791,7 +835,7 @@ export class Avatar {
       // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
       // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
       // Amplitude modérée (≈ 8° à 22°), comme un pédalage souple de cycliste entraîné.
-      const toeDown = 0.26 + Math.sin(a - 0.3) * 0.12;
+      const toeDown = 0.26 + STAND_TOE * stand + Math.sin(a - 0.3) * 0.12;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);
