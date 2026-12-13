@@ -19,7 +19,7 @@ export interface AccueilCtx {
   startFree: () => void;
   /** Choisit le parcours (chargé en arrière-plan). */
   chooseCourse: (id: string) => void;
-  go: (tab: 'seance' | 'reglages' | 'scene') => void;
+  go: (tab: 'seance' | 'reglages' | 'scene' | 'parcours') => void;
 }
 
 // ------------------------------------------------------------------ données (chargées une fois, en arrière-plan)
@@ -225,14 +225,14 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
         const pic = r.id === 'collines' ? landscape(1, THEME.sky) : h('div', { class: 'rpic photo', style: `background-image:url(${import.meta.env.BASE_URL}parcours/${r.id}/apercu.jpg)` });
         return h(
           'button',
-          { class: `card route ${on ? 'on' : ''}`, onclick: () => (on ? ctx.startFree() : ctx.chooseCourse(r.id)) },
+          { class: `card route ${on ? 'on' : ''}`, onclick: () => { if (!on) ctx.chooseCourse(r.id); ctx.go('parcours'); } },
           pic,
           h('span', { class: 'rtag' }, on ? '✓ Parcours choisi' : r.id === 'collines' ? 'Inventé' : 'Réel · IGN'),
           h(
             'div',
             { class: 'rbody' },
             h('b', {}, r.nom),
-            h('div', { class: 'rmeta' }, on ? `${fmt(c.length / 1000, 1)} km · ↑ ${Math.round(c.climb)} m · ${Math.round(c.maxGrade)} % max · toucher pour rouler` : `${r.meta} · toucher pour choisir`),
+            h('div', { class: 'rmeta' }, on ? `${fmt(c.length / 1000, 1)} km · ↑ ${Math.round(c.climb)} m · ${Math.round(c.maxGrade)} % max ` : `${r.meta}`),
             on ? courseProfile(i ? THEME.butter : THEME.sky) : null,
           ),
         );
@@ -246,7 +246,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       ),
       h(
         'button',
-        { class: 'card route', onclick: () => ctx.startFree() },
+        { class: 'card route', onclick: () => ctx.go('parcours') },
         landscape(3, THEME.butter),
         h('span', { class: 'rtag' }, 'Libre'),
         h('div', { class: 'rbody' }, h('b', {}, 'Balade libre'), h('div', { class: 'rmeta' }, 'sans séance · à votre rythme, braquets virtuels')),

@@ -371,3 +371,22 @@ body { background: transparent; }
 .w-gear .g-btns button { height: 26px; font-size: 15px; background: rgba(255,255,255,.06); }
 .w-shift { right: calc(72px + var(--sar)); }
 @media (max-width: 760px) { .w-gear { top: 40%; bottom: auto; width: 50px; } .w-stats { bottom: calc(104px + var(--sab)); } .w-shift { right: calc(66px + var(--sar)); } }
+/* Choix du parcours en cartes (0.5.3) et allure des partenaires en boutons. */
+.course-cards { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; margin: 6px 0 12px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+.course-card { position: relative; flex: 0 0 220px; scroll-snap-align: start; padding: 0; border-radius: 16px; overflow: hidden; border: 2px solid rgba(255,255,255,.1); background: rgba(10,10,14,.6); color: var(--text, #fff); text-align: left; cursor: pointer; }
+.course-card canvas { display: block; width: 100%; height: auto; }
+.course-card .cc-name { font-weight: 800; font-size: 15px; padding: 8px 10px 0; line-height: 1.2; }
+.course-card .cc-meta { font-size: 12px; opacity: .72; padding: 3px 10px 10px; }
+.course-card .cc-tick { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent, #ffa477); color: #1a1206; font-weight: 900; display: none; align-items: center; justify-content: center; }
+.course-card.on { border-color: var(--accent, #ffa477); box-shadow: 0 0 0 3px rgba(255,164,119,.25); }
+.course-card.on .cc-tick { display: flex; }
+.pace-row { flex-wrap: wrap; gap: 8px; }
+.chip.pace { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 12px; line-height: 1.15; }
+.chip.pace small { font-size: 11px; opacity: .75; }
+/* 0.5.3 : pages Parcours / Entraînement, sous-pages de ⚙ Réglages. */
+.course-cards.grid-mode { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); overflow: visible; scroll-snap-type: none; }
+.course-cards.grid-mode .course-card { flex: none; }
+.subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.go-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.go-card h3 { margin: 2px 0; }
+.course-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

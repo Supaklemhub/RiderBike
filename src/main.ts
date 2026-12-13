@@ -15,7 +15,7 @@ import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { draftGradeRelief, simulator } from './sim/simulator';
 import { ride } from './app/ride';
-import { checkPending, finishRide, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
+import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
@@ -89,7 +89,7 @@ async function togglePause(): Promise<void> {
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'accueil' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
+type Tab = 'accueil' | 'parcours' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
 let tab: Tab = (location.hash.replace('#', '') as Tab) || 'accueil';
 // Le monde 3D ne s'ouvre pas directement au lancement : on passe par l'accueil.
 if (tab === 'scene') tab = 'accueil';
@@ -120,12 +120,19 @@ const warn = !browser.bluetooth
 
 app.append(header, ...(warn ? [warn] : []), tabsBar, content, footer);
 
+// Trois parcours d'utilisation : Accueil, Parcours (rouler où l'on veut), Entraînement (séances) ;
+// tout le reste (capteurs, profil, outils) derrière ⚙ Réglages. Le monde 3D n'a plus d'onglet :
+// il s'ouvre par les boutons « Rouler » / « Démarrer », qui disent sur quel parcours.
 const TABS: [Tab, string][] = [
   ['accueil', 'Accueil'],
-  ['seance', 'Séance'],
-  ['scene', 'Monde 3D'],
+  ['parcours', 'Parcours'],
+  ['seance', 'Entraînement'],
+  ['capteurs', '⚙ Réglages'],
+];
+// Sous-pages de ⚙ Réglages.
+const SETTINGS: [Tab, string][] = [
   ['capteurs', 'Capteurs'],
-  ['reglages', 'Réglages'],
+  ['reglages', 'Profil et monde 3D'],
   ['outils', 'Outils'],
 ];
 // Pages rangées dans « Outils » (accessibles aussi par leur adresse #…).
@@ -134,7 +141,8 @@ const TOOLS: [Tab, string, string][] = [
   ['ipad', 'Tests iPad', 'Plein écran, anti-veille, stockage, performances 3D.'],
   ['journal', 'Journal', 'Messages Bluetooth et diagnostic, à copier en cas de souci.'],
 ];
-const ALL_TABS: Tab[] = [...TABS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
+const ALL_TABS: Tab[] = [...TABS.map(([t]) => t), ...SETTINGS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
+const inSettings = (t: Tab) => SETTINGS.some(([x]) => x === t) || TOOLS.some(([x]) => x === t);
 
 function tools(): HTMLElement {
   return h('div', {},
@@ -148,7 +156,10 @@ function headerChips(): HTMLElement[] {
   return [chip(trainer, 'Home trainer'), chip(hrm, 'Cardio'), chip(cad, 'Cadence'), chip(remote, 'Click')];
 }
 
+/** Page d'où l'on a ouvert le monde 3D (on y revient en le quittant). */
+let beforeWorld: Tab = 'parcours';
 function setTab(t: Tab): void {
+  if (t === 'scene' && tab !== 'scene') beforeWorld = tab;
   if (tab === 'scene' && t !== 'scene') closeWorld();
   tab = t;
   if (t === 'reglages') resetRidesCount();
@@ -367,7 +378,7 @@ const worldCtx: WorldCtx = {
   togglePause,
   minus: () => (session.mode === 'erg' ? changeIntensity(-5) : session.shift(-1)),
   plus: () => (session.mode === 'erg' ? changeIntensity(5) : session.shift(1)),
-  back: () => setTab(ride.active ? 'seance' : 'accueil'),
+  back: () => setTab(ride.active ? 'seance' : beforeWorld),
   startFree: () => startRide(seanceCtx, null),
   finish: async (save) => {
     await finishRide(seanceCtx, save);
@@ -424,7 +435,7 @@ function render(now = false): void {
     return;
   }
   const inTools = TOOLS.some(([t]) => t === tab);
-  tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t || (t === 'outils' && inTools) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
+  tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t || (t === 'capteurs' && inSettings(tab)) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
   (header.querySelector('#demo') as HTMLElement).classList.toggle('active', simulator.running);
   footer.textContent = `RiderBike ${VERSION} · ${browser.name} · Bluetooth ${browser.bluetooth ? 'oui' : 'non'} · affichage ${browser.displayMode}`;
@@ -439,6 +450,7 @@ function render(now = false): void {
   if (ae instanceof HTMLInputElement && !['checkbox', 'file', 'button'].includes(ae.type) && content.contains(ae)) return;
   const view =
     tab === 'accueil' ? accueilView(accueilCtx)
+    : tab === 'parcours' ? parcoursView(seanceCtx)
     : tab === 'outils' ? tools()
     : tab === 'seance' ? seanceView(seanceCtx)
     : tab === 'tableau' ? dashboard()
@@ -446,10 +458,13 @@ function render(now = false): void {
     : tab === 'reglages' ? reglagesView(seanceCtx)
     : tab === 'ipad' ? ipad()
     : journal();
-  content.replaceChildren(view);
+  if (inSettings(tab)) {
+    const sub = h('nav', { class: 'subtabs' }, ...SETTINGS.map(([t, label]) => h('button', { class: `chip ${tab === t || (t === 'outils' && inTools) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
+    content.replaceChildren(sub, view);
+  } else content.replaceChildren(view);
 }
 
-const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), chooseCourse: (id) => { void selectCourse(id); } };
+const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), chooseCourse: (id) => { void selectCourse(id); }, go: (t) => setTab(t) };
 const accueilCtx: AccueilCtx = {
   render,
   startWorkout: (w, inWorld) => {

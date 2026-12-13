@@ -7,6 +7,7 @@ import { profile, updateProfile } from '../app/profile';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
+import { courseCards } from './course-cards';
 import type { PartnerSetup } from '../scene/bots';
 import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
@@ -30,6 +31,8 @@ export interface SeanceCtx {
   openWorld: () => void;
   /** Change de parcours (décor du monde 3D). */
   chooseCourse: (id: string) => void;
+  /** Va à une autre page (Parcours, Réglages…). */
+  go: (tab: 'parcours' | 'seance' | 'reglages' | 'capteurs') => void;
 }
 
 // ------------------------------------------------------------------ état de l'écran
@@ -248,7 +251,7 @@ function workoutPreview(ctx: SeanceCtx, w: Workout): HTMLElement {
     h(
       'div',
       { class: 'row' },
-      h('button', { class: 'btn big', onclick: () => startRide(ctx, w, true) }, '▶ Démarrer dans le monde 3D'),
+      h('button', { class: 'btn big', onclick: () => startRide(ctx, w, true) }, `▶ Démarrer sur ${(COURSES.find((c) => c.id === savedCourseId()) ?? COURSES[0]).nom}`),
       h('button', { class: 'btn ghost', onclick: () => startRide(ctx, w) }, 'Démarrer (écran simple)'),
       h('button', { class: 'btn ghost', onclick: () => { selected = null; ctx.render(true); } }, 'Fermer'),
     ),
@@ -272,6 +275,18 @@ function pendingCard(ctx: SeanceCtx, p: CurrentRide): HTMLElement {
   );
 }
 
+/** Rappel du parcours sur lequel la séance se déroulera dans le monde 3D. */
+function courseLine(ctx: SeanceCtx): HTMLElement {
+  const info = COURSES.find((c) => c.id === savedCourseId()) ?? COURSES[0];
+  const p = loadPartners();
+  return h(
+    'div',
+    { class: 'card course-line' },
+    h('div', {}, h('div', { class: 'eyebrow' }, 'Décor de la séance (monde 3D)'), h('b', {}, info.nom), h('span', { class: 'hint' }, ` · ${info.meta}${p.count ? ` · ${p.count} partenaire${p.count > 1 ? 's' : ''}` : ''}`)),
+    h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer ›'),
+  );
+}
+
 function chooser(ctx: SeanceCtx): HTMLElement {
   const hasKey = !!loadIntervals().apiKey;
   const fileInput = h('input', { type: 'file', accept: '.zwo,.erg,.mrc', class: 'file' }) as HTMLInputElement;
@@ -285,7 +300,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
-    rideSetup(ctx),
+    courseLine(ctx),
     selected ? workoutPreview(ctx, selected) : null,
     h(
       'div',
@@ -296,7 +311,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
         h('h3', {}, 'Séances prévues (Cycling Coach via Intervals.icu)'),
         hasKey
           ? h('div', { class: 'row' }, h('button', { class: 'btn', disabled: busy, onclick: () => void fetchPlanned(ctx) }, planned ? 'Actualiser' : 'Charger mes séances'))
-          : h('p', { class: 'hint' }, 'Ajoutez votre clé API Intervals.icu dans l’onglet Réglages.'),
+          : h('p', { class: 'hint' }, 'Ajoutez votre clé API Intervals.icu dans ⚙ Réglages › Profil.'),
         plannedMsg ? h('p', { class: 'hint' }, plannedMsg) : null,
         ...(planned ?? []).map((p) =>
           h(
@@ -322,36 +337,59 @@ function chooser(ctx: SeanceCtx): HTMLElement {
         ...BUILTIN.map((w) =>
           h('button', { class: 'listitem', onclick: () => { selected = w; ctx.render(true); window.scrollTo({ top: 0 }); } }, h('span', { class: 'li-name' }, w.name), h('span', { class: 'hint' }, formatClock(totalDuration(w)))),
         ),
-        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => startRide(ctx, null, true) }, 'Balade libre dans le monde 3D'), h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Sortie libre (écran simple)')),
+
       ),
     ),
   );
 }
 
 /** Avant de rouler : décor (parcours) et partenaires virtuels, mémorisés pour les prochaines sorties. */
-function rideSetup(ctx: SeanceCtx): HTMLElement {
+function partnersSetup(ctx: SeanceCtx): HTMLElement {
   const p = loadPartners();
-  const cur = savedCourseId();
   const set = (q: Partial<PartnerSetup>) => { savePartners({ ...p, ...q }); ctx.render(true); };
   return h(
     'div',
     { class: 'card setup' },
-    h('h3', {}, 'Avant de rouler'),
+    h('h3', {}, 'Partenaires virtuels'),
     h(
       'div',
       { class: 'setup-row' },
-      h('label', { class: 'field' }, h('span', {}, 'Parcours'),
-        h('select', { class: 'text', onchange: (e: Event) => { ctx.chooseCourse((e.target as HTMLSelectElement).value); } },
-          ...COURSES.map((c) => h('option', { value: c.id, selected: c.id === cur }, `${c.nom} · ${c.meta}`)))),
-      h('div', { class: 'field' }, h('span', {}, 'Partenaires'),
+      h('div', { class: 'field' }, h('span', {}, 'Combien'),
         h('div', { class: 'row' }, ...[0, 1, 2, 3].map((n) => h('button', { class: `chip ${p.count === n ? 'on' : ''}`, onclick: () => set({ count: n }) }, n ? String(n) : 'Aucun')))),
       p.count
-        ? h('label', { class: 'field' }, h('span', {}, 'Leur allure'),
-          h('select', { class: 'text', onchange: (e: Event) => set({ pace: Number((e.target as HTMLSelectElement).value) }) },
-            ...PACES.map((x) => h('option', { value: String(x.share), selected: Math.abs(x.share - p.pace) < 0.01 }, x.label))))
+        ? h('div', { class: 'field' }, h('span', {}, 'Leur allure'),
+          h('div', { class: 'row pace-row' }, ...PACES.map((x) => {
+            const [nom, pct] = x.label.split(' · ');
+            return h('button', { class: `chip pace ${Math.abs(x.share - p.pace) < 0.01 ? 'on' : ''}`, onclick: () => set({ pace: x.share }) }, h('b', {}, nom), h('small', {}, `${pct} · ${Math.round(x.share * profile.ftp)} W`));
+          })))
         : null,
     ),
-    p.count ? h('p', { class: 'hint' }, `${p.count === 1 ? 'Un partenaire part' : `${p.count} partenaires partent`} avec vous (${Math.round(p.pace * profile.ftp)} W environ${p.count > 1 ? ', ±10 % chacun' : ''}). Ils vous attendent ou reviennent sur vous ; restez dans leur roue pour l’aspiration.`) : null,
+    h('p', { class: 'hint' }, p.count ? `${p.count === 1 ? 'Un partenaire part' : `${p.count} partenaires partent`} avec vous (${Math.round(p.pace * profile.ftp)} W environ${p.count > 1 ? ', ±10 % chacun' : ''}). Ils vous attendent ou reviennent sur vous ; restez dans leur roue pour l’aspiration.` : 'Seul sur la route (les cyclistes de passage restent là).'),
+  );
+}
+
+/** Page « Parcours » : choisir où rouler, avec qui, puis partir. */
+export function parcoursView(ctx: SeanceCtx): HTMLElement {
+  if (ride.active) return runner(ctx);
+  const cur = savedCourseId();
+  const info = COURSES.find((c) => c.id === cur) ?? COURSES[0];
+  return h(
+    'div',
+    {},
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Choisir un parcours')),
+    courseCards(cur, (id) => ctx.chooseCourse(id), true),
+    partnersSetup(ctx),
+    h(
+      'div',
+      { class: 'card go-card' },
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt à partir'), h('h3', {}, info.nom), h('div', { class: 'hint' }, `${info.meta} · sortie libre, braquets virtuels`)),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn big', onclick: () => startRide(ctx, null, true) }, `▶ Rouler sur ce parcours`),
+        h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Écran simple (sans 3D)'),
+      ),
+    ),
   );
 }
 

@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.5.3 — 2026-12-13
+
+- Navigation refaite : Accueil · Parcours · Entraînement · ⚙ Réglages. L'onglet « Monde 3D » disparaît : le monde s'ouvre par « Rouler sur ce parcours » (page Parcours) ou « Démarrer sur … » (séance), qui disent où l'on part ; en le quittant on revient à la page d'où l'on vient.
+- Page Parcours : choix en cartes (photo aérienne avec le tracé, profil d'altitude, distance, dénivelé) au lieu du menu déroulant ; partenaires et leur allure en boutons (avec les watts) ; bouton de départ.
+- Page Entraînement : séances prévues, fichier, séances d'essai, avec en tête le décor choisi et « Changer › ».
+- ⚙ Réglages regroupe Capteurs, Profil et monde 3D, Outils (tableau de bord, tests iPad, journal).
+
 ## 0.5.2 — 2026-12-13
 
 - Danseuse refaite : le cycliste se lève au-dessus du pédalier et son bassin monte et descend deux fois par tour (bas en fin de poussée, haut manivelles à l'horizontale), sans à-coups ; il ne se rassoit qu'en dessous de 3,5 % de pente (plus de va-et-vient debout/assis autour de 5 %).
