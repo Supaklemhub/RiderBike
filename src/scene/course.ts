@@ -307,7 +307,9 @@ export const COURSES: CourseInfo[] = [
   { id: 'cap-ferrat', nom: "Presqu'île du Cap Ferrat", lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · bord de mer · 12,5 km', km: 12.5, dplus: 210 },
   { id: 'paladru', nom: 'Tour du lac de Paladru', lieu: 'Isère', meta: 'Isère · 17,7 km · 250 m D+', km: 17.7, dplus: 250 },
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 49 km · 1 780 m D+', km: 48.8, dplus: 1780 },
-  // Île de Ré et Alpe d'Huez : ajoutés quand leurs données seront construites.
+  // Alpe d'Huez : données construites (public/parcours/alpe-huez), mais les 21 lacets sont lissés
+  // (38 km au lieu de 44) et le décor part en morceaux dans les épingles : à traiter avant de l'ajouter.
+  // Île de Ré : ajoutée quand ses données seront construites.
 ];
 
 const KEY = 'riderbike.parcours';
