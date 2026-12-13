@@ -247,6 +247,11 @@ export class BleLink {
     // Pendant une connexion, c'est connectNow qui gère l'échec (et c'est souvent nous qui coupons) :
     // ne pas compter une coupure de plus ni lancer un second essai.
     if (!this.wanted || this.connecting) return;
+    if (this.selfCut) {
+      // Coupure faite par l'appli après un échec de préparation : déjà traitée.
+      this.selfCut = false;
+      return;
+    }
     this.reconnects++;
     // Coupure juste après la connexion, ou pendant la préparation : coupure rapide.
     const held = this.connectedAt ? Math.round((performance.now() - this.connectedAt) / 1000) : 0;
@@ -299,10 +304,12 @@ export class BleLink {
   }
 
   private connecting = false;
+  private selfCut = false;
 
   private async connectNow(previousDelay: number): Promise<void> {
     if (!this.device?.gatt || !this.wanted) return;
     this.connecting = true;
+    this.selfCut = false;
     try {
       await this.connectInner(previousDelay);
     } finally {
@@ -322,6 +329,7 @@ export class BleLink {
       await this.setup(server);
       if (stale()) throw new Error('annulé');
       this.fails = 0;
+      this.selfCut = false;
       this.set('connected');
       this.connectedAt = performance.now();
       this.restoreUntil = 0;
@@ -337,7 +345,10 @@ export class BleLink {
       this.note = `Dernier échec : ${describeError(e)}`;
       this.connectedAt = 0;
       // Ne pas couper la liaison si un autre lien utilise le même appareil.
-      if (this.device.gatt.connected && !this.ownerOf(this.device.id)) this.device.gatt.disconnect();
+      if (this.device.gatt.connected && !this.ownerOf(this.device.id)) {
+        this.selfCut = true;
+        this.device.gatt.disconnect();
+      }
       if (e instanceof WrongDeviceError) {
         this.note = e.message;
         this.wanted = false;

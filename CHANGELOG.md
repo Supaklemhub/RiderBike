@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.4.13 — 2026-12-13
+
+- Capteur de cadence (Journal : « étape caractéristique : 2 ») : le choix de la caractéristique se fiait à l'identifiant du service, que Bluefy ne donne pas sous la forme attendue ; l'appli retient maintenant le service trouvé, et essaie l'autre caractéristique en repli.
+- La déconnexion faite par l'appli après un échec n'est plus comptée comme une coupure.
+
 ## 0.4.12 — 2026-12-13
 
 - D'après le Journal de l'iPad : dans Bluefy, la reprise automatique des capteurs au lancement échoue d'office (erreur « 2 ») et l'appli réessayait en boucle. Elle s'arrête maintenant au deuxième échec et la carte demande de toucher « Connecter ».

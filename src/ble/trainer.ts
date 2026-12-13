@@ -260,11 +260,14 @@ export class CadenceSensor extends BleLink {
           // l'interroge davantage pendant la préparation (comme avant la 0.4.0, où il marchait).
           let service: BluetoothRemoteGATTService;
           let parse: (dv: DataView) => CrankRevs | undefined;
+          // Ne pas relire service.uuid : Bluefy ne le donne pas toujours sous la forme longue.
+          let csc = true;
           try {
             service = await server.getPrimaryService(0x1816);
             parse = parseCscCrank;
           } catch {
             step = 'service puissance';
+            csc = false;
             service = await server.getPrimaryService(0x1818);
             parse = parsePowerCrank;
             // Puissance sans CSC : ce peut être un home trainer (FTMS), à laisser à l'onglet Home trainer.
@@ -273,7 +276,15 @@ export class CadenceSensor extends BleLink {
             if (ftms) throw new WrongDeviceError('cet appareil est un home trainer, pas un capteur de cadence : connectez-le dans « Home trainer » (sa cadence est déjà utilisée).');
           }
           step = 'caractéristique';
-          const c = await service.getCharacteristic(service.uuid.startsWith('00001816') ? 0x2a5b : 0x2a63);
+          let c: BluetoothRemoteGATTCharacteristic;
+          try {
+            c = await service.getCharacteristic(csc ? 0x2a5b : 0x2a63);
+          } catch (e) {
+            log(`Cadence : caractéristique ${csc ? '2a5b' : '2a63'} absente (${describeError(e)}), essai de l'autre`);
+            csc = !csc;
+            parse = csc ? parseCscCrank : parsePowerCrank;
+            c = await service.getCharacteristic(csc ? 0x2a5b : 0x2a63);
+          }
           c.addEventListener('characteristicvaluechanged', (e) => {
             const cur = parse((e.target as BluetoothRemoteGATTCharacteristic).value!);
             if (!cur) return;
@@ -290,7 +301,7 @@ export class CadenceSensor extends BleLink {
           });
           step = 'notifications';
           await c.startNotifications();
-          log(`Cadence : capteur ${service.uuid.startsWith('00001816') ? 'vitesse/cadence' : 'de puissance (pédale)'} prêt`);
+          log(`Cadence : capteur ${csc ? 'vitesse/cadence' : 'de puissance (pédale)'} prêt`);
         } catch (e) {
           if (e instanceof WrongDeviceError) throw e;
           throw new Error(`étape « ${step} » : ${describeError(e)}`);
