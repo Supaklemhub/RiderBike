@@ -449,7 +449,9 @@ function render(now = false): void {
   const inTools = TOOLS.some(([t]) => t === tab);
   tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t || (t === 'capteurs' && inSettings(tab)) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
-  (header.querySelector('#demo') as HTMLElement).classList.toggle('active', simulator.running);
+  const demoBtn = header.querySelector('#demo') as HTMLElement;
+  demoBtn.classList.toggle('demo-on', simulator.running);
+  demoBtn.textContent = simulator.running ? '● Démo active' : 'Démo';
   footer.textContent = `RiderBike ${VERSION} · ${browser.name} · Bluetooth ${browser.bluetooth ? 'oui' : 'non'} · affichage ${browser.displayMode}`;
   if (tab === 'scene') {
     content.replaceChildren(h('div', { class: 'hint' }, 'Scène 3D ouverte.'));

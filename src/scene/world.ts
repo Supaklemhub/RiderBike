@@ -669,6 +669,8 @@ export class World {
   private fpsTime = 0;
   private scale = 1;
   private slowSince = 0;
+  /** Début de l'affichage : pas d'ajustement de résolution pendant la mise en route. */
+  private startedAt = 0;
   private fastSince = 0;
   /** Plafond de résolution : une remontée suivie d'une rechute le fixe (sinon ça oscille). */
   private ceiling = 1;
@@ -2163,6 +2165,13 @@ export class World {
 
   start(onStats?: (s: WorldStats) => void): void {
     this.running = true;
+    this.startedAt = performance.now();
+    // Shaders compilés tout de suite (sinon saccades des premières secondes).
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      /* sans gravité */
+    }
     this.last = performance.now();
     this.fpsTime = this.last;
     const loop = (now: number) => {
@@ -2229,14 +2238,18 @@ export class World {
    */
   private adapt(fps: number, now: number): void {
     if (!this.dynamicResolution) return;
+    // Mise en route (chargement des textures, premières compilations) : les i/s ne veulent rien dire.
+    // Les baisses de résolution de ces secondes-là faisaient les flashes du lancement (iPad 0.5.11).
+    if (now - this.startedAt < 12000) return;
     if (fps < 45) {
       this.fastSince = 0;
       if (!this.slowSince) this.slowSince = now;
-      if (now - this.slowSince > 3000 && this.scale > 0.5) {
-        // Rechute juste après une remontée : ce niveau ne tient pas, on ne le retentera plus.
-        // Chaque changement fait clignoter l'image sur l'iPad : après une baisse, on ne remonte plus.
-        this.ceiling = this.scale - 0.1;
-        this.scale = Math.max(0.5, Math.round((this.scale - 0.1) * 10) / 10);
+      if (now - this.slowSince > 4000 && this.scale > 0.5) {
+        // Un seul changement, directement au niveau qui devrait tenir (le coût suit le nombre de
+        // pixels, donc le carré de l'échelle) : chaque changement fait clignoter l'image.
+        const want = Math.floor(this.scale * Math.sqrt(Math.max(0.25, fps / 55)) * 10) / 10;
+        this.scale = Math.max(0.5, Math.min(this.scale - 0.1, want));
+        this.ceiling = this.scale;
         this.slowSince = now;
         this.raisedAt = 0;
         this.resize();

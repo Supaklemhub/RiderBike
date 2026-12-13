@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.5.13 — 2026-12-13
+
+- Démo : bouton vert « ● Démo active » quand le simulateur tourne ; dans le monde 3D, bandeau « DÉMO · non enregistrée » avec un curseur pour se placer n'importe où sur le parcours (vérifier le décor). Une sortie en Démo n'est jamais enregistrée ni envoyée.
+- Flashes au lancement d'un parcours : la résolution n'est plus ajustée pendant les 12 premières secondes (les saccades de mise en route la faisaient baisser deux ou trois fois, et chaque changement fait clignoter l'écran) ; ensuite un seul changement, directement au bon niveau. Shaders compilés avant l'affichage.
+
 ## 0.5.12 — 2026-12-13
 
 - Nouveau parcours réel : Île de Ré, de Saint-Martin à Ars (34 km, plat, ≈ 1 h 05).

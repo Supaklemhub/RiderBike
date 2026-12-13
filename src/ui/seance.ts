@@ -105,11 +105,12 @@ export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): v
 }
 
 export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
+  const demo = ride.demo;
   const rec = await ride.finish(save);
   confirmEnd = false;
   selected = null;
   lastRide = rec;
-  lastSummary = rec ? '' : save ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.' : 'Sortie abandonnée.';
+  lastSummary = rec ? '' : demo ? 'Démo terminée : rien n’est enregistré (ce n’était pas une vraie sortie).' : save ? 'Sortie trop courte (moins d’une minute roulée) : non enregistrée.' : 'Sortie abandonnée.';
   ridesList = null;
   ctx.render(true);
   // Page « Bravo » : envoi vers Intervals.icu proposé, Oui par défaut (Cycling Coach la récupère ensuite).

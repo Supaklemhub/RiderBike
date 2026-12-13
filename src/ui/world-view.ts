@@ -16,6 +16,7 @@ import type { World } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scene/weather';
 import { ico, iconSvg } from './icons';
 import { loadPartners } from '../app/partners';
+import { simulator } from '../sim/simulator';
 
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
@@ -293,6 +294,28 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     item('Images par seconde', () => { showStats = !showStats; }, false, 'gauge'),
     quitItem,
   );
+  // Démo (simulateur) : bandeau bien visible et curseur pour se placer n'importe où sur le parcours
+  // (vérifier le décor) ; rien n'est enregistré.
+  const demoKm = h('span', { class: 'wd-km' });
+  const demoSlider = h('input', { type: 'range', min: 0, max: 1000, step: 1, value: 0, class: 'wd-range' }) as HTMLInputElement;
+  let demoDrag = false;
+  demoSlider.addEventListener('pointerdown', (e) => { e.stopPropagation(); demoDrag = true; });
+  demoSlider.addEventListener('pointerup', () => { demoDrag = false; });
+  demoSlider.addEventListener('click', (e) => e.stopPropagation());
+  demoSlider.addEventListener('input', () => {
+    motion.distance = (Number(demoSlider.value) / 1000) * course().length;
+    refreshDemo();
+  });
+  const demoBar = h('div', { class: 'w-demo' }, h('span', { class: 'wd-tag' }, 'DÉMO'), h('span', { class: 'wd-hint' }, 'non enregistrée'), demoSlider, demoKm);
+  demoBar.addEventListener('click', (e) => e.stopPropagation());
+  function refreshDemo(): void {
+    const on = simulator.running;
+    demoBar.style.display = on ? '' : 'none';
+    if (!on) return;
+    const L = course().length;
+    if (!demoDrag) demoSlider.value = String(Math.round((motion.distance / L) * 1000));
+    demoKm.textContent = `${fmt(motion.distance / 1000, 2)} / ${fmt(L / 1000, 1)} km`;
+  }
   const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, ico('menu', 18), h('span', {}, 'Menu'));
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -316,6 +339,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('div', { class: 'w-shade' }),
     statsBox,
     h('div', { class: 'w-top' }, el.time, menuBtn),
+    demoBar,
     el.work,
     el.gearBox,
     el.shift,
@@ -338,6 +362,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let lastNumbers = -Infinity;
   let lastStale: boolean | null = null;
   function refresh(): void {
+    refreshDemo();
     const stale = live.stale;
     // Chiffres : une mise à jour par seconde (lisibles), le reste suit à 250 ms.
     const now = performance.now();

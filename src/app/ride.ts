@@ -157,8 +157,12 @@ class Ride {
     return !live.stale && (live.powerW > 0 || live.cadenceRpm > 0);
   }
 
+  /** Sortie roulée avec le simulateur (Démo) : jamais enregistrée ni envoyée. */
+  demo = false;
+
   start(workout: Workout | null): void {
     this.active = true;
+    this.demo = false;
     this.id = `sortie-${Date.now()}`;
     this.startedAt = Date.now();
     this.workout = workout;
@@ -196,6 +200,11 @@ class Ride {
     this.last = now;
     if (!this.active || session.paused) return;
     const moving = this.moving;
+    if (moving && live.source === 'simulateur' && !this.demo) {
+      this.demo = true;
+      log('Sortie en mode Démo : elle ne sera pas enregistrée');
+      void idbDelete('current', 'ride').catch(() => undefined);
+    }
     if (this.workout && !this.workoutDone && moving) this.t += dt;
     this.step(false);
     if (moving) {
@@ -297,7 +306,7 @@ class Ride {
   }
 
   async persist(): Promise<void> {
-    if (!this.active) return;
+    if (!this.active || this.demo) return;
     try {
       await idbPut('current', 'ride', this.snapshot());
     } catch (e) {
@@ -335,7 +344,8 @@ class Ride {
     session.mode = 'libre';
     this.apply();
     let rec: RideRecord | null = null;
-    if (save && this.samples.length >= 60) rec = await saveRecord(this.snapshot(), this.workoutDone);
+    if (this.demo) log('Démo terminée : rien n’est enregistré');
+    else if (save && this.samples.length >= 60) rec = await saveRecord(this.snapshot(), this.workoutDone);
     else log(save ? 'Sortie trop courte : non enregistrée' : 'Sortie abandonnée');
     await idbDelete('current', 'ride').catch(() => undefined);
     this.workout = null;
