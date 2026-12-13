@@ -46,8 +46,9 @@ export class Trainer extends BleLink {
     super(
       'Home trainer',
       [
-        { filters: [{ services: [FTMS.service] }, { services: [0x1818] }], optionalServices: [FTMS.service, 0x1818, 0x180a] },
-        { filters: [{ services: [FTMS.service] }], optionalServices: [0x1818] },
+        // Même forme que la recherche de la cadence, qui s'ouvre dans Bluefy (0x180a retiré).
+        { filters: [{ services: [FTMS.service] }, { services: [0x1818] }], optionalServices: [FTMS.service, 0x1818, 0x1816] },
+        { filters: [{ services: [FTMS.service] }] },
         { acceptAllDevices: true, optionalServices: [FTMS.service, 0x1818] },
       ],
       (server) => this.prepare(server),

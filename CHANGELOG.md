@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.4.7 — 2026-12-13
+
+- Home trainer : la recherche Bluetooth s'ouvre comme celle de la cadence (options de recherche alignées, service « Device Information » retiré).
+- « Connecter » annule d'abord une reconnexion automatique en attente, qui pouvait empêcher la liste de s'ouvrir dans Bluefy.
+- Si la recherche est refusée sans s'ouvrir, la raison s'affiche dans la carte du capteur (au lieu de ne rien faire).
+
 ## 0.4.6 — 2026-12-13
 - **Bluetooth (urgent)** : le home trainer D100 avait été pris comme « capteur de cadence » (il expose aussi la puissance). Le lien cadence se reconnectait en boucle et le home trainer ne pouvait plus se connecter. Désormais :
   - le capteur de cadence refuse un appareil déjà mémorisé comme home trainer et l'oublie au lancement ;

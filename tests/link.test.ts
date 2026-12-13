@@ -151,4 +151,30 @@ describe('liens Bluetooth', () => {
     expect(cad.state).toBe('off');
     expect(cad.note).toMatch(/déjà utilisé/);
   });
+  it('affiche une note quand la recherche est refusée sans s’ouvrir', async () => {
+    const { trainer } = await links();
+    (navigator.bluetooth as unknown as { requestDevice: () => Promise<never> }).requestDevice = async () => {
+      throw new DOMException('refusé', 'SecurityError');
+    };
+    await trainer.choose();
+    expect(trainer.state).toBe('off');
+    expect(trainer.note).toMatch(/n'a pas pu s'ouvrir/);
+  });
+
+  it('annule une reconnexion en attente avant d’ouvrir la recherche', async () => {
+    const { trainer } = await links();
+    const old = new FakeDevice('old', 'Ancien');
+    old.delay = true;
+    picked = old;
+    const first = trainer.choose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(trainer.state).toBe('connecting');
+    const d = new FakeDevice('d', 'D100');
+    picked = d;
+    await trainer.choose();
+    old.pending?.();
+    await first;
+    expect(trainer.state).toBe('connected');
+    expect(trainer.deviceName).toBe('D100');
+  });
 });

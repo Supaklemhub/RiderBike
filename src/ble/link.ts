@@ -104,15 +104,26 @@ export class BleLink {
   /** À appeler depuis un clic. */
   async choose(): Promise<void> {
     if (!bluetoothAvailable()) throw new Error('Web Bluetooth indisponible dans ce navigateur');
+    if (!this.server?.connected && (this.wanted || this.device)) {
+      // Une reconnexion en attente peut empêcher la liste de s'ouvrir (Bluefy) : on l'annule,
+      // sans rien attendre (requestDevice doit partir tout de suite après le geste).
+      this.gen++;
+      this.wanted = false;
+      this.restoreUntil = 0;
+      window.clearTimeout(this.retryTimer);
+      if (this.device && !this.ownerOf(this.device.id)) this.device.gatt?.disconnect();
+    }
     this.set('searching');
     const attempts = Array.isArray(this.options) ? this.options : [this.options];
     let device: BluetoothDevice | undefined;
+    let refused = '';
     for (let i = 0; i < attempts.length && !device; i++) {
       const t0 = performance.now();
       try {
         device = await navigator.bluetooth.requestDevice(attempts[i]);
       } catch (e) {
         const quick = performance.now() - t0 < 700;
+        refused = quick ? describeError(e) : '';
         log(`${this.name} : recherche ${i + 1}/${attempts.length} refusée (${describeError(e)}${quick ? ', immédiat' : ''})`);
         // Un refus immédiat vient du navigateur (options non gérées) : on essaie plus large.
         // Un refus après un délai vient de l'utilisateur (liste fermée) : on s'arrête.
@@ -120,6 +131,9 @@ export class BleLink {
       }
     }
     if (!device) {
+      // Tout refusé sans que la liste s'ouvre : on l'affiche (sinon le bouton semble ne rien faire).
+      this.note = refused ? `La recherche Bluetooth n'a pas pu s'ouvrir (${refused}). Réessayez ; sinon fermez et rouvrez Bluefy.` : this.note;
+      if (refused) log(`${this.name} : ${this.note}`);
       this.set(this.server?.connected ? 'connected' : 'off');
       return;
     }
