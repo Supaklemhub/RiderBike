@@ -288,12 +288,23 @@ export function course(): Course {
 }
 
 /** Parcours proposés : la boucle inventée et les parcours réels construits par l'outil. */
-export const COURSES: { id: string; nom: string; meta: string }[] = [
-  { id: 'collines', nom: 'Boucle des Collines', meta: 'parcours inventé · 11,4 km' },
-  { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', meta: 'Gironde · ville · 6,9 km · plat' },
-  { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", meta: 'Savoie · 17,2 km · 140 m D+' },
-  { id: 'annecy', nom: "Tour du lac d'Annecy", meta: 'Haute-Savoie · 37,4 km · 340 m D+' },
-  // Mont Ventoux et Alpe d'Huez : ajoutés quand leurs données seront construites.
+export interface CourseInfo {
+  id: string;
+  nom: string;
+  /** Lieu (département) ou « parcours inventé ». */
+  lieu: string;
+  meta: string;
+  /** Longueur du tour (km) et dénivelé positif (m), pour la durée estimée et les filtres. */
+  km: number;
+  dplus: number;
+}
+
+export const COURSES: CourseInfo[] = [
+  { id: 'collines', nom: 'Boucle des Collines', lieu: 'parcours inventé', meta: 'parcours inventé · 11,4 km', km: 11.4, dplus: 132 },
+  { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 38 },
+  { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 17,2 km · 140 m D+', km: 17.2, dplus: 139 },
+  { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37,4 km · 340 m D+', km: 37.4, dplus: 337 },
+  // NOUVEAUX
 ];
 
 const KEY = 'riderbike.parcours';

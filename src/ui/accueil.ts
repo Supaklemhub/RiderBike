@@ -5,6 +5,7 @@ import { profile } from '../app/profile';
 import { allRides, type RideRecord } from '../app/ride';
 import { loadIntervals, loadPlanned, plannedWorkouts, type PlannedWorkout } from '../net/intervals';
 import { COURSES, course, savedCourseId } from '../scene/course';
+import { courseMeta } from './course-cards';
 import { BUILTIN } from '../workout/builtin';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
@@ -228,44 +229,26 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
 
   // --- parcours
   const c = course();
+  const curId = savedCourseId();
+  const shown = [...COURSES.filter((r) => r.id === curId), ...COURSES.filter((r) => r.id !== curId)].slice(0, 4);
   const routes = h(
     'section',
     {},
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Parcours')),
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Parcours'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, `Tous les parcours (${COURSES.length}) ›`)),
     h(
       'div',
       { class: 'routes' },
-      ...COURSES.map((r, i) => {
-        const on = r.id === savedCourseId() && (course().real?.id ?? 'collines') === r.id;
+      ...shown.map((r) => {
+        const on = r.id === curId && (course().real?.id ?? 'collines') === r.id;
         const pic = r.id === 'collines' ? landscape(1, THEME.sky) : h('div', { class: 'rpic photo', style: `background-image:url(${import.meta.env.BASE_URL}parcours/${r.id}/apercu.jpg)` });
         return h(
           'button',
           { class: `card route ${on ? 'on' : ''}`, onclick: () => { if (!on) ctx.chooseCourse(r.id); ctx.go('parcours'); } },
           pic,
-          h('span', { class: 'rtag' }, on ? '✓ Parcours choisi' : r.id === 'collines' ? 'Inventé' : 'Réel · IGN'),
-          h(
-            'div',
-            { class: 'rbody' },
-            h('b', {}, r.nom),
-            h('div', { class: 'rmeta' }, on ? `${fmt(c.length / 1000, 1)} km · ↑ ${Math.round(c.climb)} m · ${Math.round(c.maxGrade)} % max ` : `${r.meta}`),
-            on ? courseProfile(i ? THEME.butter : THEME.sky) : null,
-          ),
+          h('span', { class: 'rtag' }, on ? '✓ Choisi' : r.id === 'collines' ? 'Inventé' : 'Réel · IGN'),
+          h('div', { class: 'rbody' }, h('b', {}, r.nom), h('div', { class: 'rmeta' }, courseMeta(r)), on ? courseProfile(THEME.butter) : null),
         );
       }),
-      h(
-        'div',
-        { class: 'card route soon' },
-        landscape(2, THEME.rose),
-        h('span', { class: 'rtag' }, 'Bientôt · GPX'),
-        h('div', { class: 'rbody' }, h('b', {}, 'Vos parcours GPX'), h('div', { class: 'rmeta' }, 'cols et boucles réels (lot 3)')),
-      ),
-      h(
-        'button',
-        { class: 'card route', onclick: () => ctx.go('parcours') },
-        landscape(3, THEME.butter),
-        h('span', { class: 'rtag' }, 'Libre'),
-        h('div', { class: 'rbody' }, h('b', {}, 'Balade libre'), h('div', { class: 'rmeta' }, 'sans séance · à votre rythme, braquets virtuels')),
-      ),
     ),
   );
 

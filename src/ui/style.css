@@ -521,3 +521,18 @@ body { background: transparent; }
 .cg-yes { min-width: 220px; font-size: 17px; padding: 14px 22px; box-shadow: 0 0 0 3px rgba(255,164,119,.35); }
 .cg-status { min-height: 20px; margin: 0; }
 @media (max-width: 700px) { .cg-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; } .cg-tile { padding: 8px 6px; } .cg-v { font-size: 20px; } .cg-trophy { font-size: 34px; } .cg h1 { font-size: 30px; } }
+
+/* 0.5.11 — parcours par 4, filtres de durée et de distance */
+.routes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.routes .rbody b { font-size: 15px; line-height: 1.2; }
+.routes .rmeta { font-size: 12px; }
+@media (max-width: 900px) { .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.course-cards.grid-mode { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .course-cards.grid-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.course-filters { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.cf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cf-title { min-width: 74px; font-weight: 700; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.course-filters .chip { padding: 6px 12px; font-size: 13px; }
+.empty-filter { padding: 18px 0; }
+.course-card .cc-time { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(10,10,14,.72); font-size: 12px; font-weight: 700; color: #fff; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }

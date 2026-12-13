@@ -1,0 +1,34 @@
+{
+  "id": "cap-ferrat",
+  "nom": "Presqu'île du Cap Ferrat",
+  "lieu": "Alpes-Maritimes",
+  "description": "Petite boucle au bord de la Méditerranée, de Beaulieu-sur-Mer au port de Saint-Jean et autour de la presqu'île.",
+  "waypoints": [
+    [
+      7.3325,
+      43.7075
+    ],
+    [
+      7.3335,
+      43.6905
+    ],
+    [
+      7.327,
+      43.683
+    ],
+    [
+      7.319,
+      43.695
+    ],
+    [
+      7.3325,
+      43.7075
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

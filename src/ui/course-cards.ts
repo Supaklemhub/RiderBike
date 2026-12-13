@@ -2,7 +2,9 @@
 // profil d'altitude, distance et dénivelé. Remplace le menu déroulant (demande du 13/12).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Course, COURSES } from '../scene/course';
+import { Course, COURSES, type CourseInfo } from '../scene/course';
+import { estimateMinutes, formatMinutes } from '../app/estimate';
+import { profile } from '../app/profile';
 import { h } from './dom';
 
 interface Trace {
@@ -154,8 +156,35 @@ function drawRoute(g: CanvasRenderingContext2D, t: Trace, px: (u: number) => num
   }
 }
 
+/** Durée estimée d'un tour, à 70 % de la FTP du profil. */
+export function courseMinutes(c: CourseInfo): number {
+  return estimateMinutes(c.km, c.dplus, profile.ftp, profile.weightKg + 9);
+}
+
+const km1 = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+
+/** « Savoie · 17,2 km · ↑ 139 m · ≈ 40 min ». */
+export function courseMeta(c: CourseInfo): string {
+  return `${c.lieu} · ${km1(c.km)}\u00a0km · ↑\u00a0${c.dplus}\u00a0m · ≈\u00a0${formatMinutes(courseMinutes(c)).replace(/ /g, '\u00a0')}`;
+}
+
+/** Filtres de la page Parcours : durée estimée (min) et distance (km). */
+export const DURATION_FILTERS: { label: string; min: number; max: number }[] = [
+  { label: 'Toutes', min: 0, max: Infinity },
+  { label: '≤ 30 min', min: 0, max: 30 },
+  { label: '30 min – 1 h', min: 30, max: 60 },
+  { label: '1 – 2 h', min: 60, max: 120 },
+  { label: '2 h et +', min: 120, max: Infinity },
+];
+export const DISTANCE_FILTERS: { label: string; min: number; max: number }[] = [
+  { label: 'Toutes', min: 0, max: Infinity },
+  { label: '< 15 km', min: 0, max: 15 },
+  { label: '15 – 40 km', min: 15, max: 40 },
+  { label: '40 km et +', min: 40, max: Infinity },
+];
+
 /** Rangée de cartes de parcours ; `choose` reçoit l'identifiant touché. */
-export function courseCards(current: string, choose: (id: string) => void, grid = false): HTMLElement {
+export function courseCards(current: string, choose: (id: string) => void, grid = false, list: CourseInfo[] = COURSES): HTMLElement {
   const pick = (id: string, b: HTMLElement) => {
     // Sélection visible tout de suite (le parcours se charge ensuite).
     row.querySelectorAll('.course-card').forEach((x) => x.classList.remove('on'));
@@ -165,17 +194,17 @@ export function courseCards(current: string, choose: (id: string) => void, grid 
   const row: HTMLElement = h(
     'div',
     { class: `course-cards ${grid ? 'grid-mode' : ''}` },
-    ...COURSES.map((c) => {
+    ...list.map((c) => {
       const cv = h('canvas', { width: 440, height: 300 }) as HTMLCanvasElement;
       void trace(c.id).then((t) => drawCard(cv, t));
-      const [lieu, ...rest] = c.meta.split(' · ');
       const b: HTMLElement = h(
         'button',
         { class: `course-card ${c.id === current ? 'on' : ''}`, onclick: () => pick(c.id, b) },
         cv,
         h('div', { class: 'cc-name' }, c.nom),
-        h('div', { class: 'cc-meta' }, [lieu, ...rest].join(' · ')),
+        h('div', { class: 'cc-meta' }, courseMeta(c)),
         h('div', { class: 'cc-tick' }, '✓'),
+        h('div', { class: 'cc-time' }, `≈ ${formatMinutes(courseMinutes(c))}`),
       );
       return b;
     }),

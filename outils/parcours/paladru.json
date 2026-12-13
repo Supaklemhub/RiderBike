@@ -1,0 +1,30 @@
+{
+  "id": "paladru",
+  "nom": "Tour du lac de Paladru",
+  "lieu": "Isère",
+  "description": "Boucle autour du lac, de Charavines à Paladru, entre prairies et collines des Terres froides.",
+  "waypoints": [
+    [
+      5.517,
+      45.43
+    ],
+    [
+      5.541,
+      45.456
+    ],
+    [
+      5.552,
+      45.476
+    ],
+    [
+      5.518,
+      45.46
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

@@ -7,7 +7,7 @@ import { profile, updateProfile } from '../app/profile';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
-import { courseCards } from './course-cards';
+import { courseCards, courseMeta, courseMinutes, DISTANCE_FILTERS, DURATION_FILTERS } from './course-cards';
 import { rideDetail } from './ride-detail';
 import { showCongrats } from './congrats';
 import type { PartnerSetup } from '../scene/bots';
@@ -432,21 +432,51 @@ function partnersSetup(ctx: SeanceCtx): HTMLElement {
   );
 }
 
+let durIdx = 0;
+let distIdx = 0;
+
+/** Filtres de durée estimée et de distance (page Parcours). */
+function courseFilters(ctx: SeanceCtx): HTMLElement {
+  const row = (title: string, opts: { label: string }[], cur: number, set: (i: number) => void) =>
+    h(
+      'div',
+      { class: 'cf-row' },
+      h('span', { class: 'cf-title' }, title),
+      ...opts.map((o, i) => h('button', { class: `chip ${i === cur ? 'on' : ''}`, onclick: () => { set(i); ctx.render(true); } }, o.label)),
+    );
+  return h(
+    'div',
+    { class: 'course-filters' },
+    row('Durée', DURATION_FILTERS, durIdx, (i) => (durIdx = i)),
+    row('Distance', DISTANCE_FILTERS, distIdx, (i) => (distIdx = i)),
+    h('div', { class: 'hint' }, `Durée d'un tour estimée à 70 % de votre FTP (${profile.ftp} W).`),
+  );
+}
+
 /** Page « Parcours » : choisir où rouler, avec qui, puis partir. */
 export function parcoursView(ctx: SeanceCtx): HTMLElement {
   if (ride.active) return runner(ctx);
   const cur = savedCourseId();
   const info = COURSES.find((c) => c.id === cur) ?? COURSES[0];
+  const dur = DURATION_FILTERS[durIdx];
+  const dist = DISTANCE_FILTERS[distIdx];
+  const list = COURSES.filter((c) => {
+    const m = courseMinutes(c);
+    return m >= dur.min && m < dur.max && c.km >= dist.min && c.km < dist.max;
+  }).sort((a, b) => courseMinutes(a) - courseMinutes(b));
   return h(
     'div',
     {},
     h('div', { class: 'sec-head' }, h('h2', {}, 'Choisir un parcours')),
-    courseCards(cur, (id) => ctx.chooseCourse(id), true),
+    courseFilters(ctx),
+    list.length
+      ? courseCards(cur, (id) => ctx.chooseCourse(id), true, list)
+      : h('p', { class: 'hint empty-filter' }, 'Aucun parcours pour ce choix. Un parcours peut aussi se faire en plusieurs tours.'),
     partnersSetup(ctx),
     h(
       'div',
       { class: 'card go-card' },
-      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt à partir'), h('h3', {}, info.nom), h('div', { class: 'hint' }, `${info.meta} · sortie libre, braquets virtuels`)),
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt à partir'), h('h3', {}, info.nom), h('div', { class: 'hint' }, `${courseMeta(info)} · sortie libre, braquets virtuels`)),
       h(
         'div',
         { class: 'row' },
