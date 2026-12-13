@@ -108,6 +108,7 @@ export class BleLink {
       // Une reconnexion en attente peut empêcher la liste de s'ouvrir (Bluefy) : on l'annule,
       // sans rien attendre (requestDevice doit partir tout de suite après le geste).
       this.gen++;
+      this.releaseQueue?.();
       this.wanted = false;
       this.restoreUntil = 0;
       window.clearTimeout(this.retryTimer);
@@ -272,7 +273,30 @@ export class BleLink {
     this.retryTimer = window.setTimeout(() => void this.connect(delay), delay);
   }
 
+  /** File commune : une seule connexion (connect + préparation) à la fois, l'iPad gère mal les connexions simultanées. */
+  private static queue: Promise<void> = Promise.resolve();
+  private releaseQueue?: () => void;
+
   private async connect(previousDelay = 0): Promise<void> {
+    if (!this.device?.gatt || !this.wanted) return;
+    this.set(this.state === 'lost' ? 'lost' : 'connecting');
+    const prev = BleLink.queue;
+    let release!: () => void;
+    BleLink.queue = new Promise<void>((r) => (release = r));
+    // Une connexion annulée (déconnexion, nouvelle recherche) libère la file aussitôt.
+    this.releaseQueue = release;
+    // Au plus 15 s d'attente : une connexion bloquée ne doit pas arrêter les autres.
+    let timer = 0;
+    await Promise.race([prev, new Promise<void>((r) => (timer = window.setTimeout(r, 15_000)))]);
+    window.clearTimeout(timer);
+    try {
+      await this.connectNow(previousDelay);
+    } finally {
+      release();
+    }
+  }
+
+  private async connectNow(previousDelay: number): Promise<void> {
     if (!this.device?.gatt || !this.wanted) return;
     const gen = this.gen;
     const stale = () => gen !== this.gen || !this.wanted;
@@ -332,6 +356,7 @@ export class BleLink {
   async disconnect(forget = false): Promise<void> {
     if (forget) this.forget();
     this.gen++;
+    this.releaseQueue?.();
     this.wanted = false;
     this.restoreUntil = 0;
     window.clearTimeout(this.retryTimer);

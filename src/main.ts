@@ -554,6 +554,15 @@ window.setInterval(() => {
   });
 }, 1000);
 
+// Page fermée ou rechargée : on coupe les liaisons, sinon Bluefy peut les garder ouvertes
+// et les appareils (une seule connexion à la fois) refusent la page suivante.
+window.addEventListener('pagehide', () => {
+  for (const l of [trainer, cad, hrm, remote]) void l.disconnect();
+});
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) void (async () => { for (const l of [trainer, cad, hrm, remote]) await l.restore().catch(() => false); render(); })();
+});
+
 // Capteurs choisis lors d'une séance précédente : reconnexion sans réappairage.
 void (async () => {
   for (const l of [trainer, cad, hrm, remote]) await l.restore().catch(() => false);

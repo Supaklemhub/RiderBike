@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.4.11 — 2026-12-13
+
+- Capteurs qui se connectent et se déconnectent tous en boucle (home trainer, cardio, cadence) : les connexions passent maintenant l'une après l'autre (file commune, 15 s d'attente au plus), au lieu de se lancer en même temps, ce que l'iPad gère mal.
+- Page fermée ou rechargée : les liaisons Bluetooth sont coupées proprement, pour que Bluefy ne garde pas d'anciennes connexions qui bloquent les appareils.
+
 ## 0.4.10 — 2026-12-13
 
 - Capteur de cadence coupé « pendant la préparation » : retour à la préparation d'avant la 0.4.0 (directement le service cadence, aucune autre demande). La vérification « est-ce un home trainer ? » ne se fait plus que pour un appareil sans service cadence.

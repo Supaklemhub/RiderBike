@@ -177,4 +177,22 @@ describe('liens Bluetooth', () => {
     expect(trainer.state).toBe('connected');
     expect(trainer.deviceName).toBe('D100');
   });
+  it('connecte les appareils l’un après l’autre', async () => {
+    const { trainer, cad } = await links();
+    const a = new FakeDevice('a', 'D100');
+    a.delay = true;
+    picked = a;
+    const p1 = trainer.choose();
+    await vi.advanceTimersByTimeAsync(0);
+    const b = new FakeDevice('b', 'Capteur');
+    picked = b;
+    const p2 = cad.choose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(b.connects).toBe(0);
+    a.pending?.();
+    await p1;
+    await p2;
+    expect(b.connects).toBe(1);
+    expect(cad.state).toBe('connected');
+  });
 });
