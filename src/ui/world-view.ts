@@ -269,6 +269,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     world.fadeTo(next, 3);
     meteoItem.textContent = `Météo : ${WEATHER_LABEL[next]}`;
   }, true);
+  // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
+  const quitItem = item('← Quitter le monde 3D', () => ctx.back());
   const panel = h(
     'div',
     { class: 'w-panel' },
@@ -280,7 +282,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     item('↻ Reconnecter les capteurs', () => ctx.reconnectAll()),
     item('⛶ Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`))),
     item('i/s (mesures)', () => { showStats = !showStats; }),
-    item('← Quitter le monde 3D', () => ctx.back()),
+    quitItem,
   );
   const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰ Menu');
   menuBtn.addEventListener('click', (e) => {
@@ -388,7 +390,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
     pauseItem.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';
     pauseItem.style.display = ride.active ? '' : 'none';
-    endItem.textContent = confirm ? 'Confirmer : terminer et enregistrer' : '⏹ Terminer la sortie';
+    endItem.textContent = confirm ? 'Confirmer : terminer et enregistrer' : '⏹ Terminer et enregistrer';
+    quitItem.style.display = ride.active ? 'none' : '';
     endItem.classList.toggle('danger', confirm);
     endItem.style.display = ride.active ? '' : 'none';
     soundItem.textContent = soundOn ? '🔊 Son : activé' : '🔇 Son : coupé';

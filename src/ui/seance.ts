@@ -54,8 +54,36 @@ export async function checkPending(ctx: SeanceCtx): Promise<boolean> {
     await discardPending();
     pending = undefined;
   }
+  // Sortie laissée en cours (appli fermée sans « Terminer ») depuis plus de 10 min :
+  // enregistrée et envoyée d'office, pour ne jamais la perdre.
+  if (pending && Date.now() - pending.savedAt > 10 * 60_000) {
+    const p = pending;
+    pending = undefined;
+    await discardPending();
+    if (p.samples.length >= 60) {
+      const rec = await saveRecord(p, false);
+      log(`Sortie interrompue enregistrée d'office (${Math.round(rec.durationS / 60)} min)`);
+      lastRide = rec;
+      ridesList = null;
+      ctx.render(true);
+      if (intervalsReady()) await send(ctx, rec);
+      return true;
+    }
+  }
   ctx.render(true);
+  void retryUnsent(ctx);
   return !!pending;
+}
+
+/** Renvoie vers Intervals.icu les sorties des 14 derniers jours qui n'y sont pas encore. */
+async function retryUnsent(ctx: SeanceCtx): Promise<void> {
+  if (!intervalsReady()) return;
+  const rides = await allRides().catch(() => [] as RideRecord[]);
+  for (const r of rides) {
+    if (r.intervalsId || Date.now() - r.startedAt > 14 * 86_400_000 || sendState.has(r.id)) continue;
+    log(`Envoi en attente : ${r.name} du ${new Date(r.startedAt).toLocaleString('fr-FR')}`);
+    await send(ctx, r);
+  }
 }
 
 /** Sélectionne une séance (aperçu détaillé dans l'onglet Séance). */
@@ -157,7 +185,7 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
   return h(
     'div',
     { class: 'card' },
-    h('h3', {}, 'Historique'),
+    h('h3', {}, 'Mes sorties'),
     list.length ? null : h('p', { class: 'hint' }, 'Aucune sortie enregistrée sur cet appareil.'),
     ...list.map((r) =>
       h(
@@ -307,6 +335,7 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
+    historyCard(ctx),
     courseLine(ctx),
     selected ? workoutPreview(ctx, selected) : null,
     // 1. Séances de la plateforme (Cycling Coach via Intervals.icu), en premier.

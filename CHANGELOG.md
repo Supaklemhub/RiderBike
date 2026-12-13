@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.5.7 — 2026-12-13
+
+- Sortie du 13/12 ni enregistrée ni envoyée : on ne peut plus perdre une sortie.
+  - Dans le monde 3D, pendant une sortie, « Quitter » disparaît du menu ☰ : on sort par « ⏹ Terminer et enregistrer » (deux appuis), qui enregistre puis envoie vers Intervals.icu.
+  - Une sortie restée en cours (appli fermée sans « Terminer ») depuis plus de 10 min est enregistrée et envoyée d'office au lancement suivant.
+  - Les sorties des 14 derniers jours pas encore envoyées le sont automatiquement au lancement.
+  - « Mes sorties » (historique avec l'état d'envoi, bouton Envoyer / Réessayer et fichier .fit) est maintenant en tête de la page Entraînement, plus seulement dans Réglages.
+
 ## 0.5.6 — 2026-12-13
 
 - Nouveau logo (dessiné par l'utilisateur) : cycliste blanc, roues lumineuses orangées, « rider bike ». Utilisé dans l'en-tête, l'écran de lancement, le chargement du monde et les icônes de l'appli.
