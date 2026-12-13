@@ -149,6 +149,9 @@ export class Course {
       for (const [a, b] of real.ponts ?? []) {
         for (let i = Math.floor((a / m) * this.n); i <= Math.ceil((b / m) * this.n) && i < this.n; i++) this.bridge[i] = 1;
       }
+      this.matchOverlaps();
+      this.smooth(5);
+      this.matchOverlaps();
     } else {
       // Lissage circulaire (moyenne glissante sur ~240 m, deux passes) : une route ne suit pas chaque bosse.
       for (let pass = 0; pass < 2; pass++) this.smooth(60);
@@ -183,6 +186,53 @@ export class Course {
   /** Altitude réelle (m) à une distance donnée. */
   alt(d: number): number {
     return this.at(d).y / this.vis;
+  }
+
+  /**
+   * Tronçons parcourus deux fois (aller-retour, départ sur une antenne) : le lissage donne deux
+   * altitudes différentes au même endroit, et une chaussée recouvre l'autre (cycliste enfoui,
+   * captures du Cap Ferrat). Là où le tracé repasse à moins de 12 m, on prend la moyenne.
+   */
+  private matchOverlaps(): void {
+    const n = this.n;
+    const cell = 12;
+    const grid = new Map<number, number[]>();
+    const key = (gx: number, gz: number) => gx * 100003 + gz;
+    for (let i = 0; i < n; i++) {
+      const k = key(Math.floor(this.x[i] / cell), Math.floor(this.z[i] / cell));
+      const l = grid.get(k);
+      if (l) l.push(i);
+      else grid.set(k, [i]);
+    }
+    const src = Float32Array.from(this.y);
+    const far = Math.ceil(60 / this.ds);
+    for (let i = 0; i < n; i++) {
+      const gx = Math.floor(this.x[i] / cell);
+      const gz = Math.floor(this.z[i] / cell);
+      let wsum = 0;
+      let ysum = 0;
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b++) {
+          for (const j of grid.get(key(gx + a, gz + b)) ?? []) {
+            const g = Math.abs(i - j);
+            if (Math.min(g, n - g) < far) continue;
+            const d = Math.hypot(this.x[i] - this.x[j], this.z[i] - this.z[j]);
+            const w = 1 - THREE.MathUtils.smoothstep(d, 4, 12);
+            // Pont ou tunnel : les deux routes se croisent à des hauteurs différentes.
+            if (w > 0 && !this.bridge[i] && !this.bridge[j]) {
+              wsum += w;
+              ysum += w * src[j];
+            }
+          }
+        }
+      }
+      if (wsum > 0) {
+        // Plusieurs points voisins de l'autre passage : on en fait la moyenne pondérée.
+        const other = ysum / wsum;
+        const w = Math.min(1, wsum / 1.5);
+        this.y[i] = src[i] + ((other - src[i]) / 2) * w;
+      }
+    }
   }
 
   private smooth(half: number): void {

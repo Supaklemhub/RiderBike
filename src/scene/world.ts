@@ -992,6 +992,16 @@ export class World {
     if (city) ground.repeat.set(1.6, 1.6);
     else detailGround(groundMat);
 
+    /**
+     * Point plus proche d'un autre passage de la route (lacets, aller-retour, port) : l'accotement
+     * de ce tronçon s'arrête là, sinon il recouvre l'autre chaussée (herbe sur la route).
+     */
+    const foreign = (i: number, x: number, z: number, w: number) => {
+      const nr = road(x, z);
+      if (nr.i < 0 || nr.d > Math.abs(w) - 0.5) return false;
+      const gap = Math.abs(nr.i - i);
+      return Math.min(gap, n - gap) * c.ds > 60;
+    };
     // Bordure de terre de part et d'autre de la route : bord extérieur déchiqueté qui
     // mord sur l'herbe, au lieu d'une limite droite entre l'asphalte et l'accotement.
     {
@@ -1001,6 +1011,7 @@ export class World {
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
+      const offE: boolean[] = [];
       const step = q.name === 'basse' ? 3 : 2;
       for (const sg of [-1, 1]) {
         const base0 = pos.length / 3;
@@ -1015,12 +1026,14 @@ export class World {
           D.forEach((d, j) => {
             const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditch(d)) + lift[j];
             pos.push(c.x[i] + rx * d * sg, y, c.z[i] + rz * d * sg);
+            offE.push(foreign(i, c.x[i] + rx * d * sg, c.z[i] + rz * d * sg, d + 0.4));
             uv.push((d - D[0]) / (D[D.length - 1] - D[0]), v);
           });
           if (rowsDone > 0 && !c.bridge[i] && !c.bridge[Math.max(0, k - step) % n]) {
             const a = base0 + (rowsDone - 1) * D.length;
             const b = a + D.length;
             for (let j = 0; j < D.length - 1; j++) {
+              if (offE[a + j] || offE[a + j + 1] || offE[b + j] || offE[b + j + 1]) continue;
               // Faces vers le haut des deux côtés (l'ordre des colonnes s'inverse à gauche).
               if (sg > 0) idx.push(a + j, a + j + 1, b + j, a + j + 1, b + j + 1, b + j);
               else idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
@@ -1108,6 +1121,7 @@ export class World {
         const sc: number[] = [];
         const su: number[] = [];
         const si: number[] = [];
+        const off: boolean[] = [];
         for (let r = r0; r <= r1; r++) {
           const i = rows[r] % n;
           c.at(i * c.ds, this.pt);
@@ -1120,17 +1134,21 @@ export class World {
             const z = c.z[i] + rz * w;
             const y = Math.abs(w) < 9 ? c.y[i] + ditch(Math.abs(w)) : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0);
             sp.push(x, y, z);
+            off.push(foreign(i, x, z, w));
             colorAt(x, z, Math.abs(w), col);
             sc.push(col.r, col.g, col.b);
             uvAt(x, z, su);
           }
-          if (r < r1 && !c.bridge[i] && !c.bridge[rows[r + 1] % n]) {
-            const b = (r - r0) * cols;
-            for (let k = 0; k < cols - 1; k++) {
-              if (k === W.length - 1) continue; // la route est entre les deux côtés
-              const a = b + k;
-              si.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
-            }
+        }
+        // Faces une fois toutes les rangées posées (il faut connaître la rangée suivante).
+        for (let r = r0; r < r1; r++) {
+          if (c.bridge[rows[r] % n] || c.bridge[rows[r + 1] % n]) continue;
+          const b = (r - r0) * cols;
+          for (let k = 0; k < cols - 1; k++) {
+            if (k === W.length - 1) continue; // la route est entre les deux côtés
+            const a = b + k;
+            if (off[a] || off[a + 1] || off[a + cols] || off[a + cols + 1]) continue;
+            si.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
           }
         }
         const g = new THREE.BufferGeometry();

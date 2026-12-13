@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.5.17 — 2026-12-13
+
+- Monde 3D, niveau du sol (captures du Cap Ferrat) : les bâtiments sur une pente ne sont plus enterrés côté amont (hauteur comptée depuis le point le plus haut, murs prolongés jusqu'au plus bas).
+- Route parcourue deux fois (aller-retour au départ du Cap Ferrat) : les deux passages ont maintenant la même altitude ; le cycliste n'est plus enfoui sous l'autre chaussée.
+- Là où la route repasse près d'elle-même, l'accotement et la bordure de terre d'un passage ne recouvrent plus l'autre chaussée.
+- Accueil : cartes « Dernière sortie » et « Mes chiffres » sous la semaine, à droite.
+- Cahier des charges du simulateur 3D ajouté (`docs/CAHIER-DES-CHARGES-3D.md`).
+
 ## 0.5.16 — 2026-12-13
 
 - Télécommande (RiderBike Control 0.4.3), trois actions pour les boutons libres du Click :

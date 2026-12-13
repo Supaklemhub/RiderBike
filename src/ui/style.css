@@ -216,6 +216,10 @@ button { font: inherit; color: inherit; }
 .week div { flex: 1; text-align: center; font-size: 11px; color: var(--muted); }
 .week i { display: block; border-radius: 6px; background: var(--card2); margin-bottom: 6px; }
 .week i.on { background: linear-gradient(180deg, var(--accent), rgba(127,196,242,.45)); }
+.last-name { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.last-name b { font-size: 16px; }
+.last-name span, .last-sent { font-size: 12px; color: var(--muted); }
+.last-sent { margin-top: 10px; }
 .kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .kpi div { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
 .kpi b { display: block; font-size: 19px; color: var(--text); }

@@ -327,10 +327,17 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     if (dc < margin || (dc - rad < margin && touchesRoad(p, avoid))) continue;
     // Sens des sommets : normales des murs vers l'extérieur.
     const ccw = area < 0;
+    // Sur une pente, les murs descendent jusqu'au point le plus bas et la hauteur se compte depuis
+    // le point le plus haut : plus de bâtiment à moitié enterré côté amont (captures du Cap Ferrat).
     let base = groundAt(mx, mz);
-    for (let k = 0; k < np; k += Math.max(1, Math.floor(np / 8))) base = Math.min(base, groundAt(p[k * 2], p[k * 2 + 1]));
+    let high = base;
+    for (let k = 0; k < np; k += Math.max(1, Math.floor(np / 8))) {
+      const g = groundAt(p[k * 2], p[k * 2 + 1]);
+      base = Math.min(base, g);
+      high = Math.max(high, g);
+    }
     const y0 = base - 1.2;
-    const top = base + b.h;
+    const top = Math.min(high, base + 12) + b.h;
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
     if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], rp: [], rc: [] }));

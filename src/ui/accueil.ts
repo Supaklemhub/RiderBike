@@ -329,6 +329,47 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     ),
   );
 
+  // --- colonne de droite, suite : dernière sortie et records (la colonne restait vide sous la semaine)
+  const all = [...(rides ?? [])].sort((a, b) => b.startedAt - a.startedAt);
+  const last = all[0];
+  const lastCard = h(
+    'section',
+    { class: 'card side-card' },
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Dernière sortie'), last ? h('button', { class: 'link', onclick: () => { openRide(last); ctx.go('seance'); } }, 'Détail ›') : null),
+    last
+      ? h(
+          'div',
+          {},
+          h('div', { class: 'last-name' }, h('b', {}, last.name), h('span', {}, `${new Date(last.startedAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${last.courseName ? ` · ${last.courseName}` : ''}`)),
+          h(
+            'div',
+            { class: 'kpi' },
+            h('div', {}, h('b', {}, formatClock(last.durationS)), 'durée'),
+            h('div', {}, h('b', {}, `${fmt(last.distanceM / 1000, 1)} km`), 'distance'),
+            h('div', {}, h('b', {}, `${last.avgPower} W`), 'puissance moy.'),
+            h('div', {}, h('b', {}, last.avgHr ? `${last.avgHr}` : '—'), 'cardio moy.'),
+          ),
+          h('div', { class: 'last-sent' }, last.intervalsId ? '✓ Envoyée sur Intervals.icu' : '· Pas encore envoyée sur Intervals.icu'),
+        )
+      : h('p', { class: 'hint' }, rides === null ? 'Chargement…' : 'Aucune sortie enregistrée pour l’instant. La première apparaîtra ici.'),
+  );
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const month = all.filter((r) => r.startedAt >= monthStart);
+  const best = (f: (r: RideRecord) => number) => all.reduce((m, r) => Math.max(m, f(r) || 0), 0);
+  const recCard = h(
+    'section',
+    { class: 'card side-card' },
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Mes chiffres'), h('button', { class: 'link', onclick: () => ctx.go('cycliste') }, 'Mon cycliste ›')),
+    h(
+      'div',
+      { class: 'kpi' },
+      h('div', {}, h('b', {}, `${fmt(month.reduce((t, r) => t + r.distanceM, 0) / 1000, 0)} km`), `ce mois (${month.length} ${month.length > 1 ? 'sorties' : 'sortie'})`),
+      h('div', {}, h('b', {}, `${profile.ftp} W`), 'FTP'),
+      h('div', {}, h('b', {}, `${fmt(best((r) => r.distanceM) / 1000, 1)} km`), 'plus longue sortie'),
+      h('div', {}, h('b', {}, `${best((r) => r.maxPower)} W`), 'puissance max'),
+    ),
+  );
+
   // --- fenêtre de la séance du jour (aux trois quarts de l'écran), une fois par jour
   const modal =
     popup && w
@@ -362,5 +403,5 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
         )
       : null;
 
-  return h('div', { class: 'home' }, h('div', { class: 'home-main' }, hero, routes, trainings), h('div', { class: 'home-side' }, week), modal);
+  return h('div', { class: 'home' }, h('div', { class: 'home-main' }, hero, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard), modal);
 }
