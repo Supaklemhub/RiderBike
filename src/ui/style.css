@@ -441,3 +441,41 @@ body { background: transparent; }
 .load-step { color: var(--muted); font-size: 12px; min-height: 15px; opacity: .8; }
 .load-tip { min-height: 22px; margin-top: 10px; color: var(--accent2, #f3d37a); font-size: 15px; font-style: italic; text-align: center; max-width: 86vw; opacity: 0; transform: translateY(4px); transition: opacity .35s, transform .35s; }
 .load-tip.in { opacity: 1; transform: none; }
+
+/* 0.5.8 — Accueil : fenêtre de la séance du jour, semaine interactive */
+.modal-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(5,5,8,.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: rb-fade-in .25s both; }
+@keyframes rb-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.modal { width: min(75vw, 980px); max-height: 75vh; min-height: min(56vh, 560px); overflow: auto; display: flex; flex-direction: column; gap: 14px; justify-content: center; padding: 28px 32px; box-shadow: 0 30px 80px rgba(0,0,0,.55); animation: rb-pop-in .3s cubic-bezier(.2,.9,.3,1.1) both; }
+.modal h1 { font-size: 30px; margin: 2px 0; }
+.modal .ask-q { font-weight: 800; font-size: 20px; margin-top: 6px; }
+@media (max-width: 700px) { .modal { width: 92vw; padding: 20px; } }
+@keyframes rb-pop-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+.week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wk-nav { background: var(--card2); border: 1px solid var(--line); color: var(--text); width: 30px; height: 30px; border-radius: 50%; font-size: 18px; line-height: 1; cursor: pointer; }
+.wk-nav:disabled { opacity: .3; cursor: default; }
+.week { height: auto; align-items: stretch; gap: 4px; }
+.week .wk-day { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; min-height: 104px; padding: 6px 2px; border-radius: 10px; background: none; border: 1px solid transparent; color: var(--muted); font: inherit; font-size: 11px; text-align: center; cursor: pointer; }
+.week .wk-day b { color: var(--text); font-size: 13px; }
+.week .wk-day.today b { color: var(--accent); }
+.week .wk-day.on { background: var(--card2); border-color: var(--line); }
+.week .wk-day i { margin: 0 4px 4px; }
+.day-rides { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.day-ride { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer; margin-top: 6px; }
+.day-ride span { color: var(--muted); font-size: 12px; }
+
+/* 0.5.8 — page d'association au lancement */
+.pairing { position: fixed; inset: 0; z-index: 90; overflow: auto; display: grid; place-items: center; padding: 24px 16px calc(24px + var(--sab)); background: radial-gradient(800px 460px at 50% 20%, rgba(255,164,119,.10), transparent 65%), var(--bg); transition: opacity .35s; }
+.pairing.out { opacity: 0; pointer-events: none; }
+.pr-in { width: min(720px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.pr-in h2 { margin: 6px 0 0; font-size: 26px; }
+.pr-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-top: 6px; }
+.pr-tile { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); text-align: left; transition: border-color .2s, background .2s; }
+.pr-tile.ok { border-color: rgba(159,220,176,.45); background: rgba(159,220,176,.07); }
+.pr-icon { font-size: 26px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--card2); flex: none; }
+.pr-txt { flex: 1; min-width: 0; }
+.pr-txt b { font-size: 16px; }
+.pr-line { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.pr-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.pr-go { min-width: 220px; opacity: .75; }
+.pr-go.ready { opacity: 1; box-shadow: 0 0 0 4px rgba(255,164,119,.18); }

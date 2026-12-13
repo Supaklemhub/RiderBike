@@ -181,7 +181,7 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
     ridesList = [];
     void allRides().then((r) => { ridesList = r; ctx.render(true); });
   }
-  const list = ridesList.slice(0, 10);
+  const list = showAllRides ? ridesList : ridesList.slice(0, 4);
   return h(
     'div',
     { class: 'card' },
@@ -195,8 +195,12 @@ function historyCard(ctx: SeanceCtx): HTMLElement {
         sendLine(ctx, r),
       ),
     ),
+    ridesList.length > 4
+      ? h('button', { class: 'btn ghost', onclick: () => { showAllRides = !showAllRides; ctx.render(true); } }, showAllRides ? 'Moins de sorties' : `Voir les ${ridesList.length} sorties`)
+      : null,
   );
 }
+let showAllRides = false;
 
 async function importFile(ctx: SeanceCtx, file: File): Promise<void> {
   try {

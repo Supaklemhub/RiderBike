@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.5.8 — 2026-12-13
+
+- **Lancement comme Rouvy** : logo sur fond noir, puis page « Connectez vos capteurs » (home trainer, cardio, cadence, télécommande, avec leur état), « ↻ Reconnecter les capteurs mémorisés », puis **Continuer →** (mis en avant quand le home trainer est connecté) ou **Continuer sans capteurs**.
+- **Séance du jour** : la question « Vous la faites aujourd'hui ? » s'ouvre dans une grande fenêtre (trois quarts de l'écran) avec le détail de la séance : Oui, je la fais / Pas aujourd'hui / Plus tard.
+- **Cette semaine** : jours écrits en entier avec leur date, aujourd'hui en couleur ; toucher un jour affiche ses sorties (heure, durée, distance, puissance, parcours, envoi Intervals.icu) ; ‹ › pour remonter les semaines précédentes.
+- Carte « Votre cycliste » retirée de l'Accueil (onglet « Mon cycliste »).
+- **Mes sorties** : les 4 dernières, puis « Voir les N sorties » pour toutes.
+
 ## 0.5.7 — 2026-12-13
 
 - Sortie du 13/12 ni enregistrée ni envoyée : on ne peut plus perdre une sortie.

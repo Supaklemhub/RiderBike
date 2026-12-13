@@ -19,6 +19,7 @@ import { cyclisteView } from './ui/cycliste';
 import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
+import { pairingScreen } from './ui/pairing';
 import { closeWorld, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
@@ -589,6 +590,9 @@ void (async () => {
 
 // Écran de lancement : le logo se dessine, puis s'efface.
 {
+  // Puis la page d'association des capteurs (comme au lancement de Rouvy), avant l'appli.
+  const pr = pairingScreen([trainer, hrm, cad, remote], () => void reconnectAll(), () => render(true));
+  document.body.append(pr);
   const sp = splash(VERSION, () => {
     sp.classList.add('out');
     setTimeout(() => sp.remove(), 500);

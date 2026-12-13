@@ -1,4 +1,4 @@
-// RiderBike — écran d'accueil : séance du jour, parcours, entraînements, semaine, cycliste.
+// RiderBike — écran d'accueil : séance du jour (fenêtre Oui / Non), parcours, entraînements, semaine.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { profile } from '../app/profile';
@@ -125,45 +125,41 @@ function landscape(seed: number, hue: string): HTMLElement {
   );
 }
 
-function riderDrawing(): HTMLElement {
-  const jersey = profile.jerseyColor;
-  const helmet = profile.helmet === 'aucun' ? 'none' : profile.helmetColor;
-  return svg(
-    `<svg viewBox="0 0 200 130">
-      <g fill="none" stroke="${THEME.muted}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="52" cy="98" r="26"/><circle cx="150" cy="98" r="26"/>
-        <path d="M52 98l30-46h48l20 46M82 52l26 46H52M130 52l-6-16h-12" stroke="${THEME.text}"/>
-      </g>
-      <path d="M104 30 C 96 40, 90 46, 86 56 L 108 98 M 92 50 L 124 46 L 132 40" stroke="#c99a7e" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M103 31 C 96 40, 91 46, 87 55 L 96 54 L 120 47" stroke="${jersey}" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="112" cy="22" r="9" fill="#c99a7e"/>
-      ${helmet === 'none' ? '' : `<path d="M101 22 a11 10 0 0 1 22 -2 z" fill="${helmet}"/>`}
-    </svg>`,
-    'rider-pic',
-  );
-}
-
 // ------------------------------------------------------------------ semaine
 
-function weekStats(list: RideRecord[]) {
+/** Lundi 0 h de la semaine décalée de `offset` semaines (0 = cette semaine). */
+function mondayOf(offset: number): Date {
   const now = new Date();
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + 7 * offset);
+}
+
+function weekStats(list: RideRecord[], offset: number) {
+  const monday = mondayOf(offset).getTime();
+  const end = mondayOf(offset + 1).getTime();
   const days = [0, 0, 0, 0, 0, 0, 0];
+  const byDay: RideRecord[][] = [[], [], [], [], [], [], []];
   let time = 0;
   let dist = 0;
   let load = 0;
   let count = 0;
   for (const r of list) {
-    if (r.startedAt < monday) continue;
+    if (r.startedAt < monday || r.startedAt >= end) continue;
     const d = Math.min(6, Math.floor((r.startedAt - monday) / 86400000));
     days[d] += r.durationS / 60;
+    byDay[d].push(r);
     time += r.durationS;
     dist += r.distanceM;
     load += (r.durationS * (r.avgPower / profile.ftp) ** 2) / 36;
     count++;
   }
-  return { days, time, dist, load, count };
+  return { days, byDay, time, dist, load, count };
 }
+
+/** Semaine affichée (0 = celle-ci, −1 = la précédente…) et jour touché. */
+let weekOffset = 0;
+let dayPicked = -1;
+/** « Plus tard » sur la fenêtre de la séance du jour (jusqu'au prochain lancement). */
+let askLater = false;
 
 // ------------------------------------------------------------------ vue
 
@@ -188,6 +184,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   const w = declined ? BUILTIN[1] : today?.w ?? (hasKey && planned === null ? null : BUILTIN[1]);
   const fromCoach = !!today?.w && !declined;
   const asking = isToday && !answer && !!today?.w;
+  const popup = asking && !askLater;
   const label = !fromCoach ? 'suggestion' : isToday ? 'séance prévue aujourd’hui' : `prochaine séance · ${new Date(`${today!.p!.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })}`;
   const hero = h(
     'section',
@@ -221,14 +218,9 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     asking
       ? h(
           'div',
-          { class: 'ask' },
-          h('div', { class: 'ask-q' }, 'Vous la faites aujourd’hui ?'),
-          h(
-            'div',
-            { class: 'btns' },
-            h('button', { class: 'btn big', onclick: () => answerWith('oui') }, 'Oui, je la fais'),
-            h('button', { class: 'btn ghost', onclick: () => answerWith('non') }, 'Pas aujourd’hui'),
-          ),
+          { class: 'btns' },
+          h('button', { class: 'btn big', onclick: () => answerWith('oui') }, 'Oui, je la fais'),
+          h('button', { class: 'btn ghost', onclick: () => answerWith('non') }, 'Pas aujourd’hui'),
         )
       : declined
         ? h(
@@ -317,18 +309,46 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   }
   const trainings = h('section', { class: 'card' }, h('div', { class: 'sec-head' }, h('h2', {}, 'Entraînements'), h('button', { class: 'link', onclick: () => ctx.go('seance') }, 'Tout voir ›')), h('div', { class: 'items' }, ...items));
 
-  // --- colonne de droite
-  const ws = weekStats(rides ?? []);
+  // --- colonne de droite : semaine (‹ › pour remonter l'historique, toucher un jour = ses sorties)
+  const ws = weekStats(rides ?? [], weekOffset);
   const maxDay = Math.max(30, ...ws.days);
+  const monday = mondayOf(weekOffset);
+  const todayIdx = weekOffset === 0 ? (new Date().getDay() + 6) % 7 : -1;
+  const weekTitle = weekOffset === 0 ? 'Cette semaine' : weekOffset === -1 ? 'Semaine dernière' : `Semaine du ${monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
+  const picked = dayPicked >= 0 ? ws.byDay[dayPicked] : null;
+  const pickedDate = dayPicked >= 0 ? new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + dayPicked) : null;
   const week = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'eyebrow' }, 'Cette semaine'),
-    h('div', { class: 'week' }, ...'LMMJVSD'.split('').map((d, k) => {
+    h(
+      'div',
+      { class: 'week-head' },
+      h('button', { class: 'wk-nav', 'aria-label': 'Semaine précédente', onclick: () => { weekOffset--; dayPicked = -1; ctx.render(true); } }, '‹'),
+      h('div', { class: 'eyebrow' }, weekTitle),
+      h('button', { class: 'wk-nav', disabled: weekOffset >= 0, 'aria-label': 'Semaine suivante', onclick: () => { weekOffset = Math.min(0, weekOffset + 1); dayPicked = -1; ctx.render(true); } }, '›'),
+    ),
+    h('div', { class: 'week' }, ...['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map((d, k) => {
       const bar = h('i', { class: ws.days[k] ? 'on' : '' });
-      bar.style.height = `${Math.max(6, (ws.days[k] / maxDay) * 64)}px`;
-      return h('div', {}, bar, d);
+      bar.style.height = `${Math.max(6, (ws.days[k] / maxDay) * 56)}px`;
+      const n = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + k).getDate();
+      return h(
+        'button',
+        { class: `wk-day${k === dayPicked ? ' on' : ''}${k === todayIdx ? ' today' : ''}`, onclick: () => { dayPicked = dayPicked === k ? -1 : k; ctx.render(true); } },
+        bar,
+        h('span', {}, d),
+        h('b', {}, String(n)),
+      );
     })),
+    picked && pickedDate
+      ? h(
+          'div',
+          { class: 'day-rides' },
+          h('div', { class: 'eyebrow' }, pickedDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })),
+          picked.length
+            ? h('div', {}, ...picked.map((r) => h('button', { class: 'day-ride', onclick: () => ctx.go('seance') }, h('b', {}, r.name), h('span', {}, `${new Date(r.startedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${formatClock(r.durationS)} · ${fmt(r.distanceM / 1000, 1)} km · ${r.avgPower} W${r.courseName ? ` · ${r.courseName}` : ''}${r.intervalsId ? ' · ✓ Intervals.icu' : ''}`))))
+            : h('p', { class: 'hint' }, 'Pas de sortie ce jour-là.'),
+        )
+      : null,
     h(
       'div',
       { class: 'kpi' },
@@ -338,18 +358,39 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       h('div', {}, h('b', {}, String(ws.count)), ws.count > 1 ? 'sorties' : 'sortie'),
     ),
   );
-  const rider = h(
-    'section',
-    { class: 'card' },
-    h('div', { class: 'eyebrow' }, 'Votre cycliste'),
-    h('div', { class: 'rider-box' }, riderDrawing()),
-    h(
-      'div',
-      { class: 'rider-foot' },
-      h('span', { class: 'muted' }, profile.helmet === 'aucun' ? 'Sans casque' : profile.helmet === 'aero' ? 'Casque aéro' : 'Casque route'),
-      h('button', { class: 'link', onclick: () => ctx.go('cycliste') }, 'Personnaliser ›'),
-    ),
-  );
 
-  return h('div', { class: 'home' }, h('div', { class: 'home-main' }, hero, routes, trainings), h('div', { class: 'home-side' }, week, rider));
+  // --- fenêtre de la séance du jour (aux trois quarts de l'écran), une fois par jour
+  const modal =
+    popup && w
+      ? h(
+          'div',
+          { class: 'modal-back', onclick: (e: Event) => { if (e.target === e.currentTarget) { askLater = true; ctx.render(true); } } },
+          h(
+            'div',
+            { class: 'modal card hero' },
+            h('div', { class: 'eyebrow' }, `${date} · séance prévue aujourd’hui`),
+            h('h1', {}, today!.p!.name),
+            h('span', { class: 'src' }, '● Cycling Coach · via Intervals.icu'),
+            zoneBars(w, 110),
+            h(
+              'div',
+              { class: 'facts' },
+              h('div', {}, h('b', {}, formatClock(totalDuration(w))), 'durée'),
+              h('div', {}, h('b', {}, String(Math.round(workoutTss(w)))), 'TSS'),
+              h('div', {}, h('b', {}, `${profile.ftp} W`), 'FTP'),
+              h('div', {}, h('b', {}, course().name), 'parcours'),
+            ),
+            h('div', { class: 'ask-q' }, 'Vous la faites aujourd’hui ?'),
+            h(
+              'div',
+              { class: 'btns' },
+              h('button', { class: 'btn big', onclick: () => answerWith('oui') }, 'Oui, je la fais'),
+              h('button', { class: 'btn ghost', onclick: () => answerWith('non') }, 'Pas aujourd’hui'),
+              h('button', { class: 'btn ghost', onclick: () => { askLater = true; ctx.render(true); } }, 'Plus tard'),
+            ),
+          ),
+        )
+      : null;
+
+  return h('div', { class: 'home' }, h('div', { class: 'home-main' }, hero, routes, trainings), h('div', { class: 'home-side' }, week), modal);
 }
