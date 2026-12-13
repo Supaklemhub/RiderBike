@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.4.8 — 2026-12-13
+
+- Capteur de cadence qui se coupait en pédalant : une seule découverte des services à la connexion (plus de demande d'un service absent, qui peut faire décrocher certains capteurs sur iPad).
+- Diagnostic : chaque coupure est notée au Journal avec sa durée de connexion, chaque échec avec l'étape en cause (services, caractéristique, notifications), et le dernier est affiché dans la carte du capteur.
+
 ## 0.4.7 — 2026-12-13
 
 - Home trainer : la recherche Bluetooth s'ouvre comme celle de la cadence (options de recherche alignées, service « Device Information » retiré).

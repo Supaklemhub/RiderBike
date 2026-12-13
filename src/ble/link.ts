@@ -246,7 +246,11 @@ export class BleLink {
     if (!this.wanted) return;
     this.reconnects++;
     // Coupure juste après la connexion, ou pendant la préparation : coupure rapide.
-    const quick = this.connectedAt === 0 || performance.now() - this.connectedAt < 20_000;
+    const held = this.connectedAt ? Math.round((performance.now() - this.connectedAt) / 1000) : 0;
+    const quick = this.connectedAt === 0 || held < 20;
+    const cut = `coupure ${this.connectedAt ? `après ${held} s de connexion` : 'pendant la préparation'}`;
+    log(`${this.name} : ${cut}`);
+    this.note = `Dernière ${cut}.`;
     this.connectedAt = 0;
     this.flaps = quick ? this.flaps + 1 : 0;
     if (this.flaps >= 5) {
@@ -292,6 +296,7 @@ export class BleLink {
         return;
       }
       log(`${this.name} : échec de connexion (${describeError(e)})`);
+      this.note = `Dernier échec : ${describeError(e)}`;
       this.connectedAt = 0;
       // Ne pas couper la liaison si un autre lien utilise le même appareil.
       if (this.device.gatt.connected && !this.ownerOf(this.device.id)) this.device.gatt.disconnect();
