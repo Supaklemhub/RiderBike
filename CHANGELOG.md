@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.5.11 — 2026-12-13
+
+- Parcours : cartes par 4, filtres par durée (≤ 30 min, 30 min – 1 h, 1 – 2 h, 2 h et +) et par distance ; durée d'un tour estimée à 70 % de la FTP sur chaque carte. Accueil : 4 parcours et « Tous les parcours ».
+- Nouveaux parcours réels (IGN) : presqu'île du Cap Ferrat, tour du lac de Paladru, Mont Ventoux (Bédoin – Malaucène, 1 780 m D+).
+- Monde 3D : icônes dessinées dans le menu et les chiffres (fini les émojis), pente dans un cadre en verre comme les autres chiffres.
+- Danseuse refaite : bassin à hauteur fixe au-dessus de la selle avec un léger mouvement de piston (plus d'allers-retours vers la selle).
+- Ombre sous le vélo (le vélo ne flotte plus), ombres un peu plus marquées.
+- Inclinaison dans les virages plus visible (accentuée comme le relief).
+- Montagnes de l'horizon : crêtes et ravines, forêts, prairies, roche et neige seulement en haut, ombrées par le soleil (plus de silhouette blanche).
+- Maisons : toits sans grands débords. Eau : surface plane et toujours sous le tablier des ponts.
+- Logo de chargement : les roues ne se décalent plus à la fin.
+
 ## 0.5.10 — 2026-12-13
 
 - Page « Bravo ! » à la fin d'une sortie : durée, distance, puissance moyenne et normalisée, dénivelé, dépense, charge, FC moyenne, puis « Enregistrer la sortie sur Intervals.icu ? ». **Oui** par défaut : l'envoi part tout seul après 15 s (ou en fermant la page) ; Non la garde seulement sur l'iPad (envoi possible plus tard depuis Mes sorties).

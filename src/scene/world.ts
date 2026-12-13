@@ -508,6 +508,29 @@ function farTreeGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** Tache sombre et floue sous le vélo et le cycliste, posée sur la route. */
+function contactShadow(): THREE.Group {
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 128;
+  const g = cv.getContext('2d')!;
+  const gr = g.createRadialGradient(32, 64, 4, 32, 64, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)');
+  gr.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.setTransform(1, 0, 0, 2, 0, -64);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 128);
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 2.1), mat);
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1;
+  const grp = new THREE.Group();
+  grp.add(m);
+  return grp;
+}
+
 /** Maison : murs clairs avec fenêtres sombres, toit à deux pans (couleur par instance). */
 function houseGeometries(): { walls: THREE.BufferGeometry; roof: THREE.BufferGeometry } {
   const rnd = mulberry32(5);
@@ -528,13 +551,14 @@ function houseGeometries(): { walls: THREE.BufferGeometry; roof: THREE.BufferGeo
     }
   }
   const wallsGeo = mergeGeometries(walls)!;
-  // Toit : prisme le long de x, débord de 0,5 m.
+  // Toit : prisme le long de x, débord léger (0,3 m) : de plus grands débords se voyaient comme
+  // des morceaux de toit qui dépassent (capture iPad 0.5.10).
   const shape = new THREE.Shape();
-  shape.moveTo(-d / 2 - 0.5, 0);
+  shape.moveTo(-d / 2 - 0.3, 0);
   shape.lineTo(0, 2.8);
-  shape.lineTo(d / 2 + 0.5, 0);
-  shape.lineTo(-d / 2 - 0.5, 0);
-  const roof = new THREE.ExtrudeGeometry(shape, { depth: w + 1, bevelEnabled: false }).translate(0, 0, -(w + 1) / 2).rotateY(Math.PI / 2).translate(0, hgt - 0.5, 0).toNonIndexed();
+  shape.lineTo(d / 2 + 0.3, 0);
+  shape.lineTo(-d / 2 - 0.3, 0);
+  const roof = new THREE.ExtrudeGeometry(shape, { depth: w + 0.4, bevelEnabled: false }).translate(0, 0, -(w + 0.4) / 2).rotateY(Math.PI / 2).translate(0, hgt - 0.5, 0).toNonIndexed();
   paint(roof, new THREE.Color(1, 1, 1), 0.08, rnd);
   roof.computeVertexNormals();
   return { walls: wallsGeo, roof };
@@ -750,7 +774,7 @@ export class World {
       this.sun.shadow.bias = -0.0005;
       this.sun.shadow.normalBias = 0.4;
       // Ombres adoucies : le ciel éclaire aussi les zones à l'ombre (sinon elles virent au noir).
-      this.sun.shadow.intensity = 0.6;
+      this.sun.shadow.intensity = 0.75;
     }
 
     // ---------------- route
@@ -1242,29 +1266,35 @@ export class World {
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
     await step(38, 'Montagnes');
     {
-      const segs = 160;
-      const rings = 4;
+      // Relief détaillé (crêtes, ravines), forêts en bas, roche puis neige sur les plus hauts
+      // sommets, et ombrage selon le soleil : plus de silhouette blanche toute plate.
+      const segs = 420;
+      const rings = 6;
       const mpos: number[] = [];
-      const mcol: number[] = [];
       const midx: number[] = [];
+      const hgts: number[] = [];
       const haze = new THREE.Color(0x9fb2c8);
-      const rock = new THREE.Color(0x6f7f86);
-      const snow = new THREE.Color(0xeef3f7);
+      const forestC = new THREE.Color(0x35503a);
+      const meadow = new THREE.Color(0x667a48);
+      const rock = new THREE.Color(0x7a746a);
+      const snow = new THREE.Color(0xf1f4f7);
       const R = Math.max(sizeX, sizeZ) / 2 + 2600;
       for (let r = 0; r <= rings; r++) {
         for (let s = 0; s <= segs; s++) {
           const a = (s / segs) * Math.PI * 2;
-          const rad = R + r * 900;
-          const ridge = fbm(Math.cos(a) * 6 + 50, Math.sin(a) * 6 + 50, 4);
-          // En ville (plaine) : coteaux bas, pas de sommets enneigés.
+          const rad = R + r * 650;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const ridge = fbm(ca * 6 + 50, sa * 6 + 50, 4);
+          // Détail : crêtes et ravines (bruit plus fin, différent pour chaque anneau).
+          const fine = fbm(ca * 40 + r * 3.1, sa * 40 - r * 1.7, 4);
+          const crest = 1 - Math.abs(fbm(ca * 18 + r * 0.7 + 9, sa * 18 - r * 0.9, 3) * 2 - 1);
           const hmax = city ? 25 + ridge * 90 : 250 + ridge * ridge * 2200;
-          const prof = r === 0 ? 0 : r === rings ? 0.35 : Math.sin((r / rings) * Math.PI * 0.9);
-          const hgt = hmax * prof + (r === 0 ? -30 : 0);
-          mpos.push(cx + Math.cos(a) * rad, hgt, cz + Math.sin(a) * rad);
-          const base = hgt > 1100 ? snow : rock;
-          const k = 0.55 + (r / rings) * 0.25;
-          col.copy(base).lerp(haze, k);
-          mcol.push(col.r, col.g, col.b);
+          const prof = r === 0 ? 0 : r === rings ? 0.3 : Math.sin((r / rings) * Math.PI * 0.92);
+          const det = city ? 1 : 0.7 + fine * 0.35 + crest * crest * 0.35;
+          const hgt = hmax * prof * det + (r === 0 ? -30 : 0);
+          hgts.push(hgt);
+          mpos.push(cx + ca * rad, hgt, cz + sa * rad);
         }
       }
       for (let r = 0; r < rings; r++) {
@@ -1276,9 +1306,32 @@ export class World {
       }
       const mg = new THREE.BufferGeometry();
       mg.setAttribute('position', new THREE.Float32BufferAttribute(mpos, 3));
-      mg.setAttribute('color', new THREE.Float32BufferAttribute(mcol, 3));
       mg.setIndex(midx);
       mg.computeVertexNormals();
+      const nrm = mg.getAttribute('normal');
+      const mcol: number[] = [];
+      const sd = this.sunDir.clone().normalize();
+      const nv = new THREE.Vector3();
+      for (let k = 0; k < hgts.length; k++) {
+        const r = Math.floor(k / (segs + 1));
+        const hgt = hgts[k];
+        nv.set(nrm.getX(k), nrm.getY(k), nrm.getZ(k));
+        // Faces tournées vers l'intérieur (vers le cycliste) : la normale calculée peut pointer dehors.
+        const steep = 1 - Math.abs(nv.y);
+        const n = fbm(k * 0.37, r * 2.3, 2);
+        let base: THREE.Color;
+        if (city) base = meadow;
+        else if (hgt > 1500 + n * 500 && steep < 0.75) base = snow;
+        else if (hgt > 700 + n * 300 || steep > 0.8) base = rock;
+        else if (hgt > 350 + n * 200) base = meadow;
+        else base = forestC;
+        const light = 0.6 + 0.7 * Math.max(0, Math.abs(nv.dot(sd)));
+        col.copy(base).multiplyScalar(Math.min(1.25, light));
+        const k2 = 0.28 + (r / rings) * 0.45;
+        col.lerp(haze, k2);
+        mcol.push(col.r, col.g, col.b);
+      }
+      mg.setAttribute('color', new THREE.Float32BufferAttribute(mcol, 3));
       const mountains = new THREE.Mesh(mg, this.mountainMat);
       this.scene.add(mountains);
     }
@@ -1702,6 +1755,7 @@ export class World {
     // ---------------- cycliste
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
+    this.scene.add(this.contact);
     this.scene.add(this.spray.points);
     // Cyclistes IA sur la route.
     const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
@@ -1718,6 +1772,8 @@ export class World {
   treeCount = 0;
   buildingCount = 0;
   private lean = 0;
+  /** Ombre de contact sous le vélo (les ombres portées des tubes fins se voient à peine). */
+  private contact = contactShadow();
   // ---------------- ambiance : jour, soir, nuit, pluie (sans reconstruire le monde)
   private hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6b7a4a, 0.75);
   private sunDir = new THREE.Vector3();
@@ -2014,18 +2070,22 @@ export class World {
     r.rotation.x = -Math.atan((this.pt.grade * this.course.vis) / 100);
     // Inclinaison dans les virages : tan(angle) = v² / (g · R), courbure mesurée sur ±6 m.
     {
-      const h0 = c.at(dist - 6);
-      const h1 = c.at(dist + 6);
+      const h0 = c.at(dist - 10);
+      const h1 = c.at(dist + 10);
       let dpsi = Math.atan2(h1.dx, h1.dz) - Math.atan2(h0.dx, h0.dz);
       if (dpsi > Math.PI) dpsi -= Math.PI * 2;
       if (dpsi < -Math.PI) dpsi += Math.PI * 2;
       const v = st.speedKmh / 3.6;
-      const want = -Math.max(-0.55, Math.min(0.55, Math.atan(((v * v) * (dpsi / 12)) / 9.81)));
+      // Accentuée (× 1,8) pour qu'elle se voie à l'écran, comme le relief.
+      const want = -Math.max(-0.6, Math.min(0.6, 1.8 * Math.atan(((v * v) * (dpsi / 20)) / 9.81)));
       this.lean += (want - this.lean) * Math.min(1, dt * 3);
       // À l'arrêt, le vélo penche à gauche (côté du pied posé).
       r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock;
       this.rider.grade = this.pt.grade;
     }
+    this.contact.position.set(r.position.x, r.position.y + 0.015, r.position.z);
+    this.contact.rotation.set(r.rotation.x, r.rotation.y, 0, 'YXZ');
+    this.contact.visible = r.visible;
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.
     const back = c.at(dist - 5.5);

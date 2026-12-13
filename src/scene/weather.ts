@@ -45,9 +45,12 @@ export function weatherAt(plan: WeatherStep[], t: number): Ambiance {
 }
 
 export const WEATHER_LABEL: Record<Ambiance, string> = {
-  jour: '☀️ Beau temps',
-  soir: '🌇 Le soir tombe',
-  aube: '🌅 Lever du jour',
-  nuit: '🌙 La nuit tombe',
-  pluie: '🌧️ La pluie arrive',
+  jour: 'Beau temps',
+  soir: 'Le soir tombe',
+  aube: 'Lever du jour',
+  nuit: 'La nuit tombe',
+  pluie: 'La pluie arrive',
 };
+
+/** Icône (src/ui/icons.ts) de chaque ambiance. */
+export const WEATHER_ICON: Record<Ambiance, string> = { jour: 'sun', soir: 'sunset', aube: 'sunrise', nuit: 'moon', pluie: 'rain' };

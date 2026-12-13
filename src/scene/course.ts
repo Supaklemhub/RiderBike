@@ -301,10 +301,13 @@ export interface CourseInfo {
 
 export const COURSES: CourseInfo[] = [
   { id: 'collines', nom: 'Boucle des Collines', lieu: 'parcours inventé', meta: 'parcours inventé · 11,4 km', km: 11.4, dplus: 132 },
-  { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 38 },
-  { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 17,2 km · 140 m D+', km: 17.2, dplus: 139 },
-  { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37,4 km · 340 m D+', km: 37.4, dplus: 337 },
-  // NOUVEAUX
+  { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 25 },
+  { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 16,8 km · 93 m D+', km: 16.8, dplus: 93 },
+  { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37 km · 250 m D+', km: 37, dplus: 250 },
+  { id: 'cap-ferrat', nom: "Presqu'île du Cap Ferrat", lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · bord de mer · 12,5 km', km: 12.5, dplus: 210 },
+  { id: 'paladru', nom: 'Tour du lac de Paladru', lieu: 'Isère', meta: 'Isère · 17,7 km · 250 m D+', km: 17.7, dplus: 250 },
+  { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 49 km · 1 780 m D+', km: 48.8, dplus: 1780 },
+  // Île de Ré et Alpe d'Huez : ajoutés quand leurs données seront construites.
 ];
 
 const KEY = 'riderbike.parcours';

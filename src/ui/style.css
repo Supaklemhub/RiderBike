@@ -536,3 +536,16 @@ body { background: transparent; }
 .course-filters .chip { padding: 6px 12px; font-size: 13px; }
 .empty-filter { padding: 18px 0; }
 .course-card .cc-time { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(10,10,14,.72); font-size: 12px; font-weight: 700; color: #fff; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+
+/* 0.5.11 — icônes dessinées, pente en verre */
+.ico { display: block; flex: none; }
+.ico-w { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.w-item { display: flex; align-items: center; gap: 12px; }
+.w-item .ico { color: var(--accent, #ffa477); }
+.w-item.danger .ico { color: #fff; }
+.ico-sp { width: 20px; flex: none; }
+.w-menu-btn { display: inline-flex; align-items: center; gap: 8px; }
+.w-cell .ico-w { width: 16px; opacity: .8; align-self: center; color: var(--accent, #ffa477); }
+.w-grade { padding: 6px 14px; border-radius: 16px; background: rgba(14,16,20,.32); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); }
+/* Logo animé : pas d'élan propre aux anciens logos SVG (il décalait les roues : effet « split »). */
+.hero-logo.anim > svg { animation: none; transform: none; }

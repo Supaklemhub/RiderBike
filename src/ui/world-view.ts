@@ -13,7 +13,8 @@ import { toggleFullscreen } from '../platform/fullscreen';
 import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
-import { type Ambiance, planWeather, WEATHER_LABEL } from '../scene/weather';
+import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scene/weather';
+import { ico, iconSvg } from './icons';
 import { loadPartners } from '../app/partners';
 
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
@@ -186,18 +187,18 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   // rapport à droite ; toucher l'écran change la vue.
   const cell = (icon: string, unit = '') => {
     const v = h('b', {});
-    const t = h('div', { class: 'w-cell' }, h('i', {}, icon), v, unit ? h('small', {}, unit) : null);
+    const t = h('div', { class: 'w-cell' }, ico(icon, 15), v, unit ? h('small', {}, unit) : null);
     return { t, v };
   };
   const T = {
-    hr: cell('♥', 'bpm'),
-    cad: cell('⟳', 'tr/min'),
-    speed: cell('➜', 'km/h'),
-    ftp: cell('⚡', '% FTP'),
-    wkg: cell('⚖', 'W/kg'),
-    vmax: cell('▲', 'km/h max'),
-    dist: cell('↦', 'km'),
-    climb: cell('◢', 'm D+'),
+    hr: cell('heart', 'bpm'),
+    cad: cell('cadence', 'tr/min'),
+    speed: cell('speed', 'km/h'),
+    ftp: cell('bolt', '% FTP'),
+    wkg: cell('scale', 'W/kg'),
+    vmax: cell('peak', 'km/h max'),
+    dist: cell('route', 'km'),
+    climb: cell('climb', 'm D+'),
   };
   const zones = h('div', { class: 'w-zones' }, ...[0, 1, 2, 3, 4, 5].map(() => h('i', {})));
   const el = {
@@ -234,8 +235,16 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let confirm = false;
   const SKEY = 'riderbike.son';
   let soundOn = localStorage.getItem(SKEY) !== '0';
-  const item = (label: string, fn: () => void, keep = false) => {
-    const b = h('button', { class: 'w-item' }, label);
+  /** Icône dessinée + libellé ; réécrit seulement s'il change. */
+  const setItem = (b: HTMLElement, icon: string, label: string) => {
+    const key = `${icon}|${label}`;
+    if (b.dataset.k === key) return;
+    b.dataset.k = key;
+    b.innerHTML = `${icon ? iconSvg(icon, 20) : '<span class="ico-sp"></span>'}<span>${label}</span>`;
+  };
+  const item = (label: string, fn: () => void, keep = false, icon = '') => {
+    const b = h('button', { class: 'w-item' });
+    setItem(b, icon, label);
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       fn();
@@ -267,27 +276,27 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const next = SKIES[(SKIES.indexOf(curA) + 1) % SKIES.length];
     world.weather = null;
     world.fadeTo(next, 3);
-    meteoItem.textContent = `Météo : ${WEATHER_LABEL[next]}`;
+    setItem(meteoItem, WEATHER_ICON[next], `Météo : ${WEATHER_LABEL[next]}`);
   }, true);
   // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
-  const quitItem = item('← Quitter le monde 3D', () => ctx.back());
+  const quitItem = item('Quitter le monde 3D', () => ctx.back(), false, 'exit');
   const panel = h(
     'div',
     { class: 'w-panel' },
     pauseItem,
     endItem,
-    item('🎥 Changer de vue', () => world?.nextView()),
+    item('Changer de vue', () => world?.nextView(), false, 'camera'),
     meteoItem,
     soundItem,
-    item('↻ Reconnecter les capteurs', () => ctx.reconnectAll()),
-    item('⛶ Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`))),
-    item('i/s (mesures)', () => { showStats = !showStats; }),
+    item('Reconnecter les capteurs', () => ctx.reconnectAll(), false, 'refresh'),
+    item('Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`)), false, 'expand'),
+    item('Images par seconde', () => { showStats = !showStats; }, false, 'gauge'),
     quitItem,
   );
-  const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰ Menu');
+  const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, ico('menu', 18), h('span', {}, 'Menu'));
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (world) meteoItem.textContent = `Météo : ${WEATHER_LABEL[world.ambiance as Ambiance]}`;
+    if (world) setItem(meteoItem, WEATHER_ICON[world.ambiance as Ambiance], `Météo : ${WEATHER_LABEL[world.ambiance as Ambiance]}`);
     panel.classList.toggle('open');
   });
   // Météo et heure automatiques : tirées au sort à chaque sortie, elles changent en route
@@ -358,7 +367,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
       el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
     }
-    el.grade.textContent = `◢ ${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
+    el.grade.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
     el.grade.style.color = gradeColor(motion.grade);
     const erg = session.mode === 'erg';
     el.gearLadder.style.display = erg ? 'none' : '';
@@ -388,13 +397,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     motion.draft = world?.draft ?? 0;
     el.draft.style.opacity = motion.draft > 0.05 ? '1' : '0';
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
-    pauseItem.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';
+    setItem(pauseItem, session.paused ? 'play' : 'pause', session.paused ? 'Reprendre' : 'Pause');
     pauseItem.style.display = ride.active ? '' : 'none';
-    endItem.textContent = confirm ? 'Confirmer : terminer et enregistrer' : '⏹ Terminer et enregistrer';
+    setItem(endItem, 'stop', confirm ? 'Confirmer : terminer et enregistrer' : 'Terminer et enregistrer');
     quitItem.style.display = ride.active ? 'none' : '';
     endItem.classList.toggle('danger', confirm);
     endItem.style.display = ride.active ? '' : 'none';
-    soundItem.textContent = soundOn ? '🔊 Son : activé' : '🔇 Son : coupé';
+    setItem(soundItem, soundOn ? 'volume' : 'mute', soundOn ? 'Son : activé' : 'Son : coupé');
     el.go.style.display = ride.active ? 'none' : '';
     // Séance en cours.
     const w = ride.workout;

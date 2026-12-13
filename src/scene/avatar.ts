@@ -719,17 +719,15 @@ export class Avatar {
   private standLift = 0.05;
 
   /**
-   * En danseuse, le bassin se lève bien au-dessus de la selle (≈ 16 cm) et s'avance au-dessus du
-   * pédalier ; il redescend un peu à chaque coup de pédale pour que la jambe d'appui, presque
-   * tendue, touche encore la pédale du bas.
+   * En danseuse, le bassin se lève au-dessus de la selle et s'avance au-dessus du pédalier.
+   * Hauteur de base constante (la plus haute que permet la jambe tendue sur tout le tour) et léger
+   * mouvement de piston très doux, deux fois par tour (bas quand les manivelles sont verticales) :
+   * plus d'allers-retours vers la selle à chaque coup de pédale (capture iPad 0.5.10).
    */
-  private liftFor(angle: number): number {
+  private standBase = NaN;
+  private capAt(angle: number): number {
     const b = this.bike;
     const reach = this.thigh + this.shin - 0.01;
-    // Le bassin suit au plus près ce que permet la jambe tendue sur la pédale la plus basse :
-    // il descend quand une pédale passe en bas (fin de poussée, le poids tombe dessus) et remonte
-    // quand les manivelles sont à l'horizontale, deux fois par tour. Plafond adouci (pas de
-    // cassure dans la courbe, donc pas d'à-coups).
     let cap = Infinity;
     for (const s of [1, -1]) {
       const a = angle + (s > 0 ? 0 : Math.PI);
@@ -738,10 +736,15 @@ export class Avatar {
       const dz = b.hip.z + STAND_FWD - ankle.z;
       cap = Math.min(cap, ankle.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - b.hip.y);
     }
-    const top = 0.08;
-    const k = 0.025;
-    const m = Math.min(cap, top);
-    return Math.max(-0.02, m - k * Math.log(Math.exp((m - cap) / k) + Math.exp((m - top) / k)));
+    return cap;
+  }
+  private liftFor(angle: number): number {
+    if (Number.isNaN(this.standBase)) {
+      let m = Infinity;
+      for (let k = 0; k < 48; k++) m = Math.min(m, this.capAt((k / 48) * Math.PI * 2));
+      this.standBase = Math.min(0.09, Math.max(0.02, m - 0.005));
+    }
+    return this.standBase + 0.008 * (Math.cos(2 * angle) - 1);
   }
 
   /**

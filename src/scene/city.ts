@@ -184,6 +184,19 @@ export function buildWater(c: Course): Water | null {
     }
   }
   const vid = new Int32Array((cx + 1) * (cz + 1)).fill(-1);
+  // Points de route sur un pont : l'eau reste sous le tablier (le relief grossier, lui, remonte
+  // près des culées et la faisait passer par-dessus : capture iPad 0.5.10).
+  const deck: number[] = [];
+  for (let i = 0; i < c.n; i += 2) if (c.bridge[i]) deck.push(c.x[i], c.y[i], c.z[i]);
+  const level = (x: number, z: number) => {
+    // Surface plane : le plus bas du relief alentour (pas de nappe qui grimpe sur les berges).
+    let y = Math.min(c.terrain(x, z), c.terrain(x + sp, z), c.terrain(x - sp, z), c.terrain(x, z + sp), c.terrain(x, z - sp)) - 0.35;
+    for (let k = 0; k < deck.length; k += 3) {
+      const d = Math.hypot(deck[k] - x, deck[k + 2] - z);
+      if (d < 40) y = Math.min(y, deck[k + 1] - 2.5);
+    }
+    return y;
+  };
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
@@ -193,7 +206,7 @@ export function buildWater(c: Course): Water | null {
       vid[k] = pos.length / 3;
       const x = g.x0 + Math.min(W, i * sp);
       const z = g.z0 + Math.min(H, j * sp);
-      pos.push(x, c.terrain(x, z) - 0.35, z);
+      pos.push(x, level(x, z), z);
       uv.push(x / 9, z / 9);
     }
     return vid[k];
