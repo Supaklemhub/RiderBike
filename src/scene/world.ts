@@ -809,6 +809,66 @@ function farTreeGeometry(conifer: boolean): THREE.BufferGeometry {
   return noBark(soft(g, new THREE.Vector3(0, 6.2, 0), 0.45));
 }
 
+/**
+ * Dôme de ciel calculé (aube, soir) : dégradé horizon → zénith, horizon réchauffé du côté du
+ * soleil, disque et halo, voile de nuages en bruit, dessiné derrière tout (test de profondeur,
+ * sans écriture). Il suit la caméra ; son opacité suit l'ambiance (fondu avec le ciel HDRI).
+ */
+function skyDome(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uZen: { value: new THREE.Color(0x3e5d94) },
+      uHor: { value: new THREE.Color(0xffaa66) },
+      uSunCol: { value: new THREE.Color(0xff9548) },
+      uSun: { value: new THREE.Vector3(0, 0.1, 1) },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: `varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunCol; uniform vec3 uSun; uniform float uOpacity;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = max(d.y, 0.0);
+        vec3 sd3 = normalize(vec3(uSun.x, max(uSun.y, 0.0), uSun.z));
+        float sd = max(dot(d, sd3), 0.0);
+        vec3 col = mix(uHor, uZen, pow(h, 0.5));
+        // Horizon embrasé du côté du soleil.
+        col = mix(col, uSunCol, pow(sd, 5.0) * (1.0 - smoothstep(0.0, 0.45, h)) * 0.75);
+        // Nuages en voile, éclairés par en dessous côté soleil.
+        vec2 q = d.xz / (h + 0.12) * 1.6;
+        float n = noise(q) * 0.6 + noise(q * 2.3 + 7.0) * 0.3 + noise(q * 5.1) * 0.1;
+        float cl = smoothstep(0.55, 0.85, n) * smoothstep(0.02, 0.18, h) * (1.0 - smoothstep(0.5, 0.9, h));
+        vec3 cloud = mix(uZen * 0.75 + uHor * 0.35, uSunCol * 1.25 + vec3(0.12), pow(sd, 3.0));
+        col = mix(col, cloud, cl * 0.65);
+        // Soleil : disque et halo.
+        col += uSunCol * (smoothstep(0.9993, 0.9997, sd) * 4.0 + pow(sd, 60.0) * 0.6 + pow(sd, 8.0) * 0.12);
+        if (d.y < 0.0) col = uHor * 0.9;
+        gl_FragColor = vec4(col, uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), mat);
+  m.frustumCulled = false;
+  m.renderOrder = -10;
+  m.visible = false;
+  m.name = 'dome';
+  return m;
+}
+
 /** Tache sombre et floue sous le vélo et le cycliste, posée sur la route. */
 function contactShadow(): THREE.Group {
   const cv = document.createElement('canvas');
@@ -1067,6 +1127,7 @@ export class World {
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.hemi);
+    this.scene.add(this.dome);
     this.sunDir.copy(sunDir);
     if (q.shadows > 0) {
       this.sun.castShadow = true;
@@ -2238,6 +2299,8 @@ export class World {
   private skyBg: THREE.Color | THREE.Texture | null | undefined = undefined;
   private skyEnv: THREE.Texture | null = null;
   private skyMesh: THREE.Object3D | null = null;
+  /** Ciel d'aube et de soir : horizon chaud côté soleil, halo, nuages en voile (0.6.7). */
+  private dome = skyDome();
   private windowGlow: THREE.Color | null = null;
   private envs: Partial<Record<Ambiance, THREE.Texture>> = {};
 
@@ -2255,12 +2318,12 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 61, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
-    soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
-    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
+    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 64, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 0, zen: 0x6f9fd8, hor: 0xdfe8ef },
+    soir: { sun: 3.4, sunCol: 0xff9548, elev: 79, hemi: 0.3, sky: 0xffb98a, bg: 0.5, bgCol: 0xc89a7a, env: 0.25, fog: 0xe6aa80, near: 0.2, far: 0.85, exp: 1.1, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x3e5d94, hor: 0xffaa66 },
+    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 , dome: 0, zen: 0x0a1020, hor: 0x1a2030 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
-    aube: { sun: 1.9, sunCol: 0xffc8a0, elev: 80, hemi: 0.62, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.55, fog: 0xe0cfd4, near: 0.08, far: 0.72, exp: 1.0, mnt: 0.8, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
-    pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 },
+    aube: { sun: 3.0, sunCol: 0xffb685, elev: 79, hemi: 0.36, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.3, fog: 0xe8c6bc, near: 0.08, far: 0.72, exp: 1.05, mnt: 0.8, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x6d84bf, hor: 0xffc4a0 },
+    pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 , dome: 0, zen: 0x8a939c, hor: 0xa0a8b0 },
   };
   private ambNow: AmbParams = { ...World.AMB.jour };
   private trans: { from: AmbParams; to: Ambiance; t: number; dur: number; swapped: boolean } | null = null;
@@ -2330,6 +2393,15 @@ export class World {
       fog.far = vd * P.far;
     }
     this.renderer.toneMappingExposure = P.exp;
+    if (this.dome) {
+      const u = (this.dome.material as THREE.ShaderMaterial).uniforms;
+      u.uOpacity.value = P.dome;
+      u.uZen.value.setHex(P.zen);
+      u.uHor.value.setHex(P.hor);
+      u.uSunCol.value.setHex(P.sunCol);
+      u.uSun.value.copy(this.sunOffset).normalize();
+      this.dome.visible = P.dome > 0.01;
+    }
     this.mountainMat.color.setScalar(P.mnt);
     // Route mouillée : plus lisse (reflets du ciel), plus sombre.
     this.roadMat.roughness = P.road;
@@ -2641,6 +2713,7 @@ export class World {
         const st = this.state();
         this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity });
       }
+      this.dome.position.copy(this.camera.position);
       this.renderer.render(this.scene, this.camera);
       this.frames++;
       if (now - this.fpsTime >= 1000) {
@@ -2742,8 +2815,10 @@ interface AmbParams {
   sun: number; sunCol: number; elev: number; hemi: number; sky: number; bg: number; bgCol: number; env: number;
   fog: number; near: number; far: number; exp: number; mnt: number; road: number; roadCol: number; metal: number;
   win: number; pool: number; halo: number; lamp: number; stars: number; rain: number; head: number;
+  /** Dôme de ciel calculé (0 : ciel HDRI) ; couleurs du zénith et de l'horizon. */
+  dome: number; zen: number; hor: number;
 }
-const AMB_COLORS = new Set(['sunCol', 'sky', 'bgCol', 'fog', 'roadCol', 'win', 'pool', 'halo', 'lamp']);
+const AMB_COLORS = new Set(['sunCol', 'sky', 'bgCol', 'fog', 'roadCol', 'win', 'pool', 'halo', 'lamp', 'zen', 'hor']);
 const cA = new THREE.Color();
 const cB = new THREE.Color();
 /** Mélange de deux ambiances (couleurs mélangées composante par composante). */

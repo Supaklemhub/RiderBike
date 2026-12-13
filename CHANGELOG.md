@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.6.7 — 2026-12-13
+
+- Lumière rasante à l'aube et au soir : soleil à 11° au-dessus de l'horizon (ombres longues), plus fort, lumière ambiante et reflets du ciel baissés pour que le soleil domine ; brouillard accordé à l'horizon.
+- Nouveau ciel calculé pour l'aube et le soir (au lieu de la photo de ciel de jour assombrie) : dégradé de l'horizon au zénith, horizon embrasé du côté du soleil, disque et halo du soleil, voile de nuages éclairé par en dessous. Fondu avec le ciel de jour lors des changements de météo.
+- Jour : soleil un peu plus bas (26°), ombres un peu plus longues.
+
 ## 0.6.6 — 2026-12-13
 
 - Herbes hautes et fleurs de retour au bord de la route (retirées en 0.5.15 parce qu'elles semblaient flotter : c'était l'accotement sous elles qui n'était pas dessiné, corrigé en 0.6.2). Plus serrées le long de la bordure de terre (5 à 9 m), plus rares au-delà ; teinte prise sur le sol au pied de chaque touffe ; pied plus sombre, pointes plus claires ; une touffe sur sept fleurie. Plus de « pavés sombres » vus de derrière (faces doublées, éclairées comme le sol).
