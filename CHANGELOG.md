@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.6.15 — 2026-12-13
+
+- Alpe d'Huez ajouté aux parcours (44,5 km, 21 lacets). Les épingles n'étaient pas coupées par le lissage : three.js mesurait la courbe sur 200 cordes seulement. Tous les parcours réels étaient raccourcis et leurs pentes surestimées (Ventoux 48,8 km au lieu de 54, Annecy, Île de Ré, Cap Ferrat aussi) : longueurs corrigées.
+- Lacets : la mise en commun des altitudes des passages qui se recouvrent ne prend plus les deux branches d'une épingle (altitudes mesurées différentes), et la correction est étalée sur ±30 m (plus de marches à 40–60 %).
+- Lacets : le terrain ne recouvre plus la chaussée du bas (grille trop lâche) ; caméra de poursuite dans l'axe du vélo dans les épingles et relevée si une butte cache le cycliste.
+- Montagne : relief moins accentué à l'affichage (×1,2 au lieu de ×2,1 quand le parcours a plus de ~450 m d'écart d'altitude) et roche sur les fortes pentes.
+- Ambiance de col (montées d'au moins 100 m à 4 %, repérées automatiquement) : public de plus en plus dense dans le dernier 1,5 km, qui saute et lève les bras au passage, drapeaux, barrières sur les 300 derniers mètres, inscriptions peintes sur la route, panneaux « Sommet 3/2/1 km », flamme du dernier kilomètre, arche et ligne au sommet ; brouhaha, sifflets et cloches de vache ; « sommet à … km » sous la pente.
+
 ## 0.6.14 — 2026-12-13
 
 - Physique réaliste de la vitesse virtuelle (`src/app/physics.ts`, testée) : masse cycliste + vélo, inertie des roues, rendement de la transmission (97,6 %), densité de l'air selon l'altitude, résistance au roulement selon le revêtement (route, petite route, bourg, pont ; un peu plus sous la pluie), vent variable (0–12 km/h, 8–25 km/h sous la pluie, rafales) de face, de dos ou de côté, aspiration par le CdA.

@@ -9,6 +9,8 @@ export interface SoundInput {
   /** jour | soir | nuit | pluie */
   ambiance: string;
   city: boolean;
+  /** Public au bord de la route (0–1), haut des cols. */
+  crowd?: number;
 }
 
 /** Cliquetis de roue libre par seconde (≈ 24 cliquets par tour de roue de 2,1 m), plafonné. */
@@ -28,6 +30,8 @@ export class Sounds {
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
+  private crowdGain: GainNode | null = null;
+  private crowdT = 1;
   private noise: AudioBuffer | null = null;
   private clickT = 0;
   private birdT = 4;
@@ -101,6 +105,19 @@ export class Sounds {
     this.rainGain.gain.value = 0;
     rsrc.connect(rf).connect(this.rainGain).connect(this.master);
     rsrc.start();
+    // Foule : brouhaha de voix (bruit filtré autour de 800 Hz), volume selon la densité du public.
+    const csrc = ctx.createBufferSource();
+    csrc.buffer = this.noise;
+    csrc.loop = true;
+    csrc.playbackRate.value = 0.8;
+    const cf = ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.value = 820;
+    cf.Q.value = 0.9;
+    this.crowdGain = ctx.createGain();
+    this.crowdGain.gain.value = 0;
+    csrc.connect(cf).connect(this.crowdGain).connect(this.master);
+    csrc.start();
   }
 
   update(dt: number, s: SoundInput): void {
@@ -111,6 +128,17 @@ export class Sounds {
     this.windGain.gain.setTargetAtTime(0.02 + wl * 0.5, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(250 + wl * 1100, t, 0.3);
     this.rainGain.gain.setTargetAtTime(s.ambiance === 'pluie' ? 0.16 : 0, t, 0.6);
+    // Foule : brouhaha qui enfle et retombe, sifflets et cloches de vache de temps en temps.
+    const crowd = Math.max(0, Math.min(1, s.crowd ?? 0));
+    if (this.crowdGain) this.crowdGain.gain.setTargetAtTime(crowd * (0.28 + Math.random() * 0.14), t, 0.25);
+    if (crowd > 0.08) {
+      this.crowdT -= dt * crowd;
+      if (this.crowdT <= 0) {
+        if (Math.random() < 0.55) this.whistle(t + 0.05, crowd);
+        else this.cowbell(t + 0.05, crowd);
+        this.crowdT = 0.5 + Math.random() * 1.6;
+      }
+    }
     // Roue libre : on roule sans pédaler.
     if (s.cadenceRpm < 8 && s.speedKmh > 4) {
       this.clickT -= dt;
@@ -149,6 +177,50 @@ export class Sounds {
     g.gain.exponentialRampToValueAtTime(0.0005, at + 0.012);
     src.connect(f).connect(g).connect(this.master!);
     src.start(at, Math.random() * 1.5, 0.02);
+  }
+
+  /** Sifflet ou « hou ! » d'encouragement. */
+  private whistle(at: number, vol: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    const f0 = 1500 + Math.random() * 900;
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.linearRampToValueAtTime(f0 * (1.25 + Math.random() * 0.3), at + 0.25);
+    o.frequency.linearRampToValueAtTime(f0 * 0.9, at + 0.45);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.03 * vol, at + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pan) {
+      pan.pan.value = Math.random() * 1.6 - 0.8;
+      o.connect(g).connect(pan).connect(this.master!);
+    } else o.connect(g).connect(this.master!);
+    o.start(at);
+    o.stop(at + 0.55);
+  }
+
+  /** Cloche de vache agitée (deux partiels métalliques, trois à cinq coups). */
+  private cowbell(at: number, vol: number): void {
+    const ctx = this.ctx!;
+    const hits = 3 + Math.floor(Math.random() * 3);
+    const base = 540 + Math.random() * 120;
+    for (let k = 0; k < hits; k++) {
+      const s = at + k * (0.11 + Math.random() * 0.05);
+      for (const m of [1, 1.48]) {
+        const o = ctx.createOscillator();
+        o.type = 'square';
+        o.frequency.value = base * m;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.exponentialRampToValueAtTime(0.006 * vol, s + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.18);
+        o.connect(g).connect(this.master!);
+        o.start(s);
+        o.stop(s + 0.2);
+      }
+    }
   }
 
   private bird(at: number): void {

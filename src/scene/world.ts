@@ -15,6 +15,8 @@ import type { Quality } from './quality';
 import { Rider, STOP_LEAN } from './rider';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
+import { findClimbs, type Climb } from '../app/climbs';
+import { buildCols } from './col';
 import type { RoadKind } from '../app/physics';
 import { log } from '../ble/log';
 
@@ -210,6 +212,35 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
         .replace('#include <common>', '#include <common>\nuniform sampler2D uCm;\nvarying float vBlend;\nvarying vec2 vCm;')
         .replace('#include <color_fragment>', '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vColor.rgb, texture2D(uCm, vCm).rgb, vBlend);\n#endif');
     }
+    // Roche sur les fortes pentes (montagne) : projection verticale (pas d'herbe étirée), strates.
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRkN;\nvarying vec3 vRkP;')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvRkN = normalize(mat3(modelMatrix) * objectNormal);')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vRkN;
+        varying vec3 vRkP;
+        float rkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rkN(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rkH(i), rkH(i + vec2(1.0, 0.0)), f.x), mix(rkH(i + vec2(0.0, 1.0)), rkH(i + 1.0), f.x), f.y);
+        }
+        float rkS(vec2 p) { return rkN(vec2(p.x * 0.35, p.y * 2.2)) * 0.55 + rkN(p * 1.3) * 0.3 + rkN(p * 5.1) * 0.15; }`,
+      )
+      .replace(
+        '#include <alphamap_fragment>',
+        `#include <alphamap_fragment>
+        float rk = smoothstep(0.84, 0.66, vRkN.y) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08));
+        if (rk > 0.01) {
+          vec3 an = abs(vRkN);
+          float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
+          vec3 rc = mix(vec3(0.035, 0.032, 0.028), vec3(0.12, 0.11, 0.095), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
+        }`,
+      );
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#ifdef USE_MAP
@@ -220,7 +251,7 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm' : 'ground');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk' : 'ground-rk');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1858,6 +1889,26 @@ export class World {
         }
         if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');
       }
+      // Lacets : un sommet de la grille (mailles de plusieurs mètres) pris sur la branche du haut
+      // ferait passer le terrain au-dessus de la chaussée du bas. Autour de chaque point de la route,
+      // le terrain (caché par les accotements) reste sous la chaussée.
+      {
+        const rr = Math.max(hx, hz) * 1.5;
+        for (let k = 0; k < n; k++) {
+          if (c.bridge[k]) continue;
+          const lim = c.y[k] - 1.2;
+          const i0 = Math.max(0, Math.floor((c.x[k] - rr - x0) / hx));
+          const i1 = Math.min(nx - 1, Math.ceil((c.x[k] + rr - x0) / hx));
+          const j0 = Math.max(0, Math.floor((c.z[k] - rr - z0) / hz));
+          const j1 = Math.min(nz - 1, Math.ceil((c.z[k] + rr - z0) / hz));
+          for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+              const v = j * nx + i;
+              if (H[v] > lim && Dd[v] < 40) H[v] = lim;
+            }
+          }
+        }
+      }
       groundAt = (x, z, near = road(x, z)) => {
         if (near.d < 58 && near.i >= 0) return stripAt(x, z, near); // accotements fins
         const gx = Math.min(segX - 1e-6, Math.max(0, (x - x0) / hx));
@@ -2489,6 +2540,33 @@ export class World {
         this.scene.add(bornes);
       }
     }
+    // ---------------- ambiance de col : public, barrières, inscriptions, arche au sommet (0.6.15)
+    this.climbs = findClimbs(Float32Array.from(c.y, (v) => v / c.vis), c.ds, closed);
+    if (!city && this.climbs.length) {
+      await step(40, 'Public des cols');
+      const cols = buildCols(
+        {
+          c,
+          halfW,
+          ground: (x, z) => groundAt(x, z),
+          blocked: (i, x, z, w) => {
+            // Pas le masque « bâti » (mailles de ~10 m : il couvre toute une station) ; le public
+            // reste à moins de 4 m du bord, en deçà des façades.
+            if (foreign(i, x, z, w)) return true;
+            return c.surface(x, z) === 'eau';
+          },
+          density: q.name === 'basse' ? 0.35 : q.name === 'moyenne' ? 0.65 : 1,
+          shadows: q.shadows > 0,
+          time: this.wind,
+          rider: this.colRider,
+        },
+        this.climbs,
+      );
+      if (cols) {
+        this.scene.add(cols.group);
+        log(`Cols : ${this.climbs.map((k) => `${Math.round(k.gain)} m à ${k.avg.toFixed(1)} %`).join(', ')} ; ${cols.spectators} spectateurs`);
+      }
+    }
     // ---------------- balises de bord de route (tous les 50 m, des deux côtés)
     if (!city) {
       const every = Math.round(50 / c.ds);
@@ -2955,6 +3033,36 @@ export class World {
   /** Traversée de bourg (0 à 1) : maisons au bord de la route, trottoir pavé. */
   town = new Float32Array(0);
   draft = 0;
+  /** Montées repérées sur le parcours (public, arche, distance au sommet). */
+  climbs: Climb[] = [];
+  /** Position du cycliste pour l'animation du public. */
+  private colRider = { value: new THREE.Vector3(1e9, 0, 0) };
+  /** Montée en cours : distance au sommet (m), ou null. */
+  climbAt(distance: number): { toTop: number; climb: Climb } | null {
+    const L = this.course.length;
+    for (const k of this.climbs) {
+      const len = (((k.top - k.start) % L) + L) % L;
+      const off = (((distance - k.start) % L) + L) % L;
+      if (off <= len) return { toTop: len - off, climb: k };
+    }
+    return null;
+  }
+  /** Densité du public autour du cycliste (0–1) : haut des cols, comme le décor de `col.ts`. */
+  crowdLevel(distance: number): number {
+    const at = this.climbAt(distance);
+    const L = this.course.length;
+    // Juste après le sommet (barrières, arche) : encore du monde.
+    for (const k of this.climbs) {
+      const past = (((distance - k.top) % L) + L) % L;
+      if (past < 60) return 1 - past / 120;
+    }
+    if (!at) return 0;
+    const len = (((at.climb.top - at.climb.start) % L) + L) % L;
+    const crowdLen = Math.min(1500, len * 0.6);
+    if (at.toTop > crowdLen) return 0.05;
+    const t = 1 - at.toTop / crowdLen;
+    return 0.15 + 0.85 * t * t;
+  }
   /** Revêtement sous le cycliste (résistance au roulement) : bourg, petite route, pont ou route. */
   roadKindAt(distance: number): RoadKind {
     const c = this.course;
@@ -3066,6 +3174,7 @@ export class World {
     this.contact.rotation.set(r.rotation.x, r.rotation.y, 0, 'YXZ');
     this.contact.visible = r.visible;
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
+    this.colRider.value.copy(r.position);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.
     const back = c.at(dist - 5.5);
     const ahead = c.at(dist + 8);
@@ -3107,9 +3216,35 @@ export class World {
       const b2 = c.at(dist - 5.5 + fast * 1.2);
       wantPos = new THREE.Vector3(b2.x + rx * (this.uLane - 0.3), Math.max(b2.y, this.pt.y - 1.2) + 2.0 - fast * 0.45, b2.z + rz * (this.uLane - 0.3));
       wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, this.pt.y + (ahead.y - this.pt.y) * 0.1 + 1.0, ahead.z + rz * this.uLane);
+      // Épingles : le tracé derrière et devant part de côté ; la caméra se remet dans l'axe du vélo.
+      const bx = rp.x - wantPos.x;
+      const bz = rp.z - wantPos.z;
+      const bl = Math.hypot(bx, bz) || 1;
+      const turn = Math.acos(Math.max(-1, Math.min(1, (bx * this.pt.dx + bz * this.pt.dz) / bl)));
+      const tight = THREE.MathUtils.smoothstep(turn, 0.3, 0.8);
+      if (tight > 0) {
+        const d0 = 5.5 - fast * 1.2;
+        wantPos.x += (rp.x - this.pt.dx * d0 - wantPos.x) * tight;
+        wantPos.z += (rp.z - this.pt.dz * d0 - wantPos.z) * tight;
+        wantLook.x += (rp.x + this.pt.dx * 8 - wantLook.x) * tight;
+        wantLook.z += (rp.z + this.pt.dz * 8 - wantLook.z) * tight;
+      }
     }
     // Jamais sous le terrain (talus, vue de côté).
     wantPos.y = Math.max(wantPos.y, this.heightAt(wantPos.x, wantPos.z) + 0.8);
+    // Ni derrière une butte : si le relief coupe la ligne caméra → cycliste, on monte la caméra.
+    if (!this.orbiting && this.view !== 4) {
+      const tx = rp.x;
+      const ty = rp.y + 1.0;
+      const tz = rp.z;
+      for (const t of [0.2, 0.4, 0.6, 0.8]) {
+        const px = wantPos.x + (tx - wantPos.x) * t;
+        const pz = wantPos.z + (tz - wantPos.z) * t;
+        const py = wantPos.y + (ty - wantPos.y) * t;
+        const g = this.heightAt(px, pz) + 0.4;
+        if (py < g) wantPos.y += (g - py) / (1 - t);
+      }
+    }
     // Lissage des décalages par rapport au cycliste (pas des positions absolues) :
     // la caméra suit sans retard et sans à-coups.
     wantPos.sub(rp);
@@ -3195,7 +3330,7 @@ export class World {
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();
-        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity });
+        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance) });
       }
       this.dome.position.copy(this.camera.position);
       this.renderer.render(this.scene, this.camera);

@@ -217,6 +217,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     time: h('div', { class: 'w-time' }),
     grade: h('span', {}),
     wind: h('div', { class: 'w-wind' }),
+    toTop: h('div', { class: 'w-wind w-totop' }),
     pdist: h('span', {}),
     pclimb: h('span', {}),
     gearBox: h('div', { class: 'w-gear' }),
@@ -366,7 +367,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.stats,
     el.go,
     h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
-    h('div', { class: 'w-grade' }, el.grade, el.wind),
+    h('div', { class: 'w-grade' }, el.grade, el.toTop, el.wind),
     mapCv,
     panel,
   );
@@ -413,6 +414,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
       // Compteur sur le cintre (vue cockpit).
       el.wind.textContent = windLabel();
+      const ca = world?.climbAt(motion.distance);
+      el.toTop.textContent = ca ? `sommet à ${fmt(ca.toTop / 1000, ca.toTop < 1000 ? 2 : 1)} km` : '';
+      el.toTop.style.display = ca ? '' : 'none';
       world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
     el.grade.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;

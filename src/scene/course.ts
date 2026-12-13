@@ -101,7 +101,7 @@ export class Course {
    * à l'écran. La physique et la résistance du home trainer utilisent `grade` (pente réelle) ;
    * l'altitude réelle est `alt(d)`, ou `y / vis`.
    */
-  readonly vis = VISUAL_RELIEF;
+  readonly vis: number = VISUAL_RELIEF;
 
   constructor(seed = 1, radius = 1750, maxGrade = 7, real?: RealCourse) {
     this.real = real;
@@ -119,6 +119,9 @@ export class Course {
     }
     }
     const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    // Mesure fine de la longueur : par défaut three.js n'utilise que 200 cordes, ce qui coupait les
+    // lacets et raccourcissait les longs parcours (Ventoux 48,8 km au lieu de 54, pentes surestimées).
+    curve.arcLengthDivisions = Math.max(200, pts.length * 6);
     const len = curve.getLength();
     this.n = Math.round(len / 2);
     this.ds = len / this.n;
@@ -143,6 +146,9 @@ export class Course {
         const k = Math.floor(u);
         this.y[i] = ry[k % m] + (ry[(k + 1) % m] - ry[k % m]) * (u - k);
       }
+      // Altitudes mesurées avant lissage : sert à reconnaître un vrai recouvrement (même altitude)
+      // d'une épingle (deux branches proches mais à des hauteurs différentes).
+      this.raw = Float32Array.from(this.y);
       for (let pass = 0; pass < 2; pass++) this.smooth(25);
       this.heightScale = 1;
       this.bridge = new Uint8Array(this.n);
@@ -176,6 +182,8 @@ export class Course {
       const dy = this.y[(i + 1) % this.n] - this.y[i];
       if (dy > 0) climb += dy;
     }
+    // Montagne : relief déjà marqué, l'accentuer ferait des falaises (Alpe d'Huez, Ventoux).
+    if (real) this.vis = THREE.MathUtils.clamp(VISUAL_RELIEF - ((maxY - minY - 150) / 300) * 0.9, 1.2, VISUAL_RELIEF);
     for (let i = 0; i < this.n; i++) this.y[i] *= this.vis;
     this.minY = minY * this.vis;
     this.maxY = maxY * this.vis;
@@ -193,6 +201,7 @@ export class Course {
    * altitudes différentes au même endroit, et une chaussée recouvre l'autre (cycliste enfoui,
    * captures du Cap Ferrat). Là où le tracé repasse à moins de 12 m, on prend la moyenne.
    */
+  private raw: Float32Array | null = null;
   private matchOverlaps(): void {
     const n = this.n;
     const cell = 12;
@@ -205,6 +214,7 @@ export class Course {
       else grid.set(k, [i]);
     }
     const src = Float32Array.from(this.y);
+    const delta = new Float32Array(n);
     const far = Math.ceil(60 / this.ds);
     for (let i = 0; i < n; i++) {
       const gx = Math.floor(this.x[i] / cell);
@@ -217,8 +227,15 @@ export class Course {
             const g = Math.abs(i - j);
             if (Math.min(g, n - g) < far) continue;
             const d = Math.hypot(this.x[i] - this.x[j], this.z[i] - this.z[j]);
-            const w = 1 - THREE.MathUtils.smoothstep(d, 4, 12);
             // Pont ou tunnel : les deux routes se croisent à des hauteurs différentes.
+            // Lacets : les deux branches d'une épingle sont proches mais pas à la même altitude.
+            const raw = this.raw;
+            // Poids progressifs (distance, écart d'altitude mesurée, écart le long du tracé) : un
+            // voisin qui entre ou sort d'un coup crée une marche dans le profil (pente de 60 %).
+            const w =
+              (1 - THREE.MathUtils.smoothstep(d, 4, 12)) *
+              (raw ? 1 - THREE.MathUtils.smoothstep(Math.abs(raw[i] - raw[j]), 2, 5) : 1) *
+              THREE.MathUtils.smoothstep(Math.min(g, n - g) * this.ds, 60, 140);
             if (w > 0 && !this.bridge[i] && !this.bridge[j]) {
               wsum += w;
               ysum += w * src[j];
@@ -230,9 +247,22 @@ export class Course {
         // Plusieurs points voisins de l'autre passage : on en fait la moyenne pondérée.
         const other = ysum / wsum;
         const w = Math.min(1, wsum / 1.5);
-        this.y[i] = src[i] + ((other - src[i]) / 2) * w;
+        delta[i] = ((other - src[i]) / 2) * w;
       }
     }
+    // Correction étalée le long du tracé (±30 m) : là où deux routes se séparent en biais, le poids
+    // tombe en quelques mètres et la correction appliquée telle quelle ferait une marche.
+    const half = Math.max(1, Math.round(30 / this.ds));
+    for (let pass = 0; pass < 2; pass++) {
+      const s0 = Float32Array.from(delta);
+      let sum = 0;
+      for (let j = -half; j <= half; j++) sum += s0[(j + n) % n];
+      for (let i = 0; i < n; i++) {
+        delta[i] = sum / (2 * half + 1);
+        sum += s0[(i + half + 1) % n] - s0[(i - half + n) % n];
+      }
+    }
+    for (let i = 0; i < n; i++) this.y[i] = src[i] + delta[i];
   }
 
   private smooth(half: number): void {
@@ -353,13 +383,12 @@ export const COURSES: CourseInfo[] = [
   { id: 'collines', nom: 'Boucle des Collines', lieu: 'parcours inventé', meta: 'parcours inventé · 11,4 km', km: 11.4, dplus: 132 },
   { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 25 },
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 16,8 km · 93 m D+', km: 16.8, dplus: 93 },
-  { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37 km · 250 m D+', km: 37, dplus: 250 },
-  { id: 'cap-ferrat', nom: "Presqu'île du Cap Ferrat", lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · bord de mer · 12,5 km', km: 12.5, dplus: 210 },
+  { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37,4 km · 250 m D+', km: 37.4, dplus: 250 },
+  { id: 'cap-ferrat', nom: "Presqu'île du Cap Ferrat", lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · bord de mer · 12,6 km', km: 12.6, dplus: 210 },
   { id: 'paladru', nom: 'Tour du lac de Paladru', lieu: 'Isère', meta: 'Isère · 17,7 km · 250 m D+', km: 17.7, dplus: 250 },
-  { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 49 km · 1 780 m D+', km: 48.8, dplus: 1780 },
-  // Alpe d'Huez : données construites (public/parcours/alpe-huez), mais les 21 lacets sont lissés
-  // (38 km au lieu de 44) et le décor part en morceaux dans les épingles : à traiter avant de l'ajouter.
-  { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 34, dplus: 50 },
+  { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 54 km · 1 780 m D+', km: 54, dplus: 1780 },
+  { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 250 m D+ · col', km: 44.5, dplus: 1250 },
+  { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
 ];
 
 const KEY = 'riderbike.parcours';
