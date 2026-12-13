@@ -23,6 +23,8 @@ class Session {
   /** Vitesse maximale et dénivelé positif de la sortie. */
   maxSpeedKmh = 0;
   climbM = 0;
+  /** Travail fourni (J) : puissance moyenne = workJ / elapsedS. */
+  workJ = 0;
   private lastAlt: number | null = null;
   private lastTick = 0;
   private listeners = new Set<Listener>();
@@ -39,6 +41,7 @@ class Session {
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
     this.distanceM += (motion.speedKmh / 3.6) * dt;
+    this.workJ += live.powerW * dt;
     this.maxSpeedKmh = Math.max(this.maxSpeedKmh, motion.speedKmh);
     const alt = course().at(motion.distance).y;
     if (this.lastAlt !== null && alt > this.lastAlt && alt - this.lastAlt < 20) this.climbM += alt - this.lastAlt;
@@ -66,6 +69,7 @@ class Session {
     this.distanceM = 0;
     this.maxSpeedKmh = 0;
     this.climbM = 0;
+    this.workJ = 0;
     this.lastAlt = null;
     motion.reset();
     this.emit();

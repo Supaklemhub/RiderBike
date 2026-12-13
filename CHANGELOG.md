@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.5.1 — 2026-12-13
+
+- Écran de sortie refait d'après la capture Rouvy montrée (disposition seulement, rien de leur graphisme) : plus de cartes, les chiffres sont posés sur un voile sombre en bas de l'image.
+- En bas à gauche : grosse puissance colorée selon la zone, barre des zones Z1–Z6, puissance moyenne ; puis cardio, cadence, vitesse, % FTP, W/kg, vitesse max, distance, dénivelé.
+- En bas : profil long (partie déjà roulée plus terne) avec « km faits ⟶ km total » et « D+ fait ↗ D+ total » ; pente en grand en bas à droite.
+- En haut à droite : temps et bouton « Menu », mini-carte dessous ; rapport à droite.
+
 ## 0.5.0 — 2026-12-13
 
 - Écran de sortie épuré (monde 3D) : colonne de chiffres à gauche (puissance, W/kg, cadence, cardio, vitesse, vitesse max, distance, temps, dénivelé, pente), profil du parcours en bas, carte en bas à droite, rapport à droite avec ses boutons − et +.

@@ -60,14 +60,15 @@ function drawProfile(cv: HTMLCanvasElement): void {
   const H = cv.height;
   g.clearRect(0, 0, W, H);
   const span = c.maxY - c.minY || 1;
-  const yOf = (y: number) => H - 6 - ((y - c.minY) / span) * (H - 22);
+  const yOf = (y: number) => H - 2 - ((y - c.minY) / span) * (H - 14);
   const step = Math.max(1, Math.floor(c.n / W));
   for (let px = 0; px < W; px++) {
     const i = Math.min(c.n - 1, Math.floor((px / W) * c.n));
     let gr = 0;
     for (let k = 0; k < step; k++) gr += c.grade[(i + k) % c.n];
     g.fillStyle = gradeColor(gr / step);
-    g.globalAlpha = 0.85;
+    // Partie déjà roulée plus terne.
+    g.globalAlpha = (px / W) * c.length < motion.distance ? 0.45 : 0.92;
     const y = yOf(c.y[i]);
     g.fillRect(px, y, 1.2, H - y);
   }
@@ -75,16 +76,13 @@ function drawProfile(cv: HTMLCanvasElement): void {
   const x = (motion.distance / c.length) * W;
   const y = yOf(c.at(motion.distance).y);
   g.fillStyle = '#fff';
-  g.fillRect(x - 1.5, 0, 3, H);
+  g.fillRect(x - 1, 0, 2, H);
   g.beginPath();
-  g.arc(x, y, 6, 0, Math.PI * 2);
+  g.arc(x, y, Math.max(5, H * 0.07), 0, Math.PI * 2);
   g.fill();
   g.strokeStyle = '#000';
   g.lineWidth = 2;
   g.stroke();
-  g.font = `600 ${Math.round(H * 0.2)}px system-ui, sans-serif`;
-  g.fillStyle = 'rgba(255,255,255,.9)';
-  g.fillText(`  ${fmt(motion.distance / 1000, 1)} / ${fmt(c.length / 1000, 1)} km · D+ ${Math.round(c.climb)} m`, 8, Math.round(H * 0.24));
 }
 
 function drawMap(cv: HTMLCanvasElement): void {
@@ -169,27 +167,34 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     stepEl,
     h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
   );
-  // --- surimpression : écran épuré (colonne de chiffres à gauche, profil en bas, carte en bas
-  // à droite, rapport à droite, un seul bouton ☰ pour le reste ; toucher l'écran change la vue).
-  const tile = (label: string, unit = '') => {
-    const v = h('span', { class: 'v' });
-    const t = h('div', { class: 'w-tile' }, h('div', { class: 'w-label' }, label), h('div', { class: 'w-val' }, v, unit ? h('span', { class: 'u' }, unit) : null));
+  // --- surimpression, mise en page proche de Rouvy (idées seulement) : bloc de chiffres
+  // en bas à gauche (puissance, barre de zone, moyenne, puis cardio, cadence, vitesse,
+  // % FTP…), profil long en bas, pente en bas à droite, temps et Menu en haut à droite,
+  // rapport à droite ; toucher l'écran change la vue.
+  const cell = (icon: string, unit = '') => {
+    const v = h('b', {});
+    const t = h('div', { class: 'w-cell' }, h('i', {}, icon), v, unit ? h('small', {}, unit) : null);
     return { t, v };
   };
   const T = {
-    power: tile('Puissance', 'W'),
-    cad: tile('Cadence', 'tr/min'),
-    hr: tile('Cardio', 'bpm'),
-    speed: tile('Vitesse', 'km/h'),
-    vmax: tile('Vitesse max', 'km/h'),
-    dist: tile('Distance', 'km'),
-    time: tile('Temps'),
-    climb: tile('Dénivelé', 'm'),
-    grade: tile('Pente', '%'),
+    hr: cell('♥', 'bpm'),
+    cad: cell('⟳', 'tr/min'),
+    speed: cell('➜', 'km/h'),
+    ftp: cell('⚡', '% FTP'),
+    wkg: cell('⚖', 'W/kg'),
+    vmax: cell('▲', 'km/h max'),
+    dist: cell('↦', 'km'),
+    climb: cell('◢', 'm D+'),
   };
-  T.power.t.classList.add('big');
+  const zones = h('div', { class: 'w-zones' }, ...[0, 1, 2, 3, 4, 5].map(() => h('i', {})));
   const el = {
-    wkg: h('div', { class: 'w-sub' }),
+    power: h('b', { class: 'w-pw' }),
+    zone: h('div', { class: 'w-zone' }),
+    avg: h('div', { class: 'w-avg' }),
+    time: h('div', { class: 'w-time' }),
+    grade: h('div', { class: 'w-grade' }),
+    pdist: h('span', {}),
+    pclimb: h('span', {}),
     gearBox: h('div', { class: 'w-gear' }),
     gearNum: h('div', { class: 'g-num' }),
     gearLbl: h('div', { class: 'g-lbl' }),
@@ -202,7 +207,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     go: h('button', { class: 'chip big w-go' }, '▶ Rouler (sortie libre)'),
     banner: h('div', { class: 'w-banner' }),
   };
-  T.power.t.append(el.wkg, el.draft);
+  const statsBox = h(
+    'div',
+    { class: 'w-stats' },
+    h('div', { class: 'w-power' }, h('div', {}, el.power, h('small', {}, 'W')), zones, h('div', { class: 'w-pside' }, el.zone, el.avg)),
+    el.draft,
+    h('div', { class: 'w-cells' }, ...Object.values(T).map((x) => x.t)),
+  );
   const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 110 }) as HTMLCanvasElement;
   const mapCv = h('canvas', { class: 'w-map', width: 300, height: 300 }) as HTMLCanvasElement;
   el.go.addEventListener('click', () => ctx.startFree());
@@ -247,7 +258,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     item('i/s (mesures)', () => { showStats = !showStats; }),
     item('← Quitter le monde 3D', () => ctx.back()),
   );
-  const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰');
+  const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰ Menu');
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     panel.classList.toggle('open');
@@ -266,7 +277,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const hud = h(
     'div',
     { class: 'w-hud' },
-    h('div', { class: 'w-col' }, ...Object.values(T).map((x) => x.t)),
+    h('div', { class: 'w-shade' }),
+    statsBox,
+    h('div', { class: 'w-top' }, el.time, menuBtn),
     el.work,
     el.gearBox,
     el.shift,
@@ -274,8 +287,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.banner,
     el.stats,
     el.go,
-    h('div', { class: 'w-bottom' }, profileCv, mapCv),
-    menuBtn,
+    h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
+    el.grade,
+    mapCv,
     panel,
   );
   // Indicateur de vitesse : numéro, braquet, échelle des 24 vitesses (petit puis grand plateau).
@@ -294,19 +308,31 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     if (now - lastNumbers >= 1000 || stale !== lastStale) {
       lastNumbers = now;
       lastStale = stale;
-      T.power.v.textContent = stale ? '—' : fmt(live.powerW);
-      el.wkg.textContent = stale ? '' : `${fmt(live.power3s / profile.weightKg, 1)} W/kg · 3 s ${fmt(live.power3s)} W`;
+      const c = course();
+      const pw = stale ? 0 : live.powerW;
+      const f = pw / profile.ftp;
+      const z = pw <= 0 ? -1 : f < 0.56 ? 0 : f < 0.76 ? 1 : f < 0.91 ? 2 : f < 1.06 ? 3 : f < 1.21 ? 4 : 5;
+      el.power.textContent = stale ? '—' : fmt(pw);
+      el.power.style.color = z >= 0 ? zoneColor(f) : '';
+      zones.querySelectorAll('i').forEach((t, k) => t.classList.toggle('on', k <= z));
+      el.zone.textContent = z >= 0 ? `Z${z + 1}` : 'Z–';
+      el.zone.style.background = z >= 0 ? zoneColor(f) : '';
+      el.avg.textContent = `moy. ${session.elapsedS > 1 ? fmt(session.workJ / session.elapsedS) : '—'} W`;
       T.cad.v.textContent = stale ? '—' : fmt(live.cadenceRpm);
       T.hr.v.textContent = live.heartRate ? `${live.heartRate}` : '—';
       T.speed.v.textContent = fmt(motion.speedKmh, 1);
+      T.ftp.v.textContent = stale ? '—' : fmt(f * 100);
+      T.wkg.v.textContent = stale ? '—' : fmt(live.power3s / profile.weightKg, 1);
       session.maxSpeedKmh = Math.max(session.maxSpeedKmh, motion.speedKmh);
       T.vmax.v.textContent = fmt(session.maxSpeedKmh, 1);
       T.dist.v.textContent = fmt(session.distanceM / 1000, 2);
-      T.time.v.textContent = formatDuration(session.elapsedS);
       T.climb.v.textContent = fmt(session.climbM);
+      el.time.textContent = formatDuration(session.elapsedS);
+      el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
+      el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
     }
-    T.grade.v.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)}`;
-    T.grade.t.style.color = gradeColor(motion.grade);
+    el.grade.textContent = `◢ ${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
+    el.grade.style.color = gradeColor(motion.grade);
     const erg = session.mode === 'erg';
     el.gearLadder.style.display = erg ? 'none' : '';
     el.gearNum.textContent = erg ? `${session.intensity} %` : `${session.gear}`;
