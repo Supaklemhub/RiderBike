@@ -12,14 +12,9 @@ import type { BleLink } from '../ble/link';
 import { toggleFullscreen } from '../platform/fullscreen';
 import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
-import type { Ambiance, World } from '../scene/world';
+import type { World } from '../scene/world';
+import { type Ambiance, planWeather, WEATHER_LABEL } from '../scene/weather';
 
-const AMBIANCES: { id: Ambiance; label: string }[] = [
-  { id: 'jour', label: '☀️ Jour' },
-  { id: 'soir', label: '🌇 Soir' },
-  { id: 'nuit', label: '🌙 Nuit' },
-  { id: 'pluie', label: '🌧️ Pluie' },
-];
 import { heroLogo, progressRing, wordmark } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
@@ -188,6 +183,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     gearLbl: h('div', { class: 'g-lbl' }),
     gearLadder: h('div', { class: 'g-ladder' }),
     shift: h('div', { class: 'w-shift' }),
+    meteo: h('div', { class: 'w-meteo' }),
     grade: h('div', { class: 'w-grade' }),
     draft: h('div', { class: 'w-draft' }, h('span', {}, 'Aspiration'), h('i', {})),
     work: h('div', { class: 'w-work' }),
@@ -217,17 +213,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const qButtons = (['basse', 'moyenne', 'haute'] as QualityName[]).map((n) =>
     h('button', { class: `chip ${n === q.name ? 'on' : ''}`, onclick: () => { saveQuality(n); void openWorld(ctx, n); } }, n),
   );
-  // Ambiance (jour, soir, nuit, pluie) : mémorisée, appliquée sans recharger le monde.
-  const AKEY = 'riderbike.ambiance';
-  let amb = (AMBIANCES.find((x) => x.id === localStorage.getItem(AKEY)) ?? AMBIANCES[0]).id;
-  const ambBtn = h('button', { class: 'chip' }, AMBIANCES.find((x) => x.id === amb)!.label);
-  ambBtn.addEventListener('click', () => {
-    const i = AMBIANCES.findIndex((x) => x.id === amb);
-    amb = AMBIANCES[(i + 1) % AMBIANCES.length].id;
-    localStorage.setItem(AKEY, amb);
-    ambBtn.textContent = AMBIANCES.find((x) => x.id === amb)!.label;
-    world?.setAmbiance(amb);
-  });
+  // Météo et heure automatiques : tirées au sort à chaque sortie, elles changent en route
+  // (surprise). ?meteo=pluie|nuit|soir|jour fixe l'ambiance (essais).
+  const forced = new URLSearchParams(location.search).get('meteo') as Ambiance | null;
+  const plan = forced && forced in WEATHER_LABEL ? null : planWeather((Math.random() * 2 ** 31) | 0);
+  const amb: Ambiance = plan ? plan[0].ambiance : forced!;
   // Sons : activés par défaut, mémorisés ; l'audio ne démarre qu'au premier geste (iOS).
   const SKEY = 'riderbike.son';
   let soundOn = localStorage.getItem(SKEY) !== '0';
@@ -245,7 +235,6 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
     ...qButtons,
     h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
-    ambBtn,
     sndBtn,
     h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Capteurs'),
     h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
@@ -259,6 +248,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('div', { class: 'w-right' }, h('div', { class: 'w-row' }, cell('Vitesse', el.speed), cell('Distance', el.dist)), h('div', { class: 'w-row' }, cell('Temps', el.time), cell('Braquet', el.gear)), el.grade),
     el.gearBox,
     el.shift,
+    el.meteo,
     el.banner,
     h(
       'div',
@@ -400,6 +390,14 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   }
   world = wd;
   wd.ambiance = amb;
+  wd.weather = plan;
+  wd.onWeather = (a) => {
+    log(`Météo : ${WEATHER_LABEL[a]}`);
+    el.meteo.textContent = WEATHER_LABEL[a];
+    el.meteo.className = 'w-meteo';
+    void el.meteo.offsetWidth;
+    el.meteo.className = 'w-meteo show';
+  };
   wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);
   try {

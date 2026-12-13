@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.4.14 — 2026-12-13
+
+- Météo et heure automatiques : à chaque sortie, le départ est tiré au sort (beau temps, soir, nuit ou pluie), puis le temps change en route toutes les 10 à 25 minutes environ (la pluie arrive ou repart, le soir tombe, puis la nuit). Les changements se font en douceur (environ 40 s) et sont annoncés à l'écran. Le bouton ☀️ disparaît.
+
 ## 0.4.13 — 2026-12-13
 
 - Capteur de cadence (Journal : « étape caractéristique : 2 ») : le choix de la caractéristique se fiait à l'identifiant du service, que Bluefy ne donne pas sous la forme attendue ; l'appli retient maintenant le service trouvé, et essaie l'autre caractéristique en repli.

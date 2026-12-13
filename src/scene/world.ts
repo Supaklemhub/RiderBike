@@ -34,7 +34,8 @@ function glowTexture(): THREE.Texture {
   return t;
 }
 
-export type Ambiance = 'jour' | 'soir' | 'nuit' | 'pluie';
+import { type Ambiance, type WeatherStep, weatherAt } from './weather';
+export type { Ambiance } from './weather';
 
 const ROAD_WIDTH = 6.5;
 const BANK_DROP = 2.0;
@@ -1754,33 +1755,74 @@ export class World {
     return this.envs[a]!;
   }
 
-  /** Change l'éclairage et la météo. */
+  /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
+  private static readonly AMB: Record<Ambiance, AmbParams> = {
+    jour: { sun: 2.4, sunCol: 0xfff1dd, elev: 55, hemi: 0.75, sky: 0xd6e6ff, bg: 0.95, bgCol: 0xa9c2dc, env: 0.8, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
+    soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
+    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
+    pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 },
+  };
+  private ambNow: AmbParams = { ...World.AMB.jour };
+  private trans: { from: AmbParams; to: Ambiance; t: number; dur: number; swapped: boolean } | null = null;
+  /** Plan de météo automatique (null : ambiance fixe). */
+  weather: WeatherStep[] | null = null;
+  private weatherClock = 0;
+  /** Durée d’une transition de météo (s). */
+  weatherFade = 40;
+  /** Appelé quand la météo change d'elle-même (annonce à l'écran). */
+  onWeather?: (a: Ambiance) => void;
+
+  /** Change l'éclairage et la météo tout de suite. */
   setAmbiance(a: Ambiance): void {
+    this.trans = null;
     this.ambiance = a;
+    this.ambNow = { ...World.AMB[a] };
+    this.applyKind(a);
+    this.applyNumbers(this.ambNow);
+  }
+
+  /** Passe progressivement à une autre ambiance (dur secondes). */
+  fadeTo(a: Ambiance, dur = 40): void {
+    if (a === this.ambiance && !this.trans) return;
+    this.trans = { from: { ...this.ambNow }, to: a, t: 0, dur, swapped: false };
+  }
+
+  private stepWeather(dt: number): void {
+    if (this.weather) {
+      this.weatherClock += dt;
+      const want = weatherAt(this.weather, this.weatherClock);
+      const target = this.trans ? this.trans.to : this.ambiance;
+      if (want !== target) {
+        this.fadeTo(want, this.weatherFade);
+        this.onWeather?.(want);
+      }
+    }
+    const tr = this.trans;
+    if (!tr) return;
+    tr.t += dt;
+    const k = Math.min(1, tr.t / tr.dur);
+    const e = k * k * (3 - 2 * k);
+    this.ambNow = mixAmb(tr.from, World.AMB[tr.to], e);
+    // Ciel, lumières, gouttes : basculent à mi-chemin.
+    if (!tr.swapped && k >= 0.5) {
+      tr.swapped = true;
+      this.ambiance = tr.to;
+      this.applyKind(tr.to);
+    }
+    this.applyNumbers(this.ambNow);
+    if (k >= 1) this.trans = null;
+  }
+
+  private applyNumbers(P: AmbParams): void {
     const fog = this.scene.fog as THREE.Fog | null;
     const vd = this.quality.viewDistance;
-    const P = {
-      jour: { sun: 2.4, sunCol: 0xfff1dd, elev: 55, hemi: 0.75, sky: 0xd6e6ff, bg: 0.95, env: 0.8, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c },
-      soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c },
-      nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c },
-      pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63 },
-    }[a];
     this.sun.intensity = P.sun;
     this.sun.color.setHex(P.sunCol);
     this.sunOffset.setFromSphericalCoords(150, THREE.MathUtils.degToRad(P.elev), THREE.MathUtils.degToRad(210));
     this.hemi.intensity = P.hemi;
     this.hemi.color.setHex(P.sky);
     this.scene.backgroundIntensity = P.bg;
-    // Ciel : couvert gris sous la pluie, nuit noire bleutée (étoiles), sinon le ciel d'origine.
-    if (this.skyBg === undefined) {
-      this.skyBg = this.scene.background;
-      this.skyEnv = this.scene.environment;
-    }
-    // La nuit, plus de reflet du ciel (les Lambert l'ignorent dans environmentIntensity).
-    this.scene.environment = a === 'nuit' ? this.flatEnv('nuit', 0x0c1428) : a === 'pluie' ? this.flatEnv('pluie', 0x9aa3ab) : this.skyEnv ?? null;
-    this.windowGlow?.setHex(a === 'nuit' ? 0xffc278 : a === 'soir' ? 0x2a1a0a : 0x000000);
-    if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir';
-    this.scene.background = a === 'pluie' ? new THREE.Color(0x8a939c) : a === 'nuit' ? new THREE.Color(0x05070d) : this.skyBg;
+    if (this.scene.background instanceof THREE.Color) this.scene.background.setHex(P.bgCol);
     this.scene.environmentIntensity = P.env;
     if (fog) {
       fog.color.setHex(P.fog);
@@ -1792,13 +1834,37 @@ export class World {
     // Route mouillée : plus lisse (reflets du ciel), plus sombre.
     this.roadMat.roughness = P.road;
     this.roadMat.color.setHex(P.roadCol);
-    this.roadMat.metalness = a === 'pluie' ? 0.15 : 0;
-    // Nuit : lampadaires allumés, étoiles, phare sur le vélo.
+    this.roadMat.metalness = P.metal;
+    this.windowGlow?.setHex(P.win);
+    this.poolMat.color.setHex(P.pool);
+    this.haloMat.color.setHex(P.halo);
+    this.lampMat.emissive.setHex(P.lamp);
+    if (this.stars) {
+      (this.stars.material as THREE.PointsMaterial).opacity = P.stars;
+      this.stars.visible = P.stars > 0.01;
+    }
+    if (this.rain) {
+      (this.rain.material as THREE.LineBasicMaterial).opacity = P.rain;
+      this.rain.visible = P.rain > 0.01;
+    }
+    if (this.headlight) {
+      this.headlight.intensity = P.head;
+      this.headlight.visible = P.head > 0.5;
+    }
+  }
+
+  /** Ce qui ne se mélange pas : ciel, reflets, objets créés à la demande. */
+  private applyKind(a: Ambiance): void {
+    if (this.skyBg === undefined) {
+      this.skyBg = this.scene.background;
+      this.skyEnv = this.scene.environment;
+    }
+    // La nuit, plus de reflet du ciel (les Lambert l'ignorent dans environmentIntensity).
+    this.scene.environment = a === 'nuit' ? this.flatEnv('nuit', 0x0c1428) : a === 'pluie' ? this.flatEnv('pluie', 0x9aa3ab) : this.skyEnv ?? null;
+    if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir';
+    this.scene.background = a === 'pluie' || a === 'nuit' ? new THREE.Color(this.ambNow.bgCol) : this.skyBg;
     this.spray.setKind(a === 'pluie' ? 'water' : this.isCity ? 'none' : 'dust');
     for (const o of this.nightGlow) o.visible = a === 'nuit' || a === 'soir';
-    this.poolMat.color.setHex(a === 'nuit' ? 0x8a6a40 : a === 'pluie' ? 0x000000 : a === 'soir' ? 0x1a120a : 0x000000);
-    this.haloMat.color.setHex(a === 'nuit' ? 0xffc890 : a === 'soir' ? 0x40301c : 0x000000);
-    this.lampMat.emissive.setHex(a === 'nuit' ? 0xffd9a0 : a === 'soir' ? 0x553a20 : 0x000000);
     if (a === 'nuit' && !this.stars) {
       const rnd = mulberry32(9);
       const pos: number[] = [];
@@ -1808,19 +1874,17 @@ export class World {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+      this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0 }));
       this.stars.frustumCulled = false;
       this.scene.add(this.stars);
     }
-    if (this.stars) this.stars.visible = a === 'nuit';
     if (a === 'nuit' && !this.headlight) {
-      const l = new THREE.SpotLight(0xfff4e0, 60, 45, 0.42, 0.5, 1.6);
+      const l = new THREE.SpotLight(0xfff4e0, 0, 45, 0.42, 0.5, 1.6);
       this.rider.group.add(l, l.target);
       l.position.set(0, 1.0, 0.6);
       l.target.position.set(0, 0, 14);
       this.headlight = l;
     }
-    if (this.headlight) this.headlight.visible = a === 'nuit';
     // Pluie : gouttes en traits autour de la caméra.
     if (a === 'pluie' && !this.rain) {
       const n = this.quality.name === 'basse' ? 1500 : 4000;
@@ -1834,11 +1898,10 @@ export class World {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0.35, fog: false }));
+      this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0, fog: false }));
       this.rain.frustumCulled = false;
       this.scene.add(this.rain);
     }
-    if (this.rain) this.rain.visible = a === 'pluie';
   }
 
   private spray = new Spray();
@@ -2028,6 +2091,7 @@ export class World {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
+      this.stepWeather(dt);
       if (this.bots) {
         const me = { distance: this.shown, lane: this.uLane, speedKmh: this.state().speedKmh };
         this.bots.update(dt, profile.ftp, me, this.camera.position);
@@ -2132,4 +2196,21 @@ export class World {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
+}
+
+interface AmbParams {
+  sun: number; sunCol: number; elev: number; hemi: number; sky: number; bg: number; bgCol: number; env: number;
+  fog: number; near: number; far: number; exp: number; mnt: number; road: number; roadCol: number; metal: number;
+  win: number; pool: number; halo: number; lamp: number; stars: number; rain: number; head: number;
+}
+const AMB_COLORS = new Set(['sunCol', 'sky', 'bgCol', 'fog', 'roadCol', 'win', 'pool', 'halo', 'lamp']);
+const cA = new THREE.Color();
+const cB = new THREE.Color();
+/** Mélange de deux ambiances (couleurs mélangées composante par composante). */
+function mixAmb(a: AmbParams, b: AmbParams, k: number): AmbParams {
+  const o = { ...a };
+  for (const key of Object.keys(a) as (keyof AmbParams)[]) {
+    o[key] = AMB_COLORS.has(key) ? cA.setHex(a[key]).lerp(cB.setHex(b[key]), k).getHex() : a[key] + (b[key] - a[key]) * k;
+  }
+  return o;
 }
