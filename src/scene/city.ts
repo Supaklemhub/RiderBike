@@ -20,56 +20,83 @@ function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) =
 // ------------------------------------------------------------------ textures
 
 /**
- * Façade : une travée × un étage (3,4 m × 3,1 m). Pierre claire (teintée par la couleur du
- * bâtiment), joints, fenêtre haute avec encadrement, appui, reflet du ciel dans la vitre.
+ * Façades : atlas de deux tuiles d'une travée × un étage (3,4–4,2 m × 3,1 m), en niveaux de gris
+ * teintés par la couleur du bâtiment : à gauche enduit, à droite brique. Fenêtre à encadrement,
+ * tableau ombré (profondeur), châssis, appui saillant ; ville : garde-corps.
  */
 export function facadeTexture(city: boolean): THREE.CanvasTexture {
   const rnd = mulberry32(city ? 31 : 37);
-  return canvas(256, (ctx, s) => {
-    const img = ctx.createImageData(s, s);
-    for (let y = 0; y < s; y++) {
-      for (let x = 0; x < s; x++) {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S * 2;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(S * 2, S);
+  // Briques : rangs de 8 px (≈ 10 cm), briques de 26 px, joints clairs, nuance par brique.
+  const shade = new Float32Array(32 * 40);
+  for (let k = 0; k < shade.length; k++) shade[k] = (rnd() - 0.5) * 30;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S * 2; x++) {
+      let g: number;
+      if (x < S) {
         const joint = city && (y % 32 < 2 || ((x + (Math.floor(y / 32) % 2) * 32) % 64 < 2 && y > 8)) ? -14 : 0;
-        const g = 222 + (fbm(x / 18, y / 18, 3) - 0.5) * 26 + (rnd() - 0.5) * 10 + joint;
-        const i = (y * s + x) * 4;
-        img.data[i] = g;
-        img.data[i + 1] = g;
-        img.data[i + 2] = g;
-        img.data[i + 3] = 255;
+        g = 224 + (fbm(x / 18, y / 18, 3) - 0.5) * 22 + (rnd() - 0.5) * 8 + joint;
+      } else {
+        const bx = x - S;
+        const row = Math.floor(y / 8);
+        const off = (row % 2) * 13;
+        const col = Math.floor((bx + off) / 26);
+        const mortar = y % 8 < 1.5 || (bx + off) % 26 < 2;
+        g = mortar ? 232 : 194 + shade[(row % 32) * 40 + (col % 40)] + (rnd() - 0.5) * 12;
       }
+      const i = (y * S * 2 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
+      img.data[i + 3] = 255;
     }
-    ctx.putImageData(img, 0, 0);
+  }
+  ctx.putImageData(img, 0, 0);
+  for (const ox of [0, S]) {
+    const s = S;
     // Bandeau d'étage (bas de la tuile = plancher).
-    ctx.fillStyle = 'rgba(0,0,0,0.13)';
-    ctx.fillRect(0, s - 10, s, 10);
-    const w = city ? 0.42 : 0.36;
-    const x0 = Math.round(s * (0.5 - w / 2));
-    const x1 = Math.round(s * (0.5 + w / 2));
-    const y0 = Math.round(s * (city ? 0.12 : 0.22));
-    const y1 = Math.round(s * (city ? 0.86 : 0.74));
-    // Encadrement en relief (plus clair), vitre, croisillons, appui.
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillRect(x0 - 9, y0 - 9, x1 - x0 + 18, y1 - y0 + 14);
+    ctx.fillStyle = ox ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.10)';
+    ctx.fillRect(ox, s - 9, s, 9);
+    const w = city ? 0.42 : 0.38;
+    const x0 = ox + Math.round(s * (0.5 - w / 2));
+    const x1 = ox + Math.round(s * (0.5 + w / 2));
+    const y0 = Math.round(s * (city ? 0.12 : 0.2));
+    const y1 = Math.round(s * (city ? 0.86 : 0.76));
+    // Encadrement clair, vitre (ciel en haut, sombre en bas), tableau ombré en haut et à gauche.
+    ctx.fillStyle = ox ? 'rgba(245,245,245,0.92)' : 'rgba(255,255,255,0.6)';
+    ctx.fillRect(x0 - 8, y0 - 8, x1 - x0 + 16, y1 - y0 + 12);
     const gl = ctx.createLinearGradient(0, y0, 0, y1);
-    gl.addColorStop(0, '#7f93a6');
-    gl.addColorStop(0.45, '#3b4754');
-    gl.addColorStop(1, '#242b33');
+    gl.addColorStop(0, '#8ea3b6');
+    gl.addColorStop(0.4, '#43505e');
+    gl.addColorStop(1, '#232930');
     ctx.fillStyle = gl;
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.fillStyle = '#e9e6df';
-    ctx.fillRect((x0 + x1) / 2 - 3, y0, 6, y1 - y0);
-    ctx.fillRect(x0, y0 + (y1 - y0) * 0.33, x1 - x0, 5);
-    ctx.fillRect(x0 - 4, y0 - 4, x1 - x0 + 8, 5);
-    ctx.fillRect(x0 - 4, y0, 5, y1 - y0);
-    ctx.fillRect(x1 - 1, y0, 5, y1 - y0);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(x0 - 12, y1 + 2, x1 - x0 + 24, 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(x0, y0, x1 - x0, 7);
+    ctx.fillRect(x0, y0, 6, y1 - y0);
+    // Châssis blanc et croisillons.
+    ctx.fillStyle = '#ecebe6';
+    const fx0 = x0 + 6;
+    const fy0 = y0 + 7;
+    ctx.fillRect(fx0, fy0, x1 - fx0, 4);
+    ctx.fillRect(fx0, y1 - 4, x1 - fx0, 4);
+    ctx.fillRect(fx0, fy0, 4, y1 - fy0);
+    ctx.fillRect(x1 - 4, fy0, 4, y1 - fy0);
+    ctx.fillRect((fx0 + x1) / 2 - 2, fy0, 5, y1 - fy0);
+    ctx.fillRect(fx0, fy0 + (y1 - fy0) * 0.36, x1 - fx0, 4);
+    // Appui saillant et son ombre.
+    ctx.fillStyle = '#f2f1ec';
+    ctx.fillRect(x0 - 12, y1 + 1, x1 - x0 + 24, 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x0 - 10, y1 + 7, x1 - x0 + 20, 5);
     if (city) {
-      // Garde-corps en fer forgé.
       ctx.strokeStyle = 'rgba(20,20,22,0.85)';
       ctx.lineWidth = 3;
       const by = y1 - (y1 - y0) * 0.22;
-      ctx.strokeRect(x0 - 2, by, x1 - x0 + 4, (y1 - by) - 2);
+      ctx.strokeRect(x0 - 2, by, x1 - x0 + 4, y1 - by - 2);
       for (let x = x0 + 8; x < x1; x += 12) {
         ctx.beginPath();
         ctx.moveTo(x, by);
@@ -77,7 +104,13 @@ export function facadeTexture(city: boolean): THREE.CanvasTexture {
         ctx.stroke();
       }
     }
-  });
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 /** Dalles de trottoir et pavés clairs (niveaux de gris, teinte par les couleurs du sol). */
@@ -273,16 +306,58 @@ export interface BuildingSet {
   glow: THREE.Color;
 }
 
+// Enduits (ville : pierre claire ; ailleurs : blanc, bleu pâle, sable, jaune, rose, gris).
 const CITY_WALLS = [0xeee2c8, 0xe6d6b8, 0xf2eadb, 0xdccbab, 0xe9dcc6, 0xd8cfc2];
-const VILLAGE_WALLS = [0xe2d3b5, 0xd6c19c, 0xc9b38e, 0xdcd4c6, 0xcfa98a, 0xbdb5a8];
+const VILLAGE_WALLS = [0xf2f0ea, 0xa9bfd8, 0xe6d2a8, 0xefe0b2, 0xe9c9bb, 0xcfd0cc, 0xf4efe2, 0xb9cbe0];
+// Briques (du rouge au brun).
+const BRICKS = [0xc0644a, 0xa9533f, 0x8a4a3c, 0x7a5146, 0xb07a5c];
 const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
-const VILLAGE_ROOFS = [0xa8482e, 0xb85a36, 0x8f3d29, 0x9c4a30, 0x5a5f66];
+// Toits en pente : tuiles orangées ou ardoise sombre.
+const VILLAGE_ROOFS = [0xb45c3a, 0xa04a30, 0x3f444b, 0x4c5057, 0x8f4430];
+// Toits plats : gris.
+const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
 
 /**
  * Bâtiments réels : murs extrudés depuis l'emprise BD TOPO (façades à fenêtres, une travée par
  * 3,4 m et un étage par 3,1 m), toit plat en ville, toit à deux pans pour les maisons simples
  * hors ville. Regroupés par cases de 260 m (seules les cases visibles sont dessinées).
  */
+const WHITE = new THREE.Color(0xffffff);
+
+/** Point dans un polygone (x, z entrelacés). */
+function inside(p: Float32Array, x: number, z: number): boolean {
+  const np = p.length / 2;
+  let c = false;
+  for (let i = 0, j = np - 1; i < np; j = i++) {
+    const xi = p[i * 2];
+    const zi = p[i * 2 + 1];
+    const xj = p[j * 2];
+    const zj = p[j * 2 + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** Caisson aligné sur les axes (quatre côtés et dessus) ; le matériau des toits est double face. */
+function pushBox(out: number[], oc: number[], cx: number, cz: number, w: number, d: number, y0: number, y1: number, col: THREE.Color): void {
+  const x0 = cx - w / 2;
+  const x1 = cx + w / 2;
+  const z0 = cz - d / 2;
+  const z1 = cz + d / 2;
+  const quads = [
+    [x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0],
+    [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
+    [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0],
+    [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1],
+    [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0],
+  ];
+  quads.forEach((q, k) => {
+    out.push(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[0], q[1], q[2], q[6], q[7], q[8], q[9], q[10], q[11]);
+    const f = k === 0 ? 1.05 : 0.95;
+    for (let t = 0; t < 6; t++) oc.push(col.r * f, col.g * f, col.b * f);
+  });
+}
+
 /** Un coin ou un point des murs (tous les 2 m) sur la chaussée : bâtiment écarté (sinon mur en travers de la route). */
 function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean): boolean {
   const np = p.length / 2;
@@ -299,7 +374,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
-  type Acc = { wp: number[]; wu: number[]; wc: number[]; rp: number[]; rc: number[] };
+  type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; rp: number[]; rc: number[] };
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();
   const rcol = new THREE.Color();
@@ -340,16 +415,22 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const top = Math.min(high, base + 12) + b.h;
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
-    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], rp: [], rc: [] }));
+    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], rp: [], rc: [] }));
     const ind = b.kind === 1;
     const mon = b.kind === 2;
-    col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : (city ? CITY_WALLS : VILLAGE_WALLS)[Math.floor(rnd() * 6)]);
-    col.multiplyScalar(0.92 + rnd() * 0.1);
+    const brick = !ind && !mon && rnd() < (city ? 0.1 : 0.28);
+    const walls = city ? CITY_WALLS : VILLAGE_WALLS;
+    col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
+    col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
     const bay = ind ? 9 : city ? 3.4 : 4.2;
     const floor = ind ? 5.5 : 3.1;
-    // Murs : une bande par arête, u le long du périmètre (travées), v en étages depuis le sol.
+    const simple = !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450;
+    // Toit plat : acrotère de 0,7 m (le mur dépasse du toit), corniche et couvertine.
+    const para = simple ? 0 : 0.7;
+    const wallTop = top + para;
+    // Murs : une bande par arête, u le long du périmètre (travées), v en étages depuis le point bas.
     let per = Math.floor(rnd() * 3) * bay;
     for (let k = 0; k < np; k++) {
       const a = ccw ? k : (np - k) % np;
@@ -364,13 +445,30 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const u1 = (per + len) / bay;
       per += len;
       const v0 = (y0 - base) / floor;
-      const v1 = b.h / floor;
-      A.wp.push(ax, y0, az, bx, y0, bz, bx, top, bz, ax, y0, az, bx, top, bz, ax, top, az);
+      const v1 = (wallTop - base) / floor;
+      A.wp.push(ax, y0, az, bx, y0, bz, bx, wallTop, bz, ax, y0, az, bx, wallTop, bz, ax, wallTop, az);
       A.wu.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
+      // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
+      for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, 0);
+      if (para > 0) {
+        // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.
+        const ic = col.clone().multiplyScalar(0.78);
+        A.rp.push(bx, top, bz, ax, top, az, ax, wallTop, az, bx, top, bz, ax, wallTop, az, bx, wallTop, bz);
+        for (let t = 0; t < 6; t++) A.rc.push(ic.r, ic.g, ic.b);
+        const l = len || 1;
+        let ix = (-(bz - az) / l) * 0.3;
+        let iz = ((bx - ax) / l) * 0.3;
+        if (!inside(p, (ax + bx) / 2 + ix, (az + bz) / 2 + iz)) {
+          ix = -ix;
+          iz = -iz;
+        }
+        const cc = col.clone().lerp(WHITE, 0.4);
+        A.rp.push(ax, wallTop, az, bx, wallTop, bz, bx + ix, wallTop, bz + iz, ax, wallTop, az, bx + ix, wallTop, bz + iz, ax + ix, wallTop, az + iz);
+        for (let t = 0; t < 6; t++) A.rc.push(cc.r, cc.g, cc.b);
+      }
     }
     // Toit.
-    const simple = !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450;
     if (simple) {
       // Rectangle orienté selon la plus longue arête ; faîtage dans le sens de la longueur.
       let best = 0;
@@ -444,7 +542,35 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const contour: THREE.Vector2[] = [];
       for (let k = 0; k < np; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
       const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-      const ry = top + (city ? 0 : 0.2);
+      const ry = top;
+      if (!city || rnd() < 0.5) rcol.setHex(ind ? 0x7a7f84 : FLAT_ROOFS[Math.floor(rnd() * FLAT_ROOFS.length)]).multiplyScalar(0.92 + rnd() * 0.12);
+      // Caissons techniques et cages d'escalier sur les toits plats assez grands.
+      const surf = Math.abs(area) / 2;
+      const nb = surf < 90 ? 0 : Math.min(5, 1 + Math.floor(surf / 220));
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let k = 0; k < np; k++) {
+        minX = Math.min(minX, p[k * 2]);
+        maxX = Math.max(maxX, p[k * 2]);
+        minZ = Math.min(minZ, p[k * 2 + 1]);
+        maxZ = Math.max(maxZ, p[k * 2 + 1]);
+      }
+      const boxCol = new THREE.Color(0xd9d8d2).multiplyScalar(0.88 + rnd() * 0.12);
+      for (let k = 0, tries = 0; k < nb && tries < 30; tries++) {
+        const big = k === 0 && surf > 300;
+        const w = 1.2 + rnd() * (big ? 3.2 : 1.6);
+        const d = 1.0 + rnd() * (big ? 2.4 : 1.4);
+        const hh = 0.9 + rnd() * (big ? 1.8 : 0.8);
+        const cx = minX + rnd() * (maxX - minX);
+        const cz = minZ + rnd() * (maxZ - minZ);
+        const m = 0.8;
+        const ok = [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sz]) => inside(p, cx + sx * (w / 2 + m), cz + sz * (d / 2 + m)));
+        if (!ok) continue;
+        pushBox(A.rp, A.rc, cx, cz, w, d, ry, ry + hh, boxCol);
+        k++;
+      }
       for (const t of tris) {
         // Normale vers le haut : en (x, z), sens horaire vu du dessus.
         const [i0, i1, i2] = t;
@@ -457,6 +583,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     count++;
   }
   const wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(city), vertexColors: true });
+  wallMat.customProgramCacheKey = () => 'facade2';
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -468,11 +595,23 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   wallMat.onBeforeCompile = (sh) => {
     sh.uniforms.uLit = { value: litTex };
     sh.uniforms.uGlow = { value: glow };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nvarying vec3 vStyle;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;\nvarying vec3 vStyle;')
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `// Atlas enduit | brique : u ramené dans la bonne moitié, dérivées continues (pas de couture).
+        vec2 fuv = vec2((fract(vMapUv.x) + vStyle.x) * 0.5, vMapUv.y);
+        vec4 sampledDiffuseColor = textureGrad(map, fuv, dFdx(vMapUv) * vec2(0.5, 1.0), dFdy(vMapUv) * vec2(0.5, 1.0));
+        // Soubassement plus sombre (premiers 0,45 m), filet d'ombre sous la corniche, corniche claire.
+        float vv = vMapUv.y;
+        float plinth = vv < 0.145 ? 0.74 : 1.0;
+        float tp = vStyle.y - vv;
+        float cornice = tp < 0.07 ? 1.12 : (tp < 0.1 ? 0.7 : 1.0);
+        sampledDiffuseColor.rgb *= plinth * cornice;
+        diffuseColor *= sampledDiffuseColor;
         float wl = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float on = texture2D(uLit, (floor(vMapUv) + 0.5) / 64.0).r;
         totalEmissiveRadiance += uGlow * on * (1.0 - smoothstep(0.16, 0.3, wl));`,
@@ -485,6 +624,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     wg.setAttribute('position', new THREE.Float32BufferAttribute(A.wp, 3));
     wg.setAttribute('uv', new THREE.Float32BufferAttribute(A.wu, 2));
     wg.setAttribute('color', new THREE.Float32BufferAttribute(A.wc, 3));
+    wg.setAttribute('aStyle', new THREE.Float32BufferAttribute(A.ws, 3));
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
     meshes.push(new THREE.Mesh(wg, wallMat));

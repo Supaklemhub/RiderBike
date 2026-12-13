@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.6.0 — 2026-12-13
+
+Début du chantier « rendu » demandé d'après les captures Biketerra (idées seulement, rien de repris).
+
+- Ombres portées : elles ne fonctionnaient pas du tout. Le mode d'ombres utilisé n'existe plus dans three.js r187 et la zone d'ombres n'était jamais appliquée (±5 m). Désormais, les bâtiments, les arbres, les lampadaires et le cycliste projettent leur ombre sur une zone d'environ 170 m (2048 px en qualité moyenne), centrée devant la caméra.
+- Lumière du jour plus contrastée : soleil plus fort, ciel et reflets plus faibles, ombres plus marquées.
+- Bâtiments : façades en enduit de couleurs variées (blanc, bleu pâle, sable, jaune, rose) ou en brique (du rouge au brun) ; fenêtres avec tableau ombré, châssis et appui ; soubassement plus sombre ; corniche en haut des murs.
+- Toits plats : gris, avec un rebord (acrotère et couvertine) et des caissons techniques ; toits en pente en tuiles ou en ardoise sombre.
+
 ## 0.5.17 — 2026-12-13
 
 - Monde 3D, niveau du sol (captures du Cap Ferrat) : les bâtiments sur une pente ne sont plus enterrés côté amont (hauteur comptée depuis le point le plus haut, murs prolongés jusqu'au plus bas).

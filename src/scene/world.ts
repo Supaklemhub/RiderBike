@@ -703,7 +703,9 @@ export class World {
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = quality.shadows > 0;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoftShadowMap n'existe plus en three r187 : remplacé par PCF au premier rendu, alors que
+    // les shaders étaient déjà compilés (compileAsync) pour l'ancien mode → aucune ombre portée.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.4, 14000);
     this.resize();
   }
@@ -774,14 +776,21 @@ export class World {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(q.shadows, q.shadows);
       const cam = this.sun.shadow.camera;
-      cam.left = cam.bottom = -45;
-      cam.right = cam.top = 45;
+      // Zone d'ombres large (≈ 170 m) : les bâtiments ombrent la rue et leurs voisins, pas
+      // seulement autour du cycliste (référence : captures Biketerra, idée seulement).
+      const span = q.shadows >= 2048 ? 85 : 60;
+      cam.left = cam.bottom = -span;
+      cam.right = cam.top = span;
+      this.shadowSpan = span;
       cam.near = 10;
       cam.far = 400;
+      // Sans cet appel, la zone d'ombres restait celle par défaut (±5 m) : seul le cycliste
+      // avait une ombre, jamais les bâtiments ni les arbres.
+      cam.updateProjectionMatrix();
       this.sun.shadow.bias = -0.0005;
       this.sun.shadow.normalBias = 0.4;
       // Ombres adoucies : le ciel éclaire aussi les zones à l'ombre (sinon elles virent au noir).
-      this.sun.shadow.intensity = 0.75;
+      this.sun.shadow.intensity = 0.85;
     }
 
     // ---------------- route
@@ -1784,7 +1793,7 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 2.4, sunCol: 0xfff1dd, elev: 55, hemi: 0.75, sky: 0xd6e6ff, bg: 0.95, bgCol: 0xa9c2dc, env: 0.8, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
+    jour: { sun: 3.0, sunCol: 0xfff0d8, elev: 55, hemi: 0.55, sky: 0xd6e6ff, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x84878c, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 },
     soir: { sun: 1.7, sunCol: 0xffa060, elev: 80, hemi: 0.5, sky: 0xffc9a0, bg: 0.5, bgCol: 0xc89a7a, env: 0.45, fog: 0xd8b49a, near: 0.25, far: 0.9, exp: 1.0, mnt: 0.75, road: 0.9, roadCol: 0x84878c, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 },
     nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x84878c, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
@@ -2010,6 +2019,8 @@ export class World {
     return this.orbitYaw !== 0 || this.orbitPitch !== 0 || this.zoom !== 1;
   }
   private sunOffset = new THREE.Vector3();
+  private shadowAhead = new THREE.Vector3();
+  private shadowSpan = 45;
   heightAt: (x: number, z: number) => number = () => 0;
   roadDistance: (x: number, z: number) => number = () => 0;
 
@@ -2126,9 +2137,15 @@ export class World {
         this.camera.updateProjectionMatrix();
       }
     }
-    // L'ombre suit le cycliste.
-    this.sun.target.position.copy(r.position);
-    this.sun.position.copy(r.position).add(this.sunOffset);
+    // L'ombre suit le cycliste, décalée vers l'avant de la caméra (c'est là qu'on regarde),
+    // par pas de 4 m pour éviter le scintillement des bords d'ombre.
+    this.camera.getWorldDirection(this.shadowAhead);
+    this.shadowAhead.y = 0;
+    if (this.shadowAhead.lengthSq() > 1e-4) this.shadowAhead.normalize().multiplyScalar(this.shadowSpan * 0.55);
+    const sx = Math.round((r.position.x + this.shadowAhead.x) / 4) * 4;
+    const sz = Math.round((r.position.z + this.shadowAhead.z) / 4) * 4;
+    this.sun.target.position.set(sx, r.position.y, sz);
+    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
   }
 
   start(onStats?: (s: WorldStats) => void): void {
