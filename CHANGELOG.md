@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.5.12 — 2026-12-13
+
+- Nouveau parcours réel : Île de Ré, de Saint-Martin à Ars (34 km, plat, ≈ 1 h 05).
+- Alpe d'Huez construit mais pas encore proposé : les lacets serrés demandent d'adapter le tracé et le décor.
+
 ## 0.5.11 — 2026-12-13
 
 - Parcours : cartes par 4, filtres par durée (≤ 30 min, 30 min – 1 h, 1 – 2 h, 2 h et +) et par distance ; durée d'un tour estimée à 70 % de la FTP sur chaque carte. Accueil : 4 parcours et « Tous les parcours ».

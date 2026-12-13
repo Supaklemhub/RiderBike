@@ -309,7 +309,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 49 km · 1 780 m D+', km: 48.8, dplus: 1780 },
   // Alpe d'Huez : données construites (public/parcours/alpe-huez), mais les 21 lacets sont lissés
   // (38 km au lieu de 44) et le décor part en morceaux dans les épingles : à traiter avant de l'ajouter.
-  // Île de Ré : ajoutée quand ses données seront construites.
+  { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 34, dplus: 50 },
 ];
 
 const KEY = 'riderbike.parcours';
