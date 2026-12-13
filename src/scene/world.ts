@@ -2158,7 +2158,8 @@ export class World {
       if (!this.slowSince) this.slowSince = now;
       if (now - this.slowSince > 3000 && this.scale > 0.5) {
         // Rechute juste après une remontée : ce niveau ne tient pas, on ne le retentera plus.
-        if (this.raisedAt && now - this.raisedAt < 30000) this.ceiling = this.scale - 0.1;
+        // Chaque changement fait clignoter l'image sur l'iPad : après une baisse, on ne remonte plus.
+        this.ceiling = this.scale - 0.1;
         this.scale = Math.max(0.5, Math.round((this.scale - 0.1) * 10) / 10);
         this.slowSince = now;
         this.raisedAt = 0;

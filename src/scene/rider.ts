@@ -149,6 +149,8 @@ export class Rider {
   stop = 0;
   /** Danseuse (0 assis, 1 debout) et pente courante (%) donnée par le monde. */
   stand = 0;
+  /** Cadence affichée par les jambes (lissée). */
+  private cad = 0;
   grade = 0;
   private standT = { on: false, until: 0, next: 6, t: 0 };
   /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
@@ -508,7 +510,10 @@ export class Rider {
 
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */
   update(dt: number, cadenceRpm: number, speedKmh: number): void {
-    this.angle = (this.angle + (cadenceRpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+    // Cadence lissée (≈ 1 s) : les mesures arrivent par à-coups, le pédalage reste régulier.
+    this.cad += (cadenceRpm - this.cad) * Math.min(1, dt * 1.2);
+    if (cadenceRpm < 3 && this.cad < 15) this.cad = Math.max(0, this.cad - dt * 30);
+    this.angle = (this.angle + (this.cad / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
     // Arrêt (ni pédalage ni vitesse) : pied gauche à terre, vélo penché à gauche ; il repart
     // dès que la cadence revient. Manivelle droite ramenée en avant-haut, prête à pousser.
     const want = cadenceRpm < 3 && speedKmh < 2.5 ? 1 : 0;
@@ -547,7 +552,8 @@ export class Rider {
     {
       const s = this.standT;
       s.t += dt;
-      const climbing = this.grade > 5 && cadenceRpm > 35 && this.stop === 0;
+      // Seuil avec hystérésis : debout au-delà de 5 %, il ne se rassoit qu'en dessous de 3,5 %.
+      const climbing = this.grade > (s.on ? 3.5 : 5) && cadenceRpm > 35 && this.stop === 0;
       if (s.on && (s.t > s.until || !climbing)) {
         s.on = false;
         s.next = s.t + Math.max(8, 50 - this.grade * 3) * (0.6 + Math.random() * 0.8);

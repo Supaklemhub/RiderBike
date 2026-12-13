@@ -148,7 +148,7 @@ const smoothstep = (t: number) => t * t * (3 - 2 * t);
 const FOOT_SCALE = 0.64;
 
 /** Danseuse : avancée du bassin (m), qui passe devant le bec de selle. */
-const STAND_FWD = 0.3;
+const STAND_FWD = 0.22;
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -664,7 +664,7 @@ export class Avatar {
 
   private q = new THREE.Quaternion();
   /** Danseuse : hauteur du bassin au-dessus de la selle (m), selon la pédale la plus basse. */
-  private standLift = 0.16;
+  private standLift = 0.05;
 
   /**
    * En danseuse, le bassin se lève bien au-dessus de la selle (≈ 16 cm) et s'avance au-dessus du
@@ -673,22 +673,23 @@ export class Avatar {
    */
   private liftFor(angle: number): number {
     const b = this.bike;
-    const reach = (this.thigh + this.shin) * 0.97;
-    let lift = 0.16;
+    const reach = this.thigh + this.shin - 0.01;
+    // Le bassin suit au plus près ce que permet la jambe tendue sur la pédale la plus basse :
+    // il descend quand une pédale passe en bas (fin de poussée, le poids tombe dessus) et remonte
+    // quand les manivelles sont à l'horizontale, deux fois par tour. Plafond adouci (pas de
+    // cassure dans la courbe, donc pas d'à-coups).
+    let cap = Infinity;
     for (const s of [1, -1]) {
       const a = angle + (s > 0 ? 0 : Math.PI);
       const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(0.26) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(0.26) * this.footLen);
-      const hip = b.hip.clone().add(V(0, lift, STAND_FWD));
-      const d = hip.distanceTo(ankle);
-      if (d > reach) {
-        // Descend le bassin juste ce qu'il faut (le long de la verticale).
-        const dx = hip.x - ankle.x;
-        const dz = hip.z - ankle.z;
-        const dyMax = Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
-        lift = Math.min(lift, ankle.y + dyMax - b.hip.y);
-      }
+      const dx = b.hip.x - ankle.x;
+      const dz = b.hip.z + STAND_FWD - ankle.z;
+      cap = Math.min(cap, ankle.y + Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - b.hip.y);
     }
-    return Math.max(0.04, lift);
+    const top = 0.08;
+    const k = 0.025;
+    const m = Math.min(cap, top);
+    return Math.max(-0.02, m - k * Math.log(Math.exp((m - cap) / k) + Math.exp((m - top) / k)));
   }
 
   /**

@@ -352,3 +352,22 @@ body { background: transparent; }
   .w-shift { right: calc(84px + var(--sar)); }
   .w-go { bottom: calc(330px + var(--sab)); }
 }
+/* 0.5.2 : film flouté sous les chiffres et le profil (le paysage passe dessous, comme la carte),
+   rapport plus discret et plus fin sur le bord droit. */
+.w-stats, .w-bottom { background: rgba(14,16,20,.32); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); }
+.w-stats { padding: 12px 14px 12px; }
+.w-bottom { padding: 8px 12px 6px; }
+.w-cells { border-top-color: rgba(255,255,255,.14); }
+.w-map { border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.w-gear { right: calc(8px + var(--sar)); width: 54px; padding: 8px 6px 8px; border-radius: 14px; background: rgba(14,16,20,.26); border-color: rgba(255,255,255,.06); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: .85; }
+.w-gear .w-label { display: none; }
+.w-gear .g-num { font-size: 26px; }
+.w-gear .g-lbl { font-size: 10px; }
+.w-gear .g-ladder { gap: 1.5px; margin-top: 6px; }
+.w-gear .g-ladder i { width: 24px; height: 2px; }
+.w-gear .g-ladder i.on { width: 36px; height: 3px; }
+.w-gear .g-ladder i.big { margin-bottom: 3px; }
+.w-gear .g-btns { flex-direction: column; gap: 4px; margin-top: 6px; }
+.w-gear .g-btns button { height: 26px; font-size: 15px; background: rgba(255,255,255,.06); }
+.w-shift { right: calc(72px + var(--sar)); }
+@media (max-width: 760px) { .w-gear { top: 40%; bottom: auto; width: 50px; } .w-stats { bottom: calc(104px + var(--sab)); } .w-shift { right: calc(66px + var(--sar)); } }

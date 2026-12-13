@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.5.2 — 2026-12-13
+
+- Danseuse refaite : le cycliste se lève au-dessus du pédalier et son bassin monte et descend deux fois par tour (bas en fin de poussée, haut manivelles à l'horizontale), sans à-coups ; il ne se rassoit qu'en dessous de 3,5 % de pente (plus de va-et-vient debout/assis autour de 5 %).
+- Pédalage plus fluide : cadence lissée sur environ une seconde.
+- Flashs à l'écran : la résolution automatique ne remonte plus après une baisse (chaque changement fait clignoter l'image sur l'iPad).
+- Écran de sortie : film flouté sous les chiffres et sous le profil (le paysage passe dessous, comme pour la carte) ; indicateur de rapport plus fin et plus discret sur le bord droit.
+
 ## 0.5.1 — 2026-12-13
 
 - Écran de sortie refait d'après la capture Rouvy montrée (disposition seulement, rien de leur graphisme) : plus de cartes, les chiffres sont posés sur un voile sombre en bas de l'image.
