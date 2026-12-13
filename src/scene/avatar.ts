@@ -259,6 +259,119 @@ export class Avatar {
   }
 
   /**
+   * Cheveux courts en volume : couches décalées le long des normales au-dessus de la zone peinte
+   * en cheveux (technique « fourrure » par coques). Chaque couche garde moins de mèches (bruit
+   * étiré d'avant en arrière) ; la lisière est effilochée ; matière mate. Liée au squelette.
+   */
+  hair(hex = '#4a3424'): THREE.SkinnedMesh | null {
+    const g = this.mesh.geometry;
+    const src = g.userData.srgb as Uint8Array;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const nrm = g.attributes.normal as THREE.BufferAttribute;
+    const si = g.attributes.skinIndex as THREE.BufferAttribute;
+    const sw = g.attributes.skinWeight as THREE.BufferAttribute;
+    const idx = g.index!;
+    const isHair = (i: number) => src[i * 3] === 43 && src[i * 3 + 1] === 30 && src[i * 3 + 2] === 20;
+    const key = (i: number) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+    // Lisière : sommets de cheveux qui touchent un triangle de peau.
+    const skinPts = new Set<string>();
+    const tris: number[] = [];
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      if (isHair(a) && isHair(b) && isHair(c)) tris.push(a, b, c);
+      else for (const v of [a, b, c]) skinPts.add(key(v));
+    }
+    if (!tris.length) return null;
+    const verts = [...new Set(tris)];
+    const map = new Map<number, number>();
+    verts.forEach((v, k) => map.set(v, k));
+    const L = 6;
+    const nv = verts.length;
+    const P = new Float32Array(nv * L * 3);
+    const N = new Float32Array(nv * L * 3);
+    const R = new Float32Array(nv * L * 3);
+    const E = new Float32Array(nv * L * 2);
+    const SI = new Uint16Array(nv * L * 4);
+    const SW = new Float32Array(nv * L * 4);
+    const I: number[] = [];
+    for (let l = 0; l < L; l++) {
+      const off = 0.0006 + l * 0.0017;
+      verts.forEach((v, k) => {
+        const o = l * nv + k;
+        const edge = skinPts.has(key(v)) ? 1 : 0;
+        // Plus court sur la lisière (dégradé naturel), plus épais sur le dessus.
+        const top = Math.max(0, Math.min(1, nrm.getY(v)));
+        const d = off * (1 - 0.6 * edge) * (0.8 + 0.4 * top);
+        P[o * 3] = pos.getX(v) + nrm.getX(v) * d;
+        P[o * 3 + 1] = pos.getY(v) + nrm.getY(v) * d;
+        P[o * 3 + 2] = pos.getZ(v) + nrm.getZ(v) * d;
+        N.set([nrm.getX(v), nrm.getY(v), nrm.getZ(v)], o * 3);
+        R.set([pos.getX(v), pos.getY(v), pos.getZ(v)], o * 3);
+        E[o * 2] = edge;
+        E[o * 2 + 1] = l / (L - 1);
+        for (let j = 0; j < 4; j++) {
+          SI[o * 4 + j] = si.getComponent(v, j);
+          SW[o * 4 + j] = sw.getComponent(v, j);
+        }
+      });
+      for (const v of tris) I.push(l * nv + map.get(v)!);
+    }
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    hg.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    hg.setAttribute('rest', new THREE.BufferAttribute(R, 3));
+    hg.setAttribute('hairInfo', new THREE.BufferAttribute(E, 2));
+    hg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+    hg.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
+    hg.setIndex(I);
+    const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, metalness: 0, envMapIntensity: 0.25 });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute vec2 hairInfo;\nvarying vec3 vRest;\nvarying vec2 vHair;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvHair = hairInfo;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vRest;
+          varying vec2 vHair;
+          float hh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          // Mèches : cellules fines en travers, longues d'avant en arrière.
+          vec3 q = vRest * vec3(900.0, 900.0, 260.0);
+          float h = hh(floor(q));
+          float h2 = hh(floor(q * vec3(0.5, 0.5, 0.5)) + 7.1);
+          float t = vHair.y;
+          // Couche 0 pleine (couvre le crâne), puis de moins en moins de mèches ; lisière effilochée.
+          if (t > 0.01 && h < t * 0.82 + vHair.x * 0.25) discard;
+          if (t < 0.01 && vHair.x > 0.5 + h * 0.45) discard;
+          diffuseColor.rgb *= (0.5 + 0.6 * t) * (0.8 + 0.35 * h2);`,
+        );
+    };
+    const hair = new THREE.SkinnedMesh(hg, mat);
+    hair.frustumCulled = false;
+    hair.castShadow = false;
+    this.mesh.add(hair);
+    hair.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+    return hair;
+  }
+
+  /** Teint de la peau (sommets peints avec la couleur de peau d'origine). */
+  setSkin(hex: string): void {
+    const g = this.mesh.geometry;
+    const src = g.userData.srgb as Uint8Array;
+    const c = new THREE.Color(hex);
+    const col = g.attributes.color as THREE.BufferAttribute;
+    for (let i = 0; i < col.count; i++) {
+      if (src[i * 3] === 198 && src[i * 3 + 1] === 142 && src[i * 3 + 2] === 109) col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+  }
+
+  /**
    * Casque : coque lisse construite autour du crâne. Pour chaque direction depuis le centre de la
    * tête, rayon = point du crâne le plus éloigné dans cette direction (enveloppe convexe, donc sans
    * creux ni pointes) + épaisseur. Bord inférieur continu : au-dessus des sourcils devant, au-dessus

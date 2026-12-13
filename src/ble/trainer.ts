@@ -244,6 +244,8 @@ export class CadenceSensor extends BleLink {
     super(
       'Cadence',
       [
+        // D'abord sans les home trainers (exclusionFilters, si le navigateur le gère).
+        { filters: [{ services: [0x1816] }, { services: [0x1818] }], exclusionFilters: [{ services: [0x1826] }], optionalServices: [0x1816, 0x1818, 0x1826] } as RequestDeviceOptions,
         { filters: [{ services: [0x1816] }, { services: [0x1818] }], optionalServices: [0x1816, 0x1818, 0x1826] },
         { filters: [{ services: [0x1816] }] },
       ],
@@ -275,6 +277,7 @@ export class CadenceSensor extends BleLink {
         log(`Cadence : capteur ${service.uuid.startsWith('00001816') ? 'vitesse/cadence' : 'de puissance (pédale)'} prêt`);
       },
     );
+    this.secondary = true;
     this.onChange(() => {
       live.cadenceSensor = this.state === 'connected';
     });

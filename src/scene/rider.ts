@@ -408,7 +408,7 @@ export class Rider {
   }
 
   private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 });
     const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
     const look = this.look ?? { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor };
@@ -419,6 +419,8 @@ export class Rider {
     }
     void helmetGeo;
     void hs;
+    av.setSkin('#8f5b3f');
+    av.hair();
     // Yeux, puis lunettes enveloppantes ajustées au visage.
     av.headGroup.add(av.eyeballs());
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
@@ -429,33 +431,14 @@ export class Rider {
     const lo = av.footMin;
     const hi = av.footMax;
     const len = hi.z - lo.z + 0.02;
-    const w = hi.x - lo.x + 0.012;
+    const w = hi.x - lo.x + 0.006;
     const sole = lo.y - 0.006;
-    const shape = new THREE.Shape();
     const z0 = lo.z - 0.012;
-    shape.moveTo(z0 + 0.02, sole);
-    shape.lineTo(z0 + len - 0.035, sole);
-    shape.quadraticCurveTo(z0 + len, sole, z0 + len, sole + 0.03);
-    shape.quadraticCurveTo(z0 + len - 0.01, sole + 0.055, z0 + len * 0.55, sole + 0.075);
-    shape.lineTo(z0 + len * 0.28, hi.y - 0.01);
-    shape.lineTo(z0 + 0.01, hi.y - 0.015);
-    shape.quadraticCurveTo(z0 - 0.008, sole + 0.04, z0 + 0.02, sole);
-    const shoeGeo = new THREE.ExtrudeGeometry(shape, { depth: w - 0.02, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 3, curveSegments: 10 });
-    shoeGeo.rotateY(-Math.PI / 2);
-    const sp = shoeGeo.attributes.position as THREE.BufferAttribute;
-    const sc = new Float32Array(sp.count * 3);
-    const cw = new THREE.Color(0xf2f2f0);
-    const cb = new THREE.Color(0x111111);
-    for (let i = 0; i < sp.count; i++) {
-      const c = sp.getY(i) < sole + 0.012 ? cb : cw;
-      sc.set([c.r, c.g, c.b], i * 3);
-    }
-    shoeGeo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+    const shoeGeo = shoeGeometry(len + 0.025, w + 0.008, sole, hi.y - sole, z0 - 0.004);
     const cx = (lo.x + hi.x) / 2;
     av.feet.forEach((g, k) => {
       const shoe = new THREE.Mesh(shoeGeo, shiny);
-      // L'extrusion part de x = 0 vers -x : recentrée sur le pied (miroir pour le pied droit).
-      shoe.position.x = (k === 0 ? cx : -cx) + (w - 0.02) / 2;
+      shoe.position.x = k === 0 ? cx : -cx;
       shoe.castShadow = true;
       g.add(shoe);
     });
@@ -588,4 +571,77 @@ export class Rider {
     this.upper.rotation.z = Math.sin(this.angle * 2) * 0.01;
     this.upper.position.y = Math.abs(Math.sin(this.angle)) * 0.004;
   }
+}
+
+/**
+ * Chaussure de vélo par sections (repère du pied : z vers l'avant, y vers le haut) : bout effilé,
+ * semelle plate et rigide, tige plus haute au talon, cale sous l'avant-pied.
+ */
+function shoeGeometry(len: number, width: number, sole: number, height: number, z0: number): THREE.BufferGeometry {
+  const NS = 22; // sections du talon au bout
+  const NR = 18; // points par section
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const white = new THREE.Color(0xf4f4f2);
+  const black = new THREE.Color(0x141414);
+  const accent = new THREE.Color(0x2a2f36);
+  for (let i = 0; i <= NS; i++) {
+    const t = i / NS;
+    // Largeur : talon étroit, plus large à l'avant-pied, bout pointu.
+    const wt = t < 0.15 ? 0.8 + (t / 0.15) * 0.15 : t < 0.72 ? 0.95 + Math.sin(((t - 0.15) / 0.57) * Math.PI) * 0.07 : 1 - Math.pow((t - 0.72) / 0.28, 2.2) * 0.62;
+    // Hauteur : col du talon, coup-de-pied, puis bout bas et fin.
+    const ht = t < 0.3 ? 1 - t * 0.3 : t < 0.75 ? 0.91 - (t - 0.3) * 1.05 : 0.44 - Math.pow((t - 0.75) / 0.25, 2) * 0.3;
+    const hw = (width / 2) * wt;
+    const hh = height * Math.max(0.14, ht);
+    const z = z0 + t * len;
+    for (let j = 0; j < NR; j++) {
+      const a = (j / NR) * Math.PI * 2;
+      const cs = Math.cos(a);
+      const sn = Math.sin(a);
+      // Dessus arrondi (superellipse), dessous plat.
+      const x = Math.sign(cs) * Math.pow(Math.abs(cs), 0.7) * hw;
+      const y = sn >= 0 ? sole + Math.pow(sn, 0.8) * hh : sole + sn * 0.004;
+      pos.push(x, y, z);
+      const c = y < sole + 0.009 ? black : t > 0.35 && t < 0.62 && sn > 0.55 ? accent : white;
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < NS; i++) {
+    for (let j = 0; j < NR; j++) {
+      const a = i * NR + j;
+      const b = i * NR + ((j + 1) % NR);
+      idx.push(a, b, a + NR, b, b + NR, a + NR);
+    }
+  }
+  // Bouchons : talon et bout.
+  for (const [ring, flip] of [[0, true], [NS, false]] as const) {
+    const c = pos.length / 3;
+    let cx = 0, cy = 0, cz = 0;
+    for (let j = 0; j < NR; j++) {
+      cx += pos[(ring * NR + j) * 3];
+      cy += pos[(ring * NR + j) * 3 + 1];
+      cz += pos[(ring * NR + j) * 3 + 2];
+    }
+    pos.push(cx / NR, cy / NR, cz / NR);
+    col.push(white.r, white.g, white.b);
+    for (let j = 0; j < NR; j++) {
+      const a = ring * NR + j;
+      const b = ring * NR + ((j + 1) % NR);
+      if (flip) idx.push(c, b, a);
+      else idx.push(c, a, b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // Cale noire sous l'avant-pied.
+  const cleat = new THREE.BoxGeometry(width * 0.5, 0.01, len * 0.16).translate(0, sole - 0.007, z0 + len * 0.62).toNonIndexed();
+  const cc = new Float32Array(cleat.attributes.position.count * 3);
+  for (let k = 0; k < cc.length; k += 3) cc.set([black.r, black.g, black.b], k);
+  cleat.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+  cleat.deleteAttribute('uv');
+  return mergeGeometries([g.toNonIndexed(), cleat])!;
 }

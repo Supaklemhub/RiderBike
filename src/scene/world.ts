@@ -484,9 +484,10 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     for (let i = 0; i < 3; i++) {
       const r = 0.7 + rnd() * 0.4;
       const x = (rnd() - 0.5) * 1.4;
-      const y = 0.55 + rnd() * 0.3;
+      const y = 0.32 + rnd() * 0.25;
       const z = (rnd() - 0.5) * 1.4;
-      parts.push(crown(r * 0.75, 0, x, y, z, 0.8, dark(green), rnd));
+      // Cœur aplati qui descend jusqu'au sol (pas de vide sous le buisson).
+      parts.push(crown(r * 0.8, 0, x, y, z, 0.7, dark(green), rnd));
       leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd));
     }
   } else {
@@ -1207,6 +1208,9 @@ export class World {
         }
       }
     }
+    /** Sol le plus bas sous un objet de rayon r (en pente, l'objet ne flotte d'aucun côté). */
+    const lowest = (x: number, z: number, r: number) =>
+      Math.min(groundAt(x, z), groundAt(x + r, z), groundAt(x - r, z), groundAt(x, z + r), groundAt(x, z - r));
     // ---------------- parcours réel : eau, ponts, bâtiments BD TOPO
     if (c.real) {
       await step(36, 'Lacs et rivières');
@@ -1484,7 +1488,9 @@ export class World {
         c.at(i * c.ds, this.pt);
         const off = ROAD_WIDTH / 2 + 1.6;
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + Math.PI / 2);
-        list.push(m.compose(p.set(c.x[i] + this.pt.dz * off * -1, c.y[i] - 0.12, c.z[i] + this.pt.dx * off), quat, scl.set(1, 1, 1)).clone());
+        const bx = c.x[i] + this.pt.dz * off * -1;
+        const bz = c.z[i] + this.pt.dx * off;
+        list.push(m.compose(p.set(bx, lowest(bx, bz, 0.3) - 0.12, bz), quat, scl.set(1, 1, 1)).clone());
       }
       if (list.length) {
         const bornes = new THREE.InstancedMesh(borneGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
@@ -1505,7 +1511,9 @@ export class World {
         for (const s of [-1, 1]) {
           const off = ROAD_WIDTH / 2 + 1.0;
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
-          posts.setMatrixAt(j++, m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] - 0.1, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)));
+          const bx = c.x[i] - this.pt.dz * off * s;
+          const bz = c.z[i] + this.pt.dx * off * s;
+          posts.setMatrixAt(j++, m.compose(p.set(bx, lowest(bx, bz, 0.15) - 0.1, bz), quat, scl.set(1, 1, 1)));
         }
       }
       posts.count = j;
@@ -1521,7 +1529,18 @@ export class World {
         (flowers) =>
           new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false }),
       );
-      for (const mt of mats) windSway(mt, this.wind, 0.07, 0.05);
+      for (const mt of mats) {
+        windSway(mt, this.wind, 0.07, 0.05);
+        // Au loin, les touffes s'amincissent au lieu de devenir des carrés sombres (mipmaps).
+        const sway = mt.onBeforeCompile.bind(mt);
+        mt.onBeforeCompile = (sh, r) => {
+          sway(sh, r);
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <alphatest_fragment>',
+            'if (diffuseColor.a < 0.5 + 0.4 * smoothstep(12.0, 55.0, length(vViewPosition))) discard;',
+          );
+        };
+      }
       const chunk = 300;
       const per = Math.ceil(q.grass / Math.ceil(n / chunk));
       const tint = new THREE.Color();
@@ -1539,8 +1558,9 @@ export class World {
           if (near.d < 4.4) continue;
           if (c.real && (c.surface(x, z) !== 'champ' && c.surface(x, z) !== 'foret')) continue;
           if (c.bridge[near.i] === 1) continue;
-          const y = groundAt(x, z, near);
           const s = 0.7 + rnd() * 0.8;
+          // Point le plus bas sous la touffe : en pente, aucun côté ne flotte.
+          const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * s));
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
           const f = rnd() < 0.16 ? 1 : 0;
           lists[f].push(m.compose(p.set(x, y - 0.03, z), quat, scl.set(s, s * (0.8 + rnd() * 0.6), s)).clone());

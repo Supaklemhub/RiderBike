@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.4.6 — 2026-12-13
+- **Bluetooth (urgent)** : le home trainer D100 avait été pris comme « capteur de cadence » (il expose aussi la puissance). Le lien cadence se reconnectait en boucle et le home trainer ne pouvait plus se connecter. Désormais :
+  - le capteur de cadence refuse un appareil déjà mémorisé comme home trainer et l'oublie au lancement ;
+  - choisir le home trainer le reprend au capteur de cadence ;
+  - « Déconnecter » annule aussi une connexion en cours ;
+  - après 6 échecs de connexion d'affilée, on arrête de réessayer (message dans la carte du capteur).
+- Cycliste : vrais cheveux courts en volume (mèches, lisière fondue, aspect mat) au lieu d'une calotte peinte ; teint plus naturel ; chaussures de vélo fines (bout effilé, semelle plate, cale).
+- Décor : bornes, balises, touffes d'herbe et buissons posés sur le point le plus bas du sol sous eux (plus rien ne flotte en pente) ; buissons pleins jusqu'au sol ; touffes d'herbe lointaines qui s'amincissent au lieu de former des carrés sombres.
+
 ## 0.4.5 — 2026-12-12
 - Nouveaux parcours réels (données IGN) : **Bordeaux** en ville (quais, place de la Bourse, pont Chaban-Delmas, rive droite, pont de pierre ; 6,9 km, plat) et **tour du lac d'Annecy** (37,4 km, 340 m D+). Aiguebelette refait avec les mêmes données (17,2 km). Mont Ventoux et Alpe d'Huez (21 virages) suivront dans la prochaine version (téléchargement IGN en cours).
 - Vrais bâtiments (BD TOPO de l'IGN : emprise et hauteur réelles) : façades à fenêtres et balcons en ville, maisons à toit à deux pans et teintes variées à la campagne. Les forêts, l'eau et le bâti viennent aussi de la BD TOPO (plus exacts que la photo aérienne).
