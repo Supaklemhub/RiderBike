@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.6 — 2026-12-13
+
+- Herbes hautes et fleurs de retour au bord de la route (retirées en 0.5.15 parce qu'elles semblaient flotter : c'était l'accotement sous elles qui n'était pas dessiné, corrigé en 0.6.2). Plus serrées le long de la bordure de terre (5 à 9 m), plus rares au-delà ; teinte prise sur le sol au pied de chaque touffe ; pied plus sombre, pointes plus claires ; une touffe sur sept fleurie. Plus de « pavés sombres » vus de derrière (faces doublées, éclairées comme le sol).
+- Qualité moyenne : 16 000 touffes sur le parcours (haute : 32 000) ; rien en qualité basse ni en ville.
+
 ## 0.6.5 — 2026-12-13
 
 - Chaussée refaite : enrobé gris neutre (plus de teinte bleue), grain de gravillons, traces de roues plus sombres dans chaque voie, poussière sur l'axe et les rives, fissures fines, peinture des lignes usée par endroits ; reprises de goudron et variations lentes de teinte le long de la route (calculées à l'affichage, sans répétition visible).

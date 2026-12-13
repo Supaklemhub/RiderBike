@@ -17,8 +17,8 @@ export interface Quality {
 
 export const QUALITIES: Record<QualityName, Quality> = {
   basse: { name: 'basse', trees: 1500, shadows: 0, antialias: false, maxPixelRatio: 1, terrainSegments: 128, viewDistance: 900, grass: 0 },
-  moyenne: { name: 'moyenne', trees: 3500, shadows: 2048, antialias: false, maxPixelRatio: 1.5, terrainSegments: 192, viewDistance: 1400, grass: 9000 },
-  haute: { name: 'haute', trees: 7000, shadows: 2048, antialias: true, maxPixelRatio: 2, terrainSegments: 256, viewDistance: 2000, grass: 20000 },
+  moyenne: { name: 'moyenne', trees: 3500, shadows: 2048, antialias: false, maxPixelRatio: 1.5, terrainSegments: 192, viewDistance: 1400, grass: 16000 },
+  haute: { name: 'haute', trees: 7000, shadows: 2048, antialias: true, maxPixelRatio: 2, terrainSegments: 256, viewDistance: 2000, grass: 32000 },
 };
 
 const KEY = 'riderbike.quality';

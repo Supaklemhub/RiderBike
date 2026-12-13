@@ -480,6 +480,76 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
   mat.customProgramCacheKey = () => 'road2';
 }
 
+/**
+ * Touffe d'herbe (et fleurs) : brins clairs presque neutres sur fond transparent ; la teinte
+ * vient de la couleur du sol au pied de la touffe (couleur d'instance), pour qu'elle s'y fonde.
+ */
+function grassTexture(flowers: boolean): THREE.Texture {
+  const rnd = mulberry32(flowers ? 23 : 17);
+  return cutoutTexture(256, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 130; i++) {
+      const x = s * (0.06 + rnd() * 0.88);
+      const h = s * (0.3 + rnd() * 0.65);
+      const lean = (rnd() - 0.5) * s * 0.4;
+      const g = 150 + rnd() * 100;
+      ctx.strokeStyle = `rgb(${g * 0.92},${g},${g * 0.78})`;
+      ctx.lineWidth = 2 + rnd() * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, s);
+      ctx.quadraticCurveTo(x + lean * 0.3, s - h * 0.6, x + lean, s - h);
+      ctx.stroke();
+    }
+    if (flowers) {
+      const cols = ['#ffffff', '#ffe14a', '#c9a2f0', '#ff6a5c', '#ffffff'];
+      for (let i = 0; i < 16; i++) {
+        const fx = s * (0.1 + rnd() * 0.8);
+        const fy = s * (0.12 + rnd() * 0.45);
+        ctx.strokeStyle = 'rgb(170,190,140)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx + (rnd() - 0.5) * 8, s);
+        ctx.stroke();
+        ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        ctx.beginPath();
+        ctx.arc(fx, fy, 5 + rnd() * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}
+
+/**
+ * Trois plans croisés, chacun doublé (dos dans l'autre sens) : toutes les normales vers le haut,
+ * la touffe est éclairée comme le sol des deux côtés. (Avec DoubleSide, le dos avait la normale
+ * retournée : touffes noires vues de derrière, les « pavés sombres » de la 0.5.14.)
+ * Couleur des sommets : pied plus sombre (ombre au ras du sol), pointes plus claires.
+ */
+function grassGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) {
+    const a = new THREE.PlaneGeometry(0.8, 0.46).translate(0, 0.22, 0).rotateY((k * Math.PI) / 3);
+    parts.push(a);
+    const b = a.clone();
+    const idx = b.index!.array as Uint16Array;
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    parts.push(b);
+  }
+  const g = mergeGeometries(parts)!;
+  const nrm = g.attributes.normal as THREE.BufferAttribute;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < nrm.count; i++) {
+    nrm.setXYZ(i, 0, 1, 0);
+    const k = pos.getY(i) < 0.1 ? 0.62 : 1.12;
+    col.set([k, k, k], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** Paille enroulée. */
 function baleTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(31);
@@ -1941,8 +2011,68 @@ export class World {
       this.scene.add(posts);
     }
 
-    // Touffes d'herbe retirées en 0.5.15 : sur l'iPad, des pavés verts et sombres qui semblaient
-    // flotter au-dessus du sol (captures du Ventoux). La texture du sol suffit.
+    // ---------------- herbes hautes et fleurs au bord de la route (par tronçons)
+    // Retirées en 0.5.15 (« flottantes ») : c'était l'accotement sous elles qui n'était pas
+    // dessiné (corrigé en 0.6.2). Teinte = couleur du sol au pied, plus dense près de la bordure.
+    if (q.grass > 0 && !city) {
+      await step(82, 'Herbes et fleurs');
+      const tuft = grassGeometry();
+      const mats = [false, true].map(
+        (flowers) => new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, vertexColors: true }),
+      );
+      for (const mt of mats) {
+        windSway(mt, this.wind, 0.07, 0.05);
+        // Au loin, les touffes s'amincissent au lieu de devenir des carrés (mipmaps).
+        const sway = mt.onBeforeCompile.bind(mt);
+        mt.onBeforeCompile = (sh, r) => {
+          sway(sh, r);
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <alphatest_fragment>',
+            'if (diffuseColor.a < 0.5 + 0.4 * smoothstep(14.0, 60.0, length(vViewPosition))) discard;',
+          );
+        };
+        mt.customProgramCacheKey = () => 'tuft2';
+      }
+      const chunk = 300;
+      const per = Math.ceil(q.grass / Math.ceil(n / chunk));
+      const tint = new THREE.Color();
+      for (let start = 0; start < n; start += chunk) {
+        const lists: THREE.Matrix4[][] = [[], []];
+        const tints: THREE.Color[][] = [[], []];
+        for (let k = 0; k < per; k++) {
+          const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
+          c.at(i * c.ds, this.pt);
+          const side = rnd() < 0.5 ? -1 : 1;
+          // Une moitié en lisière de la bordure de terre (5–8 m), le reste jusqu'à 30 m.
+          const off = rnd() < 0.65 ? 5.2 + rnd() * 3.5 : 6 + Math.pow(rnd(), 1.6) * 24;
+          const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 2;
+          const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
+          const near = road(x, z);
+          if (near.d < 5 || near.i < 0) continue;
+          if (c.real && c.surface(x, z) !== 'champ' && c.surface(x, z) !== 'foret') continue;
+          if (c.bridge[near.i] === 1) continue;
+          const s = 0.75 + rnd() * 1.0;
+          const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * s));
+          quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
+          const f = rnd() < 0.14 ? 1 : 0;
+          lists[f].push(m.compose(p.set(x, y - 0.04, z), quat, scl.set(s, s * (0.75 + rnd() * 0.7), s)).clone());
+          colorAt(x, z, near.d, tint);
+          tint.multiplyScalar(0.5 + (rnd() - 0.5) * 0.16);
+          tints[f].push(tint.clone());
+        }
+        for (const f of [0, 1]) {
+          if (!lists[f].length) continue;
+          const mesh = new THREE.InstancedMesh(tuft, mats[f], lists[f].length);
+          lists[f].forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, tints[f][j]);
+          });
+          mesh.computeBoundingSphere();
+          mesh.name = 'herbe';
+          this.scene.add(mesh);
+        }
+      }
+    }
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin
     await step(84, 'Clôtures et lignes électriques');
