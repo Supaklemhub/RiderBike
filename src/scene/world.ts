@@ -477,7 +477,24 @@ function soft(g: THREE.BufferGeometry, center: THREE.Vector3, up = 0.35): THREE.
 function trunk(r0: number, r1: number, h: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(r1, r0, h, 6, 1).translate(0, h / 2, 0);
   g.computeVertexNormals();
-  return paint(g.toNonIndexed(), bark, 0.2, rnd);
+  return barkUv(paint(g.toNonIndexed(), bark, 0.2, rnd), h);
+}
+
+/**
+ * Coordonnées de l'écorce photo sur un fût (cylindre de three : u autour, v le long) : une tuile
+ * pour 1,6 m de haut, deux fois le tour. Les autres parties pleines ont u = -1 (pas d'écorce).
+ */
+function barkUv(g: THREE.BufferGeometry, h: number): THREE.BufferGeometry {
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * (h / 1.6));
+  g.userData.bark = true;
+  return g;
+}
+
+/** Pas d'écorce : u = -1 (lu par le shader de `vegMat`). */
+function noBark(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-1), 2));
+  return g;
 }
 
 /** Feuillage bosselé : la couleur varie (clair au soleil en haut, sombre dessous). */
@@ -568,8 +585,7 @@ function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, co
 
 /** Ajoute des uv nuls (les géométries fusionnées doivent avoir les mêmes attributs). */
 function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-  return g;
+  return g.userData.bark ? g : noBark(g);
 }
 
 type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher';
@@ -598,8 +614,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd));
   } else if (kind === 'feuillu') {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
-    parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd));
-    parts.push(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd));
+    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd), 2.2));
+    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd), 2.2));
     const tones = [0x43652b, 0x4d7031, 0x3b5a27];
     const green = new THREE.Color(tones[seed % tones.length]);
     const leafy = green.clone().multiplyScalar(1.25);
@@ -645,11 +661,11 @@ function farTreeGeometry(conifer: boolean): THREE.BufferGeometry {
     const g = mergeGeometries([a, b])!;
     paint(g, new THREE.Color(0x26462a), 0.3, rnd);
     g.computeVertexNormals();
-    return soft(g, new THREE.Vector3(0, 6, 0), 0.5);
+    return noBark(soft(g, new THREE.Vector3(0, 6, 0), 0.5));
   }
   const g = jitter(new THREE.IcosahedronGeometry(3.4, 1), 0.3, rnd).scale(1, 0.85, 1).translate(0, 6.2, 0).toNonIndexed();
   paint(g, new THREE.Color(0x3b5e2a), 0.35, rnd);
-  return soft(g, new THREE.Vector3(0, 6.2, 0), 0.45);
+  return noBark(soft(g, new THREE.Vector3(0, 6.2, 0), 0.45));
 }
 
 /** Tache sombre et floue sous le vélo et le cycliste, posée sur la route. */
@@ -1144,7 +1160,8 @@ export class World {
       this.envSource += ' · herbe : photo Poly Haven';
     }
     const ground = city ? pavingTexture() : photoGrass ?? groundTexture();
-    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true });
+    // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
+    const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) ground.repeat.set(1.6, 1.6);
     else detailGround(groundMat);
 
@@ -1555,6 +1572,20 @@ export class World {
     // ---------------- végétation par tronçons (seuls les tronçons visibles sont dessinés)
     await step(48, 'Plantation des forêts');
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Écorce photo (Poly Haven, CC0) sur les fûts et les branches seulement (u >= 0).
+    const barkTex = await photoTexture('ecorce', 512, 188);
+    if (barkTex) {
+      vegMat.onBeforeCompile = (sh) => {
+        sh.uniforms.uBark = { value: barkTex };
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBarkUv = uv;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D uBark;\nvarying vec2 vBarkUv;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\nif (vBarkUv.x > -0.5) diffuseColor.rgb *= texture2D(uBark, vBarkUv).rgb * 2.0;');
+      };
+      vegMat.customProgramCacheKey = () => 'bark1';
+    }
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     windSway(leafMat, this.wind, 0.012, 1.5);
     const needleTex = needleTexture();

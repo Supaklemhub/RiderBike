@@ -453,7 +453,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.ask.classList.toggle('info', coffee.ask?.kind === 'info');
     if (coffee.active) {
       el.coffee.style.display = '';
-      el.coffee.innerHTML = `${iconSvg('cup', 34)}<div class="wc-t">Pause café</div><div class="wc-n">${formatClock(Math.ceil(coffee.remainingS))}</div><div class="wc-s">Le chrono continue · appuyez sur Pause café pour reprendre plus tôt</div>`;
+      el.coffee.innerHTML = `${iconSvg('cup', 34)}<div class="wc-t">Pause café</div><div class="wc-n">${formatClock(Math.ceil(coffee.remainingS))}</div><div class="wc-s">Le cycliste continue seul · appuyez sur Pause café pour reprendre plus tôt</div>`;
     } else el.coffee.style.display = 'none';
     setItem(endItem, 'stop', confirm ? 'Confirmer : terminer et enregistrer' : 'Terminer et enregistrer');
     quitItem.style.display = ride.active ? 'none' : '';
@@ -556,7 +556,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     void el.meteo.offsetWidth;
     el.meteo.className = 'w-meteo show';
   };
-  wd.state = () => ({ distance: motion.distance, cadenceRpm: live.stale || session.paused || coffee.active ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+  wd.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {

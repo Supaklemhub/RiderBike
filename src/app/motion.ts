@@ -12,6 +12,9 @@ export { GEARS, NEUTRAL_GEAR, gearLabel, trainerGrade } from './gears';
 
 type Listener = () => void;
 
+/** Allure du « pilote automatique » pendant la pause café (part de la FTP). */
+export const COFFEE_PACE = 0.55;
+
 class Motion {
   /** Vitesse virtuelle (km/h). */
   speedKmh = 0;
@@ -49,14 +52,10 @@ class Motion {
     const dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now;
     const c = course();
-    // Pause café : on reste à l'endroit où l'on s'est arrêté.
-    if (coffee.active) {
-      this.speedKmh = 0;
-      for (const fn of this.listeners) fn();
-      return;
-    }
     this.grade = c.at(this.distance).grade;
-    const p = live.stale ? 0 : live.powerW;
+    // Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP,
+    // plus lent en côte), pendant que le home trainer est sans résistance.
+    const p = coffee.active ? profile.ftp * COFFEE_PACE : live.stale ? 0 : live.powerW;
     const target = speedFromPower(p, this.grade, this.massKg, 0.32 * (1 - DRAFT_SAVING * this.draft));
     // Inertie : on rejoint la vitesse d'équilibre en quelques secondes (plus vite en freinant en côte).
     const tau = target < this.speedKmh ? 4 : 6;

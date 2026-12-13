@@ -1,6 +1,6 @@
 // RiderBike — pause café et questions posées depuis la télécommande.
-// Pause café : 3 min où l'on peut s'arrêter sans arrêter la sortie (le chrono continue, la position
-// sur le parcours et la séance restent figées), une par heure entamée ; reprise automatique au bout
+// Pause café : 3 min où l'on peut s'arrêter sans arrêter la sortie (le chrono continue, la séance
+// reste figée, le cycliste continue sa route seul à allure tranquille), une par heure entamée ; reprise automatique au bout
 // du compte à rebours. Idée vue ailleurs, rien de repris.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 

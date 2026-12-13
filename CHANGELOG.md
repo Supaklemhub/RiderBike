@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.6.3 — 2026-12-13
+
+- Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP, plus lent en côte), en pédalant. Le home trainer reste sans résistance, le chrono continue ; ces mètres ne comptent pas dans la distance ni le D+ de la sortie.
+- Sol : les accotements sont dessinés des deux côtés (dans les virages serrés, le côté intérieur se replie et laissait des trous).
+- Arbres : écorce photo (Poly Haven, CC0, déjà téléchargée au déploiement) sur les troncs et les branches.
+
 ## 0.6.2 — 2026-12-13
 
 - Trou entre la route et le décor (captures iPad, Cap Ferrat) : la bande de sol qui borde la route (accotements, jusqu'à 64 m) avait ses faces tournées vers le bas et n'était donc jamais dessinée vue d'en haut. On voyait à la place le terrain général, volontairement enfoncé de 3 m sous cette bande : marche sous la route, dessous de la chaussée visible, objets qui semblaient flotter. Faces remises dans le bon sens.

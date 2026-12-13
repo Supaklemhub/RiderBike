@@ -38,14 +38,20 @@ class Session {
     const now = performance.now();
     const dt = this.lastTick ? (now - this.lastTick) / 1000 : 0;
     this.lastTick = now;
-    // Pause café : le chrono continue même sans pédaler (la position, elle, reste figée).
+    // Pause café : le chrono continue même sans pédaler (le cycliste avance seul).
     if (this.paused || (!coffee.active && (live.stale || live.powerW <= 0))) return;
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
+    const alt = course().alt(motion.distance);
+    // Pause café : le cycliste avance tout seul, ces mètres ne comptent pas dans la sortie.
+    if (coffee.active) {
+      this.lastAlt = alt;
+      this.emit();
+      return;
+    }
     this.distanceM += (motion.speedKmh / 3.6) * dt;
     if (!live.stale) this.workJ += live.powerW * dt;
     this.maxSpeedKmh = Math.max(this.maxSpeedKmh, motion.speedKmh);
-    const alt = course().alt(motion.distance);
     if (this.lastAlt !== null && alt > this.lastAlt && alt - this.lastAlt < 20) this.climbM += alt - this.lastAlt;
     this.lastAlt = alt;
     this.emit();
