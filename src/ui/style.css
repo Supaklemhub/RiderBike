@@ -421,3 +421,23 @@ body { background: transparent; }
 .frame-btn .fr { width: 28px; height: 28px; border-radius: 8px; flex: none; }
 .cy-sec .row { flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 @media (max-width: 760px) { .cycliste { grid-template-columns: 1fr; } .cy-stage { position: relative; } .cy-canvas { height: 340px; } }
+
+/* 0.5.6 — logo de l'utilisateur, lancement vide, chargement avec anneau et messages */
+.mark { display: block; height: auto; background: none; box-shadow: none; border-radius: 0; flex: none; }
+.hero-logo { display: block; height: auto; max-width: 86vw; filter: drop-shadow(0 0 28px rgba(255,164,119,.18)); }
+.splash { display: grid; place-items: center; background: radial-gradient(700px 420px at 50% 58%, rgba(255,164,119,.10), transparent 65%), var(--bg); }
+.splash .hero-logo { animation: rb-logo-in .7s cubic-bezier(.2,.8,.3,1) both, rb-glow 2.4s .7s ease-in-out infinite; }
+@keyframes rb-logo-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes rb-glow { 50% { filter: drop-shadow(0 0 38px rgba(255,164,119,.32)); } }
+.loader { gap: 12px; background: radial-gradient(800px 460px at 50% 40%, rgba(255,164,119,.09), transparent 65%), var(--bg); }
+.loader .hero-logo { animation: rb-logo-in .6s both, rb-glow 2.4s .6s ease-in-out infinite; margin-bottom: 4px; }
+.ring { margin-top: 14px; gap: 14px; }
+.ring svg { width: 54px; height: 54px; }
+.ring circle { stroke-width: 3.6; }
+.ring-fg { stroke: url(#rb-ring); filter: drop-shadow(0 0 4px rgba(255,164,119,.5)); }
+.ring-txt { display: flex; flex-direction: column; line-height: 1.05; }
+.ring-txt b { font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.ring-txt span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.load-step { color: var(--muted); font-size: 12px; min-height: 15px; opacity: .8; }
+.load-tip { min-height: 22px; margin-top: 10px; color: var(--accent2, #f3d37a); font-size: 15px; font-style: italic; text-align: center; max-width: 86vw; opacity: 0; transform: translateY(4px); transition: opacity .35s, transform .35s; }
+.load-tip.in { opacity: 1; transform: none; }

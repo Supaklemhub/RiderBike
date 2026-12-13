@@ -16,3 +16,7 @@ RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `L
 
 Textures de la route et de l'herbe, arbres, relief et icône : générés par le code de RiderBike.
 Aucun code, image ni modèle d'une autre appli de vélo n'est repris.
+
+## Logo
+
+- Logo RiderBike (cycliste, roues lumineuses, « rider bike ») : dessiné et fourni par l’utilisateur.

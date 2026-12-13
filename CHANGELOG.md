@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.5.6 — 2026-12-13
+
+- Nouveau logo (dessiné par l'utilisateur) : cycliste blanc, roues lumineuses orangées, « rider bike ». Utilisé dans l'en-tête, l'écran de lancement, le chargement du monde et les icônes de l'appli.
+- Écran de lancement épuré : fond du thème et logo seul au milieu, qui s'allume doucement.
+- Chargement du monde : logo, anneau avec grand pourcentage et « Chargement… », capteurs, et petits messages qui défilent (« Remplis ta gourde. », « N'oublie pas de connecter ta montre. », encouragements…).
+
 ## 0.5.5 — 2026-12-13
 
 - Nouvelle page « Mon cycliste » (onglet entre Entraînement et ⚙ Réglages) : aperçu 3D du cycliste qui pédale sur un plateau tournant (glisser pour le faire tourner) et catalogues :

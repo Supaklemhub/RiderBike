@@ -102,7 +102,7 @@ const footer = h('footer', { class: 'footer' });
 const header = h(
   'header',
   { class: 'topbar' },
-  h('button', { class: 'brand link', onclick: () => setTab('accueil') }, logoMark(34), wordmark()),
+  h('button', { class: 'brand link', onclick: () => setTab('accueil') }, logoMark(26), wordmark()),
   h('div', { class: 'spacer' }),
   h('div', { class: 'hchips', id: 'hchips' }),
   h('button', { class: 'btn ghost small', id: 'demo', onclick: () => toggleDemo() }, 'Démo'),

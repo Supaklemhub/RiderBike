@@ -16,7 +16,7 @@ import type { World } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_LABEL } from '../scene/weather';
 import { loadPartners } from '../app/partners';
 
-import { heroLogo, progressRing, wordmark } from './brand';
+import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 
@@ -155,17 +155,30 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
   const canvas = h('canvas', { class: 'scene-canvas' });
   const ring = progressRing();
-  const stepEl = h('div', { class: 'load-step' }, 'Chargement…');
+  const stepEl = h('div', { class: 'load-step' }, '');
+  const tipEl = h('div', { class: 'load-tip' });
+  const tips = [...LOAD_TIPS].sort(() => Math.random() - 0.5);
+  let tipN = 0;
+  const nextTip = () => {
+    if (!tipEl.isConnected && tipN > 0) return clearInterval(tipTimer);
+    tipEl.classList.remove('in');
+    setTimeout(() => {
+      tipEl.textContent = tips[tipN++ % tips.length];
+      tipEl.classList.add('in');
+    }, tipN ? 350 : 0);
+  };
+  const tipTimer = setInterval(nextTip, 4200);
+  nextTip();
   const loader = h(
     'div',
     { class: 'loader' },
-    heroLogo(200),
-    h('div', { class: 'splash-word' }, wordmark()),
+    heroLogo(Math.min(300, Math.round(window.innerWidth * 0.66))),
     h('div', { class: 'load-sub' }, `${course().name} · ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
-    course().real ? h('div', { class: 'load-credit' }, 'Itinéraire, relief et photo aérienne : © IGN (Licence Ouverte) · relief éloigné : Mapzen / EU-DEM') : null,
     ring.el,
     stepEl,
     h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
+    tipEl,
+    course().real ? h('div', { class: 'load-credit' }, 'Itinéraire, relief et photo aérienne : © IGN (Licence Ouverte) · relief éloigné : Mapzen / EU-DEM') : null,
   );
   // --- surimpression, mise en page proche de Rouvy (idées seulement) : bloc de chiffres
   // en bas à gauche (puissance, barre de zone, moyenne, puis cardio, cadence, vitesse,
@@ -489,6 +502,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   }
   if (world !== wd) return;
   loader.remove();
+  clearInterval(tipTimer);
   log(`Monde 3D : qualité ${q.name}, ${wd.treeCount} arbres proches, ombres ${q.shadows || 'non'}, ${wd.envSource}`);
   const startedAt = performance.now();
   let autoDone = !auto;
