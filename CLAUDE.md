@@ -74,8 +74,6 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Lots 2 à 5 : selon le cahier des charges (parcours, séances, mini-carte OSM en bas à droite, etc.).
 
 ## Points non vérifiés
-- Cadence 21722-113 qui se coupe en pédalant (0.4.8) : corrigé ou non ? Sinon lire le Journal (durée avant coupure, étape en échec).
-- Recherche du home trainer dans Bluefy (0.4.7) : la liste s'ouvre-t-elle maintenant ?
 - Sons dans Bluefy (AudioContext réveillé au premier toucher) ; ambiance nuit/pluie et aspiration (ressenti de la baisse de résistance sur le D100) sur l'iPad.
 - Parcours BD TOPO (0.4.5) sur l'iPad : i/s à Bordeaux (≈ 6 400 bâtiments, 400 k triangles en vue de poursuite), mémoire du Ventoux (54 km).
 - Pied à terre à l'arrêt : déclenché si cadence < 3 et vitesse < 2,5 km/h ; à confirmer en sortie réelle (le vélo virtuel roule en roue libre avant de s'arrêter).
@@ -88,5 +86,5 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Changement de vitesse effectif dans MyWhoosh via RiderBike Control.
 - Comportement de Bluefy : plein écran, anti-veille, persistance du stockage, OpenBikeControl.
 - Mesures d'i/s sur l'iPad 9 avec le monde 0.3.2 (moyenne : ≈ 590 k triangles, ~130 appels de rendu).
-- Capteur de cadence de l'utilisateur (sur la pédale) : service exposé (0x1816 ou 0x1818) à confirmer.
+- Capteur de cadence de l'utilisateur (21722-113, sur la pédale) : fonctionne depuis la 0.4.13 (vérifié le 13/12). Home trainer : VANRYSEL-HT-ef9a, connecté à la main (la 1re option de recherche est refusée par Bluefy, la 2e s'ouvre).
 - Ressenti de la pente sur le D100 (difficulté, décalage des braquets).
