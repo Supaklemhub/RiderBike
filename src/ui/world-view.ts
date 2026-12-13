@@ -169,126 +169,149 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     stepEl,
     h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
   );
-  // --- surimpression
+  // --- surimpression : écran épuré (colonne de chiffres à gauche, profil en bas, carte en bas
+  // à droite, rapport à droite, un seul bouton ☰ pour le reste ; toucher l'écran change la vue).
+  const tile = (label: string, unit = '') => {
+    const v = h('span', { class: 'v' });
+    const t = h('div', { class: 'w-tile' }, h('div', { class: 'w-label' }, label), h('div', { class: 'w-val' }, v, unit ? h('span', { class: 'u' }, unit) : null));
+    return { t, v };
+  };
+  const T = {
+    power: tile('Puissance', 'W'),
+    cad: tile('Cadence', 'tr/min'),
+    hr: tile('Cardio', 'bpm'),
+    speed: tile('Vitesse', 'km/h'),
+    vmax: tile('Vitesse max', 'km/h'),
+    dist: tile('Distance', 'km'),
+    time: tile('Temps'),
+    climb: tile('Dénivelé', 'm'),
+    grade: tile('Pente', '%'),
+  };
+  T.power.t.classList.add('big');
   const el = {
-    power: h('div', { class: 'w-big' }),
-    p3: h('div', { class: 'w-sub' }),
-    cad: h('div', { class: 'w-val' }),
-    hr: h('div', { class: 'w-val' }),
-    speed: h('div', { class: 'w-val' }),
-    dist: h('div', { class: 'w-val' }),
-    time: h('div', { class: 'w-val' }),
-    gear: h('div', { class: 'w-val' }),
+    wkg: h('div', { class: 'w-sub' }),
     gearBox: h('div', { class: 'w-gear' }),
     gearNum: h('div', { class: 'g-num' }),
     gearLbl: h('div', { class: 'g-lbl' }),
     gearLadder: h('div', { class: 'g-ladder' }),
     shift: h('div', { class: 'w-shift' }),
     meteo: h('div', { class: 'w-meteo' }),
-    grade: h('div', { class: 'w-grade' }),
     draft: h('div', { class: 'w-draft' }, h('span', {}, 'Aspiration'), h('i', {})),
     work: h('div', { class: 'w-work' }),
-    stats: h('div', { class: 'stats' }),
-    pause: h('button', { class: 'chip big' }),
-    end: h('button', { class: 'chip big' }),
+    stats: h('div', { class: 'w-fps' }),
+    go: h('button', { class: 'chip big w-go' }, '▶ Rouler (sortie libre)'),
     banner: h('div', { class: 'w-banner' }),
   };
-  const cell = (label: string, v: HTMLElement) => h('div', { class: 'w-cell' }, h('div', { class: 'w-label' }, label), v);
-  const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 90 }) as HTMLCanvasElement;
+  T.power.t.append(el.wkg, el.draft);
+  const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 110 }) as HTMLCanvasElement;
   const mapCv = h('canvas', { class: 'w-map', width: 300, height: 300 }) as HTMLCanvasElement;
+  el.go.addEventListener('click', () => ctx.startFree());
+  // Menu ☰ : tout ce qui ne sert pas en roulant.
   let confirm = false;
-  el.end.addEventListener('click', () => {
-    if (!ride.active) {
-      ctx.startFree();
-      return;
-    }
+  const SKEY = 'riderbike.son';
+  let soundOn = localStorage.getItem(SKEY) !== '0';
+  const item = (label: string, fn: () => void, keep = false) => {
+    const b = h('button', { class: 'w-item' }, label);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fn();
+      if (!keep) panel.classList.remove('open');
+      refresh();
+    });
+    return b;
+  };
+  const pauseItem = item('', () => void ctx.togglePause());
+  const endItem = item('', () => {
     if (!confirm) {
       confirm = true;
-      window.setTimeout(() => (confirm = false), 5000);
+      window.setTimeout(() => { confirm = false; refresh(); }, 5000);
       return;
     }
     confirm = false;
     void ctx.finish(true);
-  });
-  el.pause.addEventListener('click', () => void ctx.togglePause());
-  const qButtons = (['basse', 'moyenne', 'haute'] as QualityName[]).map((n) =>
-    h('button', { class: `chip ${n === q.name ? 'on' : ''}`, onclick: () => { saveQuality(n); void openWorld(ctx, n); } }, n),
+  }, true);
+  const soundItem = item('', () => {
+    soundOn = !soundOn;
+    localStorage.setItem(SKEY, soundOn ? '1' : '0');
+    world?.sound?.setEnabled(soundOn);
+  }, true);
+  const panel = h(
+    'div',
+    { class: 'w-panel' },
+    pauseItem,
+    endItem,
+    item('🎥 Changer de vue', () => world?.nextView()),
+    soundItem,
+    item('↻ Reconnecter les capteurs', () => ctx.reconnectAll()),
+    item('⛶ Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`))),
+    item('i/s (mesures)', () => { showStats = !showStats; }),
+    item('← Quitter le monde 3D', () => ctx.back()),
   );
+  const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, '☰');
+  menuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    panel.classList.toggle('open');
+  });
   // Météo et heure automatiques : tirées au sort à chaque sortie, elles changent en route
   // (surprise). ?meteo=pluie|nuit|soir|jour fixe l'ambiance (essais).
   const forced = new URLSearchParams(location.search).get('meteo') as Ambiance | null;
   const plan = forced && forced in WEATHER_LABEL ? null : planWeather((Math.random() * 2 ** 31) | 0);
   const amb: Ambiance = plan ? plan[0].ambiance : forced!;
-  // Sons : activés par défaut, mémorisés ; l'audio ne démarre qu'au premier geste (iOS).
-  const SKEY = 'riderbike.son';
-  let soundOn = localStorage.getItem(SKEY) !== '0';
-  const sndBtn = h('button', { class: 'chip' }, soundOn ? '🔊' : '🔇');
-  sndBtn.addEventListener('click', () => {
-    soundOn = !soundOn;
-    localStorage.setItem(SKEY, soundOn ? '1' : '0');
-    sndBtn.textContent = soundOn ? '🔊' : '🔇';
-    world?.sound?.setEnabled(soundOn);
-  });
-  const menu = h(
+  const gearBtns = h(
     'div',
-    { class: 'w-menu' },
-    h('button', { class: 'chip', onclick: () => ctx.back() }, '← Retour'),
-    h('button', { class: 'chip', onclick: async () => log(`Plein écran : ${await toggleFullscreen()}`) }, '⛶'),
-    ...qButtons,
-    h('button', { class: 'chip', onclick: () => world?.nextView() }, '🎥 Vue'),
-    sndBtn,
-    h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Capteurs'),
-    h('button', { class: 'chip', onclick: () => { showStats = !showStats; } }, 'i/s'),
-    el.stats,
+    { class: 'g-btns' },
+    h('button', { onclick: () => ctx.minus() }, '−'),
+    h('button', { onclick: () => ctx.plus() }, '+'),
   );
   const hud = h(
     'div',
     { class: 'w-hud' },
-    h('div', { class: 'w-left' }, h('div', { class: 'w-label' }, 'Puissance'), el.power, el.p3, h('div', { class: 'w-row' }, cell('Cadence', el.cad), cell('Cardio', el.hr)), el.draft),
+    h('div', { class: 'w-col' }, ...Object.values(T).map((x) => x.t)),
     el.work,
-    h('div', { class: 'w-right' }, h('div', { class: 'w-row' }, cell('Vitesse', el.speed), cell('Distance', el.dist)), h('div', { class: 'w-row' }, cell('Temps', el.time), cell('Braquet', el.gear)), el.grade),
     el.gearBox,
     el.shift,
     el.meteo,
     el.banner,
-    h(
-      'div',
-      { class: 'w-bottom' },
-      h('div', { class: 'w-controls' }, el.pause, h('button', { class: 'chip big', onclick: () => ctx.minus() }, '−'), h('button', { class: 'chip big', onclick: () => ctx.plus() }, '+'), el.end),
-      h('div', { class: 'w-graphs' }, profileCv, mapCv),
-    ),
+    el.stats,
+    el.go,
+    h('div', { class: 'w-bottom' }, profileCv, mapCv),
+    menuBtn,
+    panel,
   );
   // Indicateur de vitesse : numéro, braquet, échelle des 24 vitesses (petit puis grand plateau).
-  el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder);
+  el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder, gearBtns);
   for (let g = 1; g <= session.gears; g++) el.gearLadder.append(h('i', { class: g === 13 ? 'big' : '' }));
   let lastGear = session.gear;
-  root = h('div', { class: 'scene-root' }, canvas, hud, menu, loader);
+  root = h('div', { class: 'scene-root' }, canvas, hud, loader);
   document.body.append(root);
 
   let lastNumbers = -Infinity;
   let lastStale: boolean | null = null;
-  const refresh = () => {
+  function refresh(): void {
     const stale = live.stale;
-    // Chiffres : une mise à jour par seconde (comme RiderBike Control), sinon ils sautent
-    // quatre fois par seconde et deviennent difficiles à lire. Le reste suit à 250 ms.
+    // Chiffres : une mise à jour par seconde (lisibles), le reste suit à 250 ms.
     const now = performance.now();
     if (now - lastNumbers >= 1000 || stale !== lastStale) {
       lastNumbers = now;
       lastStale = stale;
-      el.power.textContent = stale ? '— W' : `${fmt(live.powerW)} W`;
-      el.p3.textContent = stale ? '' : `3 s : ${fmt(live.power3s)} W · ${fmt(live.power3s / profile.weightKg, 1)} W/kg`;
-      el.cad.textContent = stale ? '—' : `${fmt(live.cadenceRpm)}`;
-      el.hr.textContent = live.heartRate ? `${live.heartRate}` : '—';
-      el.speed.textContent = `${fmt(motion.speedKmh, 1)}`;
-      el.dist.textContent = `${fmt(session.distanceM / 1000, 2)} km`;
-      el.time.textContent = formatDuration(session.elapsedS);
+      T.power.v.textContent = stale ? '—' : fmt(live.powerW);
+      el.wkg.textContent = stale ? '' : `${fmt(live.power3s / profile.weightKg, 1)} W/kg · 3 s ${fmt(live.power3s)} W`;
+      T.cad.v.textContent = stale ? '—' : fmt(live.cadenceRpm);
+      T.hr.v.textContent = live.heartRate ? `${live.heartRate}` : '—';
+      T.speed.v.textContent = fmt(motion.speedKmh, 1);
+      session.maxSpeedKmh = Math.max(session.maxSpeedKmh, motion.speedKmh);
+      T.vmax.v.textContent = fmt(session.maxSpeedKmh, 1);
+      T.dist.v.textContent = fmt(session.distanceM / 1000, 2);
+      T.time.v.textContent = formatDuration(session.elapsedS);
+      T.climb.v.textContent = fmt(session.climbM);
     }
+    T.grade.v.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)}`;
+    T.grade.t.style.color = gradeColor(motion.grade);
     const erg = session.mode === 'erg';
-    el.gear.textContent = erg ? `ERG ${session.intensity} %` : gearLabel(session.gear);
-    el.gearBox.style.display = erg ? 'none' : '';
+    el.gearLadder.style.display = erg ? 'none' : '';
+    el.gearNum.textContent = erg ? `${session.intensity} %` : `${session.gear}`;
+    el.gearLbl.textContent = erg ? `ERG · ${session.ergTarget} W` : gearLabel(session.gear);
     if (!erg) {
-      el.gearNum.textContent = `${session.gear}`;
-      el.gearLbl.textContent = gearLabel(session.gear);
       el.gearLadder.querySelectorAll('i').forEach((t, k) => {
         t.classList.toggle('on', k + 1 === session.gear);
         t.classList.toggle('below', k + 1 < session.gear);
@@ -308,16 +331,17 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
         lastGear = session.gear;
       }
     }
-    el.grade.textContent = `${motion.grade >= 0 ? '↗' : '↘'} ${fmt(motion.grade, 1)} %`;
-    el.grade.style.color = gradeColor(motion.grade);
     // Aspiration derrière un cycliste IA : vitesse virtuelle et résistance du home trainer.
     motion.draft = world?.draft ?? 0;
     el.draft.style.opacity = motion.draft > 0.05 ? '1' : '0';
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
-    el.pause.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';
-    el.pause.style.display = ride.active ? '' : 'none';
-    el.end.textContent = !ride.active ? '▶ Rouler (sortie libre)' : confirm ? 'Confirmer la fin' : 'Terminer';
-    el.end.classList.toggle('danger', confirm);
+    pauseItem.textContent = session.paused ? '▶ Reprendre' : '❚❚ Pause';
+    pauseItem.style.display = ride.active ? '' : 'none';
+    endItem.textContent = confirm ? 'Confirmer : terminer et enregistrer' : '⏹ Terminer la sortie';
+    endItem.classList.toggle('danger', confirm);
+    endItem.style.display = ride.active ? '' : 'none';
+    soundItem.textContent = soundOn ? '🔊 Son : activé' : '🔇 Son : coupé';
+    el.go.style.display = ride.active ? 'none' : '';
     // Séance en cours.
     const w = ride.workout;
     const pos = ride.position;
@@ -335,9 +359,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.banner.textContent = session.paused && ride.active ? 'En pause' : stale && ride.active ? 'En attente du home trainer…' : '';
     el.banner.style.display = el.banner.textContent ? '' : 'none';
     el.stats.style.display = showStats ? '' : 'none';
+    const pw = Math.round(profileCv.clientWidth * Math.min(2, devicePixelRatio || 1));
+    if (pw > 100 && Math.abs(pw - profileCv.width) > 4) { profileCv.width = pw; profileCv.height = Math.round(pw * profileCv.clientHeight / profileCv.clientWidth); }
     drawProfile(profileCv);
     drawMap(mapCv);
-  };
+  }
   refresh();
   timer = window.setInterval(refresh, 250);
 
@@ -378,7 +404,18 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       }
       pts.set(e.pointerId, now);
     });
+    // Toucher bref sans glisser : vue suivante ; ferme aussi le menu.
+    let tap: { x: number; y: number; t: number } | null = null;
+    el.addEventListener('pointerdown', (e) => {
+      tap = pts.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+    });
     const up = (e: PointerEvent) => {
+      if (tap && pts.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10 && performance.now() - tap.t < 350) {
+        const panel = root?.querySelector('.w-panel');
+        if (panel?.classList.contains('open')) panel.classList.remove('open');
+        else wd.nextView();
+      }
+      tap = null;
       pts.delete(e.pointerId);
       pinch = 0;
     };

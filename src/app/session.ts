@@ -4,6 +4,7 @@
 import { live } from './live';
 import { motion } from './motion';
 import { NEUTRAL_GEAR } from './gears';
+import { course } from '../scene/course';
 
 type Listener = () => void;
 
@@ -19,6 +20,10 @@ class Session {
   intensity = 100; // %
   mode: 'libre' | 'erg' | 'pente' = 'libre';
   grade = 0;
+  /** Vitesse maximale et dénivelé positif de la sortie. */
+  maxSpeedKmh = 0;
+  climbM = 0;
+  private lastAlt: number | null = null;
   private lastTick = 0;
   private listeners = new Set<Listener>();
 
@@ -34,6 +39,10 @@ class Session {
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
     this.distanceM += (motion.speedKmh / 3.6) * dt;
+    this.maxSpeedKmh = Math.max(this.maxSpeedKmh, motion.speedKmh);
+    const alt = course().at(motion.distance).y;
+    if (this.lastAlt !== null && alt > this.lastAlt && alt - this.lastAlt < 20) this.climbM += alt - this.lastAlt;
+    this.lastAlt = alt;
     this.emit();
   }
 
@@ -55,6 +64,9 @@ class Session {
     this.startedAt = 0;
     this.elapsedS = 0;
     this.distanceM = 0;
+    this.maxSpeedKmh = 0;
+    this.climbM = 0;
+    this.lastAlt = null;
     motion.reset();
     this.emit();
   }

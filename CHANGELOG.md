@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.5.0 — 2026-12-13
+
+- Écran de sortie épuré (monde 3D) : colonne de chiffres à gauche (puissance, W/kg, cadence, cardio, vitesse, vitesse max, distance, temps, dénivelé, pente), profil du parcours en bas, carte en bas à droite, rapport à droite avec ses boutons − et +.
+- Un seul bouton ☰ en haut à droite : pause, terminer la sortie, changer de vue, son, reconnecter les capteurs, plein écran, i/s, quitter le monde 3D.
+- Toucher l'écran change de caméra.
+- Qualité automatique : les boutons de qualité quittent l'écran de sortie ; le choix reste possible dans Réglages › Profil (Automatique par défaut).
+
 ## 0.4.16 — 2026-12-13
 
 - Avant de rouler (onglet Séance) : choix du parcours (décor) pour une sortie libre comme pour une séance, et des partenaires virtuels : aucun, 1, 2 ou 3, qui partent avec vous à l'allure choisie (de 60 à 100 % de votre FTP, ±10 % entre eux). Ils vous attendent quand ils sont devant et reviennent sur vous quand ils sont derrière : on roule ensemble et on profite de l'aspiration. Marqués ★ sur la route.

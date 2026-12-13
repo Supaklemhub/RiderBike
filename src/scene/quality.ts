@@ -31,3 +31,8 @@ export function savedQuality(): QualityName | null {
 export function saveQuality(q: QualityName): void {
   localStorage.setItem(KEY, q);
 }
+
+/** Retour à la qualité automatique (mesurée au premier lancement du monde 3D). */
+export function clearQuality(): void {
+  localStorage.removeItem(KEY);
+}

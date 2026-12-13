@@ -1,3 +1,4 @@
+import { clearQuality, saveQuality, savedQuality, type QualityName } from '../scene/quality';
 // RiderBike — onglets « Séance » et « Réglages ».
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -455,6 +456,16 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Qualité du monde 3D'),
+        h(
+          'select',
+          { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'auto') clearQuality(); else saveQuality(v as QualityName); } },
+          ...([['auto', 'Automatique (recommandé)'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
+        ),
+      ),
     ),
     h(
       'div',
