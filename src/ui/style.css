@@ -573,3 +573,7 @@ body { background: transparent; }
 .w-coffee .wc-n { color: var(--text); font-size: 64px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .w-coffee .wc-s { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .w-item.off { opacity: .5; }
+
+/* 0.6.2 — le cartouche de pente ne mord plus sur le profil (largeur fixe, profil arrêté avant). */
+.w-grade { box-sizing: border-box; min-width: 128px; text-align: center; white-space: nowrap; }
+@media (min-width: 761px) { .w-grade { width: 138px; font-size: 30px; } .w-bottom { right: calc(166px + var(--sar)); } }

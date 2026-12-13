@@ -282,6 +282,108 @@ function leafTexture(): THREE.Texture {
   return t;
 }
 
+/**
+ * Branche de sapin vue de dessus (découpée) : rameau de la base (u = 0, côté tronc) à la pointe
+ * (u = 1), aiguilles courtes de part et d'autre, enveloppe effilée, rameaux secondaires.
+ */
+function needleTexture(): THREE.Texture {
+  const rnd = mulberry32(53);
+  const t = cutoutTexture(256, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    const cy = s / 2;
+    const twig = (x0: number, y0: number, len: number, ang: number, width: number, depth: number) => {
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      const n = Math.floor(len / 1.6);
+      for (let k = 0; k < n; k++) {
+        const f = k / n;
+        const x = x0 + dx * len * f;
+        const y = y0 + dy * len * f;
+        const w = width * (1 - f * 0.75);
+        for (const side of [-1, 1]) {
+          const a = ang + side * (0.75 + rnd() * 0.5);
+          const L = w * (0.7 + rnd() * 0.5);
+          const g = 70 + rnd() * 90 + (side < 0 ? 18 : -8) - depth * 20;
+          ctx.strokeStyle = `rgb(${g * 0.78},${g},${g * 0.7})`;
+          ctx.lineWidth = 1.1 + rnd() * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L);
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = 'rgb(70,55,40)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + dx * len, y0 + dy * len);
+      ctx.stroke();
+    };
+    // Rameaux secondaires d'abord (dessous), puis le rameau principal.
+    for (let k = 0; k < 9; k++) {
+      const f = 0.12 + k * 0.09;
+      const side = k % 2 ? 1 : -1;
+      const len = s * (0.5 - f * 0.38) * (0.8 + rnd() * 0.3);
+      twig(s * f, cy, len, side * (0.6 + rnd() * 0.25), s * 0.07, 1);
+    }
+    twig(0, cy, s * 0.98, 0, s * 0.085, 0);
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/**
+ * Branches de sapin : cartes découpées disposées en verticilles autour du tronc, retombantes,
+ * plus courtes vers la cime. Couleur : dessous et intérieur sombres, dessus et bout clairs.
+ */
+function needleBranches(levels: number, height: number, base: number, radius: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const out = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const nv = new THREE.Vector3();
+  for (let i = 0; i < levels; i++) {
+    const f = i / (levels - 1);
+    const y = base + f * (height - base);
+    const r = radius * Math.pow(1 - f, 0.9) + 0.35;
+    const count = Math.max(3, Math.round(7 - f * 3));
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2 + rnd() * 0.8 + i * 0.9;
+      const droop = -(0.25 + rnd() * 0.25) * (1 - f * 0.6);
+      out.set(Math.cos(a), droop, Math.sin(a)).normalize();
+      side.set(-Math.sin(a), 0, Math.cos(a));
+      // Carte un peu tournée autour du rameau (volume vu de côté).
+      side.applyAxisAngle(out, (rnd() - 0.5) * 0.9);
+      const L = r * (0.85 + rnd() * 0.3);
+      const W = L * 0.42;
+      const y0 = y + (rnd() - 0.5) * 0.3;
+      const P = (u: number, v: number) => [out.x * L * u + side.x * W * v, y0 + out.y * L * u + side.y * W * v, out.z * L * u + side.z * W * v];
+      const q = [P(0, -1), P(1, -1), P(1, 1), P(0, 1)];
+      const quv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      nv.set(out.x, 0.9, out.z).normalize();
+      const shade = (0.55 + f * 0.45) * (0.9 + rnd() * 0.2);
+      for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
+        for (const o of order) {
+          pos.push(...q[o]);
+          uv.push(quv[o][0], quv[o][1]);
+          nrm.push(nv.x, nv.y, nv.z);
+          // Bout de branche plus clair que la base (lumière sur l'extérieur).
+          const tip = 0.78 + quv[o][0] * 0.35;
+          col.push(green.r * shade * tip, green.g * shade * tip, green.b * shade * tip);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
 function asphaltTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(11);
   return canvasTexture(256, (ctx, s) => {
@@ -472,7 +574,7 @@ function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher';
 
-interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry }
+interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry; needles?: THREE.BufferGeometry }
 
 /** Objet du décor : partie pleine (tronc, cœur sombre du feuillage) et cartes de feuilles. */
 function objectGeometry(kind: Kind, seed: number): ObjectGeo {
@@ -481,22 +583,14 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   const leaves: THREE.BufferGeometry[] = [];
   const dark = (c: THREE.Color) => c.clone().multiplyScalar(0.55);
   const bark = new THREE.Color(0x4a3526);
+  let needles: THREE.BufferGeometry | undefined;
   if (kind === 'pin') {
-    parts.push(trunk(0.28, 0.12, 7.5, rnd, bark));
-    const green = new THREE.Color(0x26492c);
-    for (let i = 0; i < 5; i++) {
-      const r = 2.5 - i * 0.44;
-      const y0 = 2.8 + i * 1.45;
-      const cone = new THREE.ConeGeometry(r, 2.9, 9, 2, true);
-      const p = cone.attributes.position as THREE.BufferAttribute;
-      for (let v = 0; v < p.count; v++) {
-        const k = 1 + (rnd() - 0.5) * 0.3;
-        p.setXYZ(v, p.getX(v) * k, p.getY(v) + (p.getY(v) < 0 ? (rnd() - 0.6) * 0.5 : 0), p.getZ(v) * k);
-      }
-      cone.translate(0, y0 + 1.45, 0);
-      const ng = paint(cone.toNonIndexed(), green, 0.35, rnd);
-      parts.push(soft(ng, new THREE.Vector3(0, y0, 0), 0.6));
-    }
+    // Sapin : tronc, cœur conique sombre (bouche les trous), branches d'aiguilles en verticilles.
+    parts.push(trunk(0.26, 0.1, 10.5, rnd, bark));
+    const green = new THREE.Color(0x2f5a32);
+    const core = new THREE.ConeGeometry(1.15, 8.6, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
+    parts.push(soft(paint(core, green.clone().multiplyScalar(0.42), 0.2, rnd), new THREE.Vector3(0, 6, 0), 0.4));
+    needles = needleBranches(11, 10.6, 2.2, 2.7, green, rnd);
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
     const green = new THREE.Color(0x3d6236);
@@ -539,16 +633,23 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     g.computeVertexNormals();
     parts.push(paint(g.toNonIndexed(), new THREE.Color(0x8a8780), 0.3, rnd));
   }
-  return { solid: mergeGeometries(parts.map(withUv))!, leaves: leaves.length ? mergeGeometries(leaves)! : undefined };
+  return { solid: mergeGeometries(parts.map(withUv))!, leaves: leaves.length ? mergeGeometries(leaves)! : undefined, needles };
 }
 
-/** Arbre lointain très simple (quelques triangles). */
-function farTreeGeometry(): THREE.BufferGeometry {
-  const rnd = mulberry32(99);
-  const g = new THREE.ConeGeometry(2.8, 11, 5, 1).translate(0, 5.5, 0).toNonIndexed();
-  paint(g, new THREE.Color(0x2c4a2a), 0.3, rnd);
-  g.computeVertexNormals();
-  return g;
+/** Arbres lointains très simples : sapin (deux cônes étagés) ou feuillu (boule bosselée sur un fût). */
+function farTreeGeometry(conifer: boolean): THREE.BufferGeometry {
+  const rnd = mulberry32(conifer ? 99 : 98);
+  if (conifer) {
+    const a = new THREE.ConeGeometry(2.6, 7.5, 6, 1).translate(0, 5.2, 0).toNonIndexed();
+    const b = new THREE.ConeGeometry(1.8, 5.5, 6, 1).translate(0, 9.2, 0).toNonIndexed();
+    const g = mergeGeometries([a, b])!;
+    paint(g, new THREE.Color(0x26462a), 0.3, rnd);
+    g.computeVertexNormals();
+    return soft(g, new THREE.Vector3(0, 6, 0), 0.5);
+  }
+  const g = jitter(new THREE.IcosahedronGeometry(3.4, 1), 0.3, rnd).scale(1, 0.85, 1).translate(0, 6.2, 0).toNonIndexed();
+  paint(g, new THREE.Color(0x3b5e2a), 0.35, rnd);
+  return soft(g, new THREE.Vector3(0, 6.2, 0), 0.45);
 }
 
 /** Tache sombre et floue sous le vélo et le cycliste, posée sur la route. */
@@ -858,7 +959,7 @@ export class World {
       roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
-      const road = new THREE.Mesh(roadGeo, this.roadMat);
+      const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
       this.roadMat.map = asphaltTexture();
       road.receiveShadow = true;
       this.scene.add(road);
@@ -1110,7 +1211,7 @@ export class World {
         const uvs = uv;
         for (let k = 0; k < uvs.length; k += 2) uvs[k] *= 0.9;
       }
-      const edge = new THREE.Mesh(g, mat);
+      const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
       edge.receiveShadow = true;
       this.scene.add(edge);
     }
@@ -1182,14 +1283,47 @@ export class World {
           c.at(i * c.ds, this.pt);
           const rx = -this.pt.dz;
           const rz = this.pt.dx;
+          // Près d'un autre passage de la route, l'accotement s'arrête à mi-chemin (là où
+          // l'autre tronçon devient le plus proche) : les deux accotements se rejoignent,
+          // sans trou sur le terrain enfoncé dessous. Les colonnes suivantes s'y replient.
+          const lim = [Infinity, Infinity];
+          const first = [false, false];
+          for (let sd = 0; sd < 2; sd++) {
+            const sg = sd === 0 ? -1 : 1;
+            let prev = 0;
+            for (let k = 0; k < W.length; k++) {
+              const w = W[k] * sg;
+              if (!foreign(i, c.x[i] + rx * w, c.z[i] + rz * w, w)) {
+                prev = W[k];
+                continue;
+              }
+              if (k === 0) first[sd] = true; // l'autre chaussée touche celle-ci
+              let lo = prev;
+              let hi = W[k];
+              for (let it = 0; it < 9; it++) {
+                const m = (lo + hi) / 2;
+                if (foreign(i, c.x[i] + rx * m * sg, c.z[i] + rz * m * sg, Math.max(m, W[0]) * sg)) hi = m;
+                else lo = m;
+              }
+              lim[sd] = Math.max(lo, W[0]);
+              break;
+            }
+          }
           for (let k = 0; k < cols; k++) {
             // Colonnes de gauche (de loin vers la route), puis de droite.
-            const w = k < W.length ? -W[W.length - 1 - k] : W[k - W.length];
+            const sd = k < W.length ? 0 : 1;
+            const w0 = k < W.length ? -W[W.length - 1 - k] : W[k - W.length];
+            const cut = Math.abs(w0) > lim[sd];
+            const w = cut ? Math.sign(w0) * lim[sd] : w0;
             const x = c.x[i] + rx * w;
             const z = c.z[i] + rz * w;
-            const y = Math.abs(w) < 9 ? c.y[i] + ditch(Math.abs(w)) : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0);
+            const y = cut
+              ? heightAt(x, z)
+              : Math.abs(w) < 9
+                ? c.y[i] + ditch(Math.abs(w))
+                : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0);
             sp.push(x, y, z);
-            off.push(foreign(i, x, z, w));
+            off.push(first[sd]);
             colorAt(x, z, Math.abs(w), col);
             sc.push(col.r, col.g, col.b);
             uvAt(x, z, su);
@@ -1203,7 +1337,9 @@ export class World {
             if (k === W.length - 1) continue; // la route est entre les deux côtés
             const a = b + k;
             if (off[a] || off[a + 1] || off[a + cols] || off[a + cols + 1]) continue;
-            si.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+            // Sens antihoraire vu du dessus (normales vers le haut) : avant 0.6.2 les faces
+            // regardaient vers le bas et l'accotement n'était pas dessiné (terrain enfoncé visible).
+            si.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
           }
         }
         const g = new THREE.BufferGeometry();
@@ -1213,7 +1349,7 @@ export class World {
         g.setIndex(si);
         g.computeVertexNormals();
         g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, groundMat);
+        const mesh = new THREE.Mesh(g, groundMat); mesh.name = "accot";
         mesh.receiveShadow = true;
         this.scene.add(mesh);
       }
@@ -1307,7 +1443,7 @@ export class World {
           g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2));
           g.setIndex(ti2);
           g.computeBoundingSphere();
-          const mesh = new THREE.Mesh(g, groundMat);
+          const mesh = new THREE.Mesh(g, groundMat); mesh.name = "terrain";
           mesh.receiveShadow = true;
           this.scene.add(mesh);
         }
@@ -1421,6 +1557,12 @@ export class World {
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     windSway(leafMat, this.wind, 0.012, 1.5);
+    const needleTex = needleTexture();
+    const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
+    windSway(needleMat, this.wind, 0.008, 2);
+    // Ombres découpées (sinon chaque carte projette un carré).
+    const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMat.map, alphaTest: 0.45 });
+    const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleTex, alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher'];
     const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     const rnd = mulberry32(42);
@@ -1478,13 +1620,46 @@ export class World {
         lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(s, s * (0.85 + rnd() * 0.3), s)).clone());
         placed++;
       }
+      // Lisières : le long de la route, là où commence la forêt, une rangée serrée d'arbres
+      // (sapins et feuillus), quelques buissons devant, puis un sous-bois plus clairsemé.
+      if (!city) {
+        let edge = 0;
+        const edgeMax = Math.ceil(perChunk * 0.9);
+        for (let i = start; i < Math.min(n, start + chunkLen) && edge < edgeMax; i += 2) {
+          c.at(i * c.ds, this.pt);
+          for (const side of [-1, 1]) {
+            for (let off = 12; off < 75 && edge < edgeMax; off += 4 + rnd() * 3) {
+              const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 3;
+              const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 3;
+              if (!isForest(x, z)) continue;
+              const near = road(x, z);
+              if (near.d < ROAD_WIDTH / 2 + 7 || c.bridge[near.i] === 1) continue;
+              // Au bord (le point 6 m plus près de la route n'est pas en forêt) : rangée dense.
+              const bx = c.x[i] - this.pt.dz * (off - 6) * side;
+              const bz = c.z[i] + this.pt.dx * (off - 6) * side;
+              const border = !isForest(bx, bz);
+              if (rnd() > (border ? 0.75 : 0.18)) continue;
+              const kind: Kind = border && rnd() < 0.3 ? 'buisson' : rnd() < 0.55 ? 'pin' : 'feuillu';
+              const sc = kind === 'buisson' ? 0.8 + rnd() * 0.7 : 0.85 + rnd() * 0.6;
+              let y = groundAt(x, z, near);
+              for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) y = Math.min(y, groundAt(x + ox, z + oz));
+              quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+              lists[kind].push(m.compose(p.set(x, y - 0.25, z), quat, scl.set(sc, sc * (0.85 + rnd() * 0.3), sc)).clone());
+              edge++;
+            }
+          }
+          i += Math.floor(rnd() * 3);
+        }
+        placed += edge;
+      }
       placedTotal += placed;
       for (const k of kinds) {
         const list = lists[k];
         if (!list.length) continue;
-        for (const [geo, mat] of [[geos[k].solid, vegMat], [geos[k].leaves, leafMat]] as const) {
+        for (const [geo, mat, depth] of [[geos[k].solid, vegMat, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+          if (depth) mesh.customDepthMaterial = depth;
           list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
           mesh.computeBoundingSphere();
           // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine tout le tronçon).
@@ -1501,21 +1676,24 @@ export class World {
     await step(70, 'Forêts lointaines');
     {
       const far: THREE.Matrix4[] = [];
-      const want = q.trees * 2;
+      const farLeafy: THREE.Matrix4[] = [];
+      const want = q.trees * 3;
       let guard = 0;
-      while (far.length < want && guard++ < want * 30) {
+      while (far.length + farLeafy.length < want && guard++ < want * 30) {
         const x = cx + (rnd() - 0.5) * sizeX * 0.97;
         const z = cz + (rnd() - 0.5) * sizeZ * 0.97;
         if (c.real ? c.surface(x, z) !== 'foret' : forest(x, z) < 0.57) continue;
         const near = road(x, z);
-        if (near.d < 240) continue;
+        // Au-delà des arbres détaillés (≈ 75 m en forêt) : silhouettes simples, serrées.
+        if (near.d < 85) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        far.push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        (rnd() < 0.55 ? far : farLeafy).push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
       }
-      if (far.length) {
-        const mesh = new THREE.InstancedMesh(farTreeGeometry(), vegMat, far.length);
-        far.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+      for (const [list, conifer] of [[far, true], [farLeafy, false]] as const) {
+        if (!list.length) continue;
+        const mesh = new THREE.InstancedMesh(farTreeGeometry(conifer), vegMat, list.length);
+        list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
         mesh.computeBoundingSphere();
         this.scene.add(mesh);
       }

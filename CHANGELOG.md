@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.6.2 — 2026-12-13
+
+- Trou entre la route et le décor (captures iPad, Cap Ferrat) : la bande de sol qui borde la route (accotements, jusqu'à 64 m) avait ses faces tournées vers le bas et n'était donc jamais dessinée vue d'en haut. On voyait à la place le terrain général, volontairement enfoncé de 3 m sous cette bande : marche sous la route, dessous de la chaussée visible, objets qui semblaient flotter. Faces remises dans le bon sens.
+- Là où deux passages de la route se rapprochent, l'accotement s'arrête désormais à mi-chemin entre les deux au lieu d'être supprimé : plus de trou entre eux.
+- Écran de sortie : le cartouche de pente a une largeur fixe et le profil s'arrête avant (il le chevauchait).
+- Sapins refaits : branches étagées en cartes d'aiguilles, tombantes, plus claires au bout, autour d'un cœur sombre.
+- Lisières de forêt denses le long de la route (sapins, feuillus, buissons en bordure), forêts lointaines plus proches et mêlées (conifères et feuillus).
+- Ombres des feuilles et des aiguilles découpées (plus de rectangles pleins).
+
 ## 0.6.1 — 2026-12-13
 
 Rendu, suite (végétation, herbe, lumière).
