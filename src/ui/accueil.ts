@@ -19,7 +19,7 @@ export interface AccueilCtx {
   startFree: () => void;
   /** Choisit le parcours (chargé en arrière-plan). */
   chooseCourse: (id: string) => void;
-  go: (tab: 'seance' | 'reglages' | 'scene' | 'parcours') => void;
+  go: (tab: 'seance' | 'reglages' | 'scene' | 'parcours' | 'cycliste') => void;
 }
 
 // ------------------------------------------------------------------ données (chargées une fois, en arrière-plan)
@@ -347,7 +347,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       'div',
       { class: 'rider-foot' },
       h('span', { class: 'muted' }, profile.helmet === 'aucun' ? 'Sans casque' : profile.helmet === 'aero' ? 'Casque aéro' : 'Casque route'),
-      h('button', { class: 'link', onclick: () => ctx.go('reglages') }, 'Personnaliser ›'),
+      h('button', { class: 'link', onclick: () => ctx.go('cycliste') }, 'Personnaliser ›'),
     ),
   );
 

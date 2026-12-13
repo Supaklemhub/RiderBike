@@ -248,17 +248,62 @@ export class Avatar {
   private headCenter = V();
   private header!: Header;
 
-  /** Change la couleur du maillot (sommets peints avec la couleur d'origine du maillot). */
-  setJersey(hex: string): void {
+  /**
+   * Couleur du maillot (sommets peints avec la couleur d'origine du maillot), avec un motif
+   * facultatif dans une 2e couleur : bande pectorale, rayures, épaules, côtés, dégradé.
+   */
+  setJersey(hex: string, pattern: string = 'uni', hex2 = '#f2f2f2'): void {
     const g = this.mesh.geometry;
     const src = g.userData.srgb as Uint8Array;
+    const pos = g.attributes.position as THREE.BufferAttribute;
     const [r, gg, b] = this.header.kit.jersey;
-    const c = new THREE.Color(hex);
+    const c1 = new THREE.Color(hex);
+    const c2 = new THREE.Color(hex2);
     const col = g.attributes.color as THREE.BufferAttribute;
+    const ids: number[] = [];
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let xm = 0;
     for (let i = 0; i < col.count; i++) {
-      if (src[i * 3] === r && src[i * 3 + 1] === gg && src[i * 3 + 2] === b) col.setXYZ(i, c.r, c.g, c.b);
+      if (src[i * 3] === r && src[i * 3 + 1] === gg && src[i * 3 + 2] === b) {
+        ids.push(i);
+        y0 = Math.min(y0, pos.getY(i));
+        y1 = Math.max(y1, pos.getY(i));
+      }
+    }
+    // Largeur du buste (sans les manches) : quantile des |x| au niveau de la poitrine.
+    for (const i of ids) if (pos.getY(i) > y0 + (y1 - y0) * 0.4 && pos.getY(i) < y0 + (y1 - y0) * 0.7) xm = Math.max(xm, Math.min(Math.abs(pos.getX(i)), 0.2));
+    const tmp = new THREE.Color();
+    for (const i of ids) {
+      const t = (pos.getY(i) - y0) / (y1 - y0 || 1);
+      const ax = Math.abs(pos.getX(i)) / (xm || 1);
+      let k = 0;
+      if (pattern === 'bande') k = t > 0.5 && t < 0.66 ? 1 : 0;
+      else if (pattern === 'rayures') k = Math.floor(t * 10) % 2;
+      else if (pattern === 'epaules') k = t > 0.74 || ax > 1.05 ? 1 : 0;
+      else if (pattern === 'cotes') k = ax > 0.62 ? 1 : 0;
+      else if (pattern === 'degrade') k = Math.min(1, Math.max(0, (t - 0.15) / 0.75));
+      tmp.copy(c1).lerp(c2, k);
+      col.setXYZ(i, tmp.r, tmp.g, tmp.b);
     }
     col.needsUpdate = true;
+  }
+
+  /** Couleur du cuissard (sommets peints en noir de cuissard). */
+  setBib(hex: string): number {
+    const g = this.mesh.geometry;
+    const src = g.userData.srgb as Uint8Array;
+    const c = new THREE.Color(hex);
+    const col = g.attributes.color as THREE.BufferAttribute;
+    let n = 0;
+    for (let i = 0; i < col.count; i++) {
+      if (src[i * 3] === 12 && src[i * 3 + 1] === 12 && src[i * 3 + 2] === 15) {
+        col.setXYZ(i, c.r, c.g, c.b);
+        n++;
+      }
+    }
+    col.needsUpdate = true;
+    return n;
   }
 
   /**
@@ -275,6 +320,13 @@ export class Avatar {
     const sw = g.attributes.skinWeight as THREE.BufferAttribute;
     const idx = g.index!;
     const isHair = (i: number) => src[i * 3] === 43 && src[i * 3 + 1] === 30 && src[i * 3 + 2] === 20;
+    // Cuir chevelu de la couleur des cheveux (un peu plus sombre).
+    {
+      const col = g.attributes.color as THREE.BufferAttribute;
+      const hc = new THREE.Color(hex).multiplyScalar(0.8);
+      for (let i = 0; i < col.count; i++) if (isHair(i)) col.setXYZ(i, hc.r, hc.g, hc.b);
+      col.needsUpdate = true;
+    }
     const key = (i: number) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
     // Lisière : sommets de cheveux qui touchent un triangle de peau.
     const skinPts = new Set<string>();

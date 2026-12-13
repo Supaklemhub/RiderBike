@@ -33,7 +33,7 @@ export interface SeanceCtx {
   /** Change de parcours (décor du monde 3D). */
   chooseCourse: (id: string) => void;
   /** Va à une autre page (Parcours, Réglages…). */
-  go: (tab: 'parcours' | 'seance' | 'reglages' | 'capteurs') => void;
+  go: (tab: 'parcours' | 'seance' | 'reglages' | 'capteurs' | 'cycliste') => void;
 }
 
 // ------------------------------------------------------------------ état de l'écran
@@ -530,19 +530,8 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       'div',
       { class: 'card' },
       h('h3', {}, 'Cycliste (monde 3D)'),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', {}, 'Casque'),
-        h(
-          'select',
-          { class: 'text', onchange: (e: Event) => updateProfile({ helmet: (e.target as HTMLSelectElement).value as 'route' | 'aero' | 'aucun' }) },
-          ...([['route', 'Route (aéré)'], ['aero', 'Aéro (profilé)'], ['aucun', 'Sans casque']] as const).map(([v, t]) => h('option', { value: v, selected: profile.helmet === v }, t)),
-        ),
-      ),
-      h('label', { class: 'field' }, h('span', {}, 'Couleur du casque'), h('input', { type: 'color', value: profile.helmetColor, onchange: (e: Event) => updateProfile({ helmetColor: (e.target as HTMLInputElement).value }) })),
-      h('label', { class: 'field' }, h('span', {}, 'Couleur du maillot'), h('input', { type: 'color', value: profile.jerseyColor, onchange: (e: Event) => updateProfile({ jerseyColor: (e.target as HTMLInputElement).value }) })),
-      h('p', { class: 'hint' }, 'Pris en compte à la prochaine ouverture du monde 3D.'),
+      h('p', { class: 'hint' }, 'Maillot, casque, peau, cheveux et vélo se choisissent dans la page Mon cycliste.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => ctx.go('cycliste') }, 'Ouvrir Mon cycliste ›')),
     ),
     h(
       'div',

@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.5.5 — 2026-12-13
+
+- Nouvelle page « Mon cycliste » (onglet entre Entraînement et ⚙ Réglages) : aperçu 3D du cycliste qui pédale sur un plateau tournant (glisser pour le faire tourner) et catalogues :
+  - maillot : 6 motifs (uni, bande, rayures, épaules, côtés, dégradé), couleur principale et couleur du motif ;
+  - cuissard (noir, marine, anthracite, blanc) ;
+  - casque (route, aéro, sans) et sa couleur, lunettes ou non ;
+  - teint de peau (6) et cheveux (6 couleurs) ;
+  - vélo : 8 coloris de cadre.
+- Les choix s'appliquent au monde 3D dès la prochaine sortie. Les anciens réglages du cycliste dans Réglages renvoient vers cette page.
+
 ## 0.5.4 — 2026-12-13
 
 - Entraînement : d'abord les séances prévues par Cycling Coach (chargées toutes seules), puis une bibliothèque de 19 séances classiques rangées par type (récupération, endurance, tempo / sweet spot, seuil, VO2max, anaérobie / sprint, tests rampe et 20 min), chacune avec son profil, sa durée et sa charge ; l'import de fichier passe en dernier.

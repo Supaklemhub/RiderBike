@@ -13,10 +13,21 @@ export interface Profile {
   helmet: 'route' | 'aero' | 'aucun';
   helmetColor: string;
   jerseyColor: string;
+  /** Page « Mon cycliste » (0.5.5) : motif et 2e couleur du maillot, cuissard, peau, cheveux, lunettes, vélo. */
+  jerseyPattern: JerseyPattern;
+  jerseyColor2: string;
+  bibColor: string;
+  skin: string;
+  hair: string;
+  glasses: boolean;
+  frameColor: string;
+  frameAccent: string;
 }
 
+export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 'degrade';
+
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3' };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, frameColor: '#1a1c21', frameAccent: '#d33a26' };
 
 export function loadProfile(): Profile {
   try {

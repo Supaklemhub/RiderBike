@@ -1,0 +1,223 @@
+// RiderBike — page « Mon cycliste » : aperçu 3D qui tourne, catalogues (maillot et motif,
+// cuissard, casque, lunettes, peau, cheveux, vélo). Idées de présentation tirées des captures
+// montrées par l'utilisateur ; rien n'est repris d'une autre appli.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { profile, updateProfile, type JerseyPattern, type Profile } from '../app/profile';
+import { Rider } from '../scene/rider';
+import { h } from './dom';
+
+// ------------------------------------------------------------------ aperçu 3D
+
+let renderer: THREE.WebGLRenderer | null = null;
+let scene: THREE.Scene | null = null;
+let camera: THREE.PerspectiveCamera | null = null;
+let rider: Rider | null = null;
+let turntable = new THREE.Group();
+let raf = 0;
+let yaw = 0.9;
+let dragging = false;
+
+function setupPreview(canvas: HTMLCanvasElement): void {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.6;
+  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  camera.position.set(0, 1.0, 4.4);
+  camera.lookAt(0, 0.75, 0);
+  const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+  sun.position.set(2, 4, 3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -1.5;
+  sun.shadow.camera.right = sun.shadow.camera.top = 1.5;
+  scene.add(sun, new THREE.HemisphereLight(0xd6e6ff, 0x3a3026, 0.9));
+  // Socle rond.
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.3, 64), new THREE.MeshStandardMaterial({ color: 0x24232a, roughness: 0.9 }));
+  disc.rotation.x = -Math.PI / 2;
+  disc.receiveShadow = true;
+  scene.add(disc, turntable);
+  // Faire tourner au doigt.
+  let lastX = 0;
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (dragging) { yaw += (e.clientX - lastX) * 0.01; lastX = e.clientX; } });
+  const up = () => { dragging = false; };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+}
+
+/** Reconstruit le cycliste avec l'apparence du profil. */
+function rebuild(): void {
+  if (!scene) return;
+  if (rider) {
+    turntable.remove(rider.group);
+    rider.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  }
+  rider = new Rider(undefined, undefined, true);
+  // Centré sur le socle (milieu du vélo au centre du plateau tournant).
+  const box = new THREE.Box3().setFromObject(rider.group);
+  const c = box.getCenter(new THREE.Vector3());
+  rider.group.position.set(-c.x, 0, -c.z);
+  rider.group.traverse((o) => { o.castShadow = true; });
+  turntable.add(rider.group);
+}
+
+function loop(canvas: HTMLCanvasElement): void {
+  let last = performance.now();
+  const frame = (now: number) => {
+    if (!canvas.isConnected || !renderer || !scene || !camera) {
+      stopPreview();
+      return;
+    }
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const w = canvas.clientWidth;
+    const hgt = canvas.clientHeight;
+    if (w && hgt && (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(hgt * renderer.getPixelRatio()))) {
+      renderer.setSize(w, hgt, false);
+      camera.aspect = w / hgt;
+      camera.updateProjectionMatrix();
+    }
+    if (!dragging) yaw += dt * 0.35;
+    turntable.rotation.y = yaw;
+    rider?.update(dt, 70, 0);
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+function stopPreview(): void {
+  cancelAnimationFrame(raf);
+  renderer?.dispose();
+  renderer = null;
+  scene = null;
+  camera = null;
+  rider = null;
+  turntable = new THREE.Group();
+}
+
+// ------------------------------------------------------------------ catalogues
+
+const JERSEYS = ['#1d4fa3', '#0f2a52', '#b3121b', '#e84a2a', '#ffa477', '#f3d37a', '#1f8a4c', '#9fdcb0', '#6a3fb5', '#f2a3b3', '#f2f2f2', '#16171b'];
+const ACCENTS = ['#f2f2f2', '#16171b', '#f3d37a', '#ffa477', '#b3121b', '#1d4fa3', '#9fdcb0', '#f2a3b3'];
+const BIBS: [string, string][] = [['#141518', 'Noir'], ['#16223d', 'Marine'], ['#3a3d44', 'Anthracite'], ['#f2f2f2', 'Blanc']];
+const SKINS = ['#f1c7a8', '#e0ac88', '#c68e68', '#a8704c', '#8f5b3f', '#5e3a26'];
+const HAIRS: [string, string][] = [['#1c1612', 'Noir'], ['#4a3424', 'Châtain'], ['#7a5232', 'Châtain clair'], ['#c9a46a', 'Blond'], ['#8a3b1e', 'Roux'], ['#b8b4ae', 'Gris']];
+const HELMETS = ['#f2f2f2', '#16171b', '#b3121b', '#1d4fa3', '#f3d37a', '#ffa477', '#9fdcb0'];
+const FRAMES: [string, string, string][] = [
+  ['#1a1c21', '#d33a26', 'Carbone rouge'],
+  ['#e8e8e8', '#16171b', 'Blanc'],
+  ['#b3121b', '#f2f2f2', 'Rouge course'],
+  ['#14325c', '#f3d37a', 'Bleu nuit'],
+  ['#2f5d3a', '#e8c98a', 'Vert anglais'],
+  ['#ffa477', '#16171b', 'Pêche'],
+  ['#9aa3ab', '#1d4fa3', 'Alu brossé'],
+  ['#16171b', '#9fdcb0', 'Noir menthe'],
+];
+const PATTERNS: [JerseyPattern, string][] = [['uni', 'Uni'], ['bande', 'Bande'], ['rayures', 'Rayures'], ['epaules', 'Épaules'], ['cotes', 'Côtés'], ['degrade', 'Dégradé']];
+
+/** Petit dessin d'un maillot vu de face avec son motif. */
+function patternIcon(p: JerseyPattern, c1: string, c2: string): HTMLCanvasElement {
+  const cv = h('canvas', { width: 96, height: 96, class: 'pat-icon' }) as HTMLCanvasElement;
+  const g = cv.getContext('2d')!;
+  g.beginPath();
+  // Silhouette : épaules, manches courtes, buste.
+  g.moveTo(30, 14); g.lineTo(66, 14); g.lineTo(90, 32); g.lineTo(80, 46); g.lineTo(70, 40); g.lineTo(70, 88); g.lineTo(26, 88); g.lineTo(26, 40); g.lineTo(16, 46); g.lineTo(6, 32); g.closePath();
+  g.save();
+  g.clip();
+  for (let y = 14; y < 88; y++) {
+    const t = 1 - (y - 14) / 74;
+    for (const [x0, x1, side] of [[0, 32, true], [32, 64, false], [64, 96, true]] as const) {
+      let k = 0;
+      if (p === 'bande') k = t > 0.5 && t < 0.66 ? 1 : 0;
+      else if (p === 'rayures') k = Math.floor(t * 10) % 2;
+      else if (p === 'epaules') k = t > 0.74 || (side && y < 46) ? 1 : 0;
+      else if (p === 'cotes') k = side ? 1 : 0;
+      else if (p === 'degrade') k = Math.min(1, Math.max(0, (t - 0.15) / 0.75));
+      g.fillStyle = mix(c1, c2, k);
+      g.fillRect(x0, y, x1 - x0, 1);
+    }
+  }
+  g.restore();
+  return cv;
+}
+
+function mix(a: string, b: string, k: number): string {
+  return `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+}
+
+function swatches(values: string[], current: string, set: (v: string) => void): HTMLElement {
+  return h('div', { class: 'swatches' }, ...values.map((v) => h('button', { class: `swatch-btn ${v.toLowerCase() === current.toLowerCase() ? 'on' : ''}`, style: `background:${v}`, 'aria-label': v, onclick: () => set(v) })));
+}
+
+function section(title: string, ...body: (HTMLElement | null)[]): HTMLElement {
+  return h('div', { class: 'card cy-sec' }, h('h3', {}, title), ...body);
+}
+
+export interface CyclisteCtx {
+  render: (now?: boolean) => void;
+}
+
+export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
+  const set = (c: Partial<Profile>) => {
+    updateProfile(c);
+    rebuild();
+    ctx.render(true);
+  };
+  // Aperçu : un seul rendu WebGL, gardé d'un affichage à l'autre de la page.
+  let canvas = renderer?.domElement as HTMLCanvasElement | undefined;
+  if (!canvas || !renderer) {
+    canvas = h('canvas', { class: 'cy-canvas' }) as HTMLCanvasElement;
+    setupPreview(canvas);
+    rebuild();
+    loop(canvas);
+  }
+  const p = profile;
+  return h(
+    'div',
+    { class: 'cycliste' },
+    h('div', { class: 'cy-stage card' }, canvas, h('div', { class: 'hint cy-tip' }, 'Glissez pour tourner. Vos choix s’appliquent au monde 3D.')),
+    h(
+      'div',
+      { class: 'cy-cat' },
+      section(
+        'Maillot',
+        h('div', { class: 'patterns' }, ...PATTERNS.map(([id, label]) => h('button', { class: `pat ${p.jerseyPattern === id ? 'on' : ''}`, onclick: () => set({ jerseyPattern: id }) }, patternIcon(id, p.jerseyColor, p.jerseyColor2), h('span', {}, label)))),
+        h('div', { class: 'cy-lbl' }, 'Couleur principale'),
+        swatches(JERSEYS, p.jerseyColor, (v) => set({ jerseyColor: v })),
+        p.jerseyPattern !== 'uni' ? h('div', { class: 'cy-lbl' }, 'Couleur du motif') : null,
+        p.jerseyPattern !== 'uni' ? swatches(ACCENTS, p.jerseyColor2, (v) => set({ jerseyColor2: v })) : null,
+      ),
+      section(
+        'Cuissard',
+        h('div', { class: 'row' }, ...BIBS.map(([v, l]) => h('button', { class: `chip ${p.bibColor === v ? 'on' : ''}`, onclick: () => set({ bibColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))),
+      ),
+      section(
+        'Casque et lunettes',
+        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => h('button', { class: `chip ${p.helmet === v ? 'on' : ''}`, onclick: () => set({ helmet: v }) }, l))),
+        p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
+        h('div', { class: 'row' }, h('button', { class: `chip ${p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: true }) }, 'Lunettes'), h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes')),
+      ),
+      section(
+        'Peau et cheveux',
+        h('div', { class: 'cy-lbl' }, 'Teint'),
+        swatches(SKINS, p.skin, (v) => set({ skin: v })),
+        h('div', { class: 'cy-lbl' }, 'Cheveux'),
+        h('div', { class: 'row' }, ...HAIRS.map(([v, l]) => h('button', { class: `chip ${p.hair === v ? 'on' : ''}`, onclick: () => set({ hair: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))),
+      ),
+      section(
+        'Vélo',
+        h('div', { class: 'frames' }, ...FRAMES.map(([f, a, l]) => h('button', { class: `frame-btn ${p.frameColor === f && p.frameAccent === a ? 'on' : ''}`, onclick: () => set({ frameColor: f, frameAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${f} 0 62%, ${a} 62% 100%)` }), h('span', {}, l)))),
+      ),
+    ),
+  );
+}

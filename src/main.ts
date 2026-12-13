@@ -15,6 +15,7 @@ import { recordVisit, requestPersist } from './platform/storage';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { draftGradeRelief, simulator } from './sim/simulator';
 import { ride } from './app/ride';
+import { cyclisteView } from './ui/cycliste';
 import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
@@ -89,7 +90,7 @@ async function togglePause(): Promise<void> {
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'accueil' | 'parcours' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
+type Tab = 'accueil' | 'parcours' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
 let tab: Tab = (location.hash.replace('#', '') as Tab) || 'accueil';
 // Le monde 3D ne s'ouvre pas directement au lancement : on passe par l'accueil.
 if (tab === 'scene') tab = 'accueil';
@@ -127,6 +128,7 @@ const TABS: [Tab, string][] = [
   ['accueil', 'Accueil'],
   ['parcours', 'Parcours'],
   ['seance', 'Entraînement'],
+  ['cycliste', 'Mon cycliste'],
   ['capteurs', '⚙ Réglages'],
 ];
 // Sous-pages de ⚙ Réglages.
@@ -451,6 +453,7 @@ function render(now = false): void {
   const view =
     tab === 'accueil' ? accueilView(accueilCtx)
     : tab === 'parcours' ? parcoursView(seanceCtx)
+    : tab === 'cycliste' ? cyclisteView({ render })
     : tab === 'outils' ? tools()
     : tab === 'seance' ? seanceView(seanceCtx)
     : tab === 'tableau' ? dashboard()

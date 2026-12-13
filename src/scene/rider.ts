@@ -135,6 +135,17 @@ export interface RiderLook {
   jersey: string;
   helmet: 'route' | 'aero' | 'aucun';
   helmetColor: string;
+  jerseyPattern?: string;
+  jersey2?: string;
+  bib?: string;
+  skin?: string;
+  hair?: string;
+  glasses?: boolean;
+}
+
+/** Apparence choisie dans « Mon cycliste ». */
+export function profileLook(): RiderLook {
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses };
 }
 
 export class Rider {
@@ -166,7 +177,12 @@ export class Rider {
   private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
 
-  constructor(colors: RiderColors = DEFAULT_COLORS, private look?: RiderLook) {
+  /**
+   * colors : couleurs du corps simplifié et du vélo ; look : apparence d'un autre cycliste (sinon
+   * celle du profil) ; own : géométrie copiée (aperçu de « Mon cycliste », sans toucher au partagé).
+   */
+  constructor(colors?: RiderColors, private look?: RiderLook, private own = false) {
+    colors ??= { ...DEFAULT_COLORS, frame: new THREE.Color(profile.frameColor).getHex(), frameAccent: new THREE.Color(profile.frameAccent).getHex() };
     const C = (hex: number) => new THREE.Color(hex);
     const jersey = C(colors.jersey);
     const accent = C(colors.jerseyAccent);
@@ -394,7 +410,7 @@ export class Rider {
     loadAvatarData()
       .then((data) => {
         // Autre cycliste : couleurs propres, donc géométrie copiée (le maillot est peint dans les sommets).
-        if (this.look) {
+        if (this.look || this.own) {
           const geometry = data.geometry.clone();
           geometry.userData = { ...data.geometry.userData };
           data = { header: data.header, geometry };
@@ -413,21 +429,22 @@ export class Rider {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 });
     const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
-    const look = this.look ?? { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor };
-    av.setJersey(look.jersey);
+    const look = this.look ?? profileLook();
+    av.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
+    if (look.bib) av.setBib(look.bib);
     if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
       av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm));
     }
     void helmetGeo;
     void hs;
-    av.setSkin('#8f5b3f');
-    av.hair();
+    av.setSkin(look.skin ?? '#8f5b3f');
+    av.hair(look.hair);
     // Yeux, puis lunettes enveloppantes ajustées au visage.
     av.headGroup.add(av.eyeballs());
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
     const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
-    av.headGroup.add(av.glasses(lensMat));
+    if (look.glasses !== false) av.headGroup.add(av.glasses(lensMat));
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;
