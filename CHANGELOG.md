@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.18 — 2026-12-13
+
+- Survol des parcours (page Parcours › « Survoler le parcours ») : une caméra en hauteur suit le tracé du départ à l'arrivée (un tour en 3 min environ), sans rouler ni rien enregistrer. Lecture/pause, vitesse ×0,5 à ×4, curseur pour aller n'importe où, distance, altitude, pente et sommet suivant affichés, profil et carte qui suivent. Un doigt tourne autour, deux doigts zooment.
+- À tout moment : « Rouler depuis le départ » ou « Rouler depuis ici » (la sortie libre commence au point survolé).
+
 ## 0.6.17 — 2026-12-13
 
 - Mes sorties : totaux de la semaine et du mois (temps, km, TSS, dénivelé, kJ), avec la semaine et le mois précédents en rappel.

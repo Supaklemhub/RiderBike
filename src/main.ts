@@ -22,7 +22,7 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { closeWorld, nextWorldView, openWorld, worldOpen, type WorldCtx } from './ui/world-view';
+import { closeWorld, nextWorldView, openWorld, requestFlyover, worldOpen, type WorldCtx } from './ui/world-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
@@ -546,7 +546,7 @@ function render(now = false): void {
   } else content.replaceChildren(view);
 }
 
-const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), chooseCourse: (id) => { void selectCourse(id); }, go: (t) => setTab(t) };
+const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), flyover: () => { requestFlyover(); setTab('scene'); }, chooseCourse: (id) => { void selectCourse(id); }, go: (t) => setTab(t) };
 const accueilCtx: AccueilCtx = {
   render,
   startWorkout: (w, inWorld) => {

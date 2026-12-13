@@ -614,3 +614,22 @@ body { background: transparent; }
 .hist-total b { font-size: 1.15em; }
 .ftp-offer { border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px; margin: 12px 0; text-align: left; }
 .ftp-offer .ftp-big { font-size: 1.6em; font-weight: 800; color: var(--accent); }
+
+/* 0.6.18 : survol du parcours */
+.w-fly { pointer-events: auto; position: absolute; top: calc(12px + var(--sat, 0px)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-radius: 18px; background: rgba(14,16,20,.6); border: 1px solid rgba(255,164,119,.45); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); width: min(720px, 92vw); z-index: 5; }
+.w-fly .wd-tag { background: var(--accent); color: var(--ink); }
+.fly-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fly-info { font-size: 13px; opacity: .85; font-variant-numeric: tabular-nums; }
+.fly-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fly-row .wd-range { accent-color: var(--accent); }
+.fly-speeds .chip { padding: 4px 10px; }
+.w-hud.flying .w-stats, .w-hud.flying .w-gear, .w-hud.flying .w-go, .w-hud.flying .w-work, .w-hud.flying .w-time, .w-hud.flying .w-totop, .w-hud.flying .w-wind, .w-hud.flying .w-pinfo, .w-hud.flying .w-demo { display: none !important; }
+.w-hud.flying .w-bottom { left: 16px; }
+@media (max-width: 760px) { .w-fly { top: calc(54px + var(--sat, 0px)); padding: 8px 10px; } .fly-speeds .chip { padding: 3px 8px; } }
+@media (max-height: 520px) {
+  .w-fly { top: calc(8px + var(--sat, 0px)); width: min(620px, 68vw); padding: 6px 10px; gap: 4px; border-radius: 14px; }
+  .w-fly .chip.big { padding: 5px 11px; font-size: 13px; }
+  .fly-head b { font-size: 13px; }
+  .fly-info { font-size: 12px; }
+  .fly-speeds .chip { padding: 2px 8px; font-size: 12px; }
+}

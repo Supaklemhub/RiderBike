@@ -2969,7 +2969,7 @@ export class World {
     const d = this.shown;
     const prev = this.photoPrev;
     this.photoPrev = d;
-    if (!Number.isFinite(prev) || !this.onPhoto) return;
+    if (!Number.isFinite(prev) || !this.onPhoto || this.fly) return;
     const L = this.course.length;
     const moved = (((d - prev) % L) + L) % L;
     if (moved <= 0 || moved > 50) return;
@@ -3267,6 +3267,97 @@ export class World {
   private wind = { value: 0 };
   /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute, 4 cockpit (yeux du cycliste). */
   view = 0;
+  /** Survol du parcours (caméra drone, sans cycliste) : position, vitesse (m/s), pause. */
+  fly: { d: number; speed: number; paused: boolean } | null = null;
+  private flyPos = new THREE.Vector3();
+  private flyLook = new THREE.Vector3();
+  private flyInit = false;
+
+  /** Fin du survol : le cycliste revient, caméra de poursuite. */
+  endFly(): void {
+    this.fly = null;
+    this.rider.group.visible = true;
+    this.camInit = false;
+    this.shown = NaN;
+    this.resetOrbit();
+  }
+
+  /** Caméra du survol : en hauteur derrière le point survolé, regard vers l'avant du tracé. */
+  private placeFly(dt: number): void {
+    const f = this.fly!;
+    const c = this.course;
+    const L = c.length;
+    const closed = Math.hypot(c.x[0] - c.x[c.n - 1], c.z[0] - c.z[c.n - 1]) < 4 * c.ds;
+    if (!f.paused && dt > 0) {
+      f.d += f.speed * dt;
+      if (closed) f.d = ((f.d % L) + L) % L;
+      else if (f.d >= L - 1) {
+        f.d = L - 1;
+        f.paused = true;
+      }
+    }
+    f.d = Math.max(0, Math.min(L - 0.01, f.d));
+    this.shown = f.d;
+    const p = c.at(f.d, this.pt);
+    const r = this.rider.group;
+    r.visible = false;
+    r.position.set(p.x, p.y, p.z);
+    this.contact.visible = false;
+    this.colRider.value.copy(r.position);
+    // Direction moyenne du tracé sur ±80 m (la caméra ne suit pas chaque lacet).
+    const a = c.at(closed ? f.d - 80 : Math.max(0, f.d - 80));
+    const b = c.at(closed ? f.d + 80 : Math.min(L - 0.01, f.d + 80));
+    let hx = b.x - a.x;
+    let hz = b.z - a.z;
+    const hl = Math.hypot(hx, hz);
+    if (hl < 1) {
+      hx = p.dx;
+      hz = p.dz;
+    } else {
+      hx /= hl;
+      hz /= hl;
+    }
+    const dist = 85 * this.zoom;
+    const yaw = this.orbitYaw;
+    const ox = -(hx * Math.cos(yaw) - hz * Math.sin(yaw)) * dist;
+    const oz = -(hz * Math.cos(yaw) + hx * Math.sin(yaw)) * dist;
+    const height = (44 + this.orbitPitch * 40) * this.zoom;
+    const want = new THREE.Vector3(p.x + ox, 0, p.z + oz);
+    want.y = Math.max(p.y + height, this.heightAt(want.x, want.z) + 14);
+    // Ni derrière une crête.
+    for (const t of [0.25, 0.5, 0.75]) {
+      const g = this.heightAt(want.x + (p.x - want.x) * t, want.z + (p.z - want.z) * t) + 6;
+      const py = want.y + (p.y - want.y) * t;
+      if (py < g) want.y += (g - py) / (1 - t);
+    }
+    const ahead = c.at(closed ? f.d + 45 : Math.min(L - 0.01, f.d + 45));
+    const look = new THREE.Vector3(ahead.x, ahead.y, ahead.z);
+    if (!this.flyInit || dt === 0) {
+      this.flyPos.copy(want);
+      this.flyLook.copy(look);
+      this.flyInit = true;
+    } else {
+      // Grands sauts (curseur) : on suit tout de suite.
+      const jump = this.flyPos.distanceTo(want) > 400;
+      const k = jump ? 1 : 1 - Math.exp(-dt * 1.6);
+      this.flyPos.lerp(want, k);
+      this.flyLook.lerp(look, jump ? 1 : 1 - Math.exp(-dt * 2.5));
+    }
+    this.camera.position.copy(this.flyPos);
+    this.camera.lookAt(this.flyLook);
+    if (Math.abs(this.camera.fov - 60) > 0.01 || this.camera.near !== 0.4) {
+      this.camera.fov = 60;
+      this.camera.near = 0.4;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.getWorldDirection(this.shadowAhead);
+    this.shadowAhead.y = 0;
+    if (this.shadowAhead.lengthSq() > 1e-4) this.shadowAhead.normalize().multiplyScalar(this.shadowSpan * 0.55);
+    const sx = Math.round((p.x + this.shadowAhead.x) / 4) * 4;
+    const sz = Math.round((p.z + this.shadowAhead.z) / 4) * 4;
+    this.sun.target.position.set(sx, p.y, sz);
+    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+  }
 
   /** Écran du compteur GPS sur le cintre (une mise à jour par seconde suffit). */
   setComputer(lines: string[]): void {
@@ -3312,6 +3403,11 @@ export class World {
   private shown = NaN;
 
   private place(dt: number): void {
+    if (this.fly) {
+      this.placeFly(dt);
+      return;
+    }
+    this.flyInit = false;
     const st = this.state();
     const c = this.course;
     if (Number.isNaN(this.shown) || dt === 0) this.shown = st.distance;

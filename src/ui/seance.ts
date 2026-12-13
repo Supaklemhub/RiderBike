@@ -39,6 +39,8 @@ export interface SeanceCtx {
   openWorld: () => void;
   /** Change de parcours (décor du monde 3D). */
   chooseCourse: (id: string) => void;
+  /** Survol du parcours choisi (monde 3D, sans rouler). */
+  flyover: () => void;
   /** Va à une autre page (Parcours, Réglages…). */
   go: (tab: 'parcours' | 'seance' | 'reglages' | 'capteurs' | 'cycliste') => void;
 }
@@ -575,6 +577,7 @@ export function parcoursView(ctx: SeanceCtx): HTMLElement {
         'div',
         { class: 'row' },
         h('button', { class: 'btn big', onclick: () => startRide(ctx, null, true) }, `▶ Rouler sur ce parcours`),
+        h('button', { class: 'btn ghost', onclick: () => ctx.flyover() }, 'Survoler le parcours'),
         h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Écran simple (sans 3D)'),
       ),
     ),

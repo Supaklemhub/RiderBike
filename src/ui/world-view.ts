@@ -44,6 +44,15 @@ let world: World | null = null;
 let root: HTMLElement | null = null;
 let timer = 0;
 let showStats = false;
+/** Survol demandé (page Parcours) : appliqué à la prochaine ouverture du monde. */
+let flyWanted = false;
+export function requestFlyover(): void {
+  flyWanted = true;
+}
+/** Distance montrée : point survolé, sinon position du cycliste. */
+function at(): number {
+  return world?.fly ? world.fly.d : motion.distance;
+}
 
 /** Vue suivante (bouton « Caméra » de la télécommande). */
 export function nextWorldView(): void {
@@ -79,13 +88,13 @@ function drawProfile(cv: HTMLCanvasElement): void {
     for (let k = 0; k < step; k++) gr += c.grade[(i + k) % c.n];
     g.fillStyle = gradeColor(gr / step);
     // Partie déjà roulée plus terne.
-    g.globalAlpha = (px / W) * c.length < motion.distance ? 0.45 : 0.92;
+    g.globalAlpha = !world?.fly && (px / W) * c.length < motion.distance ? 0.45 : 0.92;
     const y = yOf(c.y[i]);
     g.fillRect(px, y, 1.2, H - y);
   }
   g.globalAlpha = 1;
-  const x = (motion.distance / c.length) * W;
-  const y = yOf(c.at(motion.distance).y);
+  const x = (at() / c.length) * W;
+  const y = yOf(c.at(at()).y);
   g.fillStyle = '#fff';
   g.fillRect(x - 1, 0, 2, H);
   g.beginPath();
@@ -129,7 +138,7 @@ function drawMap(cv: HTMLCanvasElement): void {
     g.lineTo(ox + c.x[j] * sc, oz + c.z[j] * sc);
     g.stroke();
   }
-  const p = c.at(motion.distance);
+  const p = c.at(at());
   const x = ox + p.x * sc;
   const z = oz + p.z * sc;
   const a = Math.atan2(p.dz, p.dx);
@@ -152,6 +161,8 @@ function drawMap(cv: HTMLCanvasElement): void {
 export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<void> {
   closeWorld();
   const token = ++opening;
+  const flying = flyWanted;
+  flyWanted = false;
   try {
     await useCourse(savedCourseId());
   } catch (e) {
@@ -344,6 +355,66 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     if (!demoDrag) demoSlider.value = String(Math.round((motion.distance / L) * 1000));
     demoKm.textContent = `${fmt(motion.distance / 1000, 2)} / ${fmt(L / 1000, 1)} km`;
   }
+  // Survol : lecture, vitesse, curseur, puis rouler depuis le départ ou depuis le point survolé.
+  const flySlider = h('input', { type: 'range', min: 0, max: 1000, step: 1, value: 0, class: 'wd-range' }) as HTMLInputElement;
+  let flyDrag = false;
+  flySlider.addEventListener('pointerdown', (e) => { e.stopPropagation(); flyDrag = true; });
+  flySlider.addEventListener('pointerup', () => { flyDrag = false; });
+  flySlider.addEventListener('input', () => {
+    if (world?.fly) world.fly.d = (Number(flySlider.value) / 1000) * course().length;
+  });
+  const flyPlay = h('button', { class: 'chip big' });
+  flyPlay.addEventListener('click', () => {
+    const f = world?.fly;
+    if (!f) return;
+    if (f.paused && f.d >= course().length - 2) f.d = 0;
+    f.paused = !f.paused;
+    refresh();
+  });
+  let flyBase = 60;
+  const FLY_SPEEDS = [0.5, 1, 2, 4];
+  let flyMul = 1;
+  const flySpeeds = h('div', { class: 'row fly-speeds' });
+  const paintSpeeds = () =>
+    flySpeeds.replaceChildren(...FLY_SPEEDS.map((m) => h('button', { class: `chip ${m === flyMul ? 'on' : ''}`, onclick: () => { flyMul = m; if (world?.fly) world.fly.speed = flyBase * m; paintSpeeds(); } }, `×${String(m).replace('.', ',')}`)));
+  paintSpeeds();
+  const flyInfo = h('div', { class: 'fly-info' });
+  const flyRideHere = h('button', { class: 'chip big' }, 'Rouler depuis ici');
+  flyRideHere.addEventListener('click', () => {
+    const d = world?.fly?.d ?? 0;
+    world?.endFly();
+    ctx.startFree();
+    motion.distance = d;
+    refresh();
+  });
+  const flyRide = h('button', { class: 'chip big w-go-fly' }, '▶ Rouler depuis le départ');
+  flyRide.addEventListener('click', () => {
+    world?.endFly();
+    ctx.startFree();
+    refresh();
+  });
+  const flyClose = h('button', { class: 'chip big' }, 'Fermer');
+  flyClose.addEventListener('click', () => ctx.back());
+  const flyBar = h(
+    'div',
+    { class: 'w-fly' },
+    h('div', { class: 'fly-head' }, h('span', { class: 'wd-tag' }, 'SURVOL'), h('b', {}, course().name), flyInfo),
+    h('div', { class: 'fly-row' }, flyPlay, flySlider, flySpeeds),
+    h('div', { class: 'fly-row' }, flyRide, flyRideHere, flyClose),
+  );
+  flyBar.addEventListener('click', (e) => e.stopPropagation());
+  flyBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+  function refreshFly(): void {
+    const f = world?.fly;
+    flyBar.style.display = f ? '' : 'none';
+    if (!f) return;
+    const c = course();
+    const p = c.at(f.d);
+    if (!flyDrag) flySlider.value = String(Math.round((f.d / c.length) * 1000));
+    flyPlay.textContent = f.paused ? '▶' : '❚❚';
+    const ca = world?.climbAt(f.d);
+    flyInfo.textContent = `${fmt(f.d / 1000, 1)} / ${fmt(c.length / 1000, 1)} km · ${Math.round(c.alt(f.d))} m · ${p.grade >= 0 ? '' : '−'}${fmt(Math.abs(p.grade), 1)} %${ca ? ` · sommet à ${fmt(ca.toTop / 1000, 1)} km` : ''}`;
+  }
   const menuBtn = h('button', { class: 'w-menu-btn', 'aria-label': 'Menu' }, ico('menu', 18), h('span', {}, 'Menu'));
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -368,6 +439,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     statsBox,
     h('div', { class: 'w-top' }, el.time, menuBtn),
     demoBar,
+    flyBar,
     el.work,
     el.gearBox,
     el.shift,
@@ -393,6 +465,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let lastStale: boolean | null = null;
   function refresh(): void {
     refreshDemo();
+    refreshFly();
+    hud.classList.toggle('flying', !!world?.fly);
     // Vue cockpit : profil masqué et chiffres réduits (sinon ils cachent le guidon et le compteur).
     hud.classList.toggle('cockpit', world?.view === 4);
     const stale = live.stale;
@@ -430,8 +504,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.toTop.style.display = ca ? '' : 'none';
       world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
-    el.grade.textContent = `${motion.grade >= 0 ? '' : '−'}${fmt(Math.abs(motion.grade), 1)} %`;
-    el.grade.style.color = gradeColor(motion.grade);
+    const gr = world?.fly ? course().at(world.fly.d).grade : motion.grade;
+    el.grade.textContent = `${gr >= 0 ? '' : '−'}${fmt(Math.abs(gr), 1)} %`;
+    el.grade.style.color = gradeColor(gr);
     const erg = session.mode === 'erg';
     el.gearLadder.style.display = erg ? 'none' : '';
     el.gearNum.textContent = erg ? `${session.intensity} %` : `${session.gear}`;
@@ -589,7 +664,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     void el.meteo.offsetWidth;
     el.meteo.className = 'w-meteo show';
   };
-  wd.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+  if (flying) {
+    // Un tour en 3 min environ (×1), entre 25 et 200 m/s.
+    flyBase = Math.max(25, Math.min(200, course().length / 180));
+    wd.fly = { d: 0, speed: flyBase * flyMul, paused: false };
+    log(`Survol : ${course().name}`);
+  }
+  wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {
