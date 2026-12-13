@@ -187,8 +187,26 @@ function groundTexture(): THREE.CanvasTexture {
  * Sol : la texture est lue à deux échelles (6 m et ≈ 44 m) et modulée par une troisième
  * (≈ 300 m) : plus de motif répété visible, ni de près ni de loin.
  */
-function detailGround(mat: THREE.Material): void {
+/**
+ * Carte de couleurs du sol (lue par pixel d'après la position) : remplace la couleur des sommets
+ * là où l'attribut aBlend vaut 1 (terrain, accotements au-delà de 15 m). Avant 0.6.9 la couleur
+ * venait des sommets de la grille (≈ 18 m) : champs en marches d'escalier, « carrés » de teinte
+ * et raccord visible avec les accotements.
+ */
+type ColourMap = { value: THREE.Texture | null; box: THREE.Vector4 };
+
+function detailGround(mat: THREE.Material, cm?: ColourMap): void {
   mat.onBeforeCompile = (sh) => {
+    if (cm?.value) {
+      sh.uniforms.uCm = cm;
+      sh.uniforms.uCmBox = { value: cm.box };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aBlend;\nvarying float vBlend;\nvarying vec2 vCm;\nuniform vec4 uCmBox;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = aBlend;\nvec4 cmW = modelMatrix * vec4(position, 1.0);\nvCm = (cmW.xz - uCmBox.xy) / uCmBox.zw;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uCm;\nvarying float vBlend;\nvarying vec2 vCm;')
+        .replace('#include <color_fragment>', '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vColor.rgb, texture2D(uCm, vCm).rgb, vBlend);\n#endif');
+    }
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#ifdef USE_MAP
@@ -199,6 +217,7 @@ function detailGround(mat: THREE.Material): void {
       #endif`,
     );
   };
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm' : 'ground');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1409,7 +1428,9 @@ export class World {
     // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) ground.repeat.set(1.6, 1.6);
-    else detailGround(groundMat);
+    // Carte de couleurs : remplie après la grille du terrain (hors ville).
+    const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
+    if (!city) detailGround(groundMat, colourMap);
 
     /**
      * Point plus proche d'un autre passage de la route (lacets, aller-retour, port) : l'accotement
@@ -1539,6 +1560,8 @@ export class World {
       this.scene.add(edge);
     }
 
+    /** Géométries des accotements et décalage latéral de chaque sommet (normales raccordées plus loin). */
+    const stripGeos: [THREE.BufferGeometry, number[]][] = [];
     // Accotements fins de part et d'autre de la route (jusqu'à 58 m), par tronçons.
     // Dernière colonne (64 m) : jupe qui plonge sous le terrain général, pour ne laisser
     // aucune marche ni fente visible entre les accotements et les collines.
@@ -1599,6 +1622,8 @@ export class World {
         const r1 = Math.min(rows.length - 1, r0 + rowsPerChunk);
         const sp: number[] = [];
         const sc: number[] = [];
+        const sb: number[] = [];
+        const sw: number[] = [];
         const su: number[] = [];
         const si: number[] = [];
         const off: boolean[] = [];
@@ -1652,6 +1677,8 @@ export class World {
             const bk = cut ? 0 : bankAt(i, w);
             if (bk > 0) col.lerp(bankCol, Math.min(0.45, bk * 0.3));
             sc.push(col.r, col.g, col.b);
+            sb.push(smooth(Math.abs(w), 15, 24));
+            sw.push(Math.abs(w));
             uvAt(x, z, su);
           }
         }
@@ -1671,10 +1698,12 @@ export class World {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+        g.setAttribute('aBlend', new THREE.Float32BufferAttribute(sb, 1));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2));
         g.setIndex(si);
         g.computeVertexNormals();
         g.computeBoundingSphere();
+        stripGeos.push([g, sw]);
         const mesh = new THREE.Mesh(g, groundMat); mesh.name = "accot";
         mesh.receiveShadow = true;
         this.scene.add(mesh);
@@ -1697,6 +1726,7 @@ export class World {
       const z0 = cz - sizeZ / 2;
       const H = new Float32Array(nx * nz);
       const Cc = new Float32Array(nx * nz * 3);
+      const Dd = new Float32Array(nx * nz); // distance à la route (carte de couleurs)
       for (let j = 0; j < nz; j++) {
         for (let i = 0; i < nx; i++) {
           const x = x0 + i * hx;
@@ -1711,8 +1741,11 @@ export class World {
           // …mais toujours sous le tablier (petits ponts presque au niveau du sol).
           if (deck) hh = Math.min(hh, c.y[near.i] - 1.6 + smooth(near.d, 8, 30) * 200);
           H[j * nx + i] = hh;
-          colorAt(x, z, deck ? Math.max(near.d, 60) : near.d, col);
-          Cc.set([col.r, col.g, col.b], (j * nx + i) * 3);
+          Dd[j * nx + i] = deck ? Math.max(near.d, 60) : near.d;
+          if (city) {
+            colorAt(x, z, Dd[j * nx + i], col);
+            Cc.set([col.r, col.g, col.b], (j * nx + i) * 3);
+          } else Cc.fill(1, (j * nx + i) * 3, (j * nx + i) * 3 + 3);
         }
         if (j % 40 === 0) await step(28 + (j / nz) * 16, 'Collines et vallons');
       }
@@ -1732,6 +1765,82 @@ export class World {
         if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
         return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
       };
+      // Normale du terrain (différences centrées, interpolée) : les accotements lointains et leur jupe
+      // la reprennent, sinon leur bord se voit (éclairage différent du terrain qui suit).
+      const normalAt = (x: number, z: number, out: THREE.Vector3) => {
+        const gx = Math.min(nx - 2, Math.max(1, (x - x0) / hx));
+        const gz = Math.min(nz - 2, Math.max(1, (z - z0) / hz));
+        const i = Math.floor(gx);
+        const j = Math.floor(gz);
+        const fx = gx - i;
+        const fz = gz - j;
+        const at = (ii: number, jj: number) => H[jj * nx + ii];
+        const sx = (ii: number, jj: number) => (at(ii + 1, jj) - at(ii - 1, jj)) / (2 * hx);
+        const sz = (ii: number, jj: number) => (at(ii, jj + 1) - at(ii, jj - 1)) / (2 * hz);
+        const lerp2 = (f: (a: number, b: number) => number) =>
+          (f(i, j) * (1 - fx) + f(i + 1, j) * fx) * (1 - fz) + (f(i, j + 1) * (1 - fx) + f(i + 1, j + 1) * fx) * fz;
+        return out.set(-lerp2(sx), 1, -lerp2(sz)).normalize();
+      };
+      {
+        const nv = new THREE.Vector3();
+        for (const [g, sw] of stripGeos) {
+          const pos = g.attributes.position;
+          const nor = g.attributes.normal;
+          for (let k = 0; k < pos.count; k++) {
+            const t = smooth(sw[k], 30, 56);
+            if (t <= 0) continue;
+            normalAt(pos.getX(k), pos.getZ(k), nv);
+            const ax = nor.getX(k) + (nv.x - nor.getX(k)) * t;
+            const ay = nor.getY(k) + (nv.y - nor.getY(k)) * t;
+            const az = nor.getZ(k) + (nv.z - nor.getZ(k)) * t;
+            const l = Math.hypot(ax, ay, az) || 1;
+            nor.setXYZ(k, ax / l, ay / l, az / l);
+          }
+          nor.needsUpdate = true;
+        }
+      }
+      if (!city) {
+        // Carte de couleurs du sol, de 5 à 8 m par pixel, filtrée (bords des champs adoucis).
+        await step(44, 'Couleurs des champs');
+        const R = q.name === 'basse' ? 512 : q.name === 'haute' ? 1024 : 768;
+        const mw = Math.max(64, Math.round((R * sizeX) / Math.max(sizeX, sizeZ)));
+        const mh = Math.max(64, Math.round((R * sizeZ) / Math.max(sizeX, sizeZ)));
+        const px = new Uint8Array(mw * mh * 4);
+        const enc = (v: number) => {
+          v = Math.min(1, Math.max(0, v));
+          return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255);
+        };
+        for (let j = 0; j < mh; j++) {
+          const z = z0 + ((j + 0.5) / mh) * sizeZ;
+          const gz = Math.min(segZ - 1e-6, Math.max(0, (z - z0) / hz));
+          const jj = Math.floor(gz);
+          const fz = gz - jj;
+          for (let i = 0; i < mw; i++) {
+            const x = x0 + ((i + 0.5) / mw) * sizeX;
+            const gx = Math.min(segX - 1e-6, Math.max(0, (x - x0) / hx));
+            const ii = Math.floor(gx);
+            const fx = gx - ii;
+            const o = jj * nx + ii;
+            const d = (Dd[o] * (1 - fx) + Dd[o + 1] * fx) * (1 - fz) + (Dd[o + nx] * (1 - fx) + Dd[o + nx + 1] * fx) * fz;
+            colorAt(x, z, d, col);
+            const k = (j * mw + i) * 4;
+            px[k] = enc(col.r);
+            px[k + 1] = enc(col.g);
+            px[k + 2] = enc(col.b);
+            px[k + 3] = 255;
+          }
+          if (j % 96 === 0) await step(44, 'Couleurs des champs');
+        }
+        const tex = new THREE.DataTexture(px, mw, mh, THREE.RGBAFormat);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.generateMipmaps = true;
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        colourMap.value = tex;
+        colourMap.box.set(x0, z0, sizeX, sizeZ);
+      }
       const T = 6;
       for (let tj = 0; tj < T; tj++) {
         for (let ti = 0; ti < T; ti++) {
@@ -1771,6 +1880,7 @@ export class World {
           g.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
           g.setAttribute('normal', new THREE.Float32BufferAttribute(tn, 3));
           g.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3));
+          if (!city) g.setAttribute('aBlend', new THREE.Float32BufferAttribute(new Float32Array(tp.length / 3).fill(1), 1));
           g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2));
           g.setIndex(ti2);
           g.computeBoundingSphere();

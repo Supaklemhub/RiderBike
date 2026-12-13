@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.9 — 2026-12-13
+
+- Raccords du terrain : la couleur du sol est lue par pixel dans une carte de couleurs (de 5 à 8 m par pixel, filtrée), commune au terrain et aux accotements lointains. Avant, elle venait des sommets de la grille (≈ 18 m) : champs en escalier, « carrés » de teinte et bord des accotements visible.
+- Les accotements lointains et leur jupe reprennent l'éclairage (normales) du terrain : plus de limite visible vers 60 m de la route.
+
 ## 0.6.8 — 2026-12-13
 
 - Talus : sur certains tronçons de campagne, un côté de la route est bordé d'un talus herbeux de 1,2 à 2,1 m (de 8 à 15 m de l'axe), intégré aux accotements : arbres, bornes et herbes le suivent. Une partie des talus porte une haie (bocage).
