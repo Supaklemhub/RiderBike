@@ -14,6 +14,7 @@ import { course, savedCourseId, useCourse } from '../scene/course';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
 import type { World } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scene/weather';
+import { currentSeason, saveSeason, SEASON_LABEL, SEASONS, seasonOf } from '../scene/season';
 import { ico, iconSvg } from './icons';
 import { loadPartners } from '../app/partners';
 import { simulator } from '../sim/simulator';
@@ -295,6 +296,15 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     world.fadeTo(next, 3);
     setItem(meteoItem, WEATHER_ICON[next], `Météo : ${WEATHER_LABEL[next]}`);
   }, true);
+  // Saison : celle du jour par défaut ; un appui passe à la suivante (gardée pour les sorties suivantes).
+  const seasonItem = item('', () => {
+    if (!world) return;
+    const next = SEASONS[(SEASONS.indexOf(world.season) + 1) % SEASONS.length];
+    world.setSeason(next);
+    saveSeason(next === seasonOf(new Date()) ? null : next);
+    setItem(seasonItem, 'leaf', `Saison : ${SEASON_LABEL[next]}`);
+  }, true);
+  setItem(seasonItem, 'leaf', `Saison : ${SEASON_LABEL[currentSeason()]}`);
   // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
   const quitItem = item('Quitter le monde 3D', () => ctx.back(), false, 'exit');
   const panel = h(
@@ -305,6 +315,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     endItem,
     item('Changer de vue', () => world?.nextView(), false, 'camera'),
     meteoItem,
+    seasonItem,
     soundItem,
     item('Reconnecter les capteurs', () => ctx.reconnectAll(), false, 'refresh'),
     item('Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`)), false, 'expand'),
@@ -566,6 +577,14 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   wd.onWeather = (a) => {
     log(`Météo : ${WEATHER_LABEL[a]}`);
     el.meteo.textContent = WEATHER_LABEL[a];
+    el.meteo.className = 'w-meteo';
+    void el.meteo.offsetWidth;
+    el.meteo.className = 'w-meteo show';
+  };
+  wd.onPhoto = (img, k) => {
+    ride.addPhoto({ img, t: session.elapsedS, alt: Math.round(k.topAlt), course: course().name });
+    log(`Photo prise au sommet (${Math.round(k.topAlt)} m)`);
+    el.meteo.textContent = `Photo au sommet · ${Math.round(k.topAlt).toLocaleString('fr-FR')} m`;
     el.meteo.className = 'w-meteo';
     void el.meteo.offsetWidth;
     el.meteo.className = 'w-meteo show';

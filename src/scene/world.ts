@@ -17,6 +17,9 @@ import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
 import { buildCols } from './col';
+import { Traffic } from './traffic';
+import { buildHerds } from './animals';
+import { currentSeason, SEASON_LOOK, type Season } from './season';
 import type { RoadKind } from '../app/physics';
 import { log } from '../ble/log';
 
@@ -200,6 +203,13 @@ function groundTexture(): THREE.CanvasTexture {
  */
 type ColourMap = { value: THREE.Texture | null; box: THREE.Vector4 };
 
+/** Réglages de saison du sol (0.6.16) : teinte, limite de la neige (hauteur affichée), feuilles mortes. */
+const SEASON_U = {
+  uSeaTint: { value: new THREE.Vector3(1, 1, 1) },
+  uSnowY: { value: 1e9 },
+  uLitter: { value: 0 },
+};
+
 function detailGround(mat: THREE.Material, cm?: ColourMap): void {
   mat.onBeforeCompile = (sh) => {
     if (cm?.value) {
@@ -217,10 +227,14 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
       .replace('#include <common>', '#include <common>\nvarying vec3 vRkN;\nvarying vec3 vRkP;')
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvRkN = normalize(mat3(modelMatrix) * objectNormal);')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    Object.assign(sh.uniforms, SEASON_U);
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
+        uniform vec3 uSeaTint;
+        uniform float uSnowY;
+        uniform float uLitter;
         varying vec3 vRkN;
         varying vec3 vRkP;
         float rkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -233,13 +247,22 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
       .replace(
         '#include <alphamap_fragment>',
         `#include <alphamap_fragment>
+        diffuseColor.rgb *= uSeaTint;
+        // Feuilles mortes (automne) : taches rousses sur le sol plat.
+        if (uLitter > 0.0) {
+          float lf = smoothstep(0.62, 0.8, rkN(vRkP.xz * 1.9)) * rkN(vRkP.xz * 9.0) * uLitter * smoothstep(0.85, 0.95, vRkN.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.11, 0.025) * (0.6 + 0.8 * rkN(vRkP.xz * 23.0)), clamp(lf * 1.6, 0.0, 0.85));
+        }
         float rk = smoothstep(0.84, 0.66, vRkN.y) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08));
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
           vec3 rc = mix(vec3(0.035, 0.032, 0.028), vec3(0.12, 0.11, 0.095), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
-        }`,
+        }
+        // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
+        float sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y + (rkN(vRkP.xz * 0.02) - 0.5) * 70.0) * smoothstep(0.55, 0.78, vRkN.y);
+        if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.48, 0.52) * (0.9 + 0.1 * rkN(vRkP.xz * 1.7)), sn);`,
       );
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <map_fragment>',
@@ -251,7 +274,7 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk' : 'ground-rk');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk2' : 'ground-rk2');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -743,6 +766,13 @@ function noBark(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
+/** Cœur de feuillage d'un feuillu (u = -2) : prend la teinte de la saison (pas les sapins). */
+function leafyUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(-2), 2));
+  g.userData.bark = true;
+  return g;
+}
+
 /** Feuillage bosselé : la couleur varie (clair au soleil en haut, sombre dessous). */
 function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(r, detail);
@@ -866,7 +896,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const green = new THREE.Color(tones[seed % tones.length]);
     const leafy = green.clone().multiplyScalar(1.25);
     // Cœur sombre (bouche les trous), puis grappes de feuilles autour.
-    parts.push(crown(2.0, 0, 0, 6.6, 0, 0.85, dark(green), rnd));
+    parts.push(leafyUv(crown(2.0, 0, 0, 6.6, 0, 0.85, dark(green), rnd)));
     leaves.push(leafCloud(2.7, 0, 6.7, 0, 0.85, 46, 2.1, leafy, rnd));
     // Masses de feuillage irrégulières (silhouette en chou-fleur, plus haute d'un côté).
     for (let i = 0; i < 6; i++) {
@@ -876,7 +906,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const x = Math.cos(a) * d;
       const y = 5.2 + rnd() * 2.4;
       const z = Math.sin(a) * d;
-      parts.push(crown(r * 0.7, 0, x, y, z, 0.85, dark(green), rnd));
+      parts.push(leafyUv(crown(r * 0.7, 0, x, y, z, 0.85, dark(green), rnd)));
       leaves.push(leafCloud(r, x, y, z, 0.85, 15, 1.6, leafy, rnd));
     }
   } else if (kind === 'buisson') {
@@ -887,7 +917,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const y = 0.32 + rnd() * 0.25;
       const z = (rnd() - 0.5) * 1.4;
       // Cœur aplati qui descend jusqu'au sol (pas de vide sous le buisson).
-      parts.push(crown(r * 0.8, 0, x, y, z, 0.7, dark(green), rnd));
+      parts.push(leafyUv(crown(r * 0.8, 0, x, y, z, 0.7, dark(green), rnd)));
       leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd));
     }
   } else {
@@ -911,7 +941,7 @@ function farTreeGeometry(conifer: boolean): THREE.BufferGeometry {
   }
   const g = jitter(new THREE.IcosahedronGeometry(3.4, 1), 0.3, rnd).scale(1, 0.85, 1).translate(0, 6.2, 0).toNonIndexed();
   paint(g, new THREE.Color(0x3b5e2a), 0.35, rnd);
-  return noBark(soft(g, new THREE.Vector3(0, 6.2, 0), 0.45));
+  return leafyUv(soft(g, new THREE.Vector3(0, 6.2, 0), 0.45));
 }
 
 /**
@@ -2250,25 +2280,78 @@ export class World {
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     // Écorce photo (Poly Haven, CC0) sur les fûts et les branches seulement (u >= 0).
     const barkTex = await photoTexture('ecorce', 512, 188);
-    if (barkTex) {
-      vegMat.onBeforeCompile = (sh) => {
-        sh.uniforms.uBark = { value: barkTex };
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBarkUv = uv;');
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D uBark;\nvarying vec2 vBarkUv;')
-          .replace('#include <color_fragment>', '#include <color_fragment>\nif (vBarkUv.x > -0.5) diffuseColor.rgb *= texture2D(uBark, vBarkUv).rgb * 2.0;');
-      };
-      vegMat.customProgramCacheKey = () => 'bark1';
-    }
+    // Cœurs de feuillage des feuillus (u = -2) : teinte de la saison, comme les cartes de feuilles.
+    vegMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uBark = { value: barkTex };
+      sh.uniforms.uLeafTint = this.leafTint;
+      sh.uniforms.uBloom = this.bloom;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv;\nvarying float vTreeH;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vBarkUv = uv;
+          #ifdef USE_INSTANCING
+            vTreeH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+          #else
+            vTreeH = 0.5;
+          #endif`,
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uBark;\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying vec2 vBarkUv;\nvarying float vTreeH;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          ${barkTex ? 'if (vBarkUv.x > -0.5) diffuseColor.rgb *= texture2D(uBark, vBarkUv).rgb * 2.0;' : ''}
+          if (vBarkUv.x < -1.5) {
+            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
+            float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), uBloom * step(0.875, vTreeH) * 0.8);
+          }`,
+        );
+    };
+    vegMat.customProgramCacheKey = () => `veg-season-${barkTex ? 1 : 0}`;
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
+    this.leafMats.push(leafMat);
     windSway(leafMat, this.wind, 0.012, 1.5);
+    {
+      // Saison : teinte du feuillage variable d'un arbre à l'autre (automne : verts, jaunes, roux).
+      const sway = leafMat.onBeforeCompile.bind(leafMat);
+      leafMat.onBeforeCompile = (sh, r) => {
+        sway(sh, r);
+        sh.uniforms.uLeafTint = this.leafTint;
+        sh.uniforms.uBloom = this.bloom;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vTreeH;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              vTreeH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+            #else
+              vTreeH = 0.5;
+            #endif`,
+          );
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying float vTreeH;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
+            // Printemps : un arbre sur huit en fleurs (blanc rosé), ombré d'après le feuillage.
+            float bl = uBloom * step(0.875, vTreeH);
+            float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), bl * 0.8);`,
+          );
+      };
+      leafMat.customProgramCacheKey = () => 'leaf-season';
+    }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
     windSway(needleMat, this.wind, 0.008, 2);
     // Ombres découpées (sinon chaque carte projette un carré).
     const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMat.map, alphaTest: 0.45 });
+    this.leafMats.push(leafDepth);
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleTex, alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher'];
     const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
@@ -2567,6 +2650,26 @@ export class World {
         log(`Cols : ${this.climbs.map((k) => `${Math.round(k.gain)} m à ${k.avg.toFixed(1)} %`).join(', ')} ; ${cols.spectators} spectateurs`);
       }
     }
+    // ---------------- animaux dans les prés (0.6.16)
+    if (!city) {
+      const herds = buildHerds({
+        c,
+        ground: (x, z) => groundAt(x, z),
+        pasture: (x, z) => {
+          const nr = road(x, z);
+          if (nr.d < 16 || (nr.i >= 0 && town[nr.i] > 0.2)) return false;
+          if (c.real) return (c.surface(x, z) ?? 'champ') === 'champ';
+          return forest(x, z) <= 0.5;
+        },
+        shadows: q.shadows > 0,
+        time: this.wind,
+        density: q.name === 'basse' ? 0.5 : q.name === 'moyenne' ? 0.8 : 1,
+      });
+      if (herds) {
+        this.scene.add(herds.group);
+        this.herdCenters = herds.centers;
+      }
+    }
     // ---------------- balises de bord de route (tous les 50 m, des deux côtés)
     if (!city) {
       const every = Math.round(50 / c.ds);
@@ -2598,6 +2701,7 @@ export class World {
       const mats = [false, true].map(
         (flowers) => new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, vertexColors: true }),
       );
+      this.grassMats = mats;
       for (const mt of mats) {
         windSway(mt, this.wind, 0.07, 0.05);
         // Au loin, les touffes s'amincissent au lieu de devenir des carrés (mipmaps).
@@ -2780,8 +2884,12 @@ export class World {
     // Cyclistes IA sur la route.
     const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
     if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
+    // Voitures : plus nombreuses en ville, rares en montagne.
+    const carRate = city ? 1.6 : (c.maxY - c.minY) / c.vis > 500 ? 0.35 : 0.6;
+    this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0);
 
     this.setAmbiance(this.ambiance);
+    this.setSeason(this.season);
     await step(90, 'Compilation des shaders');
     this.place(0);
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -2852,6 +2960,47 @@ export class World {
   weatherFade = 40;
   /** Appelé quand la météo change d'elle-même (annonce à l'écran). */
   onWeather?: (a: Ambiance) => void;
+  /** Photo prise en arrivant au sommet d'un col (JPEG en data URL). */
+  onPhoto?: (img: string, climb: Climb) => void;
+  private photoPrev = NaN;
+  private photoClimb: Climb | null = null;
+  /** Repère le passage juste avant un sommet (12 m avant l'arche, cycliste dessous à l'image). */
+  private watchSummit(): void {
+    const d = this.shown;
+    const prev = this.photoPrev;
+    this.photoPrev = d;
+    if (!Number.isFinite(prev) || !this.onPhoto) return;
+    const L = this.course.length;
+    const moved = (((d - prev) % L) + L) % L;
+    if (moved <= 0 || moved > 50) return;
+    for (const k of this.climbs) {
+      const at = (((k.top - 12 - prev) % L) + L) % L;
+      if (at > 0 && at <= moved) this.photoClimb = k;
+    }
+  }
+  /** Copie de l'image qui vient d'être rendue (à appeler juste après le rendu). */
+  private capture(k: Climb): string {
+    const src = this.renderer.domElement;
+    const w = 960;
+    const h = Math.round((w * src.height) / Math.max(1, src.width));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const g = cv.getContext('2d')!;
+    g.drawImage(src, 0, 0, w, h);
+    // Légende : sommet, altitude, date.
+    const grad = g.createLinearGradient(0, h - 80, 0, h);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = grad;
+    g.fillRect(0, h - 80, w, 80);
+    g.fillStyle = '#fff';
+    g.font = '700 26px Arial, sans-serif';
+    g.fillText(`${this.course.name} · sommet ${Math.round(k.topAlt).toLocaleString('fr-FR')} m`, 20, h - 38);
+    g.font = '500 18px Arial, sans-serif';
+    g.fillText(`${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} · RiderBike`, 20, h - 14);
+    return cv.toDataURL('image/jpeg', 0.82);
+  }
 
   /** Change l'éclairage et la météo tout de suite. */
   setAmbiance(a: Ambiance): void {
@@ -3047,6 +3196,32 @@ export class World {
     }
     return null;
   }
+  /** Saison affichée (0.6.16) : feuillage, herbe, sol, neige, feuilles mortes. */
+  season: Season = currentSeason();
+  private leafMats: (THREE.MeshLambertMaterial | THREE.MeshDepthMaterial)[] = [];
+  private grassMats: THREE.MeshLambertMaterial[] = [];
+  private leafTint = { value: new THREE.Vector3(1, 1, 1) };
+  private bloom = { value: 0 };
+  setSeason(s: Season): void {
+    this.season = s;
+    const L = SEASON_LOOK[s];
+    for (const m of this.leafMats) {
+      m.alphaTest = L.leafCut;
+    }
+    for (const m of this.grassMats) m.color.setRGB(...L.grass);
+    this.leafTint.value.set(...L.leaf);
+    this.bloom.value = L.bloom > 0.5 ? 1 : 0;
+    SEASON_U.uSeaTint.value.set(...L.ground);
+    SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
+    SEASON_U.uLitter.value = L.litter;
+  }
+  /** Distance (m) au troupeau le plus proche du cycliste. */
+  private herdNear(): number {
+    let best = Infinity;
+    const p = this.rider.group.position;
+    for (const h of this.herdCenters) best = Math.min(best, Math.hypot(h.x - p.x, h.z - p.z));
+    return best;
+  }
   /** Densité du public autour du cycliste (0–1) : haut des cols, comme le décor de `col.ts`. */
   crowdLevel(distance: number): number {
     const at = this.climbAt(distance);
@@ -3082,6 +3257,10 @@ export class World {
   /** Partenaires choisis avant de rouler (0 à 3). */
   partners: PartnerSetup = { count: 0, pace: 0.7 };
   bots: Bots | null = null;
+  /** Voitures (0.6.16). */
+  traffic: Traffic | null = null;
+  /** Centres des troupeaux (cloches). */
+  private herdCenters: THREE.Vector3[] = [];
   private water: Water | null = null;
   private buildingMeshes: THREE.Mesh[] = [];
   /** Temps commun des animations (vent, eau). */
@@ -3325,15 +3504,29 @@ export class World {
         this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
         this.draft = this.bots.draftFor(me);
       }
+      if (this.traffic) {
+        const st = this.state();
+        this.traffic.update(dt, { d: this.shown, lane: this.uLane, v: st.speedKmh / 3.6 });
+      }
       this.animate(now / 1000);
       this.moveRain(dt);
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();
-        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance) });
+        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear() });
       }
       this.dome.position.copy(this.camera.position);
+      this.watchSummit();
       this.renderer.render(this.scene, this.camera);
+      if (this.photoClimb) {
+        const k = this.photoClimb;
+        this.photoClimb = null;
+        try {
+          this.onPhoto?.(this.capture(k), k);
+        } catch (e) {
+          log(`Photo au sommet impossible (${(e as Error).message})`);
+        }
+      }
       this.frames++;
       if (now - this.fpsTime >= 1000) {
         const fps = (this.frames * 1000) / (now - this.fpsTime);

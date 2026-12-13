@@ -4,7 +4,7 @@
 
 import { recordStats } from '../app/export';
 import { profile } from '../app/profile';
-import type { RideRecord, Sample } from '../app/ride';
+import type { RidePhoto, RideRecord, Sample } from '../app/ride';
 import { formatDuration } from '../app/session';
 import { COURSES } from '../scene/course';
 import { zoneColor } from '../workout/model';
@@ -166,6 +166,25 @@ export function rideDetail(rec: RideRecord, back: () => void, actions: HTMLEleme
       ),
       actions,
     ),
+    rec.photos?.length ? h('div', { class: 'card' }, h('h3', {}, 'Photos aux sommets'), photoStrip(rec.photos)) : null,
     h('div', { class: 'card' }, h('h3', {}, 'Au fil de la sortie'), ...SERIES.map((s) => chart(rec.samples, s, rec.durationS))),
+  );
+}
+
+/** Vignettes des photos de sommets ; un appui ouvre la photo en grand (partage ou enregistrement). */
+export function photoStrip(photos: RidePhoto[]): HTMLElement {
+  return h(
+    'div',
+    { class: 'photo-strip' },
+    ...photos.map((p) =>
+      h('img', {
+        src: p.img,
+        alt: `Sommet ${p.alt} m`,
+        onclick: () => {
+          const big = h('div', { class: 'modal-back photo-big', onclick: () => big.remove() }, h('img', { src: p.img }), h('a', { class: 'btn', href: p.img, download: `riderbike-sommet-${p.alt}m.jpg`, onclick: (e: Event) => e.stopPropagation() }, 'Enregistrer la photo'));
+          document.body.append(big);
+        },
+      }),
+    ),
   );
 }

@@ -46,6 +46,17 @@ export interface CurrentRide {
   distanceM: number;
   intensity: number;
   samples: Sample[];
+  /** Photos prises aux sommets (0.6.16). */
+  photos?: RidePhoto[];
+}
+
+export interface RidePhoto {
+  /** JPEG en data URL. */
+  img: string;
+  /** Temps écoulé (s), altitude du sommet (m), nom du parcours. */
+  t: number;
+  alt: number;
+  course: string;
 }
 
 export interface RideRecord {
@@ -68,6 +79,7 @@ export interface RideRecord {
   courseId?: string;
   /** Activité créée sur Intervals.icu (envoi réussi). */
   intervalsId?: string;
+  photos?: RidePhoto[];
 }
 
 export function spokenDuration(sec: number): string {
@@ -120,6 +132,13 @@ class Ride {
   t = 0;
   workoutDone = false;
   samples: Sample[] = [];
+  photos: RidePhoto[] = [];
+  /** Ajoute une photo de sommet à la sortie en cours (pas en démo : rien n'est gardé). */
+  addPhoto(p: RidePhoto): void {
+    if (!this.active) return;
+    this.photos.push(p);
+    void this.persist();
+  }
   /** Envoie la consigne au home trainer (fourni par l'interface). */
   apply: () => void = () => undefined;
   private last = 0;
@@ -171,6 +190,7 @@ class Ride {
     this.t = 0;
     this.workoutDone = false;
     this.samples = [];
+    this.photos = [];
     this.lastIndex = -1;
     this.lastRemaining = Infinity;
     this.lastSent = 0;
@@ -306,6 +326,7 @@ class Ride {
       distanceM: session.distanceM,
       intensity: session.intensity,
       samples: this.samples,
+      photos: this.photos,
     };
   }
 
@@ -326,6 +347,7 @@ class Ride {
     this.workout = c.workout;
     this.t = c.t;
     this.samples = c.samples;
+    this.photos = c.photos ?? [];
     this.workoutDone = false;
     coffee.reset();
     session.elapsedS = c.elapsedS;
@@ -372,6 +394,7 @@ export async function saveRecord(c: CurrentRide, completed: boolean): Promise<Ri
     courseId: course().real?.id ?? 'collines',
     completed,
     samples: c.samples,
+    photos: c.photos?.length ? c.photos : undefined,
     ...summarize(c.samples),
   };
   await idbPut('rides', rec.id, rec);

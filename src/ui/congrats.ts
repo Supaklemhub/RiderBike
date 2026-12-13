@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { formatDuration } from '../app/session';
+import { photoStrip } from './ride-detail';
 import type { RideStats } from '../app/fit';
 import type { RideRecord } from '../app/ride';
 import { h } from './dom';
@@ -60,6 +61,7 @@ export function showCongrats(rec: RideRecord, stats: RideStats, canSend: boolean
       h('h1', {}, 'Bravo !'),
       h('p', { class: 'hint' }, `${rec.name}${rec.courseName && rec.courseName !== rec.name ? ` · ${rec.courseName}` : ''}`),
       h('div', { class: 'cg-grid' }, ...lines),
+      rec.photos?.length ? photoStrip(rec.photos) : null,
       ask,
       status,
       closeBtn,

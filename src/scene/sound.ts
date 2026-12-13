@@ -11,6 +11,9 @@ export interface SoundInput {
   city: boolean;
   /** Public au bord de la route (0–1), haut des cols. */
   crowd?: number;
+  /** Distance (m) de la voiture la plus proche, et du troupeau le plus proche. */
+  car?: number;
+  herd?: number;
 }
 
 /** Cliquetis de roue libre par seconde (≈ 24 cliquets par tour de roue de 2,1 m), plafonné. */
@@ -32,6 +35,8 @@ export class Sounds {
   private rainGain: GainNode | null = null;
   private crowdGain: GainNode | null = null;
   private crowdT = 1;
+  private carGain: GainNode | null = null;
+  private herdT = 3;
   private noise: AudioBuffer | null = null;
   private clickT = 0;
   private birdT = 4;
@@ -118,6 +123,18 @@ export class Sounds {
     this.crowdGain.gain.value = 0;
     csrc.connect(cf).connect(this.crowdGain).connect(this.master);
     csrc.start();
+    // Voiture qui passe : grondement (bruit passe-bas) selon la distance.
+    const vsrc = ctx.createBufferSource();
+    vsrc.buffer = this.noise;
+    vsrc.loop = true;
+    vsrc.playbackRate.value = 0.6;
+    const vf = ctx.createBiquadFilter();
+    vf.type = 'lowpass';
+    vf.frequency.value = 520;
+    this.carGain = ctx.createGain();
+    this.carGain.gain.value = 0;
+    vsrc.connect(vf).connect(this.carGain).connect(this.master);
+    vsrc.start();
   }
 
   update(dt: number, s: SoundInput): void {
@@ -128,6 +145,16 @@ export class Sounds {
     this.windGain.gain.setTargetAtTime(0.02 + wl * 0.5, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(250 + wl * 1100, t, 0.3);
     this.rainGain.gain.setTargetAtTime(s.ambiance === 'pluie' ? 0.16 : 0, t, 0.6);
+    const near = Math.max(0, 1 - (s.car ?? Infinity) / 70);
+    if (this.carGain) this.carGain.gain.setTargetAtTime(near * near * 0.6, t, 0.12);
+    // Cloches de vache d'un troupeau proche.
+    if ((s.herd ?? Infinity) < 110) {
+      this.herdT -= dt;
+      if (this.herdT <= 0) {
+        this.cowbell(t + 0.05, 0.5 * (1 - (s.herd ?? 0) / 110));
+        this.herdT = 1.5 + Math.random() * 4;
+      }
+    }
     // Foule : brouhaha qui enfle et retombe, sifflets et cloches de vache de temps en temps.
     const crowd = Math.max(0, Math.min(1, s.crowd ?? 0));
     if (this.crowdGain) this.crowdGain.gain.setTargetAtTime(crowd * (0.28 + Math.random() * 0.14), t, 0.25);

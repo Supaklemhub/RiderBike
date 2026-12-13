@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.6.16 — 2026-12-13
+
+- Circulation : quelques voitures et camionnettes sur la route ; celles qui vous rattrapent se décalent pour doubler large (et attendent derrière vous si une voiture arrive en face), d'autres viennent en sens inverse. Plus nombreuses en ville, rares en montagne. Bruit de moteur quand elles passent près.
+- Animaux : troupeaux de vaches dans les prés (moutons en altitude), qui broutent ; cloches quand on passe à côté.
+- Saisons, d'après la date (choix possible dans ☰ › Saison) : printemps (arbres en fleurs), été, automne (feuillage roux, feuilles mortes sur l'herbe), hiver (neige en altitude, teintes froides).
+- Photo automatique en arrivant au sommet d'un col (avec le nom, l'altitude et la date), gardée avec la sortie : visible dans le bilan « Bravo » et dans le détail de la sortie, avec un bouton pour l'enregistrer.
+
 ## 0.6.15 — 2026-12-13
 
 - Alpe d'Huez ajouté aux parcours (44,5 km, 21 lacets). Les épingles n'étaient pas coupées par le lissage : three.js mesurait la courbe sur 200 cordes seulement. Tous les parcours réels étaient raccourcis et leurs pentes surestimées (Ventoux 48,8 km au lieu de 54, Annecy, Île de Ré, Cap Ferrat aussi) : longueurs corrigées.
