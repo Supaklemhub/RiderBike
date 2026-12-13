@@ -3043,7 +3043,8 @@ export class World {
       const want = -Math.max(-0.6, Math.min(0.6, 1.8 * Math.atan(((v * v) * (dpsi / 20)) / 9.81)));
       this.lean += (want - this.lean) * Math.min(1, dt * 3);
       // À l'arrêt, le vélo penche à gauche (côté du pied posé).
-      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock;
+      // + léger roulis assis à chaque coup de pédale (≈ 0,8°).
+      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock + this.rider.pedalSway * 0.014;
       this.rider.grade = this.pt.grade;
     }
     this.contact.position.set(r.position.x, r.position.y + 0.015, r.position.z);
@@ -3074,6 +3075,9 @@ export class World {
       // presque à l'aplomb du visage), regard à ~31° sous l'horizon.
       wantPos = eye.addScaledVector(new THREE.Vector3(fx, 0, fz), -0.15);
       wantPos.y += 0.1;
+      // La tête compense le roulis du vélo (elle reste plus au centre que le cintre) : guidon et
+      // bras oscillent à l'écran au rythme du pédalage.
+      wantPos.addScaledVector(new THREE.Vector3(-fz, 0, fx), this.rider.pedalSway * 0.03);
       wantLook = wantPos.clone().add(new THREE.Vector3(fx * 10, fy * 10 - 6.0, fz * 10));
     } else if (this.view === 3) {
       // Vue haute, loin derrière.

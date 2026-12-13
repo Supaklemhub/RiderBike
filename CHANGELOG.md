@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.6.13 — 2026-12-13
+
+- Vue cockpit : petit profil du parcours en bas à droite (à côté de la pente ; sur téléphone, au-dessus).
+- Balancement au pédalage : le vélo roule légèrement (≈ 0,8°) à chaque coup de pédale en position assise, et en cockpit la tête compense, si bien que le cintre et les bras oscillent à l'écran au rythme du pédalage.
+
 ## 0.6.12 — 2026-12-13
 
 - Vue cockpit (capture téléphone) : le profil du parcours est masqué et le bloc de chiffres réduit, pour laisser voir le guidon et le compteur. Les autres vues ne changent pas.

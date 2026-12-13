@@ -585,6 +585,11 @@ body { background: transparent; }
   .w-shift { top: calc(150px + var(--sat)); }
 }
 /* 0.6.12 : vue cockpit, le bas de l'écran reste au guidon et au compteur. */
-.cockpit .w-bottom { display: none; }
+/* 0.6.13 : petit profil en bas à droite, à gauche de la pente (la place du milieu reste au guidon). */
+.cockpit .w-bottom { left: auto; right: calc(166px + var(--sar)); width: 240px; padding: 6px 10px 4px; }
+.cockpit .w-profile { height: 46px; }
+.cockpit .w-pinfo { font-size: 11px; }
+@media (max-height: 520px) { .cockpit .w-bottom { right: calc(12px + var(--sar)); width: 160px; bottom: calc(70px + var(--sab)); } .cockpit .w-profile { height: 34px; } .cockpit .w-pinfo { display: none; } }
+@media (max-width: 760px) { .cockpit .w-bottom { right: calc(12px + var(--sar)); width: 46vw; } }
 .cockpit .w-stats { transform: scale(.8); transform-origin: left bottom; }
 @media (max-height: 520px) { .cockpit .w-stats { transform: scale(.62); } }

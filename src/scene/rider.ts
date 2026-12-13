@@ -165,6 +165,11 @@ export class Rider {
   grade = 0;
   private standT = { on: false, until: 0, next: 6, t: 0 };
   /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
+  /** Balancement assis au rythme du pédalage (−1 à 1) : roulis du vélo, vu surtout en cockpit. */
+  get pedalSway(): number {
+    return Math.sin(this.angle) * Math.min(1, this.cad / 50) * (1 - this.stand) * (1 - this.stop);
+  }
+
   get rock(): number {
     return Math.cos(this.angle) * 0.08 * this.stand;
   }
