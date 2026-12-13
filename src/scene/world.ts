@@ -38,6 +38,8 @@ import { type Ambiance, type WeatherStep, weatherAt } from './weather';
 export type { Ambiance } from './weather';
 
 const ROAD_WIDTH = 6.5;
+/** Rétrécissement maximal de la demi-largeur (route de 4,6 m). */
+const NARROW = 0.95;
 const BANK_DROP = 2.0;
 /** Décalage du cycliste vers la droite du centre de la route. */
 const LANE = 1.5;
@@ -475,10 +477,19 @@ function asphaltTexture(): THREE.CanvasTexture {
  */
 function roadPatches(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nvarying float vNarrow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNarrow;').replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       {
+        // Petite route : pas de marquage (la ligne est remplacée par l'asphalte d'un quart plus loin).
+        if (vNarrow > 0.5 && sampledDiffuseColor.g > 0.45) {
+          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.25 : -0.25, 0.0));
+          diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
+          sampledDiffuseColor = alt;
+        }
         float along = vMapUv.y * 12.0;
         float cell = floor(along / 23.0);
         float h1 = fract(sin(cell * 12.9898) * 43758.5453);
@@ -496,7 +507,7 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road2';
+  mat.customProgramCacheKey = () => 'road3';
 }
 
 /**
@@ -1216,10 +1227,77 @@ export class World {
     await step(12, 'Construction de la route');
     this.index = new RoadIndex(c);
     const n = c.n;
+    // Parcours non bouclé (départ et arrivée éloignés) : pas de faces entre le dernier et le premier
+    // point (avant 0.6.10, une nappe traversait la carte : coin au départ du Cap Ferrat, herbe sur la
+    // route au départ de l'île de Ré).
+    const closed = Math.hypot(c.x[0] - c.x[n - 1], c.z[0] - c.z[n - 1]) < 4 * c.ds;
+    // Largeur de chaussée variable : de 6,5 m à 4,6 m (petite route sans marquage) sur une partie
+    // du tracé, tirée au bruit, avec des transitions d'environ 60 m. Pleine largeur en ville et
+    // près des ponts. Les accotements, le fossé et la bordure suivent le bord (edgeShift).
+    // Bourgs : là où des bâtiments BD TOPO bordent la route (à moins de ~12 m du bord), trottoir pavé
+    // à bordure, pas de fossé ni d'herbe au bord, pleine largeur (0.6.10, captures de l'île de Ré).
+    const town = new Float32Array(n);
+    if (c.real?.buildings && !c.real.ville) {
+      const raw = new Float32Array(n);
+      const reach = Math.ceil(18 / c.ds);
+      for (const b of c.real.buildings) {
+        const np = b.pts.length / 2;
+        if (np < 3) continue;
+        let mx = 0;
+        let mz = 0;
+        for (let k = 0; k < np; k++) {
+          mx += b.pts[k * 2];
+          mz += b.pts[k * 2 + 1];
+        }
+        mx /= np;
+        mz /= np;
+        let rad = 0;
+        for (let k = 0; k < np; k++) rad = Math.max(rad, Math.hypot(b.pts[k * 2] - mx, b.pts[k * 2 + 1] - mz));
+        const nr = this.index.nearest(mx, mz, 3);
+        if (nr.i < 0 || nr.d - rad > 15) continue;
+        for (let k = -reach; k <= reach; k++) raw[(nr.i + k + n) % n] += 1;
+      }
+      const half = Math.max(1, Math.round(40 / c.ds));
+      let acc = 0;
+      for (let k = -half; k <= half; k++) acc += Math.min(1, raw[(k + n) % n] / 2);
+      for (let i = 0; i < n; i++) {
+        // Au moins ~45 % du voisinage (±40 m) bordé de maisons ; jamais sur un pont.
+        town[i] = c.bridge[i] ? 0 : THREE.MathUtils.smoothstep(acc / (2 * half + 1), 0.3, 0.55);
+        acc += Math.min(1, raw[(i + half + 1) % n] / 2) - Math.min(1, raw[(i - half + n) % n] / 2);
+      }
+    }
+    this.town = town;
+    const halfW = new Float32Array(n).fill(ROAD_WIDTH / 2);
+    if (!c.real?.ville) {
+      const raw = new Float32Array(n);
+      const reach = Math.ceil(40 / c.ds);
+      const nearBr = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (c.bridge[i]) for (let k = -reach; k <= reach; k++) nearBr[(i + k + n) % n] = 1;
+      for (let i = 0; i < n; i++) {
+        const v = valueNoise((i * c.ds) / 900, 51.3);
+        raw[i] = nearBr[i] || town[i] > 0.05 ? 0 : 1 - THREE.MathUtils.smoothstep(v, 0.36, 0.44);
+      }
+      const half = Math.max(1, Math.round(30 / c.ds));
+      let acc = 0;
+      for (let k = -half; k <= half; k++) acc += raw[(k + n) % n];
+      for (let i = 0; i < n; i++) {
+        halfW[i] = ROAD_WIDTH / 2 - NARROW * (acc / (2 * half + 1));
+        acc += raw[(i + half + 1) % n] - raw[(i - half + n) % n];
+      }
+    }
+    this.halfW = halfW;
+    /** Décalage latéral réel d'une colonne nominale a (≥ 3,25 m, route de 6,5 m) au point i. */
+    const edgeShift = (i: number, a: number) => a + (halfW[((i % n) + n) % n] - ROAD_WIDTH / 2) * (1 - THREE.MathUtils.smoothstep(a, ROAD_WIDTH / 2, 12));
+    /** Inverse approché : distance nominale (profil du fossé) d'une distance réelle d à l'axe. */
+    const nominal = (i: number, d: number) => {
+      const sh = halfW[((i % n) + n) % n] - ROAD_WIDTH / 2;
+      return sh ? d - sh * (1 - THREE.MathUtils.smoothstep(d, ROAD_WIDTH / 2 + sh, 12)) : d;
+    };
     {
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
+      const narrow: number[] = [];
       for (let k = 0; k <= n; k++) {
         const i = k % n;
         c.at(i * c.ds, this.pt);
@@ -1227,9 +1305,12 @@ export class World {
         const rz = this.pt.dx;
         const y = c.y[i];
         const along = k * c.ds;
-        pos.push(c.x[i] - rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] - rz * (ROAD_WIDTH / 2), c.x[i] + rx * (ROAD_WIDTH / 2), y + 0.02, c.z[i] + rz * (ROAD_WIDTH / 2));
+        const hw = halfW[i];
+        pos.push(c.x[i] - rx * hw, y + 0.02, c.z[i] - rz * hw, c.x[i] + rx * hw, y + 0.02, c.z[i] + rz * hw);
         uv.push(0, along / 12, 1, along / 12);
-        if (k < n) {
+        const nar = (ROAD_WIDTH / 2 - hw) / NARROW;
+        narrow.push(nar, nar);
+        if (k < n && (closed || k < n - 1)) {
           const b = k * 2;
           idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
         }
@@ -1237,6 +1318,7 @@ export class World {
       const roadGeo = new THREE.BufferGeometry();
       roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      roadGeo.setAttribute('aNarrow', new THREE.Float32BufferAttribute(narrow, 1));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
@@ -1289,6 +1371,12 @@ export class World {
       if (d < 8) return -0.55 + ((d - 6) / 2) * 0.25;
       return -0.3;
     };
+    /** Profil en travers au point i (distance nominale d) : fossé, ou trottoir plat dans un bourg. */
+    const ditchAt = (i: number, d: number) => {
+      const t = town[((i % n) + n) % n];
+      const f = ditch(d);
+      return t ? f + ((d < 3.25 ? -0.03 : 0.1) - f) * t : f;
+    };
     const heightAt = (x: number, z: number, near = road(x, z)) => {
       const d = near.d;
       const amp = c.real ? 0 : smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
@@ -1312,7 +1400,7 @@ export class World {
       const slope = (fbm((i * c.ds) / 380 + 0.5, 4.2, 2) - 0.5) * 1.2;
       const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
       const latH = c.real ? 0 : slope * latEff * (1 - smooth(d, 150, 235));
-      const base = c.y[i] + ditch(d);
+      const base = c.y[i] + ditchAt(i, nominal(i, d));
       return base + (far - base) * (wet ? smooth(d, 6, 26) : smooth(d, 40, 235)) + latH + hh;
     };
     this.heightAt = (x, z) => groundAt(x, z);
@@ -1440,7 +1528,10 @@ export class World {
       const nr = road(x, z);
       if (nr.i < 0 || nr.d > Math.abs(w) - 0.5) return false;
       const gap = Math.abs(nr.i - i);
-      return Math.min(gap, n - gap) * c.ds > 60;
+      const gm = Math.min(gap, n - gap) * c.ds;
+      // Autre passage de la route, ou intérieur d'un virage serré (le point est passé de l'autre côté :
+      // bien plus près de la suite du tracé que de sa propre rangée, 0.6.10).
+      return gm > 60 || (gm > 10 && nr.d < 0.6 * Math.abs(w));
     };
 
     // Talus et murets de pierre (hors ville) : par côté de la route, tronçons tirés au bruit le
@@ -1464,7 +1555,7 @@ export class World {
           // Les sondes coûtent (road()) : une tous les ~4 m, valeur reprise entre deux.
           if (i % probe === 0) {
             c.at(along, this.pt);
-            let ok = !nearBridge[i];
+            let ok = !nearBridge[i] && town[i] < 0.05;
             for (const w of [9, 15]) {
               if (!ok) break;
               const x = c.x[i] - this.pt.dz * w * sg;
@@ -1504,18 +1595,21 @@ export class World {
     };
     // Bordure de terre de part et d'autre de la route : bord extérieur déchiqueté qui
     // mord sur l'herbe, au lieu d'une limite droite entre l'asphalte et l'accotement.
-    {
-      // En ville : bordure de trottoir (marche de 15 cm) et trottoir dallé.
-      const D = city ? [3.25, 3.25, 5.4] : [3.24, 3.3, 4.4, 5.6];
-      const lift = city ? [0.02, 0.17, 0.17] : [0.028, 0.03, 0.03, 0.04];
+    // En ville et dans les bourgs : bordure de trottoir (marche de 15 cm) et trottoir dallé ; ailleurs
+    // bande de terre. Deux maillages, chacun sur ses rangées (bourg : town ≥ 0,5).
+    const buildEdge = (paved: boolean) => {
+      const D = paved ? [3.25, 3.25, 5.4] : [3.24, 3.3, 4.4, 5.6];
+      const lift = paved ? [0.02, 0.17, 0.17] : [0.028, 0.03, 0.03, 0.04];
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
       const offE: boolean[] = [];
       const step = q.name === 'basse' ? 3 : 2;
+      const want = (i: number) => city || (town[i] >= 0.5) === paved;
       for (const sg of [-1, 1]) {
         const base0 = pos.length / 3;
         let rowsDone = 0;
+        let prevOk = false;
         for (let k = 0; k <= n; k += step) {
           const i = Math.min(k, n) % n;
           c.at(i * c.ds, this.pt);
@@ -1523,13 +1617,15 @@ export class World {
           const rz = this.pt.dx;
           // Décalage de v par côté : les deux bords ne sont pas identiques.
           const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
+          const ok = want(i);
           D.forEach((d, j) => {
-            const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditch(d)) + lift[j];
-            pos.push(c.x[i] + rx * d * sg, y, c.z[i] + rz * d * sg);
-            offE.push(foreign(i, c.x[i] + rx * d * sg, c.z[i] + rz * d * sg, d + 0.4));
-            uv.push((d - D[0]) / (D[D.length - 1] - D[0]), v);
+            const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditchAt(i, d)) + lift[j];
+            const da = edgeShift(i, d);
+            pos.push(c.x[i] + rx * da * sg, y, c.z[i] + rz * da * sg);
+            offE.push(foreign(i, c.x[i] + rx * da * sg, c.z[i] + rz * da * sg, da + 0.4));
+            uv.push(paved && !city ? (d - D[0]) * 0.9 : (d - D[0]) / (D[D.length - 1] - D[0]), paved && !city ? (k * c.ds) / 2.2 : v);
           });
-          if (rowsDone > 0 && !c.bridge[i] && !c.bridge[Math.max(0, k - step) % n]) {
+          if (rowsDone > 0 && ok && prevOk && (closed || k < n) && !c.bridge[i] && !c.bridge[Math.max(0, k - step) % n]) {
             const a = base0 + (rowsDone - 1) * D.length;
             const b = a + D.length;
             for (let j = 0; j < D.length - 1; j++) {
@@ -1539,26 +1635,29 @@ export class World {
               else idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
             }
           }
+          prevOk = ok;
           rowsDone++;
         }
+      }
+      if (!idx.length) return;
+      if (city) {
+        // Uv du trottoir : en mètres (dalles de 0,5 m).
+        for (let k = 0; k < uv.length; k += 2) uv[k] *= 0.9;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      const mat = city
+      const mat = paved
         ? new THREE.MeshLambertMaterial({ map: pavingTexture(), color: 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-      if (city) {
-        // Uv du trottoir : en mètres (dalles de 0,5 m).
-        const uvs = uv;
-        for (let k = 0; k < uvs.length; k += 2) uvs[k] *= 0.9;
-      }
       const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
       edge.receiveShadow = true;
       this.scene.add(edge);
-    }
+    };
+    buildEdge(city);
+    if (!city && town.some((t) => t >= 0.5)) buildEdge(true);
 
     /** Géométries des accotements et décalage latéral de chaque sommet (normales raccordées plus loin). */
     const stripGeos: [THREE.BufferGeometry, number[]][] = [];
@@ -1570,12 +1669,14 @@ export class World {
     const rowStep = q.name === 'basse' ? 3 : 2;
     /** Hauteur d'un sommet des accotements (rangée i, décalage latéral w). */
     const bankCol = new THREE.Color(0x46612a);
+    const townGround = new THREE.Color(0.2, 0.19, 0.15);
     const stripPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
     const stripVertex = (i: number, w: number) => {
       i = ((i % n) + n) % n;
-      if (Math.abs(w) < 9) return c.y[i] + ditch(Math.abs(w)) + bankAt(i, w);
+      if (Math.abs(w) < 9) return c.y[i] + ditchAt(i, Math.abs(w)) + bankAt(i, w);
       c.at(i * c.ds, stripPt);
-      return heightAt(c.x[i] - stripPt.dz * w, c.z[i] + stripPt.dx * w) - (Math.abs(w) > 60 ? SKIRT : 0) + bankAt(i, w);
+      const wa = Math.sign(w) * edgeShift(i, Math.abs(w));
+      return heightAt(c.x[i] - stripPt.dz * wa, c.z[i] + stripPt.dx * wa) - (Math.abs(w) > 60 ? SKIRT : 0) + bankAt(i, w);
     };
     /**
      * Hauteur des accotements telle qu'elle est dessinée : mêmes sommets et même découpage
@@ -1593,10 +1694,13 @@ export class World {
       const v = fr - r;
       const ia = r * rowStep;
       const ib = ia + rowStep;
-      const aw = Math.min(W[W.length - 1] - 1e-6, Math.max(W[0], Math.abs(w)));
+      // Colonnes réelles de la rangée (bord de chaussée variable).
+      const col0 = edgeShift(ia, W[0]);
+      const aw = Math.min(W[W.length - 1] - 1e-6, Math.max(col0, Math.abs(w)));
       let k = 0;
-      while (aw > W[k + 1]) k++;
-      let u = (aw - W[k]) / (W[k + 1] - W[k]);
+      while (k < W.length - 2 && aw > edgeShift(ia, W[k + 1])) k++;
+      const c0 = edgeShift(ia, W[k]);
+      let u = Math.min(1, Math.max(0, (aw - c0) / (edgeShift(ia, W[k + 1]) - c0)));
       const sg = w < 0 ? -1 : 1;
       // Côté gauche, les colonnes vont de l'extérieur vers la route : sens inversé.
       let wa = W[k] * sg;
@@ -1662,20 +1766,23 @@ export class World {
             // Colonnes de gauche (de loin vers la route), puis de droite.
             const sd = k < W.length ? 0 : 1;
             const w0 = k < W.length ? -W[W.length - 1 - k] : W[k - W.length];
-            const cut = Math.abs(w0) > lim[sd];
-            const w = cut ? Math.sign(w0) * lim[sd] : w0;
+            const wA = Math.sign(w0) * edgeShift(i, Math.abs(w0)); // bord de chaussée variable
+            const cut = Math.abs(wA) > lim[sd];
+            const w = cut ? Math.sign(w0) * lim[sd] : wA;
             const x = c.x[i] + rx * w;
             const z = c.z[i] + rz * w;
             const y = cut
               ? heightAt(x, z)
-              : (Math.abs(w) < 9
-                  ? c.y[i] + ditch(Math.abs(w))
-                  : heightAt(x, z) - (Math.abs(w) > 60 ? SKIRT : 0)) + bankAt(i, w);
+              : (Math.abs(w0) < 9
+                  ? c.y[i] + ditchAt(i, Math.abs(w0))
+                  : heightAt(x, z) - (Math.abs(w0) > 60 ? SKIRT : 0)) + bankAt(i, w0);
             sp.push(x, y, z);
             off.push(first[sd]);
-            colorAt(x, z, Math.abs(w), col);
-            const bk = cut ? 0 : bankAt(i, w);
+            colorAt(x, z, cut ? Math.abs(w) : Math.abs(w0), col);
+            const bk = cut ? 0 : bankAt(i, w0);
             if (bk > 0) col.lerp(bankCol, Math.min(0.45, bk * 0.3));
+            // Bourg : sol de cour et de jardin (terre battue, gravier) entre le trottoir et les maisons.
+            if (town[i] > 0 && Math.abs(w0) < 16) col.lerp(townGround, town[i] * 0.7 * (1 - smooth(Math.abs(w0), 9, 16)));
             sc.push(col.r, col.g, col.b);
             sb.push(smooth(Math.abs(w), 15, 24));
             sw.push(Math.abs(w));
@@ -1685,6 +1792,7 @@ export class World {
         // Faces une fois toutes les rangées posées (il faut connaître la rangée suivante).
         for (let r = r0; r < r1; r++) {
           if (c.bridge[rows[r] % n] || c.bridge[rows[r + 1] % n]) continue;
+          if (!closed && rows[r + 1] >= n) continue;
           const b = (r - r0) * cols;
           for (let k = 0; k < cols - 1; k++) {
             if (k === W.length - 1) continue; // la route est entre les deux côtés
@@ -2323,13 +2431,15 @@ export class World {
     }
 
     // ---------------- ville : lampadaires (tous les 28 m, des deux côtés, aussi sur les ponts)
-    if (city) {
+    if (city || town.some((t) => t >= 0.5)) {
+      // Lampadaires : en ville, et dans les bourgs (allumés la nuit).
       const every = Math.round(28 / c.ds);
       const list: THREE.Matrix4[] = [];
       for (let i = 0; i < n; i += every) {
+        if (!city && town[i] < 0.5) continue;
         c.at(i * c.ds, this.pt);
         for (const s of [-1, 1]) {
-          const off = ROAD_WIDTH / 2 + (c.bridge[i] ? 1.5 : 1.1);
+          const off = halfW[i] + (c.bridge[i] ? 1.5 : 1.1);
           // Lanterne tournée vers la route.
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
           list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
@@ -2365,7 +2475,7 @@ export class World {
         const i = Math.round(d / c.ds) % n;
         if (c.bridge[i]) continue;
         c.at(i * c.ds, this.pt);
-        const off = ROAD_WIDTH / 2 + 1.6;
+        const off = halfW[i] + (town[i] >= 0.5 ? 1.2 : 1.6);
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + Math.PI / 2);
         const bx = c.x[i] + this.pt.dz * off * -1;
         const bz = c.z[i] + this.pt.dx * off;
@@ -2386,9 +2496,9 @@ export class World {
       let j = 0;
       for (let i = 0; i < n && j < count; i += every) {
         c.at(i * c.ds, this.pt);
-        if (c.bridge[i]) continue;
+        if (c.bridge[i] || town[i] > 0.3) continue;
         for (const s of [-1, 1]) {
-          const off = ROAD_WIDTH / 2 + 1.0;
+          const off = halfW[i] + 1.0;
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
           const bx = c.x[i] - this.pt.dz * off * s;
           const bz = c.z[i] + this.pt.dx * off * s;
@@ -2440,6 +2550,7 @@ export class World {
           if (near.d < 5 || near.i < 0) continue;
           if (c.real && c.surface(x, z) !== 'champ' && c.surface(x, z) !== 'foret') continue;
           if (c.bridge[near.i] === 1) continue;
+          if (town[near.i] > 0.3 && near.d < 18) continue; // bourg : cours et trottoirs
           const s = 0.75 + rnd() * 1.0;
           const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * s));
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
@@ -2838,6 +2949,10 @@ export class World {
   }
   /** Voie du cycliste (m à droite de l'axe) et aspiration (0–1) derrière un cycliste IA. */
   private uLane = LANE;
+  /** Demi-largeur de la chaussée par échantillon (m). */
+  halfW = new Float32Array(0);
+  /** Traversée de bourg (0 à 1) : maisons au bord de la route, trottoir pavé. */
+  town = new Float32Array(0);
   draft = 0;
   /** Nombre de cyclistes IA (réglé avant `build`). */
   botCount = 6;

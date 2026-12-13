@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.6.10 — 2026-12-13
+
+- Captures de l'île de Ré : plus de toit flottant au-dessus de la route (le toit à deux pans n'est posé que sur une emprise presque rectangulaire, sans débord sur la chaussée ; sinon toit plat).
+- Traversées de bourg (maisons au bord de la route sur les parcours réels) : trottoir pavé à bordure, lampadaires, ni fossé, ni herbe, ni balises.
+- Virages serrés : l'intérieur des accotements ne se replie plus sur la chaussée (nappe d'herbe sur la route au départ de l'île de Ré) ; plus de coin d'herbe au départ des parcours non bouclés.
+- Largeur de route variable : petites routes de 4,6 m sans marquage sur une partie du tracé (pleine largeur en ville, dans les bourgs et près des ponts).
+- Téléphone en paysage : la mini-carte ne recouvre plus l'indicateur de braquet.
+
 ## 0.6.9 — 2026-12-13
 
 - Raccords du terrain : la couleur du sol est lue par pixel dans une carte de couleurs (de 5 à 8 m par pixel, filtrée), commune au terrain et aux accotements lointains. Avant, elle venait des sommets de la grille (≈ 18 m) : champs en escalier, « carrés » de teinte et bord des accotements visible.

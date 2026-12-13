@@ -577,3 +577,10 @@ body { background: transparent; }
 /* 0.6.2 — le cartouche de pente ne mord plus sur le profil (largeur fixe, profil arrêté avant). */
 .w-grade { box-sizing: border-box; min-width: 128px; text-align: center; white-space: nowrap; }
 @media (min-width: 761px) { .w-grade { width: 138px; font-size: 30px; } .w-bottom { right: calc(166px + var(--sar)); } }
+/* 0.6.10 : téléphone en paysage (peu de hauteur) : la carte ne recouvre plus le rapport, posé dessous, sans échelle. */
+@media (max-height: 520px) {
+  .w-map { top: calc(54px + var(--sat)); width: 84px; height: 84px; }
+  .w-gear, .w-gear.pulse.up, .w-gear.pulse.down { top: calc(146px + var(--sat)); bottom: auto; transform: none; }
+  .w-gear .g-ladder { display: none; }
+  .w-shift { top: calc(150px + var(--sat)); }
+}

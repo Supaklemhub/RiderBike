@@ -426,7 +426,46 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
     const bay = ind ? 9 : city ? 3.4 : 4.2;
     const floor = ind ? 5.5 : 3.1;
-    const simple = !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450;
+    // Repère du toit à deux pans : rectangle orienté selon la plus longue arête, faîtage dans le
+    // sens de la longueur. Seulement si l'emprise remplit ce rectangle (pas de maison en L, dont le
+    // rectangle englobant débordait jusqu'au-dessus de la route : toit « flottant », 0.6.10).
+    let ux = 1;
+    let uz = 0;
+    {
+      let best = 0;
+      for (let k = 0; k < np; k++) {
+        const j = (k + 1) % np;
+        const dx = p[j * 2] - p[k * 2];
+        const dz = p[j * 2 + 1] - p[k * 2 + 1];
+        const l = Math.hypot(dx, dz);
+        if (l > best) {
+          best = l;
+          ux = dx / l;
+          uz = dz / l;
+        }
+      }
+    }
+    const ext = (ax: number, az: number) => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = 0; k < np; k++) {
+        const v = (p[k * 2] - mx) * ax + (p[k * 2 + 1] - mz) * az;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+      return [lo, hi];
+    };
+    if (ext(ux, uz)[1] - ext(ux, uz)[0] < ext(-uz, ux)[1] - ext(-uz, ux)[0]) [ux, uz] = [-uz, ux];
+    const [a0, a1] = ext(ux, uz);
+    const [b0, b1] = ext(-uz, ux);
+    const fill = Math.abs(area) / 2 / Math.max(1, (a1 - a0) * (b1 - b0));
+    let simple = !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450 && fill > 0.86;
+    if (simple) {
+      // Débord du toit (0,4 m) : aucun coin au-dessus de la chaussée.
+      for (const [a, bb] of [[a0 - 0.4, b0 - 0.4], [a1 + 0.4, b0 - 0.4], [a0 - 0.4, b1 + 0.4], [a1 + 0.4, b1 + 0.4]]) {
+        if (avoid(mx + ux * a - uz * bb, mz + uz * a + ux * bb)) simple = false;
+      }
+    }
     // Toit plat : acrotère de 0,7 m (le mur dépasse du toit), corniche et couvertine.
     const para = simple ? 0 : 0.7;
     const wallTop = top + para;
@@ -470,37 +509,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     }
     // Toit.
     if (simple) {
-      // Rectangle orienté selon la plus longue arête ; faîtage dans le sens de la longueur.
-      let best = 0;
-      let ux = 1;
-      let uz = 0;
-      for (let k = 0; k < np; k++) {
-        const j = (k + 1) % np;
-        const dx = p[j * 2] - p[k * 2];
-        const dz = p[j * 2 + 1] - p[k * 2 + 1];
-        const l = Math.hypot(dx, dz);
-        if (l > best) {
-          best = l;
-          ux = dx / l;
-          uz = dz / l;
-        }
-      }
-      const ext = (ax: number, az: number) => {
-        let lo = Infinity;
-        let hi = -Infinity;
-        for (let k = 0; k < np; k++) {
-          const v = (p[k * 2] - mx) * ax + (p[k * 2 + 1] - mz) * az;
-          lo = Math.min(lo, v);
-          hi = Math.max(hi, v);
-        }
-        return [lo, hi];
-      };
-      // Faîtage dans le sens de la plus grande longueur.
-      if (ext(ux, uz)[1] - ext(ux, uz)[0] < ext(-uz, ux)[1] - ext(-uz, ux)[0]) [ux, uz] = [-uz, ux];
       const vx = -uz;
       const vz = ux;
-      const [a0, a1] = ext(ux, uz);
-      const [b0, b1] = ext(vx, vz);
       const oh = 0.4;
       const half = (b1 - b0) / 2;
       const rise = half * (0.55 + rnd() * 0.25);
