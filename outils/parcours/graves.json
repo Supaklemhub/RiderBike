@@ -1,0 +1,31 @@
+{
+  "id": "graves",
+  "nom": "Les Graves : Castres, La Brède, Saint-Morillon",
+  "lieu": "Gironde",
+  "description": "Boucle entre vignes et pins des Graves : Castres-Gironde, Beautiran, La Brède (château de Montesquieu) et Saint-Morillon.",
+  "waypoints": [
+    [
+      -0.453383,
+      44.687177
+    ],
+    [
+      -0.455519,
+      44.703945
+    ],
+    [
+      -0.526691,
+      44.678947
+    ],
+    [
+      -0.524899,
+      44.64435
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "gironde"
+}

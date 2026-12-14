@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.6.21 — 2026-12-14
+
+- Nouveau parcours « Les Graves : Castres, La Brède, Saint-Morillon » (Gironde, boucle de 24 km, environ 180 m D+) : Castres-Gironde, Beautiran, La Brède, Saint-Morillon.
+- Vignes : les parcelles « Vigne » de la BD TOPO sont plantées en rangs (tronçons de 3 m, rangs à 2,1 m, dans le sens de la longueur de chaque parcelle), jusqu'à 40, 65 ou 90 m de la route selon la qualité ; teinte de saison comme les feuillus. Plus d'arbres plantés dans les vignes.
+- Pays plat : plus de montagnes inventées à l'horizon quand le relief du parcours varie de moins de 160 m (Graves, île de Ré, Bordeaux), mais une ligne de bois.
+- Maisons girondines (style `gironde`) : pierre blonde ou enduit clair, tuiles canal délavées, toits à faible pente, pas de brique.
+- Outil des parcours : vignes dans le masque (rouge 8–108 = sens des rangs), réponses WFS gardées en cache.
+
 ## 0.6.20 — 2026-12-14
 
 - Bordeaux plus réaliste :

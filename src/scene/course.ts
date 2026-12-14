@@ -37,7 +37,7 @@ export interface RealCourseData {
   /** Parcours en ville : trottoirs, pas d'herbe ni de bornes en bord de route. */
   ville?: boolean;
   /** Style des façades et des toits (Bordeaux : pierre blonde, toits mansardés). */
-  style?: 'bordeaux';
+  style?: 'bordeaux' | 'gironde';
   /** Teinte de l'eau : 'limon' = fleuve chargé (Garonne). */
   eau?: 'limon';
   /** Type de chaque pont, dans l'ordre de `ponts` : 'arches' (pierre et brique), 'levant' (pylônes). */
@@ -78,7 +78,7 @@ export interface RealCourse extends RealCourseData {
   buildings?: Building[];
 }
 
-export type Surface = 'champ' | 'foret' | 'eau' | 'bati';
+export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
 
 /** Accentuation du relief à l'affichage (voir `Course.vis`). */
 export const VISUAL_RELIEF = 2.1;
@@ -317,7 +317,22 @@ export class Course {
     if (data[o + 1] > 127) return 'eau';
     if (data[o] > 127) return 'foret';
     if (data[o + 2] > 127) return 'bati';
+    if (data[o] >= 6) return 'vigne';
     return 'champ';
+  }
+
+  /** Vigne (BD TOPO, 0.6.21) : code de la parcelle (8–108, 0 hors vigne). Sens des rangs : `vineAngle`. */
+  vineCode(x: number, z: number): number {
+    const r = this.real;
+    if (!r?.mask) return 0;
+    const g = r.relief;
+    const u = (x - g.x0) / ((g.nx - 1) * g.maille);
+    const v = (z - g.z0) / ((g.nz - 1) * g.maille);
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return 0;
+    const { w, h, data } = r.mask;
+    const o = (Math.floor(v * h) * w + Math.floor(u * w)) * 4;
+    const red = data[o];
+    return red >= 6 && red <= 127 && data[o + 1] <= 127 && data[o + 2] <= 127 ? red : 0;
   }
 
   /** Point du parcours à une distance donnée (m), avec interpolation. */
@@ -387,6 +402,7 @@ export interface CourseInfo {
 
 export const COURSES: CourseInfo[] = [
   { id: 'collines', nom: 'Boucle des Collines', lieu: 'parcours inventé', meta: 'parcours inventé · 11,4 km', km: 11.4, dplus: 132 },
+  { id: 'graves', nom: 'Les Graves : Castres, La Brède, Saint-Morillon', lieu: 'Gironde', meta: 'Gironde · vignes et pins · 24 km · 180 m D+', km: 24, dplus: 180 },
   { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 25 },
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 16,8 km · 93 m D+', km: 16.8, dplus: 93 },
   { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37,4 km · 250 m D+', km: 37.4, dplus: 250 },

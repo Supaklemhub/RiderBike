@@ -1,0 +1,196 @@
+// RiderBike — rangs de vigne (0.6.21) : parcelles « Vigne » de la BD TOPO, dont le masque donne aussi
+// le sens des rangs (côté long de la parcelle). Chaque rang est fait de tronçons de 3 m posés bout à
+// bout sur un réseau propre à la parcelle : les rangs restent droits et continus d'un bout à l'autre.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as THREE from 'three';
+import type { Course } from './course';
+
+/** Longueur d'un tronçon (m) et écart entre rangs (m). */
+export const VINE_LEN = 3;
+export const VINE_ROW = 2.1;
+
+/** Sens des rangs (rad, dans le plan x/z) d'après le code de la parcelle (8–108 = 0–180°). */
+export function vineAngle(code: number): number {
+  return (((code - 8) * 180) / 100) * (Math.PI / 180);
+}
+
+/** Point du réseau de la parcelle le plus proche de (x, z) : indices et position. */
+export function vineLattice(x: number, z: number, angle: number): { a: number; k: number; x: number; z: number } {
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  const a = Math.round((x * dx + z * dz) / VINE_LEN);
+  const k = Math.round((-x * dz + z * dx) / VINE_ROW);
+  return { a, k, x: a * VINE_LEN * dx - k * VINE_ROW * dz, z: a * VINE_LEN * dz + k * VINE_ROW * dx };
+}
+
+/** Feuillage palissé : bas du cep (tronc, fil) puis haie de feuilles au bord irrégulier. */
+function vineTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext('2d')!;
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  // Ceps (troncs tordus) tous les ~1 m, fil de palissage.
+  g.strokeStyle = '#5a4430';
+  g.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const x = (k + 0.5) * (W / 3) + (rnd() - 0.5) * 14;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(x, H);
+    g.quadraticCurveTo(x + (rnd() - 0.5) * 14, H * 0.8, x + (rnd() - 0.5) * 8, H * 0.6);
+    g.stroke();
+  }
+  g.fillStyle = '#6b6a66';
+  g.fillRect(0, Math.round(H * 0.62), W, 1);
+  // Feuilles : petites ellipses de verts variés, plus serrées au milieu de la haie.
+  const greens = ['#3c5521', '#465f26', '#33491c', '#52692c', '#405a24', '#2c4119', '#5a6f33'];
+  for (let k = 0; k < 2600; k++) {
+    const x = rnd() * W;
+    const top = H * (0.04 + 0.1 * (0.5 + 0.5 * Math.sin(x * 0.09) * Math.sin(x * 0.023 + 1))) + rnd() * 8;
+    const y = top + Math.pow(rnd(), 0.8) * (H * 0.66 - top);
+    g.fillStyle = greens[Math.floor(rnd() * greens.length)];
+    g.beginPath();
+    g.ellipse(x, y, 3 + rnd() * 3, 2 + rnd() * 2.5, rnd() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Tronçon de rang (axe x, centré) : deux faces verticales et le dessus de la haie. */
+function vineGeometry(): THREE.BufferGeometry {
+  const L = VINE_LEN / 2;
+  const hw = 0.2;
+  const top = 1.45;
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const quad = (p: number[][], n: number[], u: number[][], c: number[]) => {
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      pos.push(...p[k]);
+      nrm.push(...n);
+      uv.push(...u[k]);
+      col.push(c[k], c[k], c[k]);
+    }
+  };
+  const side = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (const sz of [-1, 1]) {
+    // Faces légèrement inclinées (haie plus étroite en bas).
+    quad(
+      [[-L, 0, sz * hw * 0.5], [L, 0, sz * hw * 0.5], [L, top, sz * hw], [-L, top, sz * hw]],
+      [0, 0.2, sz],
+      side,
+      [0.55, 0.55, 1, 1],
+    );
+  }
+  // Dessus plus bas et plus étroit que la haie : le bord découpé des feuilles reste visible.
+  const tw = hw * 0.75;
+  quad(
+    [[-L, top * 0.86, -tw], [L, top * 0.86, -tw], [L, top * 0.86, tw], [-L, top * 0.86, tw]],
+    [0, 1, 0],
+    [[0, 0.3], [1, 0.3], [1, 0.55], [0, 0.55]],
+    [0.85, 0.85, 0.85, 0.85],
+  );
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return geo;
+}
+
+export interface VineSet {
+  meshes: THREE.InstancedMesh[];
+  /** Matériau des feuilles et de leur ombre : seuil de transparence réglé par la saison. */
+  mats: (THREE.MeshLambertMaterial | THREE.MeshDepthMaterial)[];
+  count: number;
+}
+
+/**
+ * Rangs de vigne jusqu'à `maxD` m de la route, regroupés par tronçons de parcours (≈ 600 m) pour
+ * que seuls ceux en vue soient dessinés. `tint` : teinte de saison partagée avec les feuillus.
+ */
+export function buildVines(
+  c: Course,
+  road: (x: number, z: number) => { d: number; i: number },
+  groundAt: (x: number, z: number) => number,
+  maxD: number,
+  minD: number,
+  tint: { value: THREE.Vector3 },
+): VineSet {
+  const seen = new Set<string>();
+  const byChunk = new Map<number, THREE.Matrix4[]>();
+  const pt = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const sc = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const step = 2;
+  const chunk = 300;
+  let count = 0;
+  for (let d = 0; d < c.length; d += step) {
+    c.at(d, pt);
+    for (const side of [-1, 1]) {
+      for (let w = minD; w <= maxD; w += 1.2) {
+        const x = pt.x - pt.dz * w * side;
+        const z = pt.z + pt.dx * w * side;
+        const code = c.vineCode(x, z);
+        if (!code) continue;
+        const ang = vineAngle(code);
+        const L = vineLattice(x, z, ang);
+        const key = `${code},${L.a},${L.k}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (c.vineCode(L.x, L.z) !== code) continue;
+        const near = road(L.x, L.z);
+        if (near.d < minD || near.d > maxD + 4) continue;
+        // Bouts de rang laissés vides au hasard (rangs arrachés, tournières).
+        const h = Math.sin(L.a * 12.9898 + L.k * 78.233 + code) * 43758.5453;
+        const r = h - Math.floor(h);
+        if (r < 0.008) continue;
+        // Même hauteur tout le long d'un rang (taille mécanique), un peu différente d'un rang à l'autre.
+        const hk = Math.sin(L.k * 37.719 + code * 3.1) * 24634.6345;
+        q.setFromAxisAngle(yAxis, -ang);
+        sc.set(1.02, 0.9 + (hk - Math.floor(hk)) * 0.15 + r * 0.04, 1);
+        m.compose(p.set(L.x, groundAt(L.x, L.z) - 0.05, L.z), q, sc);
+        const ck = Math.floor(near.i / chunk);
+        let list = byChunk.get(ck);
+        if (!list) byChunk.set(ck, (list = []));
+        list.push(m.clone());
+        count++;
+      }
+    }
+  }
+  const tex = vineTexture();
+  const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLeafTint = tint;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(vec3(1.0), uLeafTint, 0.85);');
+  };
+  mat.customProgramCacheKey = () => 'vine-season';
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+  const geo = vineGeometry();
+  const meshes: THREE.InstancedMesh[] = [];
+  for (const list of byChunk.values()) {
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+    mesh.computeBoundingSphere();
+    mesh.castShadow = true;
+    mesh.customDepthMaterial = depth;
+    mesh.name = 'vigne';
+    meshes.push(mesh);
+  }
+  return { meshes, mats: [mat, depth], count };
+}

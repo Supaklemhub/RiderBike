@@ -20,6 +20,7 @@ import { buildCols } from './col';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
+import { buildVines } from './vines';
 import type { RoadKind } from '../app/physics';
 import { log } from '../ble/log';
 
@@ -2216,7 +2217,7 @@ export class World {
       }
       if (c.real.buildings?.length) {
         await step(37, 'Bâtiments');
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style === 'bordeaux');
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style ?? '');
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
           mesh.receiveShadow = true;
@@ -2244,6 +2245,17 @@ export class World {
       const rock = new THREE.Color(0x7a746a);
       const snow = new THREE.Color(0xf1f4f7);
       const R = Math.max(sizeX, sizeZ) / 2 + 2600;
+      // Pays plat (Graves, île de Ré…) : pas de montagnes inventées, une ligne de bois à l'horizon.
+      let flat = false;
+      if (c.real) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const h of c.real.heights) {
+          if (h < lo) lo = h;
+          if (h > hi) hi = h;
+        }
+        flat = (hi - lo) / 10 < 160;
+      }
       for (let r = 0; r <= rings; r++) {
         for (let s = 0; s <= segs; s++) {
           const a = (s / segs) * Math.PI * 2;
@@ -2254,9 +2266,9 @@ export class World {
           // Détail : crêtes et ravines (bruit plus fin, différent pour chaque anneau).
           const fine = fbm(ca * 40 + r * 3.1, sa * 40 - r * 1.7, 4);
           const crest = 1 - Math.abs(fbm(ca * 18 + r * 0.7 + 9, sa * 18 - r * 0.9, 3) * 2 - 1);
-          const hmax = city ? 25 + ridge * 90 : 250 + ridge * ridge * 2200;
+          const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : 250 + ridge * ridge * 2200;
           const prof = r === 0 ? 0 : r === rings ? 0.3 : Math.sin((r / rings) * Math.PI * 0.92);
-          const det = city ? 1 : 0.7 + fine * 0.35 + crest * crest * 0.35;
+          const det = city || flat ? 1 : 0.7 + fine * 0.35 + crest * crest * 0.35;
           const hgt = hmax * prof * det + (r === 0 ? -30 : 0);
           hgts.push(hgt);
           mpos.push(cx + ca * rad, hgt, cz + sa * rad);
@@ -2286,6 +2298,7 @@ export class World {
         const n = fbm(k * 0.37, r * 2.3, 2);
         let base: THREE.Color;
         if (city) base = meadow;
+        else if (flat) base = forestC;
         else if (hgt > 1500 + n * 500 && steep < 0.75) base = snow;
         else if (hgt > 700 + n * 300 || steep > 0.8) base = rock;
         else if (hgt > 350 + n * 200) base = meadow;
@@ -2405,7 +2418,7 @@ export class World {
         const near = road(x, z);
         if (near.d < ROAD_WIDTH / 2 + 6) continue;
         const sf = c.surface(x, z);
-        if (sf === 'eau' || sf === 'bati' || c.bridge[near.i] === 1) continue;
+        if (sf === 'eau' || sf === 'bati' || sf === 'vigne' || c.bridge[near.i] === 1) continue;
         const inForest = isForest(x, z);
         if (city && !inForest) continue; // en ville : arbres des parcs et des alignements seulement
         if (city) {
@@ -2716,6 +2729,16 @@ export class World {
       posts.count = j;
       posts.computeBoundingSphere();
       this.scene.add(posts);
+    }
+
+    // ---------------- rangs de vigne (parcelles BD TOPO, 0.6.21)
+    if (c.real && !city) {
+      await step(81, 'Vignes');
+      const maxD = q.name === 'basse' ? 40 : q.name === 'moyenne' ? 65 : 90;
+      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint);
+      for (const mesh of vines.meshes) this.scene.add(mesh);
+      for (const mt of vines.mats) this.leafMats.push(mt);
+      if (vines.count) log(`Monde 3D : ${vines.count} tronçons de vigne`);
     }
 
     // ---------------- herbes hautes et fleurs au bord de la route (par tronçons)

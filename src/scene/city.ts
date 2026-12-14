@@ -415,6 +415,9 @@ const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
 // Toits en pente : tuiles orangées ou ardoise sombre.
 const VILLAGE_ROOFS = [0xb45c3a, 0xa04a30, 0x3f444b, 0x4c5057, 0x8f4430];
 // Bordeaux : pierre blonde (plus ou moins patinée), toits mansardés en zinc ou ardoise.
+// Gironde : pierre calcaire blonde et enduits clairs ; tuiles canal délavées.
+const GIR_WALLS = [0xe3d4b5, 0xd9c6a0, 0xebe1cb, 0xcfb78e, 0xe7ddcb, 0xd6c29b, 0xf0e8d8];
+const GIR_ROOFS = [0xb7785a, 0xa96a4e, 0xc28a6a, 0x9f6249, 0xb98063];
 const BDX_WALLS = [0xd2b98a, 0xc8ab7c, 0xd8c39c, 0xbfa475, 0xcdb487, 0xb9a27c, 0xc6b08a];
 const BDX_ZINC = [0x5d6670, 0x67717b, 0x535b65, 0x6f7781, 0x4d5560];
 // Toits plats : gris.
@@ -620,7 +623,10 @@ function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean)
   return false;
 }
 
-export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, bdx = false): BuildingSet {
+export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, style = ''): BuildingSet {
+  const bdx = style === 'bordeaux';
+  // Gironde rurale : pierre blonde ou enduit crème, tuiles canal à faible pente, pas de brique.
+  const gir = style === 'gironde';
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
@@ -669,11 +675,11 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
     const ind = b.kind === 1 && !bdx;
     const mon = b.kind === 2;
-    const brick = !bdx && !ind && !mon && rnd() < (city ? 0.1 : 0.28);
-    const walls = bdx ? BDX_WALLS : city ? CITY_WALLS : VILLAGE_WALLS;
+    const brick = !bdx && !gir && !ind && !mon && rnd() < (city ? 0.1 : 0.28);
+    const walls = bdx ? BDX_WALLS : gir ? GIR_WALLS : city ? CITY_WALLS : VILLAGE_WALLS;
     col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
     col.multiplyScalar(0.94 + rnd() * 0.08);
-    rcol.setHex(ind ? 0x6c7378 : (city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
+    rcol.setHex(ind ? 0x6c7378 : (gir ? GIR_ROOFS : city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
     const bay = ind ? 9 : bdx ? 3.6 : city ? 3.4 : 4.2;
     const floor = ind ? 5.5 : bdx ? 3.6 : 3.1;
@@ -766,7 +772,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const vz = ux;
       const oh = 0.4;
       const half = (b1 - b0) / 2;
-      const rise = half * (0.55 + rnd() * 0.25);
+      const rise = half * (gir ? 0.3 + rnd() * 0.1 : 0.55 + rnd() * 0.25);
       const bm = (b0 + b1) / 2;
       const P = (a: number, bb: number, y: number): [number, number, number] => [mx + ux * a + vx * bb, y, mz + uz * a + vz * bb];
       const eave = top - oh * (rise / half);

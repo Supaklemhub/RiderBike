@@ -162,7 +162,16 @@ def ortho(bbox, size):
 
 
 def wfs(couche, bbox, props, pas=0.04):
-    """Objets BD TOPO (WFS Géoplateforme) dans l'emprise [lon1, lat1, lon2, lat2], par carreaux."""
+    """Objets BD TOPO (WFS Géoplateforme) dans l'emprise [lon1, lat1, lon2, lat2], par carreaux.
+    Gardés en cache (outils/parcours/.cache/, non versionné) : le service est lent."""
+    import hashlib
+    cle = hashlib.sha1(json.dumps([couche, [round(v, 6) for v in bbox], props, pas]).encode()).hexdigest()[:16]
+    cache = os.path.join(os.path.dirname(__file__), '.cache', f'wfs-{couche}-{cle}.json')
+    if os.path.exists(cache):
+        with open(cache) as f:
+            out = json.load(f)
+        print(f'  {couche} : {len(out)} objets (cache)')
+        return out
     lon1, lat1, lon2, lat2 = bbox
     vus, out = set(), []
     nx = max(1, math.ceil((lon2 - lon1) / pas))
@@ -186,6 +195,9 @@ def wfs(couche, bbox, props, pas=0.04):
                     break
                 debut += 5000
     print(f'  {couche} : {len(out)} objets')
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    with open(cache, 'w') as f:
+        json.dump(out, f)
     return out
 
 
@@ -200,21 +212,65 @@ def anneaux(geom):
 
 
 FORET = {'Bois', 'Forêt fermée de feuillus', 'Forêt fermée de conifères', 'Forêt fermée mixte', 'Forêt ouverte',
-         'Peupleraie', 'Haie', 'Lande ligneuse', 'Verger', 'Vigne'}
+         'Peupleraie', 'Haie', 'Lande ligneuse', 'Verger'}
 
 
-def masque_bdtopo(bbox, size, veg, eau, bati):
-    """Masque exact (rouge = végétation arborée, vert = eau, bleu = bâti) dessiné depuis la BD TOPO."""
+def sens_des_rangs(ring, k):
+    """Direction des rangs d'une parcelle de vigne (degrés, 0–180, depuis l'est vers le sud) :
+    côté le plus long du rectangle d'aire minimale de l'enveloppe convexe."""
+    pts = sorted(set((x * k, -y) for x, y in ring))
+    if len(pts) < 3:
+        return 0.0
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for q in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], q) <= 0:
+            lo.pop()
+        lo.append(q)
+    for q in reversed(pts):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], q) <= 0:
+            hi.pop()
+        hi.append(q)
+    hull = lo[:-1] + hi[:-1]
+    best = None
+    for i in range(len(hull)):
+        a, b = hull[i], hull[(i + 1) % len(hull)]
+        l = math.hypot(b[0] - a[0], b[1] - a[1])
+        if l == 0:
+            continue
+        ux, uy = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+        us = [p[0] * ux + p[1] * uy for p in hull]
+        vs = [-p[0] * uy + p[1] * ux for p in hull]
+        lu, lv = max(us) - min(us), max(vs) - min(vs)
+        if best is None or lu * lv < best[0]:
+            ang = math.atan2(uy, ux) if lu >= lv else math.atan2(ux, -uy)
+            best = (lu * lv, ang)
+    return math.degrees(best[1]) % 180 if best else 0.0
+
+
+def masque_bdtopo(bbox, size, veg, eau, bati, vignes=()):
+    """Masque exact (rouge = végétation arborée, vert = eau, bleu = bâti) dessiné depuis la BD TOPO.
+    Vignes : rouge entre 8 et 108 = 8 + sens des rangs (0–180°) × 100/180, sous le seuil de la forêt."""
     from PIL import ImageDraw
     lon1, lat1, lon2, lat2 = bbox
+    k = math.cos(math.radians((lat1 + lat2) / 2))
 
     def px(p):
         return ((p[0] - lon1) / (lon2 - lon1) * size, (lat2 - p[1]) / (lat2 - lat1) * size)
 
     canaux = []
-    for objs in (veg, eau, bati):
+    for n, objs in enumerate((veg, eau, bati)):
         im = Image.new('L', (size, size), 0)
         dr = ImageDraw.Draw(im)
+        if n == 0:
+            for f in vignes:
+                for poly in anneaux(f['geometry']):
+                    if len(poly[0]) >= 3:
+                        code = 8 + round(sens_des_rangs(poly[0], k) / 180 * 100) % 101
+                        for j, ring in enumerate(poly):
+                            dr.polygon([px(p) for p in ring], fill=0 if j else code)
         for f in objs:
             for poly in anneaux(f['geometry']):
                 for k, ring in enumerate(poly):
@@ -451,11 +507,14 @@ def main():
     img = ortho(bbox, 2048) if not os.environ.get('ORTHO') else Image.open(os.environ['ORTHO']).convert('RGB')
     img.resize((512, 512), Image.LANCZOS).save(os.path.join(out_dir, 'apercu.jpg'), quality=80)
     print('BD TOPO : végétation, eau, bâtiments…')
-    veg = [f for f in wfs('zone_de_vegetation', bbox, ['nature']) if f['properties'].get('nature') in FORET]
+    zones = wfs('zone_de_vegetation', bbox, ['nature'])
+    veg = [f for f in zones if f['properties'].get('nature') in FORET]
+    vignes = [f for f in zones if f['properties'].get('nature') == 'Vigne']
+    print(f'  {len(vignes)} parcelles de vigne')
     eau = [f for f in wfs('surface_hydrographique', bbox, ['persistance']) if f['properties'].get('persistance') != 'Intermittent']
     rayon = cfg.get('rayon_bati', 260)
     bati = wfs('batiment', rb if rayon < 600 else bbox, ['hauteur', 'nombre_d_etages', 'nature', 'construction_legere'], 0.02)
-    masque_bdtopo(bbox, cfg.get('masque', 1024), veg, eau, bati).save(os.path.join(out_dir, 'masque.png'), optimize=True)
+    masque_bdtopo(bbox, cfg.get('masque', 1024), veg, eau, bati, vignes).save(os.path.join(out_dir, 'masque.png'), optimize=True)
     batiments(bati, proj, proche, rayon, os.path.join(out_dir, 'batiments.bin'))
 
     data = {
