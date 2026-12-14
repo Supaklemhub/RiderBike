@@ -16,7 +16,7 @@ import { Rider, STOP_LEAN } from './rider';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
-import { buildCols } from './col';
+import { buildCols, type FinishMark } from './col';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -2664,7 +2664,17 @@ export class World {
     }
     // ---------------- ambiance de col : public, barrières, inscriptions, arche au sommet (0.6.15)
     this.climbs = findClimbs(Float32Array.from(c.y, (v) => v / c.vis), c.ds, closed);
-    if (!city && this.climbs.length) {
+    // Ligne d'arrivée (0.6.22) : sur une boucle, au départ ; sinon 8 m avant la fin du tracé.
+    this.loop = closed;
+    this.finishD = closed ? 0 : c.length - 8;
+    const name = c.name.toUpperCase();
+    const marks: FinishMark[] = closed
+      ? [{ d: 0, front: ['ARRIVÉE', c.name], back: ['DÉPART', c.name] }]
+      : [
+          { d: 8, front: ['DÉPART', c.name], back: ['DÉPART', c.name] },
+          { d: this.finishD, front: ['ARRIVÉE', c.name], back: [name] },
+        ];
+    {
       await step(40, 'Public des cols');
       const cols = buildCols(
         {
@@ -2682,7 +2692,8 @@ export class World {
           time: this.wind,
           rider: this.colRider,
         },
-        this.climbs,
+        city ? [] : this.climbs,
+        marks,
       );
       if (cols) {
         this.scene.add(cols.group);
@@ -3246,6 +3257,9 @@ export class World {
     return null;
   }
   /** Saison affichée (0.6.16) : feuillage, herbe, sol, neige, feuilles mortes. */
+  /** Boucle fermée (arrivée = départ) et position de la ligne d'arrivée (m). */
+  loop = true;
+  finishD = 0;
   season: Season = currentSeason();
   private leafMats: (THREE.MeshLambertMaterial | THREE.MeshDepthMaterial)[] = [];
   private grassMats: THREE.MeshLambertMaterial[] = [];

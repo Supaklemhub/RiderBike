@@ -262,10 +262,10 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
 const SHIRTS = [0xd8283a, 0xf2c230, 0x1f4aa0, 0xf4f4f4, 0x2f9e55, 0xe56b1f, 0x222222, 0x7a2f8f, 0x3ab0d8, 0xff7aa8, 0xffffff, 0xc0d020];
 const PANELS = [0xd8283a, 0x1f4aa0, 0xf2c230, 0x2f9e55, 0xf4f4f4];
 
-export function buildCols(ctx: ColCtx, climbs: Climb[]): ColSet | null {
+export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []): ColSet | null {
   const { c, halfW } = ctx;
   const n = c.n;
-  if (!climbs.length) return null;
+  if (!climbs.length && !marks.length) return null;
   const group = new THREE.Group();
   group.name = 'col';
   const rnd = mulberry32(4242);
@@ -364,8 +364,33 @@ export function buildCols(ctx: ColCtx, climbs: Climb[]): ColSet | null {
       signs.push(sign);
     }
     // Flamme rouge au dernier kilomètre (au-dessus de la route) et arche au sommet.
-    if (len > 1300) signs.push(gantry(ctx, cl.top - 1000, 'flamme', cl, pt));
-    signs.push(gantry(ctx, cl.top, 'arche', cl, pt));
+    if (len > 1300) signs.push(gantry(ctx, cl.top - 1000, 'flamme', [], pt));
+    signs.push(gantry(ctx, cl.top, 'arche', ['SOMMET', `${Math.round(cl.topAlt).toLocaleString('fr-FR')} m · ${cl.avg.toFixed(1).replace('.', ',')} % de moyenne`], pt));
+  }
+
+  // Départ et arrivée : arche bleue, barrières de 50 m avant à 30 m après, public derrière.
+  for (const mk of marks) {
+    for (let d = mk.d - 50; d < mk.d + 30; d += 2.5) {
+      if (Math.abs(d - mk.d) < 3) continue;
+      const i = idx(d);
+      if (c.bridge[i]) continue;
+      c.at(wrap(d), pt);
+      for (const sd of [-1, 1]) {
+        const w = halfW[i] + 1.15;
+        const x = c.x[i] - pt.dz * sd * w;
+        const z = c.z[i] + pt.dx * sd * w;
+        if (ctx.blocked(i, x, z, w * sd)) continue;
+        const y = Math.min(ctx.ground(x - pt.dx, z - pt.dz), ctx.ground(x + pt.dx, z + pt.dz), ctx.ground(x, z));
+        q.setFromAxisAngle(yAxis, Math.atan2(pt.dx, pt.dz) + Math.PI / 2 + (sd > 0 ? Math.PI : 0));
+        barriers.push({ mt: new THREE.Matrix4().compose(p.set(x, y - 0.02, z), q, s.set(1, 1, 1)), col: 0x1f4aa0 });
+      }
+    }
+    for (let k = 0, nb = Math.round(70 * ctx.density); k < nb; k++) {
+      const d = mk.d - 45 + rnd() * 70;
+      if (Math.abs(d - mk.d) < 3) continue;
+      place(d, rnd() < 0.5 ? -1 : 1, 1.6 + rnd() * (rnd() < 0.5 ? 0.3 : 1.2));
+    }
+    signs.push(gantry(ctx, mk.d, 'arche', mk.front, pt, mk.back, '#1f4aa0'));
   }
 
   // Maillages instanciés.
@@ -467,7 +492,15 @@ function paintMesh(ctx: ColCtx, paints: { d: number; lat: number; word: number; 
 }
 
 /** Portique au-dessus de la route : flamme rouge (dernier km) ou arche gonflable du sommet. */
-function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', cl: Climb, pt: CoursePoint): THREE.Group {
+/** Ligne de départ / d'arrivée (0.6.22) : arche au-dessus de la route, barrières et public autour. */
+export interface FinishMark {
+  d: number;
+  /** Texte vu en arrivant (et, s'il existe, `back` vu en repartant). */
+  front: string[];
+  back?: string[];
+}
+
+function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[], pt: CoursePoint, back?: string[], color = '#d8283a'): THREE.Group {
   const { c, halfW } = ctx;
   const L = c.length;
   const dd = ((d % L) + L) % L;
@@ -503,12 +536,17 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', cl: Climb, pt:
     arch.castShadow = ctx.shadows;
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(span * 1.25, 1.0),
-      new THREE.MeshLambertMaterial({ map: textTexture(['SOMMET', `${Math.round(cl.topAlt).toLocaleString('fr-FR')} m · ${(cl.avg).toFixed(1).replace('.', ',')} % de moyenne`], '#d8283a', '#ffffff', 768, 200), side: THREE.DoubleSide }),
+      new THREE.MeshLambertMaterial({ map: textTexture(front, color, '#ffffff', 768, 200), side: back ? THREE.FrontSide : THREE.DoubleSide }),
     );
-    banner.position.set(0, 4.4, 0);
+    banner.position.set(0, 4.4, -0.02);
     // Le cycliste arrive par -z (repère local) : la bannière regarde vers lui.
     banner.rotation.y = Math.PI;
     g.add(arch, banner);
+    if (back) {
+      const rear = new THREE.Mesh(new THREE.PlaneGeometry(span * 1.25, 1.0), new THREE.MeshLambertMaterial({ map: textTexture(back, color, '#ffffff', 768, 200) }));
+      rear.position.set(0, 4.4, 0.02);
+      g.add(rear);
+    }
     // Ligne du sommet : damier blanc et noir en travers de la route.
     const cv = document.createElement('canvas');
     cv.width = 128;

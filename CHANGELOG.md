@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.6.22 — 2026-12-14
+
+- Ligne de départ et d'arrivée sur tous les parcours : arche bleue « DÉPART » / « ARRIVÉE » avec le nom du parcours, ligne à damier, barrières sur 80 m et public. Sur une boucle, l'arrivée est au départ ; sinon arches séparées (départ à 8 m, arrivée 8 m avant la fin).
+- Passage de la ligne d'arrivée (après au moins 300 m) : fenêtre « Arrivée ! » avec distance, temps et D+, annonce vocale.
+  - Sortie libre ou séance terminée : enregistrement d'office au bout de 10 s (page « Bravo », envoi vers Intervals.icu comme d'habitude), ou « Faire un tour de plus ».
+  - Séance pas finie : temps restant affiché, on continue par défaut ; « Terminer et enregistrer » reste possible.
+  - RiderBike Control : bouton oui = terminer, non = continuer.
+
 ## 0.6.21 — 2026-12-14
 
 - Nouveau parcours « Les Graves : Castres, La Brède, Saint-Morillon » (Gironde, boucle de 24 km, environ 180 m D+) : Castres-Gironde, Beautiran, La Brède, Saint-Morillon.

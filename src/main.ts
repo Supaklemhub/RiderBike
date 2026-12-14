@@ -22,7 +22,7 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { closeWorld, nextWorldView, openWorld, requestFlyover, worldOpen, type WorldCtx } from './ui/world-view';
+import { arrivalAnswer, closeWorld, nextWorldView, openWorld, requestFlyover, worldOpen, type WorldCtx } from './ui/world-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
@@ -139,7 +139,8 @@ remote.onButton((e) => {
       break;
     case 0x41: // RiderBike Control : envoyer sur Intervals.icu
     case 0x42:
-      congrats()?.answer(e.id === 0x41);
+      // Arrivée franchie : oui = terminer, non = continuer ; sinon page « Bravo » (envoi Intervals.icu).
+      if (!arrivalAnswer(e.id === 0x41)) congrats()?.answer(e.id === 0x41);
       break;
   }
   render();

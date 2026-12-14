@@ -23,6 +23,7 @@ import { coffee, coffeeWaitS } from '../app/coffee';
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
+import { say } from '../app/speech';
 
 export interface WorldCtx {
   links: BleLink[];
@@ -46,6 +47,15 @@ let timer = 0;
 let showStats = false;
 /** Survol demandé (page Parcours) : appliqué à la prochaine ouverture du monde. */
 let flyWanted = false;
+/** Passage de la ligne d'arrivée (0.6.22) : question « terminer ou continuer » en cours. */
+let arrival: { until: number; finish: boolean; answer: (yes: boolean) => void } | null = null;
+/** Réponse de RiderBike Control (boutons oui / non) : vrai si une question d'arrivée était posée. */
+export function arrivalAnswer(yes: boolean): boolean {
+  if (!arrival) return false;
+  arrival.answer(yes);
+  return true;
+}
+
 export function requestFlyover(): void {
   flyWanted = true;
 }
@@ -245,6 +255,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     banner: h('div', { class: 'w-banner' }),
     ask: h('div', { class: 'w-ask' }),
     coffee: h('div', { class: 'w-coffee' }),
+    finish: h('div', { class: 'w-finish' }),
   };
   const statsBox = h(
     'div',
@@ -447,6 +458,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.banner,
     el.ask,
     el.coffee,
+    el.finish,
     el.stats,
     el.go,
     h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
@@ -463,7 +475,62 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
 
   let lastNumbers = -Infinity;
   let lastStale: boolean | null = null;
+  // Ligne d'arrivée : franchie après au moins 300 m roulés (pas en survol). Sortie libre ou séance
+  // finie : enregistrement d'office au bout de 10 s ; séance pas finie : on continue par défaut.
+  let lastLaps = motion.laps;
+  let lastD = motion.distance;
+  const ARRIVAL_MS = 10000;
+  const closeArrival = () => {
+    arrival = null;
+    el.finish.style.display = 'none';
+  };
+  const watchFinish = () => {
+    const laps = motion.laps;
+    const d = motion.distance;
+    const crossed = !!world && (laps > lastLaps || (!world.loop && lastD < world.finishD && d >= world.finishD));
+    lastLaps = laps;
+    lastD = d;
+    if (!crossed || !ride.active || world?.fly || session.distanceM < 300 || arrival) return;
+    const w = ride.workout;
+    const done = !w || ride.workoutDone;
+    const left = w && !done ? Math.max(0, totalDuration(w) - ride.t) : 0;
+    log(`Ligne d'arrivée franchie (${fmt(session.distanceM / 1000, 2)} km)${done ? '' : ` : séance pas finie, encore ${formatClock(left)}`}`);
+    say(done ? 'Arrivée ! Bravo.' : 'Arrivée. La séance continue.');
+    arrival = {
+      until: performance.now() + ARRIVAL_MS,
+      finish: done,
+      answer: (yes) => {
+        closeArrival();
+        if (yes) void ctx.finish(true);
+        else log('Arrivée : on continue');
+      },
+    };
+    const a = arrival;
+    el.finish.replaceChildren(
+      h('div', { class: 'wf-flag' }),
+      h('div', { class: 'wf-t' }, 'Arrivée !'),
+      h('div', { class: 'wf-s' }, `${fmt(session.distanceM / 1000, 2)} km · ${formatDuration(session.elapsedS)} · ${fmt(session.climbM)} m D+`),
+      h('div', { class: 'wf-n' }, done ? '' : `Séance pas finie : encore ${formatClock(left)}`),
+      h(
+        'div',
+        { class: 'wf-btns' },
+        h('button', { class: 'chip big', onclick: () => a.answer(true) }, 'Terminer et enregistrer'),
+        h('button', { class: 'chip big ghost', onclick: () => a.answer(false) }, world?.loop ? 'Faire un tour de plus' : 'Continuer (retour au départ)'),
+      ),
+    );
+    el.finish.style.display = '';
+  };
+  el.finish.style.display = 'none';
+
   function refresh(): void {
+    watchFinish();
+    if (arrival) {
+      const rest = arrival.until - performance.now();
+      const n = el.finish.querySelector('.wf-n') as HTMLElement | null;
+      if (rest <= 0) arrival.answer(arrival.finish);
+      else if (n && arrival.finish) n.textContent = `Enregistrement dans ${Math.ceil(rest / 1000)} s`;
+      if (!ride.active) closeArrival();
+    }
     refreshDemo();
     refreshFly();
     hud.classList.toggle('flying', !!world?.fly);
@@ -595,7 +662,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee });
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();
@@ -714,6 +781,7 @@ function windLabel(): string {
 }
 
 export function closeWorld(): void {
+  arrival = null;
   motion.draft = 0;
   motion.road = 'route';
   motion.wet = false;
