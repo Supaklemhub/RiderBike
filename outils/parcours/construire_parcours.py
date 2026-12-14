@@ -471,6 +471,9 @@ def main():
         'emprise': bbox,
         'ponts': plages,
         'ville': bool(cfg.get('ville')),
+        # Réglages de rendu repris tels quels de la configuration (style de ville, couleur de l'eau,
+        # type de chaque pont dans l'ordre des plages : 'arches', 'levant' ou '').
+        **{k: cfg[k] for k in ('style', 'eau', 'ponts_type') if k in cfg},
         'credits': 'IGN – BD TOPO (bâtiments, eau, végétation, ponts), RGE ALTI, BD ORTHO (Licence Ouverte 2.0) ; relief Mapzen/Tilezen (EU-DEM, Copernicus)',
     }
     with open(os.path.join(out_dir, 'parcours.json'), 'w') as f:

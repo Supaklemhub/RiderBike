@@ -20,27 +20,43 @@ function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) =
 // ------------------------------------------------------------------ textures
 
 /**
- * Façades : atlas de deux tuiles d'une travée × un étage (3,4–4,2 m × 3,1 m), en niveaux de gris
- * teintés par la couleur du bâtiment : à gauche enduit, à droite brique. Fenêtre à encadrement,
- * tableau ombré (profondeur), châssis, appui saillant ; ville : garde-corps.
+ * Façades : atlas de trois tuiles d'une travée × un étage, en niveaux de gris teintés par la couleur
+ * du bâtiment : enduit (ou pierre de taille à Bordeaux) | brique | rez-de-chaussée bordelais
+ * (bossages, arcade vitrée). Fenêtre à encadrement, tableau ombré, châssis, appui ; ville : garde-corps.
  */
-export function facadeTexture(city: boolean): THREE.CanvasTexture {
+export function facadeTexture(city: boolean, bdx = false): THREE.CanvasTexture {
   const rnd = mulberry32(city ? 31 : 37);
   const S = 256;
   const c = document.createElement('canvas');
-  c.width = S * 2;
+  c.width = S * 3;
   c.height = S;
   const ctx = c.getContext('2d')!;
-  const img = ctx.createImageData(S * 2, S);
+  const img = ctx.createImageData(S * 3, S);
   // Briques : rangs de 8 px (≈ 10 cm), briques de 26 px, joints clairs, nuance par brique.
   const shade = new Float32Array(32 * 40);
   for (let k = 0; k < shade.length; k++) shade[k] = (rnd() - 0.5) * 30;
+  // Pierre de taille (Bordeaux) : assises de 26 px (≈ 35 cm), blocs de 70 px décalés, nuance par bloc.
+  const stone = new Float32Array(16 * 16);
+  for (let k = 0; k < stone.length; k++) stone[k] = (rnd() - 0.5) * 14;
   for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S * 2; x++) {
+    for (let x = 0; x < S * 3; x++) {
       let g: number;
-      if (x < S) {
-        const joint = city && (y % 32 < 2 || ((x + (Math.floor(y / 32) % 2) * 32) % 64 < 2 && y > 8)) ? -14 : 0;
-        g = 224 + (fbm(x / 18, y / 18, 3) - 0.5) * 22 + (rnd() - 0.5) * 8 + joint;
+      if (x < S || x >= S * 2) {
+        const lx = x % S;
+        if (bdx) {
+          const course = x >= S * 2 ? 32 : 26;
+          const row = Math.floor(y / course);
+          const off = (row % 2) * 35;
+          const blk = Math.floor((lx + off) / 70);
+          // Rez-de-chaussée : bossages (joints creux plus marqués), étages : joints fins.
+          const joint = y % course < (x >= S * 2 ? 3 : 1.5) ? (x >= S * 2 ? -34 : -16) : (lx + off) % 70 < 1.5 && x < S * 2 ? -12 : 0;
+          g = 206 + stone[(row % 16) * 16 + (blk % 16)] + (fbm(x / 14, y / 14, 3) - 0.5) * 26 + (rnd() - 0.5) * 7 + joint;
+          // Patine : coulures plus sombres sous les appuis (bas de tuile → haut de la suivante).
+          g -= Math.max(0, fbm(lx / 40, y / 90, 2) - 0.6) * 40;
+        } else {
+          const joint = city && (y % 32 < 2 || ((lx + (Math.floor(y / 32) % 2) * 32) % 64 < 2 && y > 8)) ? -14 : 0;
+          g = 224 + (fbm(x / 18, y / 18, 3) - 0.5) * 22 + (rnd() - 0.5) * 8 + joint;
+        }
       } else {
         const bx = x - S;
         const row = Math.floor(y / 8);
@@ -49,25 +65,33 @@ export function facadeTexture(city: boolean): THREE.CanvasTexture {
         const mortar = y % 8 < 1.5 || (bx + off) % 26 < 2;
         g = mortar ? 232 : 194 + shade[(row % 32) * 40 + (col % 40)] + (rnd() - 0.5) * 12;
       }
-      const i = (y * S * 2 + x) * 4;
+      const i = (y * S * 3 + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
       img.data[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
-  for (const ox of [0, S]) {
+  const bayAt = (ox: number, w: number, y0r: number, y1r: number, balcony: boolean, keystone: boolean) => {
     const s = S;
-    // Bandeau d'étage (bas de la tuile = plancher).
-    ctx.fillStyle = ox ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.10)';
-    ctx.fillRect(ox, s - 9, s, 9);
-    const w = city ? 0.42 : 0.38;
     const x0 = ox + Math.round(s * (0.5 - w / 2));
     const x1 = ox + Math.round(s * (0.5 + w / 2));
-    const y0 = Math.round(s * (city ? 0.12 : 0.2));
-    const y1 = Math.round(s * (city ? 0.86 : 0.76));
+    const y0 = Math.round(s * y0r);
+    const y1 = Math.round(s * y1r);
     // Encadrement clair, vitre (ciel en haut, sombre en bas), tableau ombré en haut et à gauche.
-    ctx.fillStyle = ox ? 'rgba(245,245,245,0.92)' : 'rgba(255,255,255,0.6)';
+    ctx.fillStyle = ox === S ? 'rgba(245,245,245,0.92)' : bdx ? 'rgba(255,250,238,0.45)' : 'rgba(255,255,255,0.6)';
     ctx.fillRect(x0 - 8, y0 - 8, x1 - x0 + 16, y1 - y0 + 12);
+    if (keystone) {
+      // Clé sculptée (agrafe) au-dessus de la baie et linteau légèrement cintré.
+      ctx.fillStyle = 'rgba(255,248,232,0.55)';
+      ctx.beginPath();
+      ctx.moveTo((x0 + x1) / 2 - 10, y0 - 8);
+      ctx.lineTo((x0 + x1) / 2 + 10, y0 - 8);
+      ctx.lineTo((x0 + x1) / 2 + 14, y0 - 26);
+      ctx.lineTo((x0 + x1) / 2 - 14, y0 - 26);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(x0 - 8, y0 - 10, x1 - x0 + 16, 2);
+    }
     const gl = ctx.createLinearGradient(0, y0, 0, y1);
     gl.addColorStop(0, '#8ea3b6');
     gl.addColorStop(0.4, '#43505e');
@@ -77,8 +101,8 @@ export function facadeTexture(city: boolean): THREE.CanvasTexture {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(x0, y0, x1 - x0, 7);
     ctx.fillRect(x0, y0, 6, y1 - y0);
-    // Châssis blanc et croisillons.
-    ctx.fillStyle = '#ecebe6';
+    // Châssis et croisillons (petits bois à Bordeaux).
+    ctx.fillStyle = bdx ? '#e4e1d8' : '#ecebe6';
     const fx0 = x0 + 6;
     const fy0 = y0 + 7;
     ctx.fillRect(fx0, fy0, x1 - fx0, 4);
@@ -86,23 +110,95 @@ export function facadeTexture(city: boolean): THREE.CanvasTexture {
     ctx.fillRect(fx0, fy0, 4, y1 - fy0);
     ctx.fillRect(x1 - 4, fy0, 4, y1 - fy0);
     ctx.fillRect((fx0 + x1) / 2 - 2, fy0, 5, y1 - fy0);
-    ctx.fillRect(fx0, fy0 + (y1 - fy0) * 0.36, x1 - fx0, 4);
+    const bars = bdx ? 4 : 1;
+    for (let k = 1; k <= bars; k++) ctx.fillRect(fx0, fy0 + (y1 - fy0) * (bdx ? k / (bars + 1) : 0.36), x1 - fx0, 3);
     // Appui saillant et son ombre.
     ctx.fillStyle = '#f2f1ec';
     ctx.fillRect(x0 - 12, y1 + 1, x1 - x0 + 24, 6);
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(x0 - 10, y1 + 7, x1 - x0 + 20, 5);
-    if (city) {
-      ctx.strokeStyle = 'rgba(20,20,22,0.85)';
+    if (balcony) {
+      // Garde-corps en fer forgé : main courante, barreaux, volutes suggérées.
+      ctx.strokeStyle = 'rgba(20,20,22,0.88)';
       ctx.lineWidth = 3;
-      const by = y1 - (y1 - y0) * 0.22;
+      const by = y1 - (y1 - y0) * 0.24;
       ctx.strokeRect(x0 - 2, by, x1 - x0 + 4, y1 - by - 2);
-      for (let x = x0 + 8; x < x1; x += 12) {
+      ctx.lineWidth = 2;
+      for (let x = x0 + 7; x < x1; x += 9) {
         ctx.beginPath();
         ctx.moveTo(x, by);
         ctx.lineTo(x, y1 - 2);
         ctx.stroke();
       }
+      if (bdx) {
+        for (let x = x0 + 12; x < x1 - 6; x += 18) {
+          ctx.beginPath();
+          ctx.arc(x, by + (y1 - by) * 0.5, 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+  };
+  for (const ox of [0, S]) {
+    // Bandeau d'étage (bas de la tuile = plancher).
+    ctx.fillStyle = ox ? 'rgba(255,255,255,0.2)' : bdx ? 'rgba(255,248,230,0.22)' : 'rgba(0,0,0,0.10)';
+    ctx.fillRect(ox, S - 9, S, 9);
+    if (bdx && !ox) {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(ox, S - 11, S, 2);
+    }
+    // Bordeaux : hautes portes-fenêtres (du plancher presque au plafond).
+    bayAt(ox, bdx && !ox ? 0.4 : city ? 0.42 : 0.38, bdx && !ox ? 0.14 : city ? 0.12 : 0.2, bdx && !ox ? 0.93 : city ? 0.86 : 0.76, city, bdx && !ox);
+  }
+  // Rez-de-chaussée bordelais : arcade cintrée vitrée (commerce, porte cochère), imposte à rayons.
+  {
+    const ox = S * 2;
+    if (bdx) {
+      const x0 = ox + Math.round(S * 0.2);
+      const x1 = ox + Math.round(S * 0.8);
+      const r = (x1 - x0) / 2;
+      const cx = (x0 + x1) / 2;
+      const top = Math.round(S * 0.08) + r;
+      // Claveaux (arc clair), puis vitrine sombre.
+      ctx.fillStyle = 'rgba(255,248,232,0.5)';
+      ctx.beginPath();
+      ctx.arc(cx, top, r + 9, Math.PI, 0);
+      ctx.lineTo(x1 + 9, S);
+      ctx.lineTo(x0 - 9, S);
+      ctx.fill();
+      const gl = ctx.createLinearGradient(0, top - r, 0, S);
+      gl.addColorStop(0, '#55606a');
+      gl.addColorStop(0.35, '#2c333b');
+      gl.addColorStop(1, '#1a1e23');
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(cx, top, r, Math.PI, 0);
+      ctx.lineTo(x1, S);
+      ctx.lineTo(x0, S);
+      ctx.fill();
+      // Imposte : traverse et rayons.
+      ctx.strokeStyle = 'rgba(210,205,195,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, top);
+      ctx.lineTo(x1, top);
+      ctx.stroke();
+      for (let k = 1; k < 6; k++) {
+        const a = Math.PI + (k / 6) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(cx, top);
+        ctx.lineTo(cx + Math.cos(a) * r, top + Math.sin(a) * r);
+        ctx.stroke();
+      }
+      // Menuiserie de la vitrine.
+      ctx.fillStyle = 'rgba(200,195,185,0.8)';
+      ctx.fillRect(cx - 2, top, 4, S - top);
+      ctx.fillRect(x0, S - 34, x1 - x0, 4);
+      // Clé de l'arcade.
+      ctx.fillStyle = 'rgba(255,248,232,0.6)';
+      ctx.fillRect(cx - 9, top - r - 12, 18, 16);
+    } else {
+      ctx.drawImage(c, 0, 0, S, S, ox, 0, S, S);
     }
   }
   const t = new THREE.CanvasTexture(c);
@@ -114,7 +210,7 @@ export function facadeTexture(city: boolean): THREE.CanvasTexture {
 }
 
 /** Dalles de trottoir et pavés clairs (niveaux de gris, teinte par les couleurs du sol). */
-export function pavingTexture(): THREE.CanvasTexture {
+export function pavingTexture(warm = false): THREE.CanvasTexture {
   const rnd = mulberry32(41);
   return canvas(256, (ctx, s) => {
     const img = ctx.createImageData(s, s);
@@ -124,9 +220,10 @@ export function pavingTexture(): THREE.CanvasTexture {
         const edge = x % 64 < 2 || y % 32 < 2 ? -38 : 0;
         const g = 196 + tile * 6 + (fbm(x / 22, y / 22, 3) - 0.5) * 30 + (rnd() - 0.5) * 22 + edge;
         const i = (y * s + x) * 4;
-        img.data[i] = g;
-        img.data[i + 1] = g;
-        img.data[i + 2] = g - 3;
+        // Bordeaux : pierre calcaire blonde (quais, places), plutôt que le gris.
+        img.data[i] = warm ? g + 4 : g;
+        img.data[i + 1] = warm ? g - 4 : g;
+        img.data[i + 2] = warm ? g - 20 : g - 3;
         img.data[i + 3] = 255;
       }
     }
@@ -263,12 +360,15 @@ export function buildWater(c: Course): Water | null {
   const maskTex = new THREE.DataTexture(red, w, h, THREE.RedFormat, THREE.UnsignedByteType);
   maskTex.magFilter = maskTex.minFilter = THREE.LinearFilter;
   maskTex.needsUpdate = true;
+  // Fleuve chargé de limon (Garonne) : brun « café au lait », moins de reflets, clapot plus doux.
+  const muddy = r.eau === 'limon';
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x24505c,
-    roughness: 0.06,
+    color: muddy ? 0x6b5536 : 0x24505c,
+    roughness: muddy ? 0.22 : 0.06,
     metalness: 0.05,
+    envMapIntensity: muddy ? 0.55 : 1,
     normalMap: waterNormalTexture(),
-    normalScale: new THREE.Vector2(0.22, 0.22),
+    normalScale: muddy ? new THREE.Vector2(0.14, 0.14) : new THREE.Vector2(0.22, 0.22),
   });
   const uniforms = {
     uTime: { value: 0 },
@@ -314,6 +414,9 @@ const BRICKS = [0xc0644a, 0xa9533f, 0x8a4a3c, 0x7a5146, 0xb07a5c];
 const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
 // Toits en pente : tuiles orangées ou ardoise sombre.
 const VILLAGE_ROOFS = [0xb45c3a, 0xa04a30, 0x3f444b, 0x4c5057, 0x8f4430];
+// Bordeaux : pierre blonde (plus ou moins patinée), toits mansardés en zinc ou ardoise.
+const BDX_WALLS = [0xd2b98a, 0xc8ab7c, 0xd8c39c, 0xbfa475, 0xcdb487, 0xb9a27c, 0xc6b08a];
+const BDX_ZINC = [0x5d6670, 0x67717b, 0x535b65, 0x6f7781, 0x4d5560];
 // Toits plats : gris.
 const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
 
@@ -358,6 +461,153 @@ function pushBox(out: number[], oc: number[], cx: number, cz: number, w: number,
   });
 }
 
+/** Caisson orienté (u = axe de la longueur), quatre côtés et dessus. */
+function pushOBox(out: number[], oc: number[], cx: number, cz: number, ux: number, uz: number, len: number, wid: number, y0: number, y1: number, col: THREE.Color): void {
+  const vx = -uz;
+  const vz = ux;
+  const P = (a: number, b: number): [number, number] => [cx + ux * a * len * 0.5 + vx * b * wid * 0.5, cz + uz * a * len * 0.5 + vz * b * wid * 0.5];
+  const c = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+  for (let k = 0; k < 4; k++) {
+    const p0 = c[k];
+    const p1 = c[(k + 1) % 4];
+    out.push(p0[0], y0, p0[1], p1[0], y0, p1[1], p1[0], y1, p1[1], p0[0], y0, p0[1], p1[0], y1, p1[1], p0[0], y1, p0[1]);
+    const f = k % 2 ? 0.92 : 1;
+    for (let t = 0; t < 6; t++) oc.push(col.r * f, col.g * f, col.b * f);
+  }
+  out.push(c[0][0], y1, c[0][1], c[1][0], y1, c[1][1], c[2][0], y1, c[2][1], c[0][0], y1, c[0][1], c[2][0], y1, c[2][1], c[3][0], y1, c[3][1]);
+  for (let t = 0; t < 6; t++) oc.push(col.r * 1.05, col.g * 1.05, col.b * 1.05);
+}
+
+/**
+ * Toit mansardé (Bordeaux) : brisis en zinc incliné depuis le haut des murs, rentré de `d`, terrasson
+ * plat au-dessus ; lucarnes (une par travée) sur les façades proches du parcours. Renvoie faux si le
+ * contour rentré n'est pas valable (bâtiment trop étroit ou trop découpé).
+ */
+function mansard(p: Float32Array, top: number, d: number, H: number, wall: THREE.Color, zinc: THREE.Color, dormers: boolean, bay: number, rp: number[], rc: number[]): boolean {
+  const np = p.length / 2;
+  // Normales intérieures, orientées une fois pour toutes d'après un point d'essai.
+  let sgn = 1;
+  {
+    let best = 0;
+    let bk = 0;
+    for (let k = 0; k < np; k++) {
+      const j = (k + 1) % np;
+      const l = Math.hypot(p[j * 2] - p[k * 2], p[j * 2 + 1] - p[k * 2 + 1]);
+      if (l > best) {
+        best = l;
+        bk = k;
+      }
+    }
+    const j = (bk + 1) % np;
+    const dx = (p[j * 2] - p[bk * 2]) / best;
+    const dz = (p[j * 2 + 1] - p[bk * 2 + 1]) / best;
+    const mx = (p[j * 2] + p[bk * 2]) / 2;
+    const mz = (p[j * 2 + 1] + p[bk * 2 + 1]) / 2;
+    if (!inside(p, mx - dz * 0.3, mz + dx * 0.3)) sgn = -1;
+  }
+  const nrm: number[] = [];
+  for (let k = 0; k < np; k++) {
+    const j = (k + 1) % np;
+    const dx = p[j * 2] - p[k * 2];
+    const dz = p[j * 2 + 1] - p[k * 2 + 1];
+    const l = Math.hypot(dx, dz) || 1;
+    nrm.push((-dz / l) * sgn, (dx / l) * sgn);
+  }
+  const q = new Float32Array(np * 2);
+  for (let k = 0; k < np; k++) {
+    const i = (k - 1 + np) % np;
+    const n1x = nrm[i * 2];
+    const n1z = nrm[i * 2 + 1];
+    const n2x = nrm[k * 2];
+    const n2z = nrm[k * 2 + 1];
+    const den = Math.max(0.35, 1 + n1x * n2x + n1z * n2z);
+    q[k * 2] = p[k * 2] + (d * (n1x + n2x)) / den;
+    q[k * 2 + 1] = p[k * 2 + 1] + (d * (n1z + n2z)) / den;
+    if (!inside(p, q[k * 2], q[k * 2 + 1])) return false;
+  }
+  // Le contour rentré doit garder le même sens (sinon il s'est retourné : bâtiment trop étroit).
+  let a0 = 0;
+  let a1 = 0;
+  for (let k = 0; k < np; k++) {
+    const j = (k + 1) % np;
+    a0 += p[k * 2] * p[j * 2 + 1] - p[j * 2] * p[k * 2 + 1];
+    a1 += q[k * 2] * q[j * 2 + 1] - q[j * 2] * q[k * 2 + 1];
+  }
+  if (a0 * a1 <= 0 || Math.abs(a1) < Math.abs(a0) * 0.25) return false;
+  const yT = top + H;
+  // Brisis.
+  for (let k = 0; k < np; k++) {
+    const j = (k + 1) % np;
+    rp.push(p[k * 2], top, p[k * 2 + 1], p[j * 2], top, p[j * 2 + 1], q[j * 2], yT, q[j * 2 + 1], p[k * 2], top, p[k * 2 + 1], q[j * 2], yT, q[j * 2 + 1], q[k * 2], yT, q[k * 2 + 1]);
+    for (let t = 0; t < 6; t++) rc.push(zinc.r, zinc.g, zinc.b);
+  }
+  // Terrasson (plus sombre).
+  const contour: THREE.Vector2[] = [];
+  for (let k = 0; k < np; k++) contour.push(new THREE.Vector2(q[k * 2], q[k * 2 + 1]));
+  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  const dk = zinc.clone().multiplyScalar(0.82);
+  for (const t of tris) for (const i of t) {
+    rp.push(q[i * 2], yT, q[i * 2 + 1]);
+    rc.push(dk.r, dk.g, dk.b);
+  }
+  // Lucarnes : façade en pierre, fenêtre sombre, petit toit à deux pans en zinc.
+  if (dormers) {
+    const win = new THREE.Color(0x262c33);
+    for (let k = 0; k < np; k++) {
+      const j = (k + 1) % np;
+      const ex = p[j * 2] - p[k * 2];
+      const ez = p[j * 2 + 1] - p[k * 2 + 1];
+      const len = Math.hypot(ex, ez);
+      if (len < 4.5) continue;
+      const ux = ex / len;
+      const uz = ez / len;
+      const nx = nrm[k * 2];
+      const nz = nrm[k * 2 + 1];
+      const count = Math.floor((len - 1.2) / bay);
+      const start = (len - (count - 1) * bay) / 2;
+      for (let m = 0; m < count; m++) {
+        const t = start + m * bay;
+        // Pied de la lucarne : au tiers bas du brisis.
+        const fx = p[k * 2] + ux * t + nx * d * 0.3;
+        const fz = p[k * 2 + 1] + uz * t + nz * d * 0.3;
+        const y0 = top + H * 0.15;
+        const y1 = top + H * 0.72;
+        const w = 0.6;
+        const depth = d * 1.1;
+        const L = (s: number, back: number): [number, number] => [fx + ux * s + nx * back, fz + uz * s + nz * back];
+        const fl = L(-w, 0);
+        const fr = L(w, 0);
+        const bl = L(-w, depth);
+        const br = L(w, depth);
+        const quad = (a: number[], b: number[], c: number[], e: number[], col: THREE.Color) => {
+          rp.push(...a, ...b, ...c, ...a, ...c, ...e);
+          for (let t2 = 0; t2 < 6; t2++) rc.push(col.r, col.g, col.b);
+        };
+        // Façade, jouées, fenêtre (légèrement en avant).
+        quad([fl[0], y0, fl[1]], [fr[0], y0, fr[1]], [fr[0], y1, fr[1]], [fl[0], y1, fl[1]], wall);
+        quad([fl[0], y0, fl[1]], [fl[0], y1, fl[1]], [bl[0], y1, bl[1]], [bl[0], y0, bl[1]], wall.clone().multiplyScalar(0.85));
+        quad([fr[0], y0, fr[1]], [br[0], y0, br[1]], [br[0], y1, br[1]], [fr[0], y1, fr[1]], wall.clone().multiplyScalar(0.85));
+        const wl = L(-w * 0.62, -0.03);
+        const wr = L(w * 0.62, -0.03);
+        quad([wl[0], y0 + 0.15, wl[1]], [wr[0], y0 + 0.15, wr[1]], [wr[0], y1 - 0.15, wr[1]], [wl[0], y1 - 0.15, wl[1]], win);
+        // Petit toit et fronton.
+        const rf = L(0, -0.1);
+        const rb = L(0, depth);
+        const ry = y1 + 0.55;
+        const el = L(-w - 0.1, -0.1);
+        const er = L(w + 0.1, -0.1);
+        const ebl = L(-w - 0.1, depth);
+        const ebr = L(w + 0.1, depth);
+        quad([el[0], y1, el[1]], [rf[0], ry, rf[1]], [rb[0], ry, rb[1]], [ebl[0], y1, ebl[1]], zinc);
+        quad([rf[0], ry, rf[1]], [er[0], y1, er[1]], [ebr[0], y1, ebr[1]], [rb[0], ry, rb[1]], zinc);
+        rp.push(fl[0], y1, fl[1], fr[0], y1, fr[1], rf[0], ry - 0.05, rf[1]);
+        for (let t2 = 0; t2 < 3; t2++) rc.push(wall.r, wall.g, wall.b);
+      }
+    }
+  }
+  return true;
+}
+
 /** Un coin ou un point des murs (tous les 2 m) sur la chaussée : bâtiment écarté (sinon mur en travers de la route). */
 function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean): boolean {
   const np = p.length / 2;
@@ -370,7 +620,7 @@ function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean)
   return false;
 }
 
-export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number): BuildingSet {
+export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, bdx = false): BuildingSet {
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
@@ -416,16 +666,19 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
     if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], rp: [], rc: [] }));
-    const ind = b.kind === 1;
+    // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
+    const ind = b.kind === 1 && !bdx;
     const mon = b.kind === 2;
-    const brick = !ind && !mon && rnd() < (city ? 0.1 : 0.28);
-    const walls = city ? CITY_WALLS : VILLAGE_WALLS;
+    const brick = !bdx && !ind && !mon && rnd() < (city ? 0.1 : 0.28);
+    const walls = bdx ? BDX_WALLS : city ? CITY_WALLS : VILLAGE_WALLS;
     col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
-    const bay = ind ? 9 : city ? 3.4 : 4.2;
-    const floor = ind ? 5.5 : 3.1;
+    const bay = ind ? 9 : bdx ? 3.6 : city ? 3.4 : 4.2;
+    const floor = ind ? 5.5 : bdx ? 3.6 : 3.1;
+    // Bordeaux : toit mansardé (brisis de 2,6 m rentré de 1,1 m) sur les immeubles d'habitation.
+    const mans = bdx && !ind && !mon && b.h >= 7 && Math.abs(area) / 2 > 50;
     // Repère du toit à deux pans : rectangle orienté selon la plus longue arête, faîtage dans le
     // sens de la longueur. Seulement si l'emprise remplit ce rectangle (pas de maison en L, dont le
     // rectangle englobant débordait jusqu'au-dessus de la route : toit « flottant », 0.6.10).
@@ -467,7 +720,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       }
     }
     // Toit plat : acrotère de 0,7 m (le mur dépasse du toit), corniche et couvertine.
-    const para = simple ? 0 : 0.7;
+    const para = simple ? 0 : mans ? 0.25 : 0.7;
     const wallTop = top + para;
     // Murs : une bande par arête, u le long du périmètre (travées), v en étages depuis le point bas.
     let per = Math.floor(rnd() * 3) * bay;
@@ -489,7 +742,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       A.wu.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
       // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
-      for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, 0);
+      for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx && !ind ? 1 : 0);
       if (para > 0) {
         // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.
         const ic = col.clone().multiplyScalar(0.78);
@@ -548,6 +801,17 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       // Dessous du débord (sinon on voit à travers depuis le bas).
       tri([e00, e01, e11], rcol.clone().multiplyScalar(0.6), A.rp, A.rc);
       tri([e00, e11, e10], rcol.clone().multiplyScalar(0.6), A.rp, A.rc);
+    } else if (mans && mansard(p, top, 1.1, 2.6, col, new THREE.Color(BDX_ZINC[Math.floor(rnd() * BDX_ZINC.length)]).multiplyScalar(0.92 + rnd() * 0.14), roadDist(mx, mz) < 90, bay, A.rp, A.rc)) {
+      // Cheminées en pierre sur le terrasson.
+      const nb = Math.min(3, Math.floor(Math.abs(area) / 2 / 120));
+      for (let k = 0, tries = 0; k < nb && tries < 20; tries++) {
+        const k2 = Math.floor(rnd() * np);
+        const cx = p[k2 * 2] + (mx - p[k2 * 2]) * (0.3 + rnd() * 0.4);
+        const cz = p[k2 * 2 + 1] + (mz - p[k2 * 2 + 1]) * (0.3 + rnd() * 0.4);
+        if (!inside(p, cx, cz)) continue;
+        pushOBox(A.rp, A.rc, cx, cz, ux, uz, 1.4 + rnd(), 0.6, top + 2.4, top + 3.9, col.clone().multiplyScalar(0.9));
+        k++;
+      }
     } else {
       const contour: THREE.Vector2[] = [];
       for (let k = 0; k < np; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
@@ -592,8 +856,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     }
     count++;
   }
-  const wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(city), vertexColors: true });
-  wallMat.customProgramCacheKey = () => 'facade2';
+  const wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(city, bdx), vertexColors: true });
+  wallMat.customProgramCacheKey = () => 'facade3';
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -613,8 +877,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       .replace(
         '#include <map_fragment>',
         `// Atlas enduit | brique : u ramené dans la bonne moitié, dérivées continues (pas de couture).
-        vec2 fuv = vec2((fract(vMapUv.x) + vStyle.x) * 0.5, vMapUv.y);
-        vec4 sampledDiffuseColor = textureGrad(map, fuv, dFdx(vMapUv) * vec2(0.5, 1.0), dFdy(vMapUv) * vec2(0.5, 1.0));
+        // Rez-de-chaussée bordelais (aStyle.z = 1) : troisième tuile (arcades, bossages).
+        float tile = vStyle.z > 0.5 && vMapUv.y < 1.0 ? 2.0 : vStyle.x;
+        vec2 fuv = vec2((fract(vMapUv.x) + tile) / 3.0, vMapUv.y);
+        vec4 sampledDiffuseColor = textureGrad(map, fuv, dFdx(vMapUv) * vec2(1.0 / 3.0, 1.0), dFdy(vMapUv) * vec2(1.0 / 3.0, 1.0));
         // Soubassement plus sombre (premiers 0,45 m), filet d'ombre sous la corniche, corniche claire.
         float vv = vMapUv.y;
         float plinth = vv < 0.145 ? 0.74 : 1.0;
@@ -659,7 +925,13 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
 export function buildBridges(c: Course, roadWidth: number, city: boolean, terrain: (x: number, z: number) => number): THREE.Mesh | null {
   const n = c.n;
   const pos: number[] = [];
-  const quad = (a: number[], b: number[], cc: number[], d: number[]) => pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+  const col: number[] = [];
+  const base = new THREE.Color(city ? 0xa8977a : 0x8e8e88);
+  let cur = base;
+  const quad = (a: number[], b: number[], cc: number[], d: number[], k: THREE.Color = cur) => {
+    pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+    for (let t = 0; t < 6; t++) col.push(k.r, k.g, k.b);
+  };
   const runs: [number, number][] = [];
   for (let i = 0; i < n; i++) {
     if (!c.bridge[i] || (i > 0 && c.bridge[i - 1])) continue;
@@ -668,22 +940,73 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
     runs.push([i, j]);
   }
   if (!runs.length) return null;
+  // Type de chaque pont (parcours.json) : plage de `ponts` dont le milieu est le plus proche.
+  const real = c.real;
+  const typeOf = (a0: number, a1: number): string => {
+    if (!real?.ponts?.length || !real.ponts_type) return '';
+    const mid = ((a0 + a1) / 2) * c.ds;
+    let best = Infinity;
+    let t = '';
+    real.ponts.forEach(([p0, p1], k) => {
+      const m = ((p0 + p1) / 2) * real.route.pas;
+      if (Math.abs(m - mid) < best) {
+        best = Math.abs(m - mid);
+        t = real.ponts_type![k] ?? '';
+      }
+    });
+    return best < 300 ? t : '';
+  };
   const half = roadWidth / 2;
   const side = 1.8;
   const par = 1.05;
   const deck = 1.6;
   const pt = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+  const STONE = new THREE.Color(0xbba684);
+  const BRICK = new THREE.Color(0x6e3526);
+  const CONCRETE = new THREE.Color(0xc9cbcb);
+  const STEEL = new THREE.Color(0x5f6b75);
+  const IRON = new THREE.Color(0x1f2a24);
+  const LANTERN = new THREE.Color(0xfff2cf);
+  /** Caisson orienté vertical (u le long du pont). */
+  const box = (cx: number, cz: number, ux: number, uz: number, lu: number, lv: number, y0: number, y1: number, k: THREE.Color) => {
+    const vx = -uz;
+    const vz = ux;
+    const P = (a: number, b: number) => [cx + ux * a * lu * 0.5 + vx * b * lv * 0.5, cz + uz * a * lu * 0.5 + vz * b * lv * 0.5];
+    const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)];
+    for (let m = 0; m < 4; m++) {
+      const p0 = q[m];
+      const p1 = q[(m + 1) % 4];
+      quad([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], k);
+    }
+    quad([q[0][0], y1, q[0][1]], [q[1][0], y1, q[1][1]], [q[2][0], y1, q[2][1]], [q[3][0], y1, q[3][1]], k);
+  };
   for (const [a0, a1] of runs) {
+    const type = typeOf(a0, a1);
+    const arches = type === 'arches';
+    const lift = type === 'levant';
+    // Niveau de l'eau sous le pont (le relief passé est déjà creusé de 2,5 m sous l'eau).
+    let wy = Infinity;
+    for (let i = a0; i <= a1; i++) wy = Math.min(wy, terrain(c.x[i], c.z[i]) + 2.1);
+    const startD = a0 * c.ds;
+    const runL = (a1 - a0) * c.ds;
+    const spans = arches ? Math.max(3, Math.round(runL / 27)) : 0;
+    const span = spans ? runL / spans : 0;
+    // Pont levant : travée centrale de 117 m entre quatre pylônes.
+    const liftMid = startD + runL / 2;
+    const liftHalf = Math.min(58, runL * 0.3);
     // Le tablier déborde un peu sur les culées.
     const a = Math.max(0, a0 - 4);
     const b = Math.min(n - 1, a1 + 4);
-    let prev: { L: number[][]; R: number[][] } | null = null;
+    let prev: { L: number[][]; R: number[][]; yb: number; o: number[][] } | null = null;
     let lastPier = -1e9;
-    for (let i = a; i <= b; i += 2) {
+    let lastLamp = -1e9;
+    const step = arches ? 1 : 2;
+    for (let i = a; i <= b; i += step) {
       c.at(i * c.ds, pt);
       const rx = -pt.dz;
       const rz = pt.dx;
       const y = c.y[i];
+      const along = i * c.ds;
       const at = (o: number, yy: number) => [c.x[i] + rx * o, yy, c.z[i] + rz * o];
       // Profil : bord chaussée, trottoir, parapet intérieur/haut/extérieur, rive, dessous.
       const prof = (s: number) => [
@@ -695,52 +1018,128 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
         at(s * (half + side + 0.4), y - deck),
         at(0, y - deck),
       ];
-      const cur = { L: prof(-1), R: prof(1) };
+      // Arches : bas du tympan (intrados) le long de la travée.
+      let yb = y - deck;
+      if (arches && along > startD && along < startD + runL) {
+        const u = ((along - startD) % span) / span;
+        const pf = 0.1;
+        const rise = Math.max(2, Math.min(y - deck - wy - 1.5, span * 0.42));
+        if (u > pf && u < 1 - pf) {
+          const v = (u - pf) / (1 - 2 * pf);
+          yb = Math.min(y - deck, wy + 1.2 + rise * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)));
+        } else yb = wy - 0.5;
+      } else if (arches) yb = wy - 0.5;
+      const W = half + side + 0.4;
+      const curP = { L: prof(-1), R: prof(1), yb, o: [at(-W, 0), at(W, 0)] };
       if (prev) {
+        const inLift = lift && Math.abs(along - liftMid) < liftHalf;
         for (const k of ['L', 'R'] as const) {
           const P = prev[k];
-          const Q = cur[k];
-          for (let s = 0; s < P.length - 1; s++) {
-            // Ordre selon le côté : faces vers l'extérieur / le haut.
-            if (k === 'R') quad(P[s], P[s + 1], Q[s + 1], Q[s]);
-            else quad(P[s], Q[s], Q[s + 1], P[s + 1]);
+          const Q = curP[k];
+          for (let s2 = 0; s2 < P.length - 1; s2++) {
+            // Parapet du tablier levant en acier ; corniche en pierre sur les arches.
+            const kc = inLift && s2 >= 2 && s2 <= 4 ? STEEL : arches && s2 >= 2 ? STONE : base;
+            if (k === 'R') quad(P[s2], P[s2 + 1], Q[s2 + 1], Q[s2], kc);
+            else quad(P[s2], Q[s2], Q[s2 + 1], P[s2 + 1], kc);
           }
         }
+        if (arches) {
+          // Tympans en brique (bande de pierre le long de l'arc), intrados en pierre.
+          for (const sgn of [-1, 1]) {
+            const k = sgn < 0 ? 0 : 1;
+            const p0 = prev.o[k];
+            const p1 = curP.o[k];
+            const top0 = prev.L[5][1];
+            const top1 = curP.L[5][1];
+            const ring0 = Math.min(top0, prev.yb + 1.1);
+            const ring1 = Math.min(top1, curP.yb + 1.1);
+            const A = (p: number[], yy: number) => [p[0], yy, p[2]];
+            const order = (q0: number[], q1: number[], q2: number[], q3: number[], kc: THREE.Color) => (sgn > 0 ? quad(q0, q1, q2, q3, kc) : quad(q0, q3, q2, q1, kc));
+            order(A(p0, prev.yb), A(p1, curP.yb), A(p1, ring1), A(p0, ring0), STONE);
+            order(A(p0, ring0), A(p1, ring1), A(p1, top1), A(p0, top0), BRICK);
+          }
+          const l0 = prev.o[0];
+          const r0 = prev.o[1];
+          const l1 = curP.o[0];
+          const r1 = curP.o[1];
+          quad([l0[0], prev.yb, l0[2]], [r0[0], prev.yb, r0[2]], [r1[0], curP.yb, r1[2]], [l1[0], curP.yb, l1[2]], STONE.clone().multiplyScalar(0.7));
+        }
       }
-      prev = cur;
-      // Piles.
-      const along = i * c.ds;
-      if (i > a0 + 6 && i < a1 - 6 && along - lastPier > 32) {
+      prev = curP;
+      // Piles : aux naissances des arches, sinon tous les ~32 m.
+      const pierHere = arches
+        ? along > startD + span * 0.5 && along < startD + runL - span * 0.5 && Math.abs(((along - startD + span / 2) % span) - span / 2) < c.ds * 0.51
+        : i > a0 + 6 && i < a1 - 6 && along - lastPier > 32 && !(lift && Math.abs(Math.abs(along - liftMid) - liftHalf) > 6 && Math.abs(along - liftMid) < liftHalf);
+      if (pierHere && along - lastPier > 8) {
         lastPier = along;
-        const t = (o: number, s: number) => [c.x[i] + rx * o + pt.dx * s, 0, c.z[i] + rz * o + pt.dz * s];
-        const w = half + side;
-        const th = 1.6;
+        const t = (o: number, s2: number) => [c.x[i] + rx * o + pt.dx * s2, 0, c.z[i] + rz * o + pt.dz * s2];
+        const w = W;
+        const th = arches ? span * 0.1 : 1.6;
         const bottom = terrain(c.x[i], c.z[i]) - 4;
-        const top = y - deck;
+        const top = arches ? wy + 1.4 : y - deck;
+        const pc = arches ? STONE : base;
         const corners = [t(-w, -th), t(w, -th), t(w, th), t(-w, th)];
         for (let k = 0; k < 4; k++) {
           const p0 = corners[k];
           const p1 = corners[(k + 1) % 4];
-          quad([p0[0], bottom, p0[2]], [p1[0], bottom, p1[2]], [p1[0], top, p1[2]], [p0[0], top, p0[2]]);
+          quad([p0[0], bottom, p0[2]], [p1[0], bottom, p1[2]], [p1[0], top, p1[2]], [p0[0], top, p0[2]], pc);
         }
-        // Avant-becs (pointes amont / aval).
-        for (const s of [-1, 1]) {
-          const tip = t(s * (w + 2.2), 0);
-          const e0 = t(s * w, -th);
-          const e1 = t(s * w, th);
-          const top2 = top - 0.6;
-          const order = s > 0 ? [e0, tip, e1] : [e1, tip, e0];
-          quad([order[0][0], bottom, order[0][2]], [order[1][0], bottom, order[1][2]], [order[1][0], top2, order[1][2]], [order[0][0], top2, order[0][2]]);
-          quad([order[1][0], bottom, order[1][2]], [order[2][0], bottom, order[2][2]], [order[2][0], top2, order[2][2]], [order[1][0], top2, order[1][2]]);
+        // Avant-becs (pointes amont / aval) ; sur le pont de pierre, ils montent en contreforts.
+        for (const s2 of [-1, 1]) {
+          const tip = t(s2 * (w + 2.2), 0);
+          const e0 = t(s2 * w, -th);
+          const e1 = t(s2 * w, th);
+          const top2 = arches ? y - deck - 0.3 : top - 0.6;
+          const order = s2 > 0 ? [e0, tip, e1] : [e1, tip, e0];
+          quad([order[0][0], bottom, order[0][2]], [order[1][0], bottom, order[1][2]], [order[1][0], top2, order[1][2]], [order[0][0], top2, order[0][2]], pc);
+          quad([order[1][0], bottom, order[1][2]], [order[2][0], bottom, order[2][2]], [order[2][0], top2, order[2][2]], [order[1][0], top2, order[1][2]], pc);
+          if (arches) {
+            // Médaillon blanc au-dessus de la pile, sur le tympan.
+            const m = t(s2 * (w + 0.05), 0);
+            box(m[0], m[2], pt.dx, pt.dz, 1.6, 0.12, y - deck - 3.2, y - deck - 1.6, new THREE.Color(0xf1ece2));
+          }
         }
+      }
+      // Pont de pierre : candélabres sur les parapets, au droit des piles.
+      if (arches && pierHere && along - lastLamp > 8) {
+        lastLamp = along;
+        for (const s2 of [-1, 1]) {
+          const o = at(s2 * (half + side + 0.2), 0);
+          const yb2 = y + 0.17 + par;
+          box(o[0], o[2], pt.dx, pt.dz, 0.5, 0.5, yb2 - 0.2, yb2 + 0.6, STONE);
+          box(o[0], o[2], pt.dx, pt.dz, 0.16, 0.16, yb2 + 0.6, yb2 + 4.6, IRON);
+          box(o[0], o[2], pt.dx, pt.dz, 0.5, 0.5, yb2 + 4.6, yb2 + 5.3, LANTERN);
+          box(o[0], o[2], pt.dx, pt.dz, 0.62, 0.62, yb2 + 5.3, yb2 + 5.45, IRON);
+        }
+      }
+    }
+    // Pont levant : quatre pylônes aux extrémités de la travée centrale (contrepoids au sommet).
+    if (lift && runL > 200) {
+      for (const sd of [-1, 1]) {
+        const d = liftMid + sd * liftHalf;
+        c.at(d, pt);
+        const rx = -pt.dz;
+        const rz = pt.dx;
+        for (const s2 of [-1, 1]) {
+          const ox = pt.x + rx * s2 * (half + side + 2.6);
+          const oz = pt.z + rz * s2 * (half + side + 2.6);
+          const ground = wy - 1;
+          box(ox, oz, pt.dx, pt.dz, 4.2, 3.2, ground, wy + 70, CONCRETE);
+          // Fente verticale sombre côté route et coiffe (« chapeau ») plus large.
+          box(ox - rx * s2 * 1.62, oz - rz * s2 * 1.62, pt.dx, pt.dz, 1.1, 0.06, pt.y + 3, wy + 66, new THREE.Color(0x3c4a55));
+          box(ox, oz, pt.dx, pt.dz, 6.2, 4.4, wy + 70, wy + 77, new THREE.Color(0xe4e6e6));
+          box(ox, oz, pt.dx, pt.dz, 6.6, 4.8, wy + 77, wy + 77.6, STEEL);
+        }
+        // Poutres du tablier levant (treillis suggéré) le long de la travée.
       }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  const mat = new THREE.MeshLambertMaterial({ color: city ? 0xa8977a : 0x8e8e88, side: THREE.DoubleSide });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

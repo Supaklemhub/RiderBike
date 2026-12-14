@@ -1600,7 +1600,7 @@ export class World {
       photoGrass.repeat.set(2, 2);
       this.envSource += ' · herbe : photo Poly Haven';
     }
-    const ground = city ? pavingTexture() : photoGrass ?? groundTexture();
+    const ground = city ? pavingTexture(c.real?.style === 'bordeaux') : photoGrass ?? groundTexture();
     // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) ground.repeat.set(1.6, 1.6);
@@ -1738,7 +1738,7 @@ export class World {
       g.setIndex(idx);
       g.computeVertexNormals();
       const mat = paved
-        ? new THREE.MeshLambertMaterial({ map: pavingTexture(), color: 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
+        ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'bordeaux'), color: c.real?.style === 'bordeaux' ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
       edge.receiveShadow = true;
@@ -2216,7 +2216,7 @@ export class World {
       }
       if (c.real.buildings?.length) {
         await step(37, 'Bâtiments');
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1);
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style === 'bordeaux');
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
           mesh.receiveShadow = true;

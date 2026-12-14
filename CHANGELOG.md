@@ -1,5 +1,16 @@
 # Journal des versions — RiderBike
 
+## 0.6.20 — 2026-12-14
+
+- Bordeaux plus réaliste :
+  - façades en pierre blonde (pierre de taille, patine), hautes portes-fenêtres à petits bois, balcons en fer forgé, clés sculptées ; rez-de-chaussée en bossages avec arcades vitrées ;
+  - toits mansardés en zinc ou ardoise, avec lucarnes près du parcours et cheminées ;
+  - Garonne brune (limon), moins brillante ;
+  - quais et places en pierre claire au lieu du gris ;
+  - pont de pierre : arches en brique et pierre, piles à avant-becs, médaillons, candélabres sur les parapets ;
+  - pont Chaban-Delmas : quatre pylônes de levage et travée centrale en acier.
+- Outil des parcours : les réglages `style`, `eau` et `ponts_type` de la configuration sont recopiés dans parcours.json.
+
 ## 0.6.19 — 2026-12-13
 
 - Flashes à l'écran pendant une sortie : l'image 3D n'est plus réallouée quand Bluefy signale un changement de taille qui n'en est pas un (barre d'outils, etc.) ; en cas de vrai changement, elle est redessinée tout de suite (plus de trame noire). Résolution automatique : 2 baisses au plus par sortie, après 8 s de lenteur, et plus de remontée (chaque changement faisait clignoter l'image).

@@ -36,6 +36,12 @@ export interface RealCourseData {
   ponts?: [number, number][];
   /** Parcours en ville : trottoirs, pas d'herbe ni de bornes en bord de route. */
   ville?: boolean;
+  /** Style des façades et des toits (Bordeaux : pierre blonde, toits mansardés). */
+  style?: 'bordeaux';
+  /** Teinte de l'eau : 'limon' = fleuve chargé (Garonne). */
+  eau?: 'limon';
+  /** Type de chaque pont, dans l'ordre de `ponts` : 'arches' (pierre et brique), 'levant' (pylônes). */
+  ponts_type?: ('arches' | 'levant' | '')[];
   credits: string;
 }
 
