@@ -1,0 +1,40 @@
+{
+  "id": "piste-arcachon",
+  "nom": "Piste cyclable de La Brède à Arcachon",
+  "lieu": "Gironde",
+  "description": "Voie verte sur d'anciennes voies ferrées : de La Brède (près de Saint-Selve) à Hostens par la Scandibérique, puis la voie verte Mios–Bazas jusqu'à Biganos et la Vélodyssée le long du Bassin jusqu'à Arcachon. Forêt de pins, presque plat.",
+  "waypoints": [],
+  "boucle": false,
+  "style": "gironde",
+  "piste": true,
+  "trace": "outils/parcours/piste-arcachon-trace.json",
+  "cyclable": {
+    "noms": [
+      "Scandibérique",
+      "Mios à Bazas",
+      "Vélodyssée"
+    ],
+    "bbox": [
+      44.4,
+      -1.25,
+      44.8,
+      -0.4
+    ],
+    "depart": [
+      -0.476,
+      44.665
+    ],
+    "arrivee": [
+      -1.164841,
+      44.662592
+    ],
+    "completer_arrivee": true,
+    "sortie": "outils/parcours/piste-arcachon-trace.json"
+  },
+  "pas": 10,
+  "marge": 1500,
+  "maille": 35,
+  "zoom_relief": 12,
+  "masque": 4096,
+  "rayon_bati": 200
+}

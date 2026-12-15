@@ -2495,6 +2495,8 @@ export class World {
 
     // ---------------- végétation par tronçons (seuls les tronçons visibles sont dessinés)
     await step(48, 'Plantation des forêts');
+    this.vegMeshes = [];
+    this.farMeshes = [];
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     // Écorce photo (Poly Haven, CC0) sur les fûts et les branches seulement (u >= 0).
     const barkTex = await photoTexture('ecorce', 512, 188);
@@ -2607,7 +2609,9 @@ export class World {
     const p = new THREE.Vector3();
     const yAxis = new THREE.Vector3(0, 1, 0);
     const treeBudget = q.trees;
-    const perChunk = Math.ceil(treeBudget / Math.ceil(n / chunkLen));
+    // Densité de la boucle de 11 km d'origine (≈ 19 tronçons), quelle que soit la longueur : les
+    // tronçons lointains sont masqués (`vegMeshes`), le coût par image ne dépend pas de la longueur.
+    const perChunk = Math.ceil(treeBudget / Math.min(19, Math.ceil(n / chunkLen)));
     let placedTotal = 0;
     for (let start = 0; start < n; start += chunkLen) {
       const lists = Object.fromEntries(kinds.map((k) => [k, [] as THREE.Matrix4[]])) as Record<Kind, THREE.Matrix4[]>;
@@ -2728,6 +2732,7 @@ export class World {
           mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
           mesh.receiveShadow = false;
           this.scene.add(mesh);
+          this.vegMeshes.push(mesh);
         }
       }
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
@@ -2737,27 +2742,42 @@ export class World {
     // ---------------- forêts lointaines (cônes simples)
     await step(70, 'Forêts lointaines');
     {
-      const far: THREE.Matrix4[] = [];
-      const farLeafy: THREE.Matrix4[] = [];
-      const want = q.trees * 3;
+      // Le long du tracé (au-delà des arbres détaillés, jusqu'à la distance de vue), regroupées par
+      // tronçons de ≈ 1,2 km masqués selon la distance (`farMeshes`).
+      const groups = new Map<number, [THREE.Matrix4[], THREE.Matrix4[]]>();
+      const want = Math.round(q.trees * 3 * Math.min(8, Math.max(1, c.length / 11400)));
+      const vd = q.viewDistance;
+      let placedFar = 0;
       let guard = 0;
-      while (far.length + farLeafy.length < want && guard++ < want * 30) {
-        const x = cx + (rnd() - 0.5) * sizeX * 0.97;
-        const z = cz + (rnd() - 0.5) * sizeZ * 0.97;
+      while (placedFar < want && guard++ < want * 30) {
+        const i = Math.floor(rnd() * n);
+        c.at(i * c.ds, this.pt);
+        const side = rnd() < 0.5 ? -1 : 1;
+        const off = 85 + Math.pow(rnd(), 1.3) * vd;
+        const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 60;
+        const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 60;
         if (c.real ? c.surface(x, z) !== 'foret' : forest(x, z) < 0.57) continue;
         const near = road(x, z);
         // Au-delà des arbres détaillés (≈ 75 m en forêt) : silhouettes simples, serrées.
         if (near.d < 85) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        (rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : 0.55) ? far : farLeafy).push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        const gk = Math.floor(i / 600);
+        if (!groups.has(gk)) groups.set(gk, [[], []]);
+        const g = groups.get(gk)!;
+        g[rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : 0.55) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        placedFar++;
       }
-      for (const [list, conifer] of [[far, true], [farLeafy, false]] as const) {
-        if (!list.length) continue;
-        const mesh = new THREE.InstancedMesh(farTreeGeometry(conifer && (region === 'landes' || region === 'med') && !mountain ? 'pinmar' : conifer), vegMat, list.length);
-        list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
-        mesh.computeBoundingSphere();
-        this.scene.add(mesh);
+      const farGeo = [farTreeGeometry((region === 'landes' || region === 'med') && !mountain ? 'pinmar' : true), farTreeGeometry(false)];
+      for (const g of groups.values()) {
+        g.forEach((list, k) => {
+          if (!list.length) return;
+          const mesh = new THREE.InstancedMesh(farGeo[k], vegMat, list.length);
+          list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+          mesh.computeBoundingSphere();
+          this.scene.add(mesh);
+          this.farMeshes.push(mesh);
+        });
       }
     }
 
@@ -3644,6 +3664,9 @@ export class World {
   private herdCenters: THREE.Vector3[] = [];
   private water: Water | null = null;
   private buildingMeshes: THREE.Mesh[] = [];
+  /** Tronçons d'arbres détaillés et lointains, masqués selon la distance (0.7.0). */
+  private vegMeshes: THREE.InstancedMesh[] = [];
+  private farMeshes: THREE.InstancedMesh[] = [];
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
   /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute, 4 cockpit (yeux du cycliste). */
@@ -3994,6 +4017,8 @@ export class World {
         this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear() });
       }
       this.dome.position.copy(this.camera.position);
+      // Ciel calculé (sans HDRI) : boîte de 13 km qui suit la caméra (parcours de plus de 6 km de rayon).
+      if (this.skyMesh) this.skyMesh.position.copy(this.camera.position);
       this.watchSummit();
       this.renderer.render(this.scene, this.camera);
       if (this.photoClimb) {
@@ -4039,6 +4064,15 @@ export class World {
     for (const m of this.buildingMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < far;
+    }
+    // Arbres détaillés jusqu'à ≈ 0,6 × la distance de vue (relais des silhouettes lointaines).
+    for (const m of this.vegMeshes) {
+      const bs = m.boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < far * 0.7;
+    }
+    for (const m of this.farMeshes) {
+      const bs = m.boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < far * 1.2;
     }
   }
 

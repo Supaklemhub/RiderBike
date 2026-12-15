@@ -106,6 +106,27 @@ def reechantillonne(xz, pas, boucle=True):
     return out, total
 
 
+def trous_altitude(alt, mini=-100):
+    """Remplace les altitudes invalides (< mini) par l'interpolation linéaire des voisins valides."""
+    ok = [i for i, a in enumerate(alt) if a is not None and a > mini]
+    if not ok or len(ok) == len(alt):
+        return alt
+    out = list(alt)
+    for i in range(len(out)):
+        if out[i] is not None and out[i] > mini:
+            continue
+        g = max((k for k in ok if k < i), default=None)
+        d = min((k for k in ok if k > i), default=None)
+        if g is None:
+            out[i] = alt[d]
+        elif d is None:
+            out[i] = alt[g]
+        else:
+            out[i] = alt[g] + (alt[d] - alt[g]) * (i - g) / (d - g)
+    print(f'  {len(alt) - len(ok)} altitude(s) manquante(s) interpolée(s)')
+    return out
+
+
 def altitudes_ign(lonlat, lot=100):
     """Altitudes RGE ALTI, par lots envoyés en parallèle (le service est lent par moments)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -480,6 +501,8 @@ def main():
         alt = altitudes_ign([proj.lonlat(x, z) for x, z in route])
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         json.dump({'key': key, 'alt': alt}, open(cache, 'w'))
+    # Points sans donnée (« nodata » du service, -99999) : interpolés entre les voisins valides.
+    alt = trous_altitude(alt)
     proche = Proche(route)
     ll = [proj.lonlat(x, z) for x, z in route]
     mg = (cfg.get('rayon_bati', 260) + 50) / 70000
