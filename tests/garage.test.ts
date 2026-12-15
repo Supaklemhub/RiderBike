@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOf, courseFactor, credit, FRAMES, levelOf, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { buildOf, courseFactor, credit, FRAMES, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
 import { KITS, PATTERN_IDS } from '../src/app/kits';
 
 describe('progression', () => {
@@ -52,5 +52,13 @@ describe('progression', () => {
     for (const key of Object.keys(UNLOCKS)) if (key.startsWith('motif:')) expect(PATTERN_IDS).toContain(key.slice(6));
     for (const key of Object.keys(UNLOCKS)) if (key.startsWith('kit:')) expect(KITS.some((k) => `kit:${k.id}` === key)).toBe(true);
     expect(unlockedBetween(3, 4)).toEqual(expect.arrayContaining(['kit:epaules', 'motif:epaules', 'roues:carbone45']));
+  });
+});
+
+describe('liveXp', () => {
+  it('suit le décompte final hors places et maillots', () => {
+    expect(liveXp(200, 1.2)).toBe(xpOfRide(200, 1.2).total);
+    expect(liveXp(200, 1, true)).toBe(220);
+    expect(liveXp(-5)).toBe(0);
   });
 });

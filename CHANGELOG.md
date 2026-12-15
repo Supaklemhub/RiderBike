@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.11 — 2026-12-15
+
+- Pendant la sortie, une petite jauge « Niv. N » à côté du chrono se remplit en direct avec l'XP gagnée.
+- Au passage d'un niveau, une annonce « Niveau N atteint ! » s'affiche au centre avec ce qui est débloqué, et la voix l'annonce (le commentateur en course).
+- Rien ne bouge en mode Démo, puisque la sortie n'est pas enregistrée. Les places et maillots de course restent comptés à l'arrivée.
+
 ## 0.8.10 — 2026-12-15
 
 - Compteur « Images par seconde » (menu ☰) : en mode Démo, il était caché sous le bandeau Démo. Il s'affiche maintenant juste en dessous.

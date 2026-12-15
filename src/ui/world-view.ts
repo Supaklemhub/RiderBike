@@ -2,7 +2,8 @@
 // profil d'altitude coloré selon la pente, mini-carte.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { pending } from '../app/garage';
+import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, unlockedBetween } from '../app/garage';
+import { unlockLabel } from './xp';
 import { live } from '../app/live';
 import { gearLabel, motion } from '../app/motion';
 import { profile, updateProfile } from '../app/profile';
@@ -201,6 +202,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const setup = raceWanted ?? (ride.active && ride.racing ? lastRace : null);
   raceWanted = null;
   let rc: Race | null = null;
+  let shownLevel = 0;
+  let levelTimer = 0;
   let rhud: RaceHud | null = null;
   let raceStart = 0;
   if (setup && ride.active) {
@@ -289,6 +292,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     gearLadder: h('div', { class: 'g-ladder' }),
     shift: h('div', { class: 'w-shift' }),
     meteo: h('div', { class: 'w-meteo' }),
+    lvl: h('div', { class: 'w-lvl' }, h('b', {}), h('i', {}, h('span', {}))),
+    levelUp: h('div', { class: 'w-levelup' }),
     coach: h('div', { class: 'w-coach' }),
     draft: h('div', { class: 'w-draft' }, h('span', {}, 'Aspiration'), h('i', {})),
     work: h('div', { class: 'w-work' }),
@@ -510,7 +515,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     { class: 'w-hud' },
     h('div', { class: 'w-shade' }),
     statsBox,
-    h('div', { class: 'w-top' }, el.time, menuBtn),
+    h('div', { class: 'w-top' }, el.lvl, el.time, menuBtn),
+    el.levelUp,
     demoBar,
     flyBar,
     el.work,
@@ -723,6 +729,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       T.dist.v.textContent = fmt(session.distanceM / 1000, 2);
       T.climb.v.textContent = fmt(session.climbM);
       el.time.textContent = formatDuration(session.elapsedS);
+      liveLevel(c);
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
       el.pclimb.textContent = `${fmt(session.climbM)} m ↗ ${Math.round(c.climb)} m`;
       // Compteur sur le cintre (vue cockpit).
@@ -817,6 +824,38 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     drawMap(mapCv);
   }
   refresh();
+  // Niveau en direct (0.8.11) : jauge près du chrono, annonce au passage d'un niveau.
+  function liveLevel(c: ReturnType<typeof course>): void {
+    const counts = ride.active && !ride.demo;
+    const gain = counts ? liveXp(session.workJ / 1000, courseFactor(c.length / 1000, c.climb), !!rc) : 0;
+    const l = levelOf(progress().xp + gain);
+    (el.lvl.firstChild as HTMLElement).textContent = `Niv. ${l.level}`;
+    ((el.lvl.lastChild as HTMLElement).firstChild as HTMLElement).style.width = `${(l.pct * 100).toFixed(1)}%`;
+    el.lvl.title = l.level >= MAX_LEVEL ? 'Niveau maximal' : `+${Math.round(gain)} XP pendant cette sortie`;
+    if (shownLevel && l.level > shownLevel && counts) levelUp(shownLevel, l.level);
+    shownLevel = l.level;
+  }
+  function levelUp(from: number, to: number): void {
+    const got = unlockedBetween(from, to).map(unlockLabel);
+    el.levelUp.replaceChildren(
+      h('small', {}, 'Nouveau niveau'),
+      h('b', {}, `Niveau ${to} atteint !`),
+      ...(got.length ? [h('div', {}, `Débloqué : ${got.join(', ')}`)] : []),
+    );
+    el.levelUp.className = 'w-levelup';
+    void el.levelUp.offsetWidth;
+    el.levelUp.className = 'w-levelup show';
+    clearTimeout(levelTimer);
+    levelTimer = window.setTimeout(() => (el.levelUp.className = 'w-levelup'), 8000);
+    const text = `Niveau ${to} atteint !${got.length ? ` Vous débloquez : ${got.join(', ')}.` : ''}`;
+    log(`XP : ${text}`);
+    if (rhud) rhud.say({ kind: 'big', text, urgent: true });
+    else {
+      beep(988, 140);
+      say(text, true);
+    }
+  }
+
   timer = window.setInterval(refresh, 250);
 
   const { World } = await import('../scene/world');

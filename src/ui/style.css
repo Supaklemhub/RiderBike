@@ -332,6 +332,16 @@ body { background: transparent; }
 .w-pinfo { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .w-grade { position: absolute; right: calc(18px + var(--sar)); bottom: calc(16px + var(--sab)); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .w-top { position: absolute; top: calc(10px + var(--sat)); right: calc(12px + var(--sar)); display: flex; align-items: center; gap: 12px; }
+.w-lvl { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11px; font-weight: 800; color: var(--butter, #f3d37a); }
+.w-lvl i { display: block; width: 56px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+.w-lvl span { display: block; height: 100%; background: linear-gradient(90deg, #ffa477, #f3d37a); transition: width .6s; }
+.w-levelup { position: absolute; left: 50%; top: 26%; transform: translate(-50%, 0); max-width: min(440px, 86vw); text-align: center; padding: 14px 26px; border-radius: 18px; background: rgba(14,12,10,.62); border: 1px solid rgba(243,211,122,.6); box-shadow: 0 0 40px rgba(255,164,119,.35); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: none; opacity: 0; z-index: 7; }
+.w-levelup small { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #ffa477; }
+.w-levelup b { display: block; font-size: 30px; font-weight: 900; background: linear-gradient(90deg, #ffa477, #f3d37a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.w-levelup div { margin-top: 4px; font-size: 14px; opacity: .9; }
+.w-levelup.show { animation: lvl-fx 8s ease-in-out forwards; }
+@keyframes lvl-fx { 0% { opacity: 0; transform: translate(-50%, 12px) scale(.9); } 6% { opacity: 1; transform: translate(-50%, 0) scale(1.04); } 10% { transform: translate(-50%, 0) scale(1); } 88% { opacity: 1; } 100% { opacity: 0; } }
+.w-hud.flying .w-lvl { display: none; }
 .w-time { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .w-menu-btn { height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.45); color: #fff; font-size: 15px; font-weight: 700; pointer-events: auto; }
 .w-map { position: absolute; top: calc(62px + var(--sat)); right: calc(12px + var(--sar)); width: 120px; height: 120px; opacity: .9; }

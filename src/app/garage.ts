@@ -75,6 +75,12 @@ export function xpOfRide(kJ: number, factor = 1, race: RaceBonus | null = null):
   return { total: parts.reduce((a, [, v]) => a + v, 0), parts };
 }
 
+/** XP gagnée en direct pendant une sortie (effort × parcours, +10 % en course ; places et maillots à l'arrivée). */
+export function liveXp(kJ: number, factor = 1, racing = false): number {
+  const base = Math.max(0, Math.round(kJ));
+  return base + Math.max(0, Math.round(base * (factor - 1))) + (racing ? Math.round(base * 0.1) : 0);
+}
+
 /** Bonus de la dernière course, en attente de l'enregistrement de la sortie. */
 export const pending: { race: RaceBonus | null } = { race: null };
 
