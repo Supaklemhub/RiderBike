@@ -10,7 +10,7 @@ puis complète éventuellement le dernier kilomètre par le calcul d'itinéraire
 
 La configuration porte une clé "cyclable" :
   { "noms": [...], "bbox": [lat1, lon1, lat2, lon2], "depart": [lon, lat], "arrivee": [lon, lat],
-    "completer_arrivee": true, "sortie": "outils/parcours/<id>-trace.json" }
+    "completer_depart": true, "completer_arrivee": true, "sortie": "outils/parcours/<id>-trace.json" }
 Le fichier de sortie ([[lon, lat], ...]) est lu par construire_parcours.py (clé "trace").
 """
 import heapq, json, math, os, sys, urllib.parse, urllib.request
@@ -79,6 +79,14 @@ def main():
     for g in reversed(parts):
         pts += g if not pts else g[1:]
     print(f'piste : {D[E] / 1000:.1f} km, départ à {dist(S, cy["depart"]):.0f} m du point voulu, arrivée à {dist(E, cy["arrivee"]):.0f} m')
+    if cy.get('completer_depart') and dist(S, cy['depart']) > 100:
+        # Du point de départ voulu (centre du bourg) jusqu'à l'entrée de la piste, par les routes.
+        a, b = cy['depart'], pts[0]
+        q = dict(resource='bdtopo-osrm', profile=cy.get('profil_depart', 'car'), optimization='shortest', start=f'{a[0]},{a[1]}',
+                 end=f'{b[0]},{b[1]}', geometryFormat='geojson', getSteps='false')
+        r = get(f'{GEOPF}/navigation/itineraire?' + urllib.parse.urlencode(q))
+        pts = [tuple(c) for c in r['geometry']['coordinates']][:-1] + pts
+        print(f'  + {r["distance"] / 1000:.1f} km depuis le départ (itinéraire IGN)')
     if cy.get('completer_arrivee') and dist(E, cy['arrivee']) > 100:
         a, b = pts[-1], cy['arrivee']
         q = dict(resource='bdtopo-osrm', profile='pedestrian', optimization='shortest', start=f'{a[0]},{a[1]}',
