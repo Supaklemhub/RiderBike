@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.8.16 — 2026-12-15
+
+D'après les captures de la course à Biarritz : en course simulée, les coureurs se chevauchaient, emboîtés les uns dans les autres.
+- **À hauteur d'un autre :** chacun garde maintenant au moins une largeur d'épaules (58 cm) avec ses voisins.
+- **Derrière un autre :** chacun reste au moins à une longueur de vélo (1,95 m).
+- **S'il y a de la place à côté**, le coureur s'y décale doucement. Sinon, il se range dans la roue de celui de devant.
+- Les coureurs s'écartent aussi quand tu arrives derrière eux.
+- **Mesure :** sur 4 minutes de course à 20 coureurs, on passe d'environ 5 % de paires qui se chevauchent à presque aucune.
+
 ## 0.8.15 — 2026-12-15
 
 Demandé : savoir où l'on est exactement.

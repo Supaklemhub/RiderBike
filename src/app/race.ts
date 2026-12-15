@@ -139,6 +139,50 @@ export function placePrimes(total: number, lapLen: number, laps: number, start: 
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** Longueur d'un vélo et largeur d'un coureur (m) : en deçà, deux coureurs se chevaucheraient. */
+export const BIKE_GAP = 1.95;
+export const SIDE_GAP = 0.58;
+const LANE_MIN = -0.4;
+const LANE_MAX = 2.6;
+
+/**
+ * Personne ne se chevauche (0.8.16, captures iPad : peloton en file emboîtée). Du premier au dernier,
+ * chacun se compare à ceux qui sont devant lui (et à l'utilisateur, qui ne bouge pas) : presque côte à
+ * côte, il s'écarte d'une largeur d'épaules si la route le permet ; sinon il reste une longueur de vélo
+ * derrière, à la vitesse de celui de devant.
+ */
+export function separate(racers: { raced: number; lane: number; speedKmh: number }[], user?: { raced: number; lane: number; speedKmh: number }, dt = 1): void {
+  type P = { raced: number; lane: number; speedKmh: number };
+  // On s'écarte à 1,6 m/s au plus et on se laisse glisser à 3 m/s au plus : pas de saut d'une image à l'autre.
+  const side = 1.6 * dt;
+  const back = 3 * dt;
+  const order = [...racers].sort((a, b) => b.raced - a.raced);
+  const placed: P[] = user ? [user] : [];
+  const touches = (o: P, raced: number, lane: number) => Math.abs(o.raced - raced) < BIKE_GAP && Math.abs(o.lane - lane) < SIDE_GAP;
+  const free = (b: P, lane: number) => lane >= LANE_MIN && lane <= LANE_MAX && !placed.some((o) => o !== b && touches(o, b.raced, lane));
+  for (const b of order) {
+    // Le plus contraignant : celui qu'on touche et qui est le plus en arrière (une file se range d'un bloc).
+    let hit: P | null = null;
+    for (const o of placed) if (touches(o, b.raced, b.lane) && (!hit || o.raced < hit.raced)) hit = o;
+    if (hit) {
+      const g = hit.raced - b.raced;
+      const s = b.lane >= hit.lane ? 1 : -1;
+      // L'utilisateur qui arrive derrière, ou presque à hauteur : on s'écarte vers une place libre.
+      const aside = (hit === user && g < 0) || g < BIKE_GAP * 0.5;
+      const spots = [hit.lane + s * SIDE_GAP, hit.lane - s * SIDE_GAP].filter((l) => free(b, l));
+      if (aside && spots.length) {
+        b.lane += Math.max(-side, Math.min(side, spots[0] - b.lane));
+        if (g > 0) b.speedKmh = Math.min(b.speedKmh, hit.speedKmh);
+      } else if (g >= 0) {
+        // Pas de place à côté : on reste (ou on revient) une longueur de vélo derrière.
+        b.raced = Math.max(hit.raced - BIKE_GAP, b.raced - back);
+        b.speedKmh = Math.min(b.speedKmh, hit.speedKmh - (hit.raced - b.raced < BIKE_GAP ? 1 : 0));
+      } else if (spots.length) b.lane += Math.max(-side, Math.min(side, spots[0] - b.lane));
+    }
+    placed.push(b);
+  }
+}
+
 export interface RaceUser {
   raced: number;
   speedKmh: number;
@@ -406,6 +450,7 @@ export class Race {
     const prevUser = this.prevUserRaced;
     this.headRaced = Math.max(...all.map((o) => o.raced));
     for (const b of this.racers) this.stepRacer(b, all, inp, wkg, dt, before);
+    separate(this.racers, this.user, dt);
     this.prevUserRaced = this.user.raced;
     this.crossPrimes(prev, prevUser);
   }
@@ -520,7 +565,7 @@ export class Race {
     b.raced += (b.speedKmh / 3.6) * dt;
     // Voie : on déboîte pour doubler, puis on revient à sa place dans le paquet.
     // Sinon on se cale dans la roue de devant (aspiration), ou à sa place sur la route.
-    const want = blocked ? (b.lane < 1.2 ? b.lane + 0.7 : b.lane - 0.7) : wheel && wheelGap < 12 ? wheel.lane : b.pref;
+    const want = blocked ? (b.lane < 1.2 ? b.lane + 0.7 : b.lane - 0.7) : wheel && wheelGap < 12 ? (wheelGap > BIKE_GAP ? wheel.lane : b.lane) : b.pref;
     b.lane += (Math.max(-0.4, Math.min(2.6, want)) - b.lane) * Math.min(1, dt * 0.8);
     b.cadence = b.speedKmh < 1 ? 0 : sprint ? 108 : 86 + 6 * Math.sin(this.t / 30 + b.phase) - grade * 0.9;
     if (!done && b.raced >= this.total && before >= 0) {

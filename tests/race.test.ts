@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COUNTDOWN, LEVELS, placePrimes, SPRINT_POINTS, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
+import { BIKE_GAP, COUNTDOWN, LEVELS, SIDE_GAP, placePrimes, SPRINT_POINTS, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
 import { Speaker, type SpeakerInput } from '../src/app/commentary';
 import { speedFromPower } from '../src/sim/simulator';
 
@@ -223,5 +223,37 @@ describe('commentateur : contre-la-montre', () => {
     expect(sp.step({ ...base, t: 130, events: [{ type: 'catch', id: 1 }] })?.text).toContain('Zoé Morin');
     expect(sp.step({ ...base, t: 140, rank: 1, events: [{ type: 'check', index: 1, rank: 1, of: 6, gapS: 0, bestName: 'Vous' }] })?.text).toContain('meilleur temps');
     expect(sp.step({ ...base, t: 900, rank: 1, finished: true })?.text).toContain('eilleur temps');
+  });
+});
+
+describe('espacement du peloton (0.8.16)', () => {
+  it('après le départ, deux coureurs ne se chevauchent presque jamais', () => {
+    const race = new Race({ laps: 1, count: 20, level: 'moyen' }, 8000, 7);
+    const ftp = 250;
+    const kg = 85;
+    let raced = 0;
+    let v = 0;
+    const dt = 1 / 30;
+    let bad = 0;
+    let checks = 0;
+    for (let s = 0; s < 240 / dt; s++) {
+      if (race.t >= 0) {
+        const target = speedFromPower(ftp * 0.75, 0, kg);
+        v += (target - v) * Math.min(1, dt / 4);
+        raced += (v / 3.6) * dt;
+      }
+      race.step(dt, { gradeAt: (d) => 3 * Math.sin(d / 900), user: { raced, speedKmh: v, lane: 1.5, finishT: null }, ftp, userKg: kg });
+      if (race.t > 20 && s % 30 === 0) {
+        const all = [...race.racers, { raced, lane: 1.5 }];
+        for (let i = 0; i < all.length; i++)
+          for (let j = i + 1; j < all.length; j++) {
+            checks++;
+            if (Math.abs(all[i].raced - all[j].raced) < BIKE_GAP * 0.8 && Math.abs(all[i].lane - all[j].lane) < SIDE_GAP * 0.6) bad++;
+          }
+      }
+    }
+    expect(checks).toBeGreaterThan(1000);
+    // Avant 0.8.16 : environ 5 % des paires se chevauchaient.
+    expect(bad / checks).toBeLessThan(0.0005);
   });
 });
