@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.8.12 — 2026-12-15
+
+Fluidité, d'après les captures de l'iPad (Camargue : de 19 à 38 images par seconde, jusqu'à 4,5 millions de triangles).
+- Les arbres détaillés ne sont plus dessinés qu'à moins de 170 à 300 m selon la qualité. Au-delà, chaque arbre est remplacé par une silhouette simple.
+- Les forêts à l'horizon passent à une forme très légère au-delà d'environ 450 m.
+- Les touffes d'herbe ne sont plus dessinées au-delà de 90 m (elles étaient déjà invisibles).
+- Mesure sur ordinateur en qualité haute : Graves de 6,3 à 2,1 millions de triangles, Camargue de 3,9 à 2,4 millions. Aspect presque identique.
+
 ## 0.8.11 — 2026-12-15
 
 - Pendant la sortie, une petite jauge « Niv. N » à côté du chrono se remplit en direct avec l'XP gagnée.

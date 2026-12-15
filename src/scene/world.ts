@@ -1308,8 +1308,38 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 }
 
 /** Arbres lointains très simples : sapin (deux cônes étagés) ou feuillu (boule bosselée sur un fût). */
-function farTreeGeometry(conifer: boolean | 'pinmar'): THREE.BufferGeometry {
+/** Case des arbres détaillés (m) : masquées au-delà de `lodNear` + rayon. */
+const LOD_CELL = 200;
+/** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
+const FAR_LOW = 450;
+/** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
+const SIMPLE_OF: Record<Kind, number> = { pin: 1, cypres: 1, pinmar: 2, feuillu: 0, chene: 0, peuplier: 0, feuillu2: 0, buisson: -1, rocher: -1 };
+
+/** Teinte propre à chaque arbre (même tirage pour tronc, feuilles, aiguilles et silhouette). */
+function treeTone(mt: THREE.Matrix4, out: THREE.Color): THREE.Color {
+  const h = Math.abs(Math.sin(mt.elements[12] * 12.9898 + mt.elements[14] * 78.233) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(mt.elements[12] * 3.17 + mt.elements[14] * 9.71) * 1729.13) % 1;
+  const br = 0.82 + h * 0.34;
+  return out.setRGB(br * (0.96 + h2 * 0.1), br, br * (1.04 - h2 * 0.12));
+}
+
+function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.BufferGeometry {
   const rnd = mulberry32(conifer ? 99 : 98);
+  if (low) {
+    // Très loin (0.8.12) : une seule masse à 20 faces ou un cône ouvert, sans fût visible.
+    if (conifer === true) {
+      const g = new THREE.ConeGeometry(2.4, 11, 5, 1, true).translate(0, 6, 0).toNonIndexed();
+      paint(g, new THREE.Color(0x26462a), 0.3, rnd);
+      g.computeVertexNormals();
+      return noBark(g);
+    }
+    const pin = conifer === 'pinmar';
+    const g = crown(pin ? 2.4 : 2.7, 0, 0, pin ? 11.6 : 6.2, 0, pin ? 0.45 : 0.9, new THREE.Color(pin ? 0x2f4a24 : 0x3b5e2a), rnd);
+    const t = new THREE.CylinderGeometry(0.2, 0.3, pin ? 11 : 4.5, 3, 1, true).translate(0, pin ? 5.5 : 2.25, 0).toNonIndexed();
+    paint(t, new THREE.Color(0x4f4436), 0.2, rnd);
+    t.computeVertexNormals();
+    return mergeGeometries([noBark(t), pin ? noBark(g) : leafyUv(g)])!;
+  }
   if (conifer === 'pinmar') {
     // Pin maritime lointain : fût fin et parasol aplati.
     const t = new THREE.CylinderGeometry(0.12, 0.25, 11, 5, 1).translate(0, 5.5, 0).toNonIndexed();
@@ -2789,6 +2819,7 @@ export class World {
     await step(48, 'Plantation des forêts');
     this.vegMeshes = [];
     this.farMeshes = [];
+    this.grassMeshes = [];
     const vegMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     // Écorce photo (Poly Haven, CC0) sur les fûts et les branches seulement (u >= 0).
     const barkTex = await photoTexture('ecorce', 512, 188);
@@ -2908,6 +2939,25 @@ export class World {
       return t < 0.4 ? 'chene' : t < 0.65 ? 'feuillu' : t < 0.85 ? 'peuplier' : 'feuillu2';
     };
     const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
+    // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
+    // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
+    const simpleGeo = [farTreeGeometry(false), farTreeGeometry(true), farTreeGeometry('pinmar')];
+    const simpleLow = [farTreeGeometry(false, true), farTreeGeometry(true, true), farTreeGeometry('pinmar', true)];
+    const lodMat = vegMat.clone();
+    const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 230 : 300 };
+    this.lodNear = lodNear.value;
+    lodMat.onBeforeCompile = (sh, r) => {
+      vegMat.onBeforeCompile(sh, r);
+      sh.uniforms.uLodNear = lodNear;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLodNear;').replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          if (distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition) < uLodNear) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+        #endif`,
+      );
+    };
+    lodMat.customProgramCacheKey = () => `${vegMat.customProgramCacheKey()}-lod`;
     const rnd = mulberry32(42);
     const chunkLen = 300; // échantillons (≈ 600 m)
     const m = new THREE.Matrix4();
@@ -3018,30 +3068,54 @@ export class World {
         }
       }
       placedTotal += placed;
+      // Niveaux de détail (0.8.12, iPad) : arbres détaillés par cases de 200 m, montrés seulement
+      // près de la caméra (`vegCells`) ; au-delà, une silhouette simple par arbre pour tout le
+      // tronçon (`lodMat` masque dans le shader celles qui sont à moins de `lodNear`).
+      const simple: [THREE.Matrix4[], THREE.Matrix4[], THREE.Matrix4[]] = [[], [], []];
       for (const k of kinds) {
         const list = lists[k];
         if (!list.length) continue;
+        const sk = SIMPLE_OF[k];
+        if (sk >= 0) simple[sk].push(...list);
+        const cells = new Map<number, THREE.Matrix4[]>();
+        for (const mt of list) {
+          const key = Math.floor(mt.elements[12] / LOD_CELL) * 4096 + Math.floor(mt.elements[14] / LOD_CELL);
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key)!.push(mt);
+        }
+        for (const cell of cells.values()) {
         for (const [geo, mat, depth] of [[geos[k].solid, vegMat, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
           if (!geo) continue;
-          const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+          const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
           if (depth) mesh.customDepthMaterial = depth;
-          list.forEach((mt, j) => {
+          cell.forEach((mt, j) => {
             mesh.setMatrixAt(j, mt);
-            // Teinte propre à chaque arbre (même tirage pour tronc, feuilles et aiguilles).
-            const h = Math.abs(Math.sin(mt.elements[12] * 12.9898 + mt.elements[14] * 78.233) * 43758.5453) % 1;
-            const h2 = Math.abs(Math.sin(mt.elements[12] * 3.17 + mt.elements[14] * 9.71) * 1729.13) % 1;
-            const br = 0.82 + h * 0.34;
-            tone.setRGB(br * (0.96 + h2 * 0.1), br, br * (1.04 - h2 * 0.12));
-            mesh.setColorAt(j, tone);
+            mesh.setColorAt(j, treeTone(mt, tone));
           });
           mesh.computeBoundingSphere();
-          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine tout le tronçon).
+          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
           mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
           mesh.receiveShadow = false;
           this.scene.add(mesh);
           this.vegMeshes.push(mesh);
         }
+        }
       }
+      simple.forEach((list, sk) => {
+        if (!list.length) return;
+        for (const low of [false, true]) {
+          const mesh = new THREE.InstancedMesh(low ? simpleLow[sk] : simpleGeo[sk], low ? vegMat : lodMat, list.length);
+          list.forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, treeTone(mt, tone));
+          });
+          mesh.computeBoundingSphere();
+          mesh.name = 'arbres-loin';
+          mesh.userData.low = low;
+          this.scene.add(mesh);
+          this.farMeshes.push(mesh);
+        }
+      });
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
     this.treeCount = placedTotal;
@@ -3069,21 +3143,28 @@ export class World {
         if (near.d < 85) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        const gk = Math.floor(i / 600);
+        // Cases de 600 m (0.8.12) : sphères assez petites pour choisir la version selon la distance.
+        const gk = Math.floor(x / 600) * 8192 + Math.floor(z / 600);
         if (!groups.has(gk)) groups.set(gk, [[], []]);
         const g = groups.get(gk)!;
         g[rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : 0.55) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
         placedFar++;
       }
-      const farGeo = [farTreeGeometry((region === 'landes' || region === 'med') && !mountain ? 'pinmar' : true), farTreeGeometry(false)];
+      const conKind = (region === 'landes' || region === 'med') && !mountain ? 'pinmar' : true;
+      const farGeo = [farTreeGeometry(conKind), farTreeGeometry(false)];
+      const lowGeo = [farTreeGeometry(conKind, true), farTreeGeometry(false, true)];
       for (const g of groups.values()) {
         g.forEach((list, k) => {
           if (!list.length) return;
-          const mesh = new THREE.InstancedMesh(farGeo[k], vegMat, list.length);
-          list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
-          mesh.computeBoundingSphere();
-          this.scene.add(mesh);
-          this.farMeshes.push(mesh);
+          // Deux versions : silhouette (proche) et masse unique (loin), choisies dans `animate`.
+          for (const geo of [farGeo[k], lowGeo[k]]) {
+            const mesh = new THREE.InstancedMesh(geo, vegMat, list.length);
+            list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+            mesh.computeBoundingSphere();
+            mesh.userData.low = geo === lowGeo[k];
+            this.scene.add(mesh);
+            this.farMeshes.push(mesh);
+          }
         });
       }
     }
@@ -3456,6 +3537,7 @@ export class World {
           mesh.computeBoundingSphere();
           mesh.name = 'herbe';
           this.scene.add(mesh);
+          this.grassMeshes.push(mesh);
         }
       }
       // Herbe haute et fleurs au pied des murets (fauchée moins souvent), par paquets de 400.
@@ -3472,6 +3554,7 @@ export class World {
           mesh.computeBoundingSphere();
           mesh.name = 'herbe';
           this.scene.add(mesh);
+          this.grassMeshes.push(mesh);
           tall[f].length = tallT[f].length = 0;
         }
       };
@@ -4091,6 +4174,8 @@ export class World {
   /** Tronçons d'arbres détaillés et lointains, masqués selon la distance (0.7.0). */
   private vegMeshes: THREE.InstancedMesh[] = [];
   private farMeshes: THREE.InstancedMesh[] = [];
+  private grassMeshes: THREE.InstancedMesh[] = [];
+  private lodNear = 300;
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
   /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute, 4 cockpit (yeux du cycliste). */
@@ -4505,11 +4590,18 @@ export class World {
     // Arbres détaillés jusqu'à ≈ 0,6 × la distance de vue (relais des silhouettes lointaines).
     for (const m of this.vegMeshes) {
       const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < far * 0.7;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < this.lodNear;
     }
+    for (const m of this.grassMeshes) {
+      const bs = m.boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 90;
+    }
+    // Silhouettes jusqu'à `FAR_LOW` (bord de la sphère du groupe), masses uniques au-delà.
     for (const m of this.farMeshes) {
       const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < far * 1.2;
+      if (!bs) continue;
+      const d = cam.distanceTo(bs.center) - bs.radius;
+      m.visible = d < far * 1.1 && (m.userData.low ? d >= FAR_LOW : d < FAR_LOW);
     }
   }
 
