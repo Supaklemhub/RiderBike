@@ -154,6 +154,8 @@ const FOOT_SCALE = 0.64;
 const STAND_FWD = 0.24;
 /** Danseuse : pointe du pied plus basse (rad), le talon monte et la jambe porte plus haut. */
 const STAND_TOE = 0.2;
+/** Danseuse : bras à 84 % de leur longueur (coudes souples, buste plus redressé ; 0.93 avant 0.8.19). */
+const STAND_ARM = 0.84;
 
 /**
  * Muscles des jambes (0.7.0) : le corps MakeHuman de base a des jambes droites (« bâtons »). Les
@@ -972,7 +974,7 @@ export class Avatar {
       this.setWorld(this.n(s), rotX(tilt + (lean - tilt) * f).premultiply(rotY(twist * f)).premultiply(rotZ(-roll * (0.3 + 0.55 * f))));
     });
     // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
-    const headA = 0.35 + this.act.pitch;
+    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand));
     const yaw = this.act.yaw;
     ['neck01', 'neck02', 'neck03'].forEach((s, k) =>
       this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY(twist * (1 - (k + 1) / 4) + (yaw * (k + 1)) / 5)).premultiply(rotZ(-roll * (0.88 + 0.03 * k)))),
@@ -1028,8 +1030,8 @@ export class Avatar {
       this.solveTorso(0, a - this.lean);
       const sh = this.wp[this.n('upperarm01.L')];
       const d = sh.distanceTo(this.wristTarget(1)) / (this.upperArm + this.foreArm);
-      if (Math.abs(d - 0.93) < err) {
-        err = Math.abs(d - 0.93);
+      if (Math.abs(d - STAND_ARM) < err) {
+        err = Math.abs(d - STAND_ARM);
         best = a;
       }
     }
@@ -1055,7 +1057,8 @@ export class Avatar {
     // jambe tendue changeait de jambe d'un coup : saccades). Au plus haut aux points morts (jambe
     // presque tendue), il s'enfonce de 4,5 cm quand une manivelle est à l'horizontale : le poids
     // tombe sur la pédale qui pousse. Jamais au-dessus de la hauteur permise sur tout le tour.
-    return this.standBase - 0.045 * (0.5 + 0.5 * Math.cos(2 * angle));
+    // 0.8.19 : 6,5 cm (4,5 avant) : le corps tombe nettement sur la pédale qui pousse.
+    return this.standBase - 0.065 * (0.5 + 0.5 * Math.cos(2 * angle));
   }
 
 
@@ -1092,7 +1095,7 @@ export class Avatar {
     // épaules tournent un peu vers la jambe qui pousse : la main de ce côté tire sur la cocotte.
     this.solveTorso(
       Math.sin(angle) * 0.008 * (1 - stand) - dp.reach * 0.1,
-      dp.reach * 0.16 + (this.standLean - this.lean) * stand,
+      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand,
       this.act.rock,
       -Math.cos(angle - 0.2) * 0.06 * stand,
     );

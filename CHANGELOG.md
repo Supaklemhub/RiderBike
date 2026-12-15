@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.19 — 2026-12-15
+
+Danseuse, d'après la capture iPad : vu de profil, le cycliste restait plié, buste à plat, comme assis juste au-dessus de la selle.
+- **Buste et tête :** buste redressé, coudes souples (bras à 84 % de leur longueur au lieu de 93 %), tête plus levée.
+- **Poussée :** le corps descend nettement sur la pédale qui pousse (6,5 cm au lieu de 4,5) et le buste plonge un peu à chaque poussée.
+
 ## 0.8.18 — 2026-12-15
 
 - Pastille de niveau (capture iPad) : le mot « NIVEAU » dépassait du rond. Il devient « NIV. », en lettres moins espacées.
