@@ -161,6 +161,12 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
     - `road.ts` : terre des bords effrités sombre et désaturée (`road-pbr4`).
     - `src/scene/grade.ts` : étalonnage dans `CustomToneMapping` (saturation 0,9, ombres froides / lumières chaudes, contraste 1,06, puis ACES), `gradeReady()` ; test `tests/grade.test.ts`.
     - Feuillage : translucidité à contre-jour (`leaf-season3`, lumière directionnelle 0 de three).
+  - 0.7.2 (relais, direction artistique) :
+    - `leafTexture` (exportée) : 13 rameaux (tige, feuilles pointues vers l'extérieur) sur un fond sombre serré, deux couches ; `coverageMips(t, 0.45)` : mipmaps calculés sur le CPU, alpha mis à l'échelle (dichotomie) pour garder la part de pixels au-dessus de l'alphaTest.
+    - Feuillus : cœurs `crown` réduits (×0,4–0,45 du rayon des masses), `dark` = 0,45 ; cartes un peu plus grandes ; `leafCloud` place les cartes entre 0,55 et 1,05 r ; chêne : 9 masses, cœur 1,5, nuage de dessous aplati. Pin maritime : 3 petits cœurs au lieu d'un disque.
+    - `farTreeGeometry` : feuillu = fût + 4 `crown` (détail 0), pin = 3 lobes aplatis.
+    - `detailGround` : détail de l'herbe en luminance compressée (×0,6, bornée 0,62–1,3) et teinte ×0,25 (litière ×0,5).
+    - `World.debugCam` (essais `?debug` : caméra posée à la main, `{ pos, look }`).
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).

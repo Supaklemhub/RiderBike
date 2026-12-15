@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.1
+# Reprise après le relais — RiderBike 0.7.2
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 et 0.7.1, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.2, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -14,16 +14,20 @@ fais `git pull` avant toute chose.
    « Piste cyclable de Saint-Selve à Arcachon » et « Les Graves » : i/s, temps de chargement,
    captures. Priorité : les points « Non vérifié » ci-dessous.
 4. Garde les règles de CLAUDE.md (français, concis, ressources CC0 créditées, pas de modèle
-   d'IA nommé dans les commits). Les notes techniques 0.7.0 et 0.7.1 sont dans CLAUDE.md (lot 2).
+   d'IA nommé dans les commits).
+5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
+   seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.2 sont dans CLAUDE.md (lot 2).
 ```
 
 ## État
 
 - Tout est sur `main`, publié et déployé :
   - 0.7.0 : 10 commits (7 étapes, la documentation, le départ de la piste à Saint-Selve) ;
-  - 0.7.1 : corrections des allers simples et du terrain, sol PBR, étalonnage.
+  - 0.7.1 : corrections des allers simples et du terrain, sol PBR, étalonnage ;
+  - 0.7.2 : feuillus en rameaux découpés, arbres lointains en masses, herbe sans taches orange.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.1** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.7.2** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (24 fichiers, 113 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -90,6 +94,14 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
 
+### 0.7.2 : arbres
+
+- Texture de feuilles en rameaux (`leafTexture`) avec mipmaps à couverture conservée (`coverageMips`) : les houppiers ne s'éclaircissent plus au loin.
+- Cœurs sombres réduits (feuillus, chêne, pin maritime), arbres lointains en plusieurs masses.
+- Herbe : détail en luminance compressée, teinte réduite.
+- `World.debugCam` pour les rendus de près (`?debug`).
+- Coût : environ +20 % de cartes de feuilles sur le chêne, +10 % sur les autres feuillus ; lointains au même nombre de triangles. À mesurer sur l'iPad.
+
 ### 0.7.1 : corrections et direction artistique
 
 - **Bug grave corrigé (introduit en 0.7.0)** : les parcours en aller simple étaient fermés par une ligne droite de l'arrivée au départ.
@@ -148,7 +160,8 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
-- **Feuillus** : houppiers encore en boules (cartes de feuilles groupées), à retravailler.
+- **Inspiration du 15/12** (concepts IA, idées seulement) : murets avec herbe haute et fleurs, feuilles mortes sur la route en automne, route mouillée plus marquée, brume lointaine ; ensuite modes (groupe, course IA, contre-la-montre, tour), consignes d'équipe, classement en direct, page « Garage ».
+- **Herbe** : quelques taches brunes répétées restent visibles de près (texture prairie en tuile de 1,5 m).
 - **Véhicules** :
   - pas de conducteur ni d'intérieur ;
   - pas de camion ni de tracteur ;

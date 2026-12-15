@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.7.2 — 2026-12-15
+
+Arbres feuillus et herbe retravaillés.
+
+- Feuillus (chênes, châtaigniers, feuillus ordinaires) : feuillage en rameaux découpés au lieu de « boules » lisses ; cœurs sombres plus petits, dessous du chêne garni de feuilles.
+- Pins maritimes : plus de disque sombre sous le houppier.
+- Les feuilles ne s'amincissent plus au loin.
+- Arbres lointains : houppiers en plusieurs masses (feuillus) ou en parasol irrégulier (pins), au même coût.
+- Herbe : plus de taches orange répétées (terre de la texture), plaques sèches conservées.
+
 ## 0.7.1 — 2026-12-15
 
 Corrections des parcours en aller simple et nouveau rendu du sol.
