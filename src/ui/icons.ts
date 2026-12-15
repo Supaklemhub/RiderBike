@@ -29,6 +29,11 @@ const P: Record<string, string> = {
   leaf: '<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19l8-8"/>',
   coach: '<path d="M4 5.5h16v10H11l-4.5 3.5v-3.5H4z"/><path d="M8 10.5h8M8 13h5"/>',
   cup: '<path d="M4.5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8"/><path d="M8.5 3.5c-.8 1 .8 2-.1 3M12 3.5c-.8 1 .8 2-.1 3"/>',
+  jersey: '<path d="M9 3.5 4 6l-1.5 5 3 1.2 1-2.2v10.5h11V10l1 2.2 3-1.2L20 6l-5-2.5a3 3 0 0 1-6 0z"/>',
+  palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 1.8-1 1.3-2-.6-1.1.1-2.5 1.5-2.5H17a3.5 3.5 0 0 0 3.5-3.5c0-5-4-9-8.5-9z"/><circle cx="8" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10.5" r="1"/>',
+  helmet: '<path d="M3 16a9 8 0 0 1 18 0z"/><path d="M8.5 8.5 10 16M14 8l.5 8M18 11l-.5 5"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  bike: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h6l2 7M10 9l2.5 7H6M14.5 6h2.5l-1 3M8.5 7H11"/>',
 };
 
 /** Icône SVG en ligne (24 × 24, trait de 2). */

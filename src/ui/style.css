@@ -435,7 +435,36 @@ body { background: transparent; }
 .frame-btn.on { border-color: var(--accent, #ffa477); }
 .frame-btn .fr { width: 28px; height: 28px; border-radius: 8px; flex: none; }
 .cy-sec .row { flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* 0.8.7 : catégories, catalogue de tenues, fiches vélo (ergonomie inspirée de captures Rouvy, rien de repris). */
+.cy-label { position: absolute; left: 16px; right: 16px; bottom: 44px; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.cy-title { font-size: 22px; font-weight: 800; font-style: italic; letter-spacing: .01em; text-transform: uppercase; }
+.cy-desc { font-size: 13px; opacity: .85; margin-top: 4px; max-width: 34em; }
+.cy-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cy-rail { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cy-tab { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; font-size: 12px; cursor: pointer; min-width: 64px; }
+.cy-tab.on { background: var(--accent, #ffa477); color: #16171b; border-color: transparent; }
+.kit-fams { flex-wrap: wrap; gap: 6px; }
+.kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.kit, .bike-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px 10px; border-radius: 16px; border: 2px solid rgba(255,255,255,.08); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); color: inherit; cursor: pointer; text-align: center; }
+.kit.on, .bike-card.on { border-color: var(--accent, #ffa477); }
+.kit .pat-icon { width: 92px; height: 92px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.kit-name { font-weight: 800; font-style: italic; text-transform: uppercase; font-size: 14px; letter-spacing: .02em; }
+.kit-on { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--accent, #ffa477); color: #16171b; }
+.kit-ways { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.kit-way { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); padding: 0; cursor: pointer; }
+.kit-way.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent, #ffa477); }
+.bikes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.bike-card { align-items: stretch; text-align: left; padding: 12px; }
+.bike-card .kit-name { font-size: 13px; padding-right: 54px; }
+.bk-bar { display: grid; grid-template-columns: 18px 42px 1fr; align-items: center; gap: 6px; font-size: 12px; }
+.bk-dots { display: flex; gap: 3px; }
+.bk-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.12); }
+.bk-dots i.on { background: #a98bff; }
+.bk-dots i.up { background: #4fd6a0; }
+.bk-dots i.down { background: #ef6f7a; }
+.bk-sp { font-size: 12px; opacity: .8; }
 @media (max-width: 760px) { .cycliste { grid-template-columns: 1fr; } .cy-stage { position: relative; } .cy-canvas { height: 340px; } }
+@media (max-width: 760px) { .cy-label { position: static; padding: 4px 14px 0; text-shadow: none; } .cy-title { font-size: 18px; } }
 
 /* 0.5.6 — logo de l'utilisateur, lancement vide, chargement avec anneau et messages */
 .mark { display: block; height: auto; background: none; box-shadow: none; border-radius: 0; flex: none; }

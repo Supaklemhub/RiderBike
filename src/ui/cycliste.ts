@@ -6,6 +6,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type JerseyPattern, type Profile } from '../app/profile';
+import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
+import { BIKES, steadySpeed, type BikeType } from '../app/physics';
+import { ico } from './icons';
 import { Rider } from '../scene/rider';
 import { h } from './dom';
 
@@ -130,40 +133,53 @@ const FRAMES: [string, string, string][] = [
   ['#9aa3ab', '#1d4fa3', 'Alu brossé'],
   ['#16171b', '#9fdcb0', 'Noir menthe'],
 ];
-const PATTERNS: [JerseyPattern, string][] = [['uni', 'Uni'], ['bande', 'Bande'], ['rayures', 'Rayures'], ['epaules', 'Épaules'], ['cotes', 'Côtés'], ['degrade', 'Dégradé'], ['pois', 'Pois']];
+const PATTERNS: [JerseyPattern, string][] = [['uni', 'Uni'], ['bande', 'Bande'], ['rayures', 'Rayures'], ['epaules', 'Épaules'], ['cotes', 'Côtés'], ['degrade', 'Dégradé'], ['pois', 'Pois'], ['echarpe', 'Écharpe'], ['chevrons', 'Chevrons'], ['damier', 'Damier'], ['manches', 'Manches']];
 
-/** Petit dessin d'un maillot vu de face avec son motif. */
-function patternIcon(p: JerseyPattern, c1: string, c2: string): HTMLCanvasElement {
-  const cv = h('canvas', { width: 96, height: 96, class: 'pat-icon' }) as HTMLCanvasElement;
+/** Petit dessin d'un maillot vu de face avec son motif (même dessin que le shader : `patternMask`). */
+function patternIcon(p: JerseyPattern, c1: string, c2: string, size = 96): HTMLCanvasElement {
+  const cv = h('canvas', { width: size, height: size, class: 'pat-icon' }) as HTMLCanvasElement;
   const g = cv.getContext('2d')!;
+  g.scale(size / 96, size / 96);
   g.beginPath();
-  // Silhouette : épaules, manches courtes, buste.
-  g.moveTo(30, 14); g.lineTo(66, 14); g.lineTo(90, 32); g.lineTo(80, 46); g.lineTo(70, 40); g.lineTo(70, 88); g.lineTo(26, 88); g.lineTo(26, 40); g.lineTo(16, 46); g.lineTo(6, 32); g.closePath();
+  // Silhouette : col, épaules, manches courtes, buste.
+  g.moveTo(36, 12); g.quadraticCurveTo(48, 20, 60, 12); g.lineTo(68, 14); g.lineTo(90, 32); g.lineTo(80, 46); g.lineTo(70, 40); g.lineTo(70, 88); g.lineTo(26, 88); g.lineTo(26, 40); g.lineTo(16, 46); g.lineTo(6, 32); g.lineTo(28, 14); g.closePath();
   g.save();
   g.clip();
-  for (let y = 14; y < 88; y++) {
-    const t = 1 - (y - 14) / 74;
-    for (const [x0, x1, side] of [[0, 32, true], [32, 64, false], [64, 96, true]] as const) {
-      let k = 0;
-      if (p === 'bande') k = t > 0.5 && t < 0.66 ? 1 : 0;
-      else if (p === 'rayures') k = Math.floor(t * 10) % 2;
-      else if (p === 'epaules') k = t > 0.74 || (side && y < 46) ? 1 : 0;
-      else if (p === 'cotes') k = side ? 1 : 0;
-      else if (p === 'degrade') k = Math.min(1, Math.max(0, (t - 0.15) / 0.75));
-      g.fillStyle = mix(c1, c2, k);
-      g.fillRect(x0, y, x1 - x0, 1);
-      if (p === 'pois') {
-        // Ronds en quinconce, dessinés par-dessus la ligne.
-        for (let x = x0; x < x1; x++) {
-          const row = Math.floor((y - 14) / 9);
-          const cx = ((x + (row % 2) * 6) % 12) - 6;
-          const cy = ((y - 14) % 9) - 4.5;
-          if (cx * cx + cy * cy < 9) { g.fillStyle = c2; g.fillRect(x, y, 1, 1); }
-        }
-      }
+  // Motif pixel par pixel à la résolution du canevas (coordonnées du dessin 96 × 96) :
+  // hauteur t et position z sur le buste, puis le dessin découpé par la silhouette.
+  const a = new THREE.Color(c1);
+  const b = new THREE.Color(c2);
+  const k0 = size / 96;
+  const tmp = document.createElement('canvas');
+  tmp.width = tmp.height = size;
+  const tg = tmp.getContext('2d')!;
+  const img = tg.createImageData(size, size);
+  const px = new THREE.Color();
+  for (let j = 0; j < size; j++) {
+    const t = 1 - ((j + 0.5) / k0 - 14) / 74;
+    for (let i = 0; i < size; i++) {
+      px.copy(a).lerp(b, patternMask(p, t, ((i + 0.5) / k0 - 48) / 22)).convertLinearToSRGB();
+      const o = (j * size + i) * 4;
+      img.data[o] = px.r * 255;
+      img.data[o + 1] = px.g * 255;
+      img.data[o + 2] = px.b * 255;
+      img.data[o + 3] = 255;
     }
   }
+  tg.putImageData(img, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(tmp, 0, 0);
+  g.scale(k0, k0);
   g.restore();
+  // Ombre douce sur les côtés (volume).
+  const sh = g.createLinearGradient(26, 0, 70, 0);
+  sh.addColorStop(0, 'rgba(0,0,0,.22)');
+  sh.addColorStop(0.3, 'rgba(0,0,0,0)');
+  sh.addColorStop(0.7, 'rgba(0,0,0,0)');
+  sh.addColorStop(1, 'rgba(0,0,0,.22)');
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = sh;
+  g.fillRect(0, 0, 96, 96);
   return cv;
 }
 
@@ -198,6 +214,44 @@ export interface CyclisteCtx {
   render: (now?: boolean) => void;
 }
 
+type Cat = 'tenues' | 'maillot' | 'casque' | 'apparence' | 'velo';
+const CATS: [Cat, string, string][] = [
+  ['tenues', 'Tenues', 'jersey'],
+  ['maillot', 'Sur mesure', 'palette'],
+  ['casque', 'Casque', 'helmet'],
+  ['apparence', 'Apparence', 'person'],
+  ['velo', 'Vélo', 'bike'],
+];
+/** Catégorie et famille ouvertes (gardées le temps de la session). */
+let cat: Cat = 'tenues';
+let family: KitFamily | 'toutes' = 'toutes';
+
+/** Note de 1 à 10 en pastilles (aéro, poids), façon fiche d'équipement. */
+function dots(label: string, icon: string, score: number, ref: number): HTMLElement {
+  const n = Math.max(1, Math.min(10, Math.round(score)));
+  const r = Math.max(1, Math.min(10, Math.round(ref)));
+  return h(
+    'div',
+    { class: 'bk-bar' },
+    ico(icon, 16),
+    h('span', { class: 'bk-l' }, label),
+    h('span', { class: 'bk-dots' }, ...Array.from({ length: 10 }, (_, i) => h('i', { class: i < Math.min(n, r) ? 'on' : i < n ? 'up' : i < r ? 'down' : '' }))),
+  );
+}
+
+const aeroScore = (cda: number) => 1 + ((0.345 - cda) / (0.345 - 0.245)) * 9;
+const weightScore = (kg: number) => 1 + ((9.4 - kg) / (9.4 - 6.6)) * 9;
+
+/** Vitesses à 75 % de la FTP : plat et 7 %, pour comparer les vélos. */
+function bikeSpeeds(b: BikeType): [number, number] {
+  const spec = BIKES[b];
+  const base = { mass: profile.weightKg + spec.kg, cda: spec.cda, crr: 0.004, rho: 1.2, headwind: 0 };
+  const w = profile.ftp * 0.75;
+  return [steadySpeed(w, { ...base, grade: 0 }) * 3.6, steadySpeed(w, { ...base, grade: 7 }) * 3.6];
+}
+
+const kmh = (v: number) => v.toFixed(1).replace('.', ',');
+
 export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const set = (c: Partial<Profile>) => {
     updateProfile(c);
@@ -213,13 +267,69 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     loop(canvas);
   }
   const p = profile;
-  return h(
+  const worn = matchKit(p);
+
+  // Fiche de ce qui est porté, sur l'aperçu (nom et description).
+  let title: string;
+  let desc: string;
+  if (cat === 'velo') {
+    const [flat, climb] = bikeSpeeds(p.bike);
+    title = BIKES[p.bike].label;
+    desc = `${String(BIKES[p.bike].kg).replace('.', ',')} kg · à ${Math.round(p.ftp * 0.75)} W : ${kmh(flat)} km/h sur le plat, ${kmh(climb)} km/h à 7 %.`;
+  } else if (worn) {
+    title = `${worn.kit.name} · ${worn.kit.ways[worn.way].name}`;
+    desc = worn.kit.desc;
+  } else {
+    title = 'Tenue sur mesure';
+    desc = 'Vos couleurs et votre motif. Choisissez une tenue du catalogue ou continuez à la régler.';
+  }
+
+  const rail = h(
     'div',
-    { class: 'cycliste' },
-    h('div', { class: 'cy-stage card' }, canvas, h('div', { class: 'hint cy-tip' }, 'Glissez pour tourner. Vos choix s’appliquent au monde 3D.')),
-    h(
-      'div',
-      { class: 'cy-cat' },
+    { class: 'cy-rail' },
+    ...CATS.map(([id, label, icon]) =>
+      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
+    ),
+  );
+
+  let body: (HTMLElement | null)[];
+  if (cat === 'tenues') {
+    const list = KITS.filter((k) => family === 'toutes' || k.family === family);
+    body = [
+      h('div', { class: 'row kit-fams' }, ...FAMILIES.map(([f, l]) => h('button', { class: `chip ${family === f ? 'on' : ''}`, onclick: () => { family = f; ctx.render(true); } }, l))),
+      h(
+        'div',
+        { class: 'kits' },
+        ...list.map((kit) => {
+          const on = worn?.kit === kit;
+          const way = on ? worn!.way : 0;
+          const w = kit.ways[way];
+          return h(
+            'div',
+            { class: `kit ${on ? 'on' : ''}`, role: 'button', onclick: () => set(wear(kit, way)) },
+            on ? h('span', { class: 'kit-on' }, '✓ Choisie') : null,
+            patternIcon(kit.pattern, w.c1, w.c2, 120),
+            h('div', { class: 'kit-name' }, kit.name),
+            h(
+              'div',
+              { class: 'kit-ways' },
+              ...kit.ways.map((cw, i) =>
+                h('button', {
+                  class: `kit-way ${on && i === way ? 'on' : ''}`,
+                  title: cw.name,
+                  'aria-label': `${kit.name} ${cw.name}`,
+                  style: `background:linear-gradient(135deg, ${cw.c1} 0 55%, ${cw.c2} 55% 100%)`,
+                  onclick: (e: Event) => { e.stopPropagation(); set(wear(kit, i)); },
+                }),
+              ),
+            ),
+          );
+        }),
+      ),
+      h('div', { class: 'hint' }, 'Touchez une pastille pour changer de coloris. « Sur mesure » permet ensuite de retoucher chaque couleur.'),
+    ];
+  } else if (cat === 'maillot') {
+    body = [
       section(
         'Maillot',
         h('div', { class: 'patterns' }, ...PATTERNS.map(([id, label]) => h('button', { class: `pat ${p.jerseyPattern === id ? 'on' : ''}`, onclick: () => set({ jerseyPattern: id }) }, patternIcon(id, p.jerseyColor, p.jerseyColor2), h('span', {}, label)))),
@@ -232,10 +342,16 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         'Cuissard',
         h('div', { class: 'row' }, ...BIBS.map(([v, l]) => h('button', { class: `chip ${p.bibColor === v ? 'on' : ''}`, onclick: () => set({ bibColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(BIBS.map(([v]) => v), p.bibColor, (v) => set({ bibColor: v }))),
       ),
+    ];
+  } else if (cat === 'casque') {
+    body = [
       section(
-        'Casque et lunettes',
+        'Casque',
         h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => h('button', { class: `chip ${p.helmet === v ? 'on' : ''}`, onclick: () => set({ helmet: v }) }, l))),
         p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
+      ),
+      section(
+        'Lunettes',
         h(
           'div',
           { class: 'row' },
@@ -247,6 +363,9 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         p.glasses ? h('div', { class: 'cy-lbl' }, 'Verres') : null,
         p.glasses ? h('div', { class: 'row' }, ...LENSES.map(([v, l]) => h('button', { class: `chip ${p.lensColor === v ? 'on' : ''}`, onclick: () => set({ lensColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(LENSES.map(([v]) => v), p.lensColor, (v) => set({ lensColor: v }))) : null,
       ),
+    ];
+  } else if (cat === 'apparence') {
+    body = [
       section(
         'Peau et cheveux',
         h('div', { class: 'cy-lbl' }, 'Teint'),
@@ -254,12 +373,52 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         h('div', { class: 'cy-lbl' }, 'Cheveux'),
         h('div', { class: 'row' }, ...HAIRS.map(([v, l]) => h('button', { class: `chip ${p.hair === v ? 'on' : ''}`, onclick: () => set({ hair: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(HAIRS.map(([v]) => v), p.hair, (v) => set({ hair: v }))),
       ),
+    ];
+  } else {
+    const cur = BIKES[p.bike];
+    body = [
       section(
-        'Vélo',
+        'Type de vélo',
+        h(
+          'div',
+          { class: 'bikes' },
+          ...(Object.keys(BIKES) as BikeType[]).map((b) => {
+            const spec = BIKES[b];
+            const [flat, climb] = bikeSpeeds(b);
+            const [f0, c0] = bikeSpeeds(p.bike);
+            const diff = (v: number, v0: number) => (Math.abs(v - v0) < 0.05 ? '' : ` (${v > v0 ? '+' : '−'}${kmh(Math.abs(v - v0))})`);
+            return h(
+              'button',
+              { class: `bike-card ${p.bike === b ? 'on' : ''}`, onclick: () => set({ bike: b }) },
+              p.bike === b ? h('span', { class: 'kit-on' }, '✓ Choisi') : null,
+              h('div', { class: 'kit-name' }, spec.label),
+              dots('Aéro', 'speed', aeroScore(spec.cda), aeroScore(cur.cda)),
+              dots('Poids', 'scale', weightScore(spec.kg), weightScore(cur.kg)),
+              h('div', { class: 'bk-sp' }, `Plat ${kmh(flat)} km/h${diff(flat, f0)} · 7 % ${kmh(climb)} km/h${diff(climb, c0)}`),
+            );
+          }),
+        ),
+        h('div', { class: 'hint' }, `Pastilles vertes : mieux que votre vélo actuel, rouges : moins bien. Vitesses à 75 % de votre FTP (${Math.round(p.ftp * 0.75)} W) pour ${p.weightKg} kg. Le vélo change la physique de la sortie, pas encore son dessin.`),
+      ),
+      section(
+        'Couleurs du cadre',
         h('div', { class: 'frames' }, ...FRAMES.map(([f, a, l]) => h('button', { class: `frame-btn ${p.frameColor === f && p.frameAccent === a ? 'on' : ''}`, onclick: () => set({ frameColor: f, frameAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${f} 0 62%, ${a} 62% 100%)` }), h('span', {}, l)))),
         h('div', { class: 'cy-lbl' }, 'Couleurs libres : cadre et rappel'),
         h('div', { class: 'swatches' }, anyColor([], p.frameColor, (v) => set({ frameColor: v })), anyColor([], p.frameAccent, (v) => set({ frameAccent: v }))),
       ),
+    ];
+  }
+
+  return h(
+    'div',
+    { class: 'cycliste' },
+    h(
+      'div',
+      { class: 'cy-stage card' },
+      canvas,
+      h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
+      h('div', { class: 'hint cy-tip' }, 'Glissez pour tourner. Vos choix s’appliquent au monde 3D.'),
     ),
+    h('div', { class: 'cy-side' }, rail, h('div', { class: 'cy-cat' }, ...body)),
   );
 }

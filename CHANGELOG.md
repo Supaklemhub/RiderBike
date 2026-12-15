@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.8.7 — 2026-12-15
+
+Mon cycliste : catalogue de tenues.
+
+- La page est rangée par catégories : Tenues, Sur mesure, Casque, Apparence, Vélo.
+- Tenues : 13 tenues prêtes à porter (maillot et cuissard assortis), classées Sobres, Équipes, Rétro, Montagne, Fluo, chacune en 3 à 5 coloris (pastilles sous la vignette). La tenue portée est marquée « Choisie » ; son nom et sa description s'affichent sur l'aperçu.
+- Quatre nouveaux motifs de maillot : Écharpe (diagonale), Chevrons, Damier, Manches (trois traits). Ils sont aussi dans « Sur mesure », pour retoucher chaque couleur, et sur les maillots du peloton.
+- Vélo : fiches des quatre types de vélo avec des pastilles Aéro et Poids comparées à votre vélo, et la vitesse à 75 % de votre FTP sur le plat et à 7 %. Le choix se fait ici (il reste aussi dans Réglages).
+- Idées d'ergonomie tirées de captures Rouvy ; noms, motifs et couleurs sont propres à RiderBike.
+
 ## 0.8.6 — 2026-12-15
 
 - Course en ligne : les porteurs des maillots les portent vraiment. Le leader des sprints roule en vert, le meilleur grimpeur en blanc à pois rouges ; vous aussi si vous les prenez (votre tenue revient quand vous les perdez).

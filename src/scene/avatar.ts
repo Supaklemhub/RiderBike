@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { PATTERN_IDS } from '../app/kits';
+import type { JerseyPattern } from '../app/profile';
 
 interface BoneInfo {
   name: string;
@@ -364,7 +366,7 @@ export class Avatar {
     col.needsUpdate = true;
     this.jersey.uJ1.value.set(hex);
     this.jersey.uJ2.value.set(hex2);
-    this.jersey.uPat.value = Math.max(0, ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade', 'pois'].indexOf(pattern));
+    this.jersey.uPat.value = Math.max(0, PATTERN_IDS.indexOf(pattern as JerseyPattern));
     if (!this.jerseyReady) {
       this.jerseyReady = true;
       jerseyShader(this.mesh.material as THREE.MeshStandardMaterial, this.jersey);
@@ -1149,11 +1151,36 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
             float w = fwidth(d) * 0.8 + 1e-5;
             k = 1.0 - smoothstep(0.27 - w, 0.27 + w, d);
           }
+          else if (uPat == 7) {
+            // Écharpe (0.8.7) : diagonale de l'épaule à la hanche, buste seulement.
+            float s = t + vJer.z * 0.42;
+            k = (1.0 - jAa(1.05, ax)) * (jAa(0.5, s) - jAa(0.76, s));
+          }
+          else if (uPat == 8) {
+            // Chevrons : deux V emboîtés.
+            float s = t - min(ax, 1.05) * 0.28;
+            k = jAa(0.36, s) - jAa(0.46, s) + jAa(0.53, s) - jAa(0.6, s);
+          }
+          else if (uPat == 9) {
+            // Damier : ceinture de cases sur la poitrine (onde carrée par axe, puis ou exclusif).
+            vec2 g = vec2(vJer.z * 6.0 + 12.0, t * 18.0) * 0.5;
+            vec2 w2 = fwidth(g) * 0.7 + 1e-5;
+            vec2 f = fract(g);
+            vec2 sq = smoothstep(0.5 - w2, 0.5 + w2, f) - smoothstep(1.0 - w2, 1.0 + w2, f) + 1.0 - smoothstep(-w2, w2, f);
+            k = (1.0 - jAa(1.05, ax)) * (jAa(0.46, t) - jAa(0.7, t)) * abs(sq.x - sq.y);
+          }
+          else if (uPat == 10) {
+            // Trois traits sur les manches.
+            float f = max(ax - 1.08, 0.0) * 5.0;
+            float w = fwidth(f) * 0.7 + 1e-5;
+            float fr = fract(f);
+            k = jAa(1.08, ax) * (1.0 - jAa(3.0, f)) * (smoothstep(0.45 - w, 0.45 + w, fr) - smoothstep(0.8 - w, 0.8 + w, fr));
+          }
           diffuseColor.rgb = mix(uJ1, uJ2, clamp(k, 0.0, 1.0));
         }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|jersey2';
+  mat.customProgramCacheKey = () => key() + '|jersey3';
   mat.needsUpdate = true;
 }

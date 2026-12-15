@@ -3618,7 +3618,7 @@ export class World {
     const race = this.race;
     if (race) {
       // Course : tenues variées (motifs, couleurs), puis le peloton avance d'un bloc à chaque image.
-      const PATS = ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade'];
+      const PATS = ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade', 'echarpe', 'chevrons', 'manches'];
       const looks: RiderLook[] = race.racers.map((b, k) => ({ jersey: b.jersey, helmet: k % 5 === 2 ? 'aero' : 'route', helmetColor: b.helmetColor, jerseyPattern: PATS[k % PATS.length], jersey2: k % 2 ? '#f4f4f4' : '#15171b' }));
       for (const b of race.racers) b.distance = this.racePos(b.raced);
       this.bots = new Bots(c, this.scene, 0, 0, undefined, { states: race.racers, looks });
