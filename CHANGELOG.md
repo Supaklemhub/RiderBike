@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.21 — 2026-12-15
+
+- **RiderBike Control** : RiderBike envoie maintenant aussi l'identifiant du parcours. Avec RiderBike Control 0.5.0, le téléphone affiche la carte satellite IGN avec les noms des villages, comme ici. Les versions plus anciennes de l'appli ignorent ce message.
+
 ## 0.8.20 — 2026-12-15
 
 - **Public (arrivées et cols)** : les spectateurs étaient faits de boîtes à facettes, d'où l'aspect « bâton ». Ils ont maintenant des volumes arrondis : jambes et bras effilés, bassin, buste plus large aux épaules, cou, mains et chaussures.

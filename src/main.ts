@@ -638,7 +638,7 @@ window.setInterval(() => {
       xs.push(c.x[i]);
       zs.push(c.z[i]);
     }
-    remote.courseData = courseFrames(c.length, alt, xs, zs);
+    remote.courseData = courseFrames(c.length, alt, xs, zs, c.real?.id);
   }
   const cg = congrats();
   remote.summary = cg ? summaryFrame(cg.stats, SEND_STATUS[cg.status], cg.left) : null;

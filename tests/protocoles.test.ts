@@ -162,4 +162,11 @@ describe('Parcours vers RiderBike Control', () => {
     // Altitude du point 0 : (100 − 80) m = 200 dm au-dessus du minimum.
     expect(new DataView(f[1].buffer).getUint16(2, true)).toBe(200);
   });
+  it('ajoute l\'identifiant du parcours réel (trame 0x08)', () => {
+    const f = courseFrames(24000, [1, 2], [0, 10], [0, 10], 'piste-arcachon');
+    const last = f[f.length - 1];
+    expect(last[0]).toBe(8);
+    expect(new TextDecoder().decode(last.slice(1))).toBe('piste-arcachon');
+    expect(courseFrames(24000, [1, 2], [0, 10], [0, 10]).some((x) => x[0] === 8)).toBe(false);
+  });
 });

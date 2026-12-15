@@ -183,10 +183,13 @@ export const COURSE_POINTS = 120;
  * Parcours pour le profil et la carte de RiderBike Control, en trames de 20 octets au plus :
  * 0x04 en-tête (nombre de points u8, longueur m u24, altitude min dm i16, max dm i16, empreinte u16) ;
  * 0x05 altitudes (indice u8, puis jusqu'à 9 × u16 en dm au-dessus du minimum) ;
- * 0x06 carte (indice u8, puis jusqu'à 4 × (x, z) en m, i16, centrés).
+ * 0x06 carte (indice u8, puis jusqu'à 4 × (x, z) en m, i16, centrés) ;
+ * 0x08 identifiant du parcours réel (UTF-8, 19 octets au plus ; 0.8.21) : RiderBike Control
+ * télécharge alors public/parcours/<id>/parcours.json pour sa carte satellite. Absente pour la
+ * boucle inventée. Les versions précédentes de RiderBike Control ignorent cette trame.
  * Les points sont régulièrement espacés en distance.
  */
-export function courseFrames(length: number, alt: ArrayLike<number>, xs: ArrayLike<number>, zs: ArrayLike<number>): Uint8Array[] {
+export function courseFrames(length: number, alt: ArrayLike<number>, xs: ArrayLike<number>, zs: ArrayLike<number>, id?: string): Uint8Array[] {
   const n = Math.min(255, alt.length);
   let lo = Infinity;
   let hi = -Infinity;
@@ -238,6 +241,10 @@ export function courseFrames(length: number, alt: ArrayLike<number>, xs: ArrayLi
       dv.setInt16(4 + j * 4, map[i + j][1], true);
     }
     out.push(new Uint8Array(dv.buffer));
+  }
+  if (id) {
+    const b = new TextEncoder().encode(id).slice(0, 19);
+    out.push(Uint8Array.of(0x08, ...b));
   }
   return out;
 }
