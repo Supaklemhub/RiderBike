@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
+import { installHaze } from './haze';
 import { roadPbr } from './road';
 import { poleGeometry, sharpBends, signGeometry, signTexture, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -1643,7 +1644,8 @@ export class World {
     // ---------------- ciel et lumière
     await step(4, 'Préparation du ciel');
     const fogColor = new THREE.Color(0xbfcddb);
-    this.scene.fog = new THREE.Fog(fogColor, q.viewDistance * 0.3, q.viewDistance);
+    installHaze();
+    this.scene.fog = new THREE.Fog(fogColor, q.viewDistance * 0.75, q.viewDistance);
     const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(210));
     const sky = new Sky();
     sky.scale.setScalar(13000);
@@ -1699,7 +1701,7 @@ export class World {
       this.sun.shadow.bias = -0.0005;
       this.sun.shadow.normalBias = 0.4;
       // Ombres adoucies : le ciel éclaire aussi les zones à l'ombre (sinon elles virent au noir).
-      this.sun.shadow.intensity = 0.85;
+      this.sun.shadow.intensity = 0.85 * (1 - Math.min(1, this.ambNow.rain / 0.35) * 0.75);
     }
 
     // ---------------- route
@@ -1808,7 +1810,7 @@ export class World {
       this.roadMat.map = asphaltTexture();
       // 0.7.0 : chaussée PBR abîmée (textures CC0 de public/pbr) ; qualité basse : texture calculée seule.
       const roadSets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon', 'terre'], this.quality.name === 'haute' ? 16 : 8);
-      if (roadSets) roadPbr(this.roadMat, roadSets);
+      if (roadSets) roadPbr(this.roadMat, roadSets, this.wind);
       else roadPatches(this.roadMat);
       road.receiveShadow = true;
       this.scene.add(road);
@@ -3660,14 +3662,31 @@ export class World {
   private windowGlow: THREE.Color | null = null;
   private envs: Partial<Record<Ambiance, THREE.Texture>> = {};
 
-  /** Reflet uniforme d'un ciel couvert ou nocturne (couleur unie passée au PMREM). */
+  /**
+   * Reflet d'un ciel couvert ou nocturne : dégradé (zénith, horizon un peu plus clair, sol sombre)
+   * passé au PMREM depuis une image équirectangulaire. `fromScene` avec un fond uni donnait un
+   * zénith noir (0.7.4) : la route mouillée proche, qui reflète le haut du ciel, restait sombre.
+   */
   private flatEnv(a: Ambiance, color: number): THREE.Texture {
     if (!this.envs[a]) {
-      const sc = new THREE.Scene();
-      sc.background = new THREE.Color(color);
+      const W = 64, H = 32;
+      const zen = new THREE.Color(color), hor = zen.clone().multiplyScalar(1.12), low = zen.clone().multiplyScalar(0.35);
+      const px = new Float32Array(W * H * 4), c = new THREE.Color();
+      for (let y = 0; y < H; y++) {
+        const el = (y + 0.5) / H - 0.5; // rangée 0 = bas de l'image (v = 0) : −0,5 en bas, +0,5 en haut
+        if (el >= 0) c.copy(hor).lerp(zen, Math.min(1, el * 4));
+        else c.copy(hor).lerp(low, Math.min(1, -el * 10));
+        for (let x = 0; x < W; x++) px.set([c.r, c.g, c.b, 1], (y * W + x) * 4);
+      }
+      const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.FloatType);
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.flipY = false;
+      t.magFilter = t.minFilter = THREE.LinearFilter;
+      t.needsUpdate = true;
       const pm = new THREE.PMREMGenerator(this.renderer);
-      this.envs[a] = pm.fromScene(sc, 0, 0.1, 100).texture;
+      this.envs[a] = pm.fromEquirectangular(t).texture;
       pm.dispose();
+      t.dispose();
     }
     return this.envs[a]!;
   }
@@ -3777,6 +3796,8 @@ export class World {
     const fog = this.scene.fog as THREE.Fog | null;
     const vd = this.quality.viewDistance;
     this.sun.intensity = P.sun;
+    // Ciel couvert sous la pluie : ombres presque effacées (0,85 → 0,21).
+    if (this.sun.castShadow) this.sun.shadow.intensity = 0.85 * (1 - Math.min(1, P.rain / 0.35) * 0.75);
     this.sun.color.setHex(P.sunCol);
     this.sunOffset.setFromSphericalCoords(150, THREE.MathUtils.degToRad(P.elev), THREE.MathUtils.degToRad(210));
     this.hemi.intensity = P.hemi;
@@ -3786,7 +3807,8 @@ export class World {
     this.scene.environmentIntensity = P.env;
     if (fog) {
       fog.color.setHex(P.fog);
-      fog.near = vd * P.near;
+      // Brume (haze.ts) : `near` = distance caractéristique de la brume exponentielle.
+      fog.near = vd * P.near * 1.8;
       fog.far = vd * P.far;
     }
     this.renderer.toneMappingExposure = P.exp;

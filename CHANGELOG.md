@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.7.4 — 2026-12-15
+
+Route mouillée et brume.
+
+- Brume : perspective aérienne plus marquée au loin et plus légère en hauteur (les sommets ressortent), sans couper net en bout de vue.
+- Pluie : flaques plus nombreuses (creux, ornières, eau le long des rives) qui reflètent le ciel, ronds de gouttes animés dans les flaques.
+- Pluie : plus de grande tache claire et déchiquetée autour de la chaussée (la terre et les gravillons des bords foncent une fois trempés), reflet de la route mouillée régulier.
+- Pluie : ombres très atténuées sous un ciel couvert.
+
 ## 0.7.3 — 2026-12-15
 
 Murets, herbe haute et toits.

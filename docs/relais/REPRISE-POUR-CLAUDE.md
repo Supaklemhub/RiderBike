@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.3
+# Reprise après le relais — RiderBike 0.7.4
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.3, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.4, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,10 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.3 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.4 sont dans CLAUDE.md (lot 2).
+6. Demandes du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
+   direct, podium) et coach vocal désactivable (cadence, encouragements, motivation, félicitations
+   en cas de réussite, soutien en cas d'échec), en séance et en sortie libre. Voir « Pas fini ».
 ```
 
 ## État
@@ -26,10 +29,11 @@ fais `git pull` avant toute chose.
   - 0.7.0 : 10 commits (7 étapes, la documentation, le départ de la piste à Saint-Selve) ;
   - 0.7.1 : corrections des allers simples et du terrain, sol PBR, étalonnage ;
   - 0.7.2 : feuillus en rameaux découpés, arbres lointains en masses, herbe sans taches orange ;
-  - 0.7.3 : scintillement des toits plats corrigé, murets en pierre sèche, herbe haute et fleurs.
+  - 0.7.3 : scintillement des toits plats corrigé, murets en pierre sèche, herbe haute et fleurs ;
+  - 0.7.4 : brume, route mouillée (flaques, ronds de pluie, bords trempés), reflet de ciel couvert corrigé.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.3** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
-- `npx tsc --noEmit`, `npm test` (24 fichiers, 113 tests) et `npm run build` passent.
+- La version est **0.7.4** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- `npx tsc --noEmit`, `npm test` (25 fichiers, 116 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
 ## Fait
@@ -94,6 +98,13 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Densité : densité constante quelle que soit la longueur, lisières denses.
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
+
+### 0.7.4 : route mouillée et brume
+
+- Brume maison (`haze.ts`, morceaux `fog_*` de three remplacés) : exponentielle, plus légère en hauteur.
+- Flaques plus nombreuses, ronds de pluie animés, Fresnel de la route calculé sur la normale lisse.
+- Grande tache sous la pluie (déjà en 0.7.3) : ce n'était ni une ombre ni un reflet, mais les bords effrités en terre et gravillons restés clairs autour d'une chaussée mouillée très sombre. Ils foncent maintenant une fois trempés.
+- `flatEnv` (nuit, pluie) : dégradé équirectangulaire ; l'ancien `fromScene` à fond uni donnait un zénith noir.
 
 ### 0.7.3 : murets, herbe haute, toits
 
@@ -165,9 +176,12 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 ## Pas fini
 
+- **Demandes du 15/12** (prochaines, dans cet ordre) :
+  - coach vocal désactivable (Réglages et menu ☰), en séance et en sortie libre : conseils de cadence, encouragements dans les blocs durs, leviers de motivation (distance au sommet, % de la cible), félicitations quand un bloc est réussi, soutien sans reproche en cas d'échec ; synthèse vocale existante (`speech.ts`) ;
+  - simulation de course : coureurs fictifs (grimpeur, rouleur, sprinteur) calés sur la FTP, jauge d'énergie, attaques en côte, classement et écarts en direct, podium.
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
-- **Inspiration du 15/12** (concepts IA, idées seulement) : murets avec herbe haute et fleurs, feuilles mortes sur la route en automne, route mouillée plus marquée, brume lointaine ; ensuite modes (groupe, course IA, contre-la-montre, tour), consignes d'équipe, classement en direct, page « Garage ».
+- **Inspiration du 15/12** (concepts IA, idées seulement) : murets avec herbe haute et fleurs, feuilles mortes sur la route en automne (route mouillée et brume : faites en 0.7.4) ; ensuite modes (groupe, course IA, contre-la-montre, tour), consignes d'équipe, classement en direct, page « Garage ».
 - **Carte « Côte basque »** (page Parcours) : l'aperçu IGN a une zone blanche en haut à gauche (capture téléphone du 15/12), non traité.
 - **Herbe** : quelques taches brunes répétées restent visibles de près (texture prairie en tuile de 1,5 m).
 - **Véhicules** :

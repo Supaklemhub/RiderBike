@@ -9,7 +9,8 @@
 // - des bords effrités qui mordent sur la terre, des gravillons projetés le long des rives ;
 // - un marquage usé par endroits, des reprises de goudron, des taches d'humidité, de la terre aux
 //   entrées de champs (hors bourg : aTown) ;
-// - mouillé (rugosité de l'ambiance < 0,9) : route brillante, flaques dans les trous et les ornières.
+// - mouillé (rugosité de l'ambiance < 0,9) : route brillante, flaques (trous, ornières, creux,
+//   rives) avec ronds de pluie animés (`time`).
 
 import * as THREE from 'three';
 import type { PbrSet } from './pbr';
@@ -25,7 +26,7 @@ const TILE_ASPH = 2.6;
 const TILE_GRAV = 1.8;
 const TILE_DIRT = 2.2;
 
-export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
+export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { value: number } = { value: 0 }): void {
   mat.normalMap = s.asphalte.n;
   mat.normalMap.repeat.set(6.5 / TILE_ASPH, 12 / TILE_ASPH);
   mat.normalScale.set(0.9, 0.9);
@@ -40,6 +41,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
     uGrM: { value: s.gravillon.mean },
     uDiC: { value: s.terre.c },
     uDiM: { value: s.terre.mean },
+    uTime: time,
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -55,6 +57,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
         uniform sampler2D uAsC; uniform vec3 uAsM;
         uniform sampler2D uGrC; uniform sampler2D uGrN; uniform sampler2D uGrR; uniform vec3 uGrM;
         uniform sampler2D uDiC; uniform vec3 uDiM;
+        uniform float uTime;
         float rdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float rdN(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -150,8 +153,25 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
         float rdWet = clamp((0.9 - roughness) / 0.55, 0.0, 1.0);
         float rdTrack = 0.0;
         { float u = vMapUv.x; for (int k = 0; k < 4; k++) { float t = k == 0 ? 0.2 : k == 1 ? 0.36 : k == 2 ? 0.64 : 0.8; rdTrack += exp(-pow((u - t) * 26.0, 2.0)); } }
-        float rdPuddle = rdWet * clamp(rdPot + rdStain * 0.6 + smoothstep(0.62, 0.8, rdN(rdM * vec2(0.6, 0.12))) * rdTrack * 0.8, 0.0, 1.0);
-        diffuseColor.rgb *= 1.0 - rdWet * 0.28 - rdPuddle * 0.25;
+        // Flaques : nids-de-poule, ornières, taches d'humidité, creux larges et eau le long des rives.
+        float rdLow = smoothstep(0.66, 0.8, rdN(rdM * vec2(0.32, 0.09) + 4.0));
+        float rdRiv = smoothstep(0.55, 0.75, rdN(rdM * vec2(1.4, 0.3) + 21.0)) * (1.0 - smoothstep(0.15, 0.9, rdEx - rdBite)) * (1.0 - rdEdge);
+        float rdPuddle = rdWet * clamp(rdPot + rdStain * 0.6 + smoothstep(0.62, 0.8, rdN(rdM * vec2(0.6, 0.12))) * rdTrack * 0.8 + rdLow * 0.9 + rdRiv, 0.0, 1.0);
+        rdPuddle = smoothstep(0.25, 0.6, rdPuddle) * rdWet;
+        // La terre et les gravillons des bords foncent davantage une fois trempés (sinon bande claire
+        // déchiquetée autour d'une chaussée très sombre).
+        diffuseColor.rgb *= (1.0 - rdWet * 0.34 - rdPuddle * 0.3) * (1.0 - rdWet * 0.5 * max(max(rdEdge, rdMud), rdGrv));
+        // Ronds de pluie dans les flaques (cellules de 33 cm, un impact par cellule et par période).
+        vec2 rdRip = vec2(0.0);
+        if (rdPuddle > 0.01) {
+          vec2 q = rdM * 3.0;
+          vec2 cq = floor(q);
+          float ph = fract(uTime * 0.85 + rdH(cq));
+          vec2 o = q - cq - 0.5 - (vec2(rdH(cq + 1.3), rdH(cq + 2.7)) - 0.5) * 0.5;
+          float d = length(o);
+          float ring = sin((d - ph * 0.45) * 70.0) * exp(-pow((d - ph * 0.45) * 14.0, 2.0)) * (1.0 - ph);
+          rdRip = normalize(o + 1e-4) * ring * rdPuddle;
+        }
         // ---- fin chaussée ----`,
       )
       .replace(
@@ -162,17 +182,26 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
           float rg = texture2D(uGrR, rdM / ${TILE_GRAV.toFixed(2)}).g;
           roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0));
           roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
-          roughnessFactor = mix(roughnessFactor, 0.36, rdWet);
-          roughnessFactor = mix(roughnessFactor, 0.05, rdPuddle);
+          roughnessFactor = mix(roughnessFactor, 0.26, rdWet);
+          roughnessFactor = mix(roughnessFactor, 0.03, rdPuddle);
         }`,
+      )
+      .replace(
+        '#include <lights_fragment_begin>',
+        `#include <lights_fragment_begin>
+        // Mouillé : Fresnel du reflet calculé sur la normale lisse de la chaussée. Avec la normale
+        // en relief, la limite entre route sombre (vue plongeante) et route brillante (vue rasante)
+        // suivait le grain et dessinait une grande tache déchiquetée devant le cycliste.
+        material.dfg = mix(material.dfg, texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normalize(vNormal), geometryViewDir)))).rg, rdWet);`,
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         `vec3 mapN = mix(texture2D( normalMap, vNormalMapUv ).xyz, texture2D(uGrN, rdM / ${TILE_GRAV.toFixed(2)}).xyz, clamp(vNarrow * 1.2, 0.0, 1.0)) * 2.0 - 1.0;
         mapN.xy *= 1.0 - rdLine * 0.6 - rdPuddle * 0.9;
+        mapN.xy += rdRip * 0.6;
         // Bord du nid-de-poule : pente vers le centre ; fond un peu plus rugueux.
         mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr4';
+  mat.customProgramCacheKey = () => 'road-pbr6';
 }
