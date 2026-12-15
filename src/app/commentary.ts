@@ -46,6 +46,8 @@ export interface SpeakerInput {
   /** Maillots portés par l'utilisateur. */
   green?: boolean;
   kom?: boolean;
+  /** Contre-la-montre (0.8.5) : pointages et reprises au lieu des places. */
+  clm?: boolean;
   /** Porteurs des maillots (noms), pour annoncer qui les prend. */
   leaderGreen?: string;
   leaderKom?: string;
@@ -93,12 +95,20 @@ export const SPEAKER = {
   greenLost: ['{n} vous prend le maillot vert !'],
   komJersey: ['Le maillot à pois est pour vous !', 'Vous voilà meilleur grimpeur, maillot à pois !'],
   komLost: ['{n} vous prend le maillot à pois !'],
+  clmStart: ['Top départ ! Seul face au chrono, à vous de jouer !', 'C’est parti pour le contre-la-montre, trouvez votre rythme !'],
+  clmBest: ['Pointage {x} : meilleur temps provisoire !', 'Au pointage {x}, personne n’est passé plus vite que vous !'],
+  clmCheck: ['Pointage {x} : {r} temps, à {s} secondes de {n}.', 'Au pointage {x}, vous êtes {r}, {s} secondes derrière {n}.'],
+  clmCatch: ['Vous reprenez {n}, un de plus !', 'Et vous revenez sur {n} ! Quel rythme !', '{n} est en point de mire… et repris !'],
+  clmCaught: ['{n} vous rattrape, il est parti derrière vous !', 'Attention, {n} vous reprend, ne lâchez rien !'],
+  clmTop: ['Meilleur temps ! Les derniers partants vont devoir s’employer !', 'Vous signez le meilleur temps, bravo !'],
+  clmFinish: ['Vous signez le {r} temps, à {s} secondes du meilleur.', 'Ligne franchie : {r} temps provisoire, à {s} secondes.'],
+  rhythm: ['Gardez votre rythme, régulier comme une horloge.', 'Bien calé sur la machine, ne vous mettez pas dans le rouge.', 'Respirez, relâchez les épaules, pensez au chrono.'],
   filler: ['Quelle ambiance sur le bord de la route !', 'Le public est en feu aujourd’hui !', 'Ça roule vite, très vite dans ce peloton !', 'Belle journée pour une course de vélo !'],
 };
 type Key = keyof typeof SPEAKER;
 
 /** Attentes (s) avant de redire une phrase du même type. */
-const COOL: Partial<Record<Key, number>> = { gain: 20, lose: 25, attack: 30, attackClimb: 30, crack: 45, userAttack: 60, draft: 150, chase: 50, threat: 50, reserve: 90, group: 120, behindLead: 100, filler: 110 };
+const COOL: Partial<Record<Key, number>> = { clmCatch: 15, clmCaught: 30, rhythm: 120, gain: 20, lose: 25, attack: 30, attackClimb: 30, crack: 45, userAttack: 60, draft: 150, chase: 50, threat: 50, reserve: 90, group: 120, behindLead: 100, filler: 110 };
 /** Écart minimal entre deux phrases ordinaires (s). */
 const GAP_S = 8;
 
@@ -148,17 +158,19 @@ export class Speaker {
     if (!this.started) {
       this.started = true;
       this.prevRank = i.rank;
-      return this.say('start', t, 'big', { x: i.field, c: i.courseName }, true);
+      return i.clm ? this.say('clmStart', t, 'big', {}, true) : this.say('start', t, 'big', { x: i.field, c: i.courseName }, true);
     }
     if (i.finished && !this.done) {
       this.done = true;
       const r = i.rank;
+      if (i.clm) return r === 1 ? this.say('clmTop', t, 'big', {}, true) : this.say('clmFinish', t, 'big', { r: ordinal(r), s: Math.round(i.gapLeadS) }, true);
       if (r === 1) return this.say('win', t, 'big', {}, true);
       if (r <= 3) return this.say('podium', t, 'big', { r: ordinal(r) }, true);
       if (r <= Math.max(5, Math.ceil(i.field / 3))) return this.say('top', t, 'big', { r: ordinal(r), x: i.field }, true);
       return this.say('finish', t, 'big', { r: ordinal(r) }, true);
     }
     if (this.done) return null;
+    if (i.clm) return this.clmStep(i, t);
     const winner = events.find((e) => e.type === 'finish' && e.rank === 1 && e.id !== 'user');
     if (winner && winner.type === 'finish') return this.say('botWin', t, 'big', { n: i.names(winner.id as number).name }, true);
     const prevToGo = this.prevToGo;
@@ -252,6 +264,35 @@ export class Speaker {
     if (i.leadGroup >= 3 && i.gapLeadS < 2 && this.can('group', t)) return this.say('group', t, 'race', { x: i.leadGroup });
     if (!leader && i.gapLeadS >= 8 && this.can('behindLead', t)) return this.say('behindLead', t, 'race', { n: i.leaderName, s: Math.round(i.gapLeadS) });
     if (t > 60 && this.can('filler', t) && t - this.last > 40) return this.say('filler', t, 'info');
+    return null;
+  }
+
+  /** Contre-la-montre : pointages, reprises, côtes, rythme. */
+  private clmStep(i: SpeakerInput, t: number): SpeakerLine | null {
+    const prevToGo = this.prevToGo;
+    this.prevToGo = i.toGo;
+    const cross = (m: number) => prevToGo > m && i.toGo <= m;
+    if (cross(300)) return this.say('sprint', t, 'big', {}, true);
+    if (cross(1000)) return this.say('flamme', t, 'big', {}, true);
+    if (prevToGo > 2000 && i.toGo <= 2000 && i.toGo > 1000) return this.say('km2', t, 'big', {});
+    for (const e of i.events) {
+      if (e.type === 'check') {
+        if (e.rank === 1) return this.say('clmBest', t, 'big', { x: e.index + 1 }, true);
+        return this.say('clmCheck', t, 'user', { x: e.index + 1, r: ordinal(e.rank), s: Math.round(e.gapS), n: e.bestName }, true);
+      }
+      if (e.type === 'catch' && this.can('clmCatch', t)) return this.say('clmCatch', t, 'user', { n: i.names(e.id).name });
+      if (e.type === 'caught' && this.can('clmCaught', t)) return this.say('clmCaught', t, 'race', { n: i.names(e.id).name });
+    }
+    if (i.reserve < 0.2 && i.toGo > 600 && this.can('reserve', t)) return this.say('reserve', t, 'user');
+    if (!this.inClimb && i.toTop !== null && i.toTop > 400 && i.grade >= 3.5) {
+      this.inClimb = true;
+      if (t - this.last >= GAP_S) return this.say('climb', t, 'info', { x: (Math.round(i.toTop / 100) / 10).toLocaleString('fr-FR') });
+    }
+    if (this.inClimb && (i.toTop === null || i.toTop < 30)) {
+      this.inClimb = false;
+      if (t - this.last >= GAP_S) return this.say('summit', t, 'info');
+    }
+    if (t > 45 && this.can('rhythm', t) && t - this.last > 30) return this.say('rhythm', t, 'info');
     return null;
   }
 }

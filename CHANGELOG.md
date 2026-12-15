@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.8.5 — 2026-12-15
+
+Course : contre-la-montre.
+
+- Page Course › Type de course : « Course en ligne » ou « Contre-la-montre ».
+- Contre-la-montre : un départ toutes les 30 secondes, du plus faible au plus fort ; vous partez au milieu, la moitié des concurrents est déjà en route devant vous. Pas d'aspiration (ni pour vous, ni pour eux), position aérodynamique pour tous.
+- Classement en direct : temps comparés à l'endroit où vous êtes ; ceux qui n'y sont pas encore passés attendent (« … »). Deux pointages (au tiers et aux deux tiers) annoncés par le commentateur, avec votre place et l'écart au meilleur temps.
+- Le commentateur annonce aussi quand vous reprenez un coureur parti avant vous, ou quand un plus rapide vous rattrape.
+- Classement final au temps (départ → arrivée), temps estimés pour ceux qui roulent encore ; « CLM » au palmarès.
+
 ## 0.8.4 — 2026-12-15
 
 Course : sprints intermédiaires et Grand Prix de la montagne.

@@ -3,7 +3,7 @@
 // arrivée avec podium).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type PrimeKind, type Race, type RaceLevel, type RaceSetup, type RankEntry } from '../app/race';
+import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type PrimeKind, type Race, type RaceLevel, type RaceMode, type RaceSetup, type RankEntry } from '../app/race';
 import type { SpeakerLine } from '../app/commentary';
 import { profile } from '../app/profile';
 import { course, COURSES, savedCourseId } from '../scene/course';
@@ -28,9 +28,10 @@ export function loadRaceSetup(): RaceChoice {
       count: COUNTS.includes(v.count ?? 0) ? v.count! : 12,
       level: v.level && v.level in LEVELS ? v.level : 'moyen',
       seed: v.seed ?? ((Math.random() * 1e9) | 0),
+      mode: v.mode === 'clm' ? 'clm' : 'ligne',
     };
   } catch {
-    return { laps: 2, count: 12, level: 'moyen', seed: 1 };
+    return { laps: 2, count: 12, level: 'moyen', seed: 1, mode: 'ligne' };
   }
 }
 
@@ -50,6 +51,8 @@ export interface RaceResult {
   field: number;
   km: number;
   level: RaceLevel;
+  /** Contre-la-montre (0.8.5). */
+  mode?: RaceMode;
   /** Maillots gardés jusqu'à l'arrivée (0.8.4). */
   green?: boolean;
   kom?: boolean;
@@ -100,6 +103,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
   const field = makeField({ ...s, count: n }, s.seed);
   const chips = <T>(opts: T[], curV: T, label: (v: T) => string, pick: (v: T) => void) =>
     h('div', { class: 'row' }, ...opts.map((v) => h('button', { class: `chip ${v === curV ? 'on' : ''}`, onclick: () => pick(v) }, label(v))));
+  const clm = s.mode === 'clm';
   const pal = loadPalmares();
   const wins = pal.filter((r) => r.rank === 1).length;
   const podiums = pal.filter((r) => r.rank <= 3).length;
@@ -111,20 +115,30 @@ export function raceView(ctx: RaceCtx): HTMLElement {
       { class: 'card hero race-hero' },
       h('div', { class: 'eyebrow' }, 'Course simulée'),
       h('h2', {}, 'Prenez le départ !'),
-      h('p', { class: 'hint' }, 'Un peloton de coureurs fictifs, chacun avec son profil : ça frotte, ça attaque dans les côtes, ça sprinte pour la gagne. Classement en direct et commentateur au micro.'),
+      h('p', { class: 'hint' }, clm
+        ? 'Contre-la-montre : départs toutes les 30 secondes, seul face au chrono, sans aspiration. La moitié des coureurs est déjà en route devant vous ; temps comparés aux pointages.'
+        : 'Un peloton de coureurs fictifs, chacun avec son profil : ça frotte, ça attaque dans les côtes, ça sprinte pour la gagne. Sprints intermédiaires, sommets à points, classement en direct et commentateur au micro.'),
     ),
     h(
       'div',
       { class: 'card go-card race-go' },
-      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt ?'), h('h3', {}, `${info.nom}`), h('div', { class: 'hint' }, `${courseMeta(info)} · ${LEVELS[s.level].label.toLowerCase()} · départ arrêté, compte à rebours`)),
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt ?'), h('h3', {}, `${info.nom}`), h('div', { class: 'hint' }, `${courseMeta(info)} · ${LEVELS[s.level].label.toLowerCase()} · ${clm ? 'contre-la-montre, départs toutes les 30 s' : 'départ arrêté, compte à rebours'}`)),
       h('button', { class: 'btn big', onclick: () => ctx.start({ ...s, laps }) }, '▶ Prendre le départ'),
     ),
     h('div', { class: 'sec-head' }, h('h2', {}, 'Réglages de la course')),
     h(
       'div',
       { class: 'card setup race-setup' },
+      h(
+        'div',
+        { class: 'field' },
+        h('span', {}, 'Type de course'),
+        h('div', { class: 'row pace-row' },
+          h('button', { class: `chip pace ${!clm ? 'on' : ''}`, onclick: () => set({ mode: 'ligne' }) }, h('b', {}, 'Course en ligne'), h('small', {}, 'peloton, aspiration, sprints et sommets')),
+          h('button', { class: `chip pace ${clm ? 'on' : ''}`, onclick: () => set({ mode: 'clm' }) }, h('b', {}, 'Contre-la-montre'), h('small', {}, 'seul face au chrono, pointages'))),
+      ),
       h('div', { class: 'field' }, h('span', {}, 'Tours'), loop ? chips([1, 2, 3, 4, 5], s.laps, (v) => String(v), (v) => set({ laps: v })) : h('div', { class: 'hint' }, 'Aller simple : de la ligne de départ à l’arrivée.')),
-      h('div', { class: 'field' }, h('span', {}, 'Adversaires'), chips(COUNTS, s.count, (v) => String(v), (v) => set({ count: v }))),
+      h('div', { class: 'field' }, h('span', {}, clm ? 'Concurrents' : 'Adversaires'), chips(COUNTS, s.count, (v) => String(v), (v) => set({ count: v }))),
       h(
         'div',
         { class: 'field' },
@@ -132,7 +146,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
         h('div', { class: 'row pace-row' }, ...(Object.keys(LEVELS) as RaceLevel[]).map((l) => h('button', { class: `chip pace ${l === s.level ? 'on' : ''}`, onclick: () => set({ level: l }) }, h('b', {}, LEVELS[l].label), h('small', {}, `${Math.round(LEVELS[l].share * profile.ftp)} W · ${LEVELS[l].hint.replace('peloton à ', '')}`)))),
       ),
       voicePicker('speaker'),
-      h('p', { class: 'hint' }, `${info.nom} · ${fmt(km, 1)} km${loop && laps > 1 ? ` (${laps} tours)` : ''} · ${n + 1} coureurs au départ${n < s.count ? ' (10 adversaires au plus en qualité basse)' : ''}.`),
+      h('p', { class: 'hint' }, `${info.nom} · ${fmt(km, 1)} km${loop && laps > 1 ? ` (${laps} tours)` : ''} · ${n + 1} coureurs au départ${clm ? ', vous partez au milieu' : ''}${n < s.count ? ' (10 adversaires au plus en qualité basse)' : ''}.`),
     ),
     h('div', { class: 'sec-head' }, h('h2', {}, 'Les engagés'), h('button', { class: 'btn ghost', onclick: () => set({ seed: (Math.random() * 1e9) | 0 }) }, 'Autre peloton')),
     h(
@@ -147,7 +161,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
           { class: 'card race-pal' },
           h('h3', {}, 'Palmarès'),
           h('div', { class: 'rp-tiles' }, h('div', {}, h('b', {}, String(pal.length)), h('small', {}, pal.length > 1 ? 'courses' : 'course')), h('div', {}, h('b', {}, String(wins)), h('small', {}, wins > 1 ? 'victoires' : 'victoire')), h('div', {}, h('b', {}, String(podiums)), h('small', {}, podiums > 1 ? 'podiums' : 'podium'))),
-          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.course} · ${fmt(r.km, 1)} km`, r.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, r.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
+          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.mode === 'clm' ? 'CLM · ' : ''}${r.course} · ${fmt(r.km, 1)} km`, r.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, r.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
         )
       : null,
     h('div', { class: 'sec-head' }, h('h2', {}, 'Changer de parcours')),
@@ -197,7 +211,7 @@ export class RaceHud {
           h('b', {}, String(k + 1)),
           h('i', { style: you ? '' : `background:${e.jersey}` }),
           h('span', {}, you ? 'Vous' : e.name, e.id === green ? h('i', { class: 'rj g' }) : null, e.id === kom ? h('i', { class: 'rj k' }) : null),
-          h('small', {}, e.finishT !== null ? '🏁' : k === 0 ? '' : formatGap(e.gapS)),
+          h('small', {}, e.pending ? '…' : e.finishT !== null ? '🏁' : k === 0 ? '' : formatGap(e.gapS) || 'm.t.'),
         ),
       );
     }
@@ -206,19 +220,22 @@ export class RaceHud {
     const raced = this.race.total - toGo;
     const next = this.race.nextPrime(raced);
     const inM = next ? next.at - raced : Infinity;
+    const chk = this.race.clm ? this.race.checks.findIndex((c) => c > raced) : -1;
+    const checkLine = chk >= 0 ? h('div', { class: 'rb-prime check' }, `Pointage ${chk + 1} · ${fmt((this.race.checks[chk] - raced) / 1000, 1)} km`) : null;
     const primeLine = next && inM < 5000 && next.at < this.race.total - 1 ? h('div', { class: `rb-prime ${next.kind}` }, h('i', { class: `rj ${next.kind === 'sprint' ? 'g' : 'k'}` }), `${next.kind === 'sprint' ? 'Sprint' : 'Sommet'} · ${inM < 1000 ? `${Math.round(inM / 10) * 10} m` : `${fmt(inM / 1000, 1)} km`}`) : null;
     this.board.classList.toggle('compact', compact);
     this.board.replaceChildren(
       h(
         'div',
         { class: 'rb-head' },
-        h('div', { class: 'rb-pos' }, h('b', {}, ordinalShort(me + 1)), h('small', {}, `/${rank.length}`)),
+        h('div', { class: 'rb-pos' }, h('b', {}, ordinalShort(me + 1)), h('small', {}, this.race.clm ? `/${rank.filter((e) => !e.pending).length}` : `/${rank.length}`)),
         h(
           'div',
           { class: 'rb-info' },
           laps > 1 ? h('div', {}, `Tour ${Math.min(lap, laps)}/${laps}`) : null,
           h('div', { class: flamme ? 'flamme' : '' }, toGo <= 0 ? 'Arrivé' : flamme ? `Flamme rouge · ${Math.round(toGo)} m` : `Reste ${fmt(toGo / 1000, toGo < 10000 ? 1 : 0)} km`),
           primeLine,
+          checkLine,
         ),
       ),
       ...rows,

@@ -35,7 +35,16 @@ export interface RaceSetup {
   /** Nombre d'adversaires. */
   count: number;
   level: RaceLevel;
+  /** Course en ligne (défaut) ou contre-la-montre (0.8.5). */
+  mode?: RaceMode;
 }
+
+export type RaceMode = 'ligne' | 'clm';
+/** Contre-la-montre : écart entre deux départs (s), position aérodynamique (CdA). */
+export const CLM_GAP = 30;
+const CLM_CDA = 0.29;
+/** Pas des temps de passage enregistrés (m). */
+const SPLIT = 100;
 
 export const COUNTS = [8, 12, 16, 20];
 /** Compte à rebours avant le départ (s). */
@@ -66,6 +75,11 @@ export interface Racer {
   cracked: boolean;
   finishT: number | null;
   draft: number;
+  /** Contre-la-montre : heure de départ (temps de course, s) et temps de passage tous les 100 m. */
+  startT?: number;
+  splits?: number[];
+  /** Vitesse estimée (m/s) pour projeter un temps d'arrivée. */
+  estV?: number;
 }
 
 export type RaceEvent =
@@ -73,7 +87,12 @@ export type RaceEvent =
   | { type: 'crack'; id: number }
   | { type: 'finish'; id: number | 'user'; rank: number }
   /** Passage classé à un sprint intermédiaire ou un sommet (`place` ≤ nombre de places à points). */
-  | { type: 'prime'; prime: number; id: number | 'user'; place: number; points: number };
+  | { type: 'prime'; prime: number; id: number | 'user'; place: number; points: number }
+  /** Contre-la-montre : pointage de l'utilisateur (rang parmi ceux déjà passés, écart au meilleur). */
+  | { type: 'check'; index: number; rank: number; of: number; gapS: number; bestName: string }
+  /** Contre-la-montre : l'utilisateur reprend un coureur parti avant lui, ou se fait reprendre. */
+  | { type: 'catch'; id: number }
+  | { type: 'caught'; id: number };
 
 // ------------------------------------------------------------------ sprints et sommets (0.8.4)
 
@@ -136,6 +155,8 @@ export interface RankEntry {
   finishT: number | null;
   /** Écart avec le premier (s). */
   gapS: number;
+  /** Contre-la-montre : pas encore passé au point de comparaison (pas de temps). */
+  pending?: boolean;
 }
 
 const FIRST = ['Lucas', 'Emma', 'Hugo', 'Chloé', 'Léo', 'Inès', 'Nathan', 'Manon', 'Jules', 'Camille', 'Théo', 'Lina', 'Maël', 'Rose', 'Arthur', 'Zoé', 'Noé', 'Jade', 'Sacha', 'Louise', 'Gabin', 'Anna', 'Malo', 'Alice'];
@@ -268,6 +289,15 @@ export class Race {
   private lastAttack = -60;
   private rand: () => number;
 
+  /** Contre-la-montre (0.8.5). */
+  readonly clm: boolean;
+  /** Pointages (distances de course) du contre-la-montre. */
+  readonly checks: number[] = [];
+  /** Heure de départ de l'utilisateur et ses temps de passage. */
+  userStartT = 0;
+  private userSplits: number[] = [0];
+  private placed = false;
+
   constructor(
     readonly setup: RaceSetup,
     /** Longueur de la course (m). */
@@ -276,6 +306,21 @@ export class Race {
   ) {
     this.racers = makeField(setup, seed);
     this.rand = rng(seed * 7 + 3);
+    this.clm = setup.mode === 'clm';
+    if (this.clm) {
+      // Du plus faible au plus fort ; l'utilisateur part au milieu : la moitié du peloton est déjà en route.
+      const order = [...this.racers].sort((a, b) => a.share - b.share);
+      const before = Math.floor(order.length / 2);
+      order.forEach((b, k) => {
+        const slot = k < before ? k : k + 1;
+        b.startT = (slot - before) * CLM_GAP;
+        b.splits = [];
+        b.lane = 2.3;
+        b.pref = 1.2;
+        b.raced = b.startT > 0 ? -3 - (slot - before) * 2.2 : 0;
+      });
+      this.checks.push(total / 3, (total * 2) / 3);
+    }
   }
 
   get started(): boolean {
@@ -338,8 +383,14 @@ export class Race {
       this.user = { ...u, finishT: this.t - Math.min(dt, (u.raced - this.total) / v) };
       this.events.push({ type: 'finish', id: 'user', rank: ++this.finishers });
     } else this.user = { ...u, finishT: this.user.finishT };
+    if (this.clm && !this.placed) this.placeClm(inp, inp.ftp / Math.max(40, inp.userKg));
     if (this.t < 0) {
       for (const b of this.racers) {
+        // Contre-la-montre : ceux déjà en route continuent pendant le compte à rebours.
+        if (this.clm && b.startT! < 0) {
+          this.stepClmRacer(b, inp, inp.ftp / Math.max(40, inp.userKg), dt, before);
+          continue;
+        }
         b.speedKmh = 0;
         b.cadence = 0;
       }
@@ -347,6 +398,10 @@ export class Race {
     }
     const all: { raced: number; lane: number; speedKmh: number }[] = [...this.racers, this.user];
     const wkg = inp.ftp / Math.max(40, inp.userKg);
+    if (this.clm) {
+      this.stepClm(dt, inp, wkg, before);
+      return;
+    }
     const prev = this.racers.map((b) => b.raced);
     const prevUser = this.prevUserRaced;
     this.headRaced = Math.max(...all.map((o) => o.raced));
@@ -475,8 +530,128 @@ export class Race {
     }
   }
 
+  // ---------------------------------------------------------------- contre-la-montre (0.8.5)
+
+  /** Partis avant l'utilisateur : placés sur le parcours à la distance que leur allure leur a fait couvrir. */
+  private placeClm(inp: RaceInput, wkg: number): void {
+    this.placed = true;
+    for (const b of this.racers) {
+      const k = KIND[b.kind];
+      b.estV = speedFromPower(wkg * b.share * b.massKg * k.flat, 0, b.massKg, CLM_CDA) / 3.6;
+      if (b.startT! < 0) {
+        b.raced = Math.min(this.total - 50, Math.max(0, -b.startT! - 5) * b.estV);
+        // Départ arrêté : environ 5 s perdues à la mise en route, comme pour l'utilisateur.
+        for (let i = 0; i * SPLIT <= b.raced; i++) b.splits!.push(i ? (i * SPLIT) / b.estV + 5 : 0);
+        b.speedKmh = b.estV * 3.6;
+      }
+    }
+    void inp;
+  }
+
+  private stepClm(dt: number, inp: RaceInput, wkg: number, before: number): void {
+    if (!this.placed) this.placeClm(inp, wkg);
+    // Utilisateur : temps de passage, reprises.
+    const prevUser = this.prevUserRaced;
+    const ur = this.user.raced;
+    if (this.user.finishT === null) {
+      while (this.userSplits.length * SPLIT <= Math.min(ur, this.total)) {
+        const d = this.userSplits.length * SPLIT;
+        const f = (d - prevUser) / Math.max(1e-6, ur - prevUser);
+        this.userSplits.push(this.t - dt + dt * Math.max(0, Math.min(1, f)) - this.userStartT);
+      }
+    }
+    const prev = this.racers.map((b) => b.raced);
+    for (const b of this.racers) this.stepClmRacer(b, inp, wkg, dt, before);
+    this.racers.forEach((b, i) => {
+      if (b.startT! > this.t || b.finishT !== null || this.user.finishT !== null) return;
+      if (prev[i] > prevUser && b.raced <= ur) this.events.push({ type: 'catch', id: b.id });
+      else if (prev[i] < prevUser && b.raced >= ur && ur > 0) this.events.push({ type: 'caught', id: b.id });
+    });
+    // Pointages.
+    this.checks.forEach((c, index) => {
+      if (prevUser < c && ur >= c) {
+        const list = this.clmRanking(c);
+        const me = list.findIndex((e) => e.id === 'user');
+        const timed = list.filter((e) => !e.pending);
+        this.events.push({ type: 'check', index, rank: me + 1, of: timed.length, gapS: list[me].gapS, bestName: timed[0].id === 'user' ? 'Vous' : timed[0].name });
+      }
+    });
+    this.prevUserRaced = ur;
+  }
+
+  private stepClmRacer(b: Racer, inp: RaceInput, wkg: number, dt: number, before: number): void {
+    if (this.t < b.startT!) {
+      b.speedKmh = 0;
+      b.cadence = 0;
+      return;
+    }
+    const k = KIND[b.kind];
+    const done = b.finishT !== null;
+    const grade = inp.gradeAt(Math.max(0, b.raced));
+    const terrain = grade > 2.5 ? k.climb : grade > -1.5 ? k.flat : 1;
+    const toGo = this.total - b.raced;
+    const mult = done ? 0.55 : toGo < 300 ? 1.12 : 1 + 0.02 * Math.sin(this.t / 23 + b.phase);
+    const watts = wkg * b.share * b.massKg * terrain * mult;
+    const target = speedFromPower(watts, grade, b.massKg, CLM_CDA);
+    b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 4);
+    const was = b.raced;
+    b.raced += (b.speedKmh / 3.6) * dt;
+    b.draft = 0;
+    // Doubler : on se décale si quelqu'un roule juste devant, sinon on garde sa ligne.
+    const blocked = [...this.racers, this.user].some((o) => o !== b && o.raced - b.raced > 0 && o.raced - b.raced < 8 && Math.abs(o.lane - b.lane) < 0.7);
+    const want = blocked ? (b.lane > 0.9 ? 0.1 : 1.9) : b.pref;
+    b.lane += (want - b.lane) * Math.min(1, dt * 0.8);
+    b.cadence = b.speedKmh < 1 ? 0 : 92 - grade * 0.9;
+    if (!done) {
+      while (b.splits!.length * SPLIT <= Math.min(b.raced, this.total)) {
+        const d = b.splits!.length * SPLIT;
+        const f = (d - was) / Math.max(1e-6, b.raced - was);
+        b.splits!.push(this.t - dt + dt * Math.max(0, Math.min(1, f)) - b.startT!);
+      }
+    }
+    if (!done && b.raced >= this.total && before >= 0) {
+      const v = Math.max(0.5, b.speedKmh / 3.6);
+      b.finishT = this.t - Math.min(dt, (b.raced - this.total) / v);
+      this.events.push({ type: 'finish', id: b.id, rank: ++this.finishers });
+    }
+  }
+
+  /** Temps mis (depuis son départ) pour atteindre `d`, ou null si pas encore passé. */
+  private timeAt(splits: number[], raced: number, elapsed: number, d: number): number | null {
+    if (raced < d) return null;
+    const i = Math.floor(d / SPLIT);
+    const a = splits[i];
+    if (a === undefined) return null;
+    const b = splits[i + 1];
+    const f = (d - i * SPLIT) / SPLIT;
+    if (b !== undefined) return a + (b - a) * f;
+    const rd = raced - i * SPLIT;
+    return rd > 0 ? a + (elapsed - a) * ((d - i * SPLIT) / rd) : a;
+  }
+
+  /**
+   * Classement du contre-la-montre au point `at` (par défaut, là où est l'utilisateur) : ceux qui y sont
+   * passés, par temps ; puis ceux qui n'y sont pas encore (`pending`), par distance parcourue.
+   */
+  clmRanking(at = Math.max(0, Math.min(this.total, this.user.raced))): RankEntry[] {
+    const fin = (finishT: number | null, startT: number) => (finishT === null ? null : finishT - startT);
+    const rows: (RankEntry & { time: number | null })[] = this.racers.map((b) => {
+      const elapsed = Math.max(0, this.t - b.startT!);
+      const time = at >= this.total ? fin(b.finishT, b.startT!) : this.timeAt(b.splits!, b.raced, elapsed, at);
+      return { id: b.id, name: b.name, jersey: b.jersey, kind: b.kind, raced: b.raced, finishT: fin(b.finishT, b.startT!), gapS: 0, time };
+    });
+    const uElapsed = Math.max(0, this.t - this.userStartT);
+    const uTime = at >= this.total ? fin(this.user.finishT, this.userStartT) : this.timeAt(this.userSplits, this.user.raced, uElapsed, at);
+    rows.push({ id: 'user', name: 'Vous', jersey: '', raced: this.user.raced, finishT: fin(this.user.finishT, this.userStartT), gapS: 0, time: uTime });
+    const timed = rows.filter((r) => r.time !== null).sort((a, b) => a.time! - b.time!);
+    const rest = rows.filter((r) => r.time === null).sort((a, b) => b.raced - a.raced);
+    const best = timed[0]?.time ?? 0;
+    return [...timed.map(({ time, ...r }) => ({ ...r, gapS: time! - best })), ...rest.map(({ time: _t, ...r }) => ({ ...r, pending: true }))];
+  }
+
   /** Classement : arrivés d'abord (par temps), puis par distance ; écarts au premier en secondes. */
   ranking(): RankEntry[] {
+    if (this.clm) return this.clmRanking();
     const list: (RankEntry & { v: number })[] = [
       ...this.racers.map((b) => ({ id: b.id, name: b.name, jersey: b.jersey, kind: b.kind, raced: b.raced, finishT: b.finishT, gapS: 0, v: b.speedKmh })),
       { id: 'user' as const, name: 'Vous', jersey: '', raced: this.user.raced, finishT: this.user.finishT, gapS: 0, v: this.user.speedKmh },
@@ -499,6 +674,19 @@ export class Race {
 
   /** Classement final : temps d'arrivée estimé pour ceux qui ne sont pas encore arrivés. */
   finalRanking(): RankEntry[] {
+    if (this.clm) {
+      const list: RankEntry[] = this.racers.map((b) => {
+        const v = b.speedKmh > 5 ? b.speedKmh / 3.6 : (b.estV ?? 8);
+        const ft = b.finishT !== null ? b.finishT - b.startT! : Math.max(0, this.t - b.startT!) + Math.max(0, this.total - Math.max(0, b.raced)) / v;
+        return { id: b.id, name: b.name, jersey: b.jersey, kind: b.kind, raced: b.raced, finishT: ft, gapS: 0 };
+      });
+      const uv = Math.max(4, this.user.speedKmh / 3.6);
+      const uft = this.user.finishT !== null ? this.user.finishT - this.userStartT : Math.max(0, this.t - this.userStartT) + Math.max(0, this.total - this.user.raced) / uv;
+      list.push({ id: 'user', name: 'Vous', jersey: '', raced: this.user.raced, finishT: uft, gapS: 0 });
+      list.sort((a, b) => a.finishT! - b.finishT!);
+      const t0 = list[0].finishT!;
+      return list.map((e) => ({ ...e, gapS: e.finishT! - t0 }));
+    }
     const list = this.ranking().map((e) => {
       if (e.finishT !== null) return e;
       const b = e.id === 'user' ? null : this.racers[e.id as number];
@@ -512,6 +700,7 @@ export class Race {
 
   /** Nombre de coureurs à moins de 2 s du premier (groupe de tête). */
   leadGroup(rank = this.ranking()): number {
+    if (this.clm) return 1;
     return rank.filter((e) => e.finishT === null && e.gapS < 2).length;
   }
 }

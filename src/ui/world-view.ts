@@ -211,13 +211,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     rc = new Race({ ...setup, laps, count: fieldSize(setup) }, total, setup.seed);
     // Sprints intermédiaires et sommets (montées d'au moins 30 m à 3 %).
     const climbs = findClimbs(Float32Array.from(c.y, (v) => v / c.vis), c.ds, c.closed, 30, 3);
-    rc.setPrimes(placePrimes(total, c.length, laps, raceStart, climbs.map((k) => ({ top: k.top, gain: k.gain }))));
+    if (!rc.clm) rc.setPrimes(placePrimes(total, c.length, laps, raceStart, climbs.map((k) => ({ top: k.top, gain: k.gain }))));
     rhud = new RaceHud(rc);
     motion.reset();
     motion.distance = raceStart;
     ride.racing = true;
-    ride.label = `Course · ${c.name}`;
-    log(`Course simulée : ${c.name}, ${laps} tour(s), ${(total / 1000).toFixed(1)} km, ${rc.racers.length} adversaires (${setup.level})`);
+    ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name}`;
+    log(`${rc.clm ? 'Contre-la-montre' : 'Course simulée'} : ${c.name}, ${laps} tour(s), ${(total / 1000).toFixed(1)} km, ${rc.racers.length} adversaires (${setup.level})`);
   }
   const userRaced = () => {
     const c = course();
@@ -648,6 +648,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
         return p && !done ? { kind: p.kind, inM: p.at - raced } : null;
       })(),
       primeKinds: rc.primes.map((p) => p.kind),
+      clm: rc.clm,
       green: rc.leaderOf('sprint') === 'user',
       kom: rc.leaderOf('kom') === 'user',
       leaderGreen: nameOf(rc.leaderOf('sprint')),
@@ -661,8 +662,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       const final = rc.finalRanking();
       const pos = final.findIndex((e) => e.id === 'user') + 1;
       log(`Course : arrivée ${pos}e sur ${final.length}`);
-      if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level, green: rc.leaderOf('sprint') === 'user', kom: rc.leaderOf('kom') === 'user' });
-      ride.label = `Course · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
+      if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level, mode: rc.clm ? 'clm' : undefined, green: rc.leaderOf('sprint') === 'user', kom: rc.leaderOf('kom') === 'user' });
+      ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
       resultUntil = performance.now() + 25000;
       rhud.showResult(final, c.name, () => {
         if (resultDone) return;
@@ -757,7 +758,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       }
     }
     // Aspiration derrière un cycliste IA : vitesse virtuelle et résistance du home trainer.
-    motion.draft = world?.draft ?? 0;
+    // Contre-la-montre : pas d'aspiration (départs séparés).
+    motion.draft = rc?.clm ? 0 : (world?.draft ?? 0);
     if (world) {
       motion.road = world.roadKindAt(motion.distance);
       motion.wet = world.wet;

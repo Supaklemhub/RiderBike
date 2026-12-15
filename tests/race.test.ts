@@ -176,3 +176,52 @@ describe('commentateur : sprints et sommets', () => {
     expect(l?.text).toContain('maillot vert');
   });
 });
+
+describe('contre-la-montre', () => {
+  it('départs décalés, moitié déjà en route, pas d’aspiration, classement aux pointages', () => {
+    const race = new Race({ laps: 1, count: 8, level: 'moyen', mode: 'clm' }, 12000, 5);
+    expect(race.clm).toBe(true);
+    const starts = race.racers.map((b) => b.startT!).sort((a, b) => a - b);
+    expect(starts).toEqual([-120, -90, -60, -30, 30, 60, 90, 120]);
+    expect(race.checks).toEqual([4000, 8000]);
+    run(race, () => 0, 1.0, 3000);
+    expect(race.racers.every((b) => b.draft === 0)).toBe(true);
+    const checks = race.events.filter((e) => e.type === 'check');
+    expect(checks.length).toBe(2);
+    // Tout le monde finit ; temps = arrivée − départ ; à 100 % de la FTP contre un niveau « moyen » (90 %), sur le podium.
+    expect(race.racers.every((b) => b.finishT !== null)).toBe(true);
+    const fin = race.finalRanking();
+    expect(fin.every((e, i) => i === 0 || e.finishT! >= fin[i - 1].finishT!)).toBe(true);
+    expect(fin.findIndex((e) => e.id === 'user')).toBeLessThan(3);
+    const best = fin[0].finishT!;
+    expect(best).toBeGreaterThan(900);
+    expect(best).toBeLessThan(1500);
+    // Ceux qui ont été repris ou ont repris l'utilisateur : événements cohérents.
+    expect(race.events.some((e) => e.type === 'catch')).toBe(true);
+  });
+
+  it('classement en route : ceux qui ne sont pas encore passés attendent leur temps', () => {
+    const race = new Race({ laps: 1, count: 8, level: 'moyen', mode: 'clm' }, 12000, 5);
+    run(race, () => 0, 0.9, 400);
+    const list = race.clmRanking(race.user.raced);
+    const firstPending = list.findIndex((e) => e.pending);
+    expect(firstPending).toBeGreaterThan(0);
+    expect(list.slice(firstPending).every((e) => e.pending)).toBe(true);
+    expect(list.slice(0, firstPending).some((e) => e.id === 'user')).toBe(true);
+  });
+});
+
+describe('commentateur : contre-la-montre', () => {
+  it('départ, pointage, reprise, arrivée', () => {
+    const sp = new Speaker(() => 0);
+    const base: SpeakerInput = {
+      t: 0, rank: 2, field: 9, toGo: 8000, lap: 1, laps: 1, leaderName: 'Léo Fabre', ahead: null, behind: null, clm: true,
+      gapLeadS: 4, leadGroup: 1, draft: 0, effort: 1, reserve: 1, toTop: null, grade: 0, events: [], names: () => ({ name: 'Zoé Morin', kind: 'rouleur' }), courseName: 'Graves', finished: false,
+    };
+    expect(sp.step(base)?.text).toContain('chrono');
+    expect(sp.step({ ...base, t: 100, events: [{ type: 'check', index: 0, rank: 2, of: 5, gapS: 4.2, bestName: 'Léo Fabre' }] })?.text).toContain('4 secondes');
+    expect(sp.step({ ...base, t: 130, events: [{ type: 'catch', id: 1 }] })?.text).toContain('Zoé Morin');
+    expect(sp.step({ ...base, t: 140, rank: 1, events: [{ type: 'check', index: 1, rank: 1, of: 6, gapS: 0, bestName: 'Vous' }] })?.text).toContain('meilleur temps');
+    expect(sp.step({ ...base, t: 900, rank: 1, finished: true })?.text).toContain('eilleur temps');
+  });
+});
