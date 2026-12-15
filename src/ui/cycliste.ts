@@ -112,6 +112,13 @@ const ACCENTS = ['#f2f2f2', '#16171b', '#f3d37a', '#ffa477', '#b3121b', '#1d4fa3
 const BIBS: [string, string][] = [['#141518', 'Noir'], ['#16223d', 'Marine'], ['#3a3d44', 'Anthracite'], ['#f2f2f2', 'Blanc']];
 const SKINS = ['#f1c7a8', '#e0ac88', '#c68e68', '#a8704c', '#8f5b3f', '#5e3a26'];
 const HAIRS: [string, string][] = [['#1c1612', 'Noir'], ['#4a3424', 'Châtain'], ['#7a5232', 'Châtain clair'], ['#c9a46a', 'Blond'], ['#8a3b1e', 'Roux'], ['#b8b4ae', 'Gris']];
+const LENSES: [string, string][] = [
+  ['#4a6f96', 'Bleu irisé'],
+  ['#2a2c30', 'Fumé'],
+  ['#b8452a', 'Rouge irisé'],
+  ['#c9a227', 'Or'],
+  ['#8fb6c9', 'Clair'],
+];
 const HELMETS = ['#f2f2f2', '#16171b', '#b3121b', '#1d4fa3', '#f3d37a', '#ffa477', '#9fdcb0'];
 const FRAMES: [string, string, string][] = [
   ['#1a1c21', '#d33a26', 'Carbone rouge'],
@@ -205,7 +212,16 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         'Casque et lunettes',
         h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => h('button', { class: `chip ${p.helmet === v ? 'on' : ''}`, onclick: () => set({ helmet: v }) }, l))),
         p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
-        h('div', { class: 'row' }, h('button', { class: `chip ${p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: true }) }, 'Lunettes'), h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes')),
+        h(
+          'div',
+          { class: 'row' },
+          ...([['ecran', 'Écran'], ['cerclees', 'Cerclées'], ['masque', 'Masque']] as const).map(([v, l]) =>
+            h('button', { class: `chip ${p.glasses && p.glassesModel === v ? 'on' : ''}`, onclick: () => set({ glasses: true, glassesModel: v }) }, l),
+          ),
+          h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes'),
+        ),
+        p.glasses ? h('div', { class: 'cy-lbl' }, 'Verres') : null,
+        p.glasses ? h('div', { class: 'row' }, ...LENSES.map(([v, l]) => h('button', { class: `chip ${p.lensColor === v ? 'on' : ''}`, onclick: () => set({ lensColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))) : null,
       ),
       section(
         'Peau et cheveux',

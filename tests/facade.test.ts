@@ -43,3 +43,13 @@ describe('sharpBends', () => {
     expect(b[0]).toBeLessThan(200);
   });
 });
+
+import { ankling } from '../src/scene/avatar';
+describe('ankling', () => {
+  it('pied presque à plat en poussée, pointe basse en remontée', () => {
+    const at = (deg: number) => (ankling((deg * Math.PI) / 180 - Math.PI / 2) * 180) / Math.PI;
+    expect(at(110)).toBeLessThan(5);
+    expect(at(290)).toBeGreaterThan(20);
+    for (let d = 0; d < 360; d += 10) { expect(at(d)).toBeGreaterThanOrEqual(0); expect(at(d)).toBeLessThan(26); }
+  });
+});

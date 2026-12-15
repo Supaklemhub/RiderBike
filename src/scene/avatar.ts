@@ -152,6 +152,70 @@ const STAND_FWD = 0.24;
 /** Danseuse : pointe du pied plus basse (rad), le talon monte et la jambe porte plus haut. */
 const STAND_TOE = 0.2;
 
+/**
+ * Muscles des jambes (0.7.0) : le corps MakeHuman de base a des jambes droites (« bâtons »). Les
+ * sommets liés aux os de la cuisse et de la jambe sont poussés radialement autour de l'axe de l'os :
+ * mollet (jumeaux, côté interne plus marqué), quadriceps et vaste interne au-dessus du genou.
+ */
+function sculptLegs(g: THREE.BufferGeometry, rest: THREE.Vector3[], n: (name: string) => number): void {
+  if (g.userData.sculpted) return;
+  g.userData.sculpted = true;
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const si = g.getAttribute('skinIndex') as THREE.BufferAttribute;
+  const sw = g.getAttribute('skinWeight') as THREE.BufferAttribute | undefined;
+  const seg: { a: THREE.Vector3; b: THREE.Vector3; bones: Set<number>; kind: 'cuisse' | 'jambe'; side: number }[] = [];
+  for (const [side, sx] of [['L', 1], ['R', -1]] as const) {
+    seg.push({ a: rest[n(`upperleg01.${side}`)], b: rest[n(`lowerleg01.${side}`)], bones: new Set([n(`upperleg01.${side}`), n(`upperleg02.${side}`)]), kind: 'cuisse', side: sx });
+    seg.push({ a: rest[n(`lowerleg01.${side}`)], b: rest[n(`foot.${side}`)], bones: new Set([n(`lowerleg01.${side}`), n(`lowerleg02.${side}`)]), kind: 'jambe', side: sx });
+  }
+  const p = new THREE.Vector3();
+  const ax = new THREE.Vector3();
+  const rad = new THREE.Vector3();
+  const g2 = (x: number, m: number, w: number) => Math.exp(-(((x - m) / w) ** 2));
+  for (let i = 0; i < pos.count; i++) {
+    const b0 = si.getX(i);
+    const s = seg.find((q) => q.bones.has(b0));
+    if (!s) continue;
+    const wgt = sw ? sw.getX(i) : 1;
+    p.fromBufferAttribute(pos, i);
+    ax.subVectors(s.b, s.a);
+    const L = ax.length();
+    ax.divideScalar(L);
+    const t = rad.subVectors(p, s.a).dot(ax) / L;
+    if (t < -0.05 || t > 1.05) continue;
+    rad.subVectors(p, s.a).addScaledVector(ax, -t * L);
+    const r = rad.length();
+    if (r < 1e-4) continue;
+    rad.divideScalar(r);
+    const back = Math.max(0, -rad.z);
+    const front = Math.max(0, rad.z);
+    const inner = Math.max(0, -rad.x * s.side);
+    let push = 0;
+    if (s.kind === 'jambe') {
+      push = 0.012 * g2(t, 0.3, 0.17) * back ** 0.8 * (0.8 + 0.4 * inner) + 0.003 * g2(t, 0.35, 0.25) * Math.max(0, rad.x * s.side);
+      push -= 0.003 * g2(t, 0.85, 0.12); // cheville plus fine
+    } else {
+      push = 0.008 * g2(t, 0.55, 0.26) * front ** 0.7 + 0.007 * g2(t, 0.86, 0.09) * front * inner + 0.004 * g2(t, 0.5, 0.3) * Math.max(0, rad.x * s.side);
+    }
+    p.addScaledVector(rad, push * Math.min(1, wgt * 1.2));
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  pos.needsUpdate = true;
+  if (g.index) g.computeVertexNormals();
+}
+
+/**
+ * Angle du pied (pointe vers le bas, rad) selon l'angle du pédalier a (0 : manivelle vers l'avant,
+ * π/2 : en bas). 0.7.0 : talon presque à plat pendant la poussée (≈ 110° après le point haut),
+ * pointe la plus basse en remontée (≈ 290°), de 1° à 25° : courbe des pédalages mesurés.
+ */
+export function ankling(a: number): number {
+  const phi = a + Math.PI / 2; // depuis le point haut
+  return 0.23 + 0.2 * Math.cos(phi - (290 * Math.PI) / 180);
+}
+
+export type GlassesModel = 'ecran' | 'cerclees' | 'masque';
+
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
   /** Point d'attache du casque et des lunettes (suit la tête). */
@@ -193,6 +257,7 @@ export class Avatar {
       bone.position.copy(h);
       this.bones.push(bone);
     }
+    sculptLegs(data.geometry, this.restHead, (n) => this.n(n));
     this.mesh = new THREE.SkinnedMesh(data.geometry, material);
     this.mesh.add(this.bones[0]);
     this.mesh.updateMatrixWorld(true);
@@ -455,9 +520,9 @@ export class Avatar {
       return m;
     };
     const dir = (th: number, v: number, out: THREE.Vector3) => out.set(Math.sin(v) * Math.sin(th), Math.cos(v), Math.sin(v) * Math.cos(th));
-    const T = 48; // azimuts (θ = 0 : face)
-    const NV = 18; // rangées du sommet au bord
-    const thick = 0.02;
+    const T = 96; // azimuts (θ = 0 : face)
+    const NV = 30; // rangées du sommet au bord
+    const thick = style === 'aero' ? 0.022 : 0.026;
     const d = V();
     // Bord : hauteur visée selon l'azimut (devant → derrière), puis angle polaire correspondant.
     const vEdge: number[] = [];
@@ -482,9 +547,11 @@ export class Avatar {
     const P: number[] = [];
     const C: number[] = [];
     const base = new THREE.Color(hex);
-    const dark = new THREE.Color(0x1c1d20);
+    const dark = new THREE.Color(0x0c0c0e);
+    const linerC = new THREE.Color(0x26272a);
     const p = V();
     const off = V(...this.headCenter.toArray()).negate();
+    const smoothstep = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
     for (let t = 0; t < T; t++) {
       const th = (t / T) * Math.PI * 2;
       for (let j = 0; j <= NV; j++) {
@@ -499,13 +566,39 @@ export class Avatar {
           p.z -= k * 0.11;
           p.y -= k * 0.025;
         }
+        // 0.7.0 : aérations creusées (route : 7 fentes longitudinales + 2 frontales ; aéro : 2),
+        // calotte en polystyrène noir visible sous la coque (2 dernières rangées, en retrait).
+        const a = ((th + Math.PI) % (Math.PI * 2)) - Math.PI; // -π..π, 0 = face
+        const vRel = j / NV;
+        let vent = 0;
+        if (style === 'route') {
+          // Fentes d'avant en arrière : méridiens vers la face (x) et vers la nuque (π − x).
+          const ad = (u: number, v2: number) => {
+            const e = Math.abs(u - v2) % (Math.PI * 2);
+            return e > Math.PI ? Math.PI * 2 - e : e;
+          };
+          for (const x0 of [0, 0.3, -0.3, 0.62, -0.62]) {
+            for (const x of [x0, Math.PI - x0]) {
+              const w = 0.085;
+              const along = smoothstep((vRel - 0.1) / 0.08) * (1 - smoothstep((vRel - (x === x0 ? 0.7 : 0.6)) / 0.08));
+              vent = Math.max(vent, (1 - smoothstep((ad(a, x) - w * 0.5) / (w * 0.5))) * along);
+            }
+          }
+          for (const x of [0.17, -0.17]) {
+            const along = smoothstep((vRel - 0.62) / 0.05) * (1 - smoothstep((vRel - 0.82) / 0.05));
+            vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.07) / 0.04)) * along);
+          }
+        } else {
+          for (const x of [0.22, -0.22]) {
+            const along = smoothstep((vRel - 0.6) / 0.05) * (1 - smoothstep((vRel - 0.78) / 0.05));
+            vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.05) / 0.03)) * along);
+          }
+        }
+        const liner = j >= NV - 1;
+        p.addScaledVector(d, -vent * 0.016 - (liner ? 0.006 : 0));
         p.add(off);
         P.push(p.x, p.y, p.z);
-        // Liseré sombre au bord ; aérations sombres sur le dessus (route).
-        const rim = j >= NV - 1;
-        const a = ((th + Math.PI) % (Math.PI * 2)) - Math.PI; // -π..π
-        const vent = style === 'route' && j > 3 && j < NV - 4 && Math.cos(th) < 0.75 && [0, 0.42, -0.42].some((x) => Math.abs(a - x) < 0.07);
-        const col = rim || vent ? dark : base;
+        const col = liner ? linerC : base.clone().lerp(dark, vent);
         C.push(col.r, col.g, col.b);
       }
     }
@@ -527,6 +620,28 @@ export class Avatar {
     hg.computeVertexNormals();
     const m = new THREE.Mesh(hg, material);
     m.castShadow = true;
+    // Sangles : de l'avant et de l'arrière de l'oreille vers un passant sous l'oreille, puis sous le menton.
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.8 });
+    const rimAt = (th: number) => {
+      const t = Math.round(((th / (Math.PI * 2)) % 1 + 1) % 1 * T) % T;
+      dir((t / T) * Math.PI * 2, vs[t] * 0.985, d);
+      return c.clone().addScaledVector(d, reach(d) + thick * 0.6);
+    };
+    const chin = eye.clone().add(V(0, -0.118, -0.012));
+    for (const sgn of [1, -1]) {
+      const fr = rimAt(sgn * (Math.PI / 2 - 0.3));
+      const bk = rimAt(sgn * (Math.PI / 2 + 0.55));
+      const buckle = V((Math.abs(fr.x) + 0.004) * sgn, eye.y - 0.06, (fr.z + bk.z) / 2 + 0.006);
+      const jaw = V(sgn * 0.045, eye.y - 0.1, eye.z - 0.045);
+      for (const pts2 of [[fr, buckle], [bk, buckle], [buckle, jaw, chin]]) {
+        const curve = new THREE.CatmullRomCurve3(pts2.map((q) => q.clone().add(off)));
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.0032, 5, false), strapMat);
+        m.add(tube);
+      }
+      const bk2 = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.016), strapMat);
+      bk2.position.copy(buckle).add(off);
+      m.add(bk2);
+    }
     return m;
   }
 
@@ -545,25 +660,28 @@ export class Avatar {
    * horizontale, l'écran passe 1,1 cm devant le point du visage le plus avancé (nez compris),
    * d'une tempe à l'autre. Repère : headGroup.
    */
-  glasses(material: THREE.Material): THREE.Mesh {
+  glasses(material: THREE.Material, model: GlassesModel = 'ecran', lensHex = '#4a6f96'): THREE.Mesh {
     const eye = V(...this.header.eyes);
-    const pts = this.headPoints(eye.y - 0.05);
+    const pts = this.headPoints(eye.y - 0.06);
     const c = V(0, eye.y, eye.z - 0.075);
-    const rows = [-0.017, -0.008, 0, 0.008, 0.015];
-    const T = 32;
+    // 0.7.0 : trois modèles. Grille (hauteur × azimut) posée 1,5 cm devant le visage ; chaque face
+    // est classée verre, monture ou vide selon le modèle.
+    const span = model === 'masque' ? 1.0 : model === 'cerclees' ? 0.78 : 0.92;
+    const lo = model === 'masque' ? -0.03 : model === 'cerclees' ? -0.021 : -0.018;
+    const hi = model === 'masque' ? 0.026 : model === 'cerclees' ? 0.017 : 0.016;
+    const NR = 10;
+    const rows = Array.from({ length: NR + 1 }, (_, k) => lo + ((hi - lo) * k) / NR);
+    const T = 48;
     const P: number[] = [];
     const C: number[] = [];
-    const lens = new THREE.Color(0x4a6f96);
+    const lens = new THREE.Color(lensHex);
     const frame = new THREE.Color(0x121417);
     const off = V(...this.headCenter.toArray()).negate();
     const p = V();
-    rows.forEach((dy, j) => {
+    rows.forEach((dy) => {
       for (let t = 0; t <= T; t++) {
-        const th = -0.92 + (1.84 * t) / T;
-        // Deux verres : plus étroits au pont du nez et vers les branches.
-        const a = Math.abs(th);
-        const f = a < 0.4 ? 0.55 + (a / 0.4) * 0.45 : 1 - ((a - 0.4) / 0.52) * 0.45;
-        const y = eye.y + 0.002 + dy * f;
+        const th = -span + (2 * span * t) / T;
+        const y = eye.y + 0.002 + dy;
         const dx = Math.sin(th);
         const dz = Math.cos(th);
         let r = 0;
@@ -571,15 +689,12 @@ export class Avatar {
           if (Math.abs(pts[i + 1] - y) > 0.012) continue;
           r = Math.max(r, (pts[i] - c.x) * dx + (pts[i + 2] - c.z) * dz);
         }
-        // Monture légèrement tendue (pas de creux entre les yeux) : rayon lissé vers le haut.
         p.set(c.x + dx * (r + 0.015), y, c.z + dz * (r + 0.015)).add(off);
         P.push(p.x, p.y, p.z);
-        const col = j === rows.length - 1 ? frame : lens;
-        C.push(col.r, col.g, col.b);
+        C.push(0, 0, 0);
       }
     });
-    // Lissage horizontal des rayons (évite que le nez dessine une bosse).
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 4; pass++) {
       for (let j = 0; j < rows.length; j++) {
         for (let t = 1; t < T; t++) {
           const k = (j * (T + 1) + t) * 3;
@@ -587,11 +702,33 @@ export class Avatar {
         }
       }
     }
+    // Classe d'un point (azimut, hauteur relative) : 0 vide, 1 verre, 2 monture.
+    const kind = (th: number, dy: number): number => {
+      const a = Math.abs(th);
+      if (model === 'cerclees') {
+        const e = Math.hypot((a - 0.42) / 0.3, (dy + 0.002) / 0.0165);
+        if (e < 0.86) return 1;
+        if (e < 1.06) return 2;
+        if (a < 0.16 && dy > 0.004 && dy < 0.009) return 2; // pont
+        return 0;
+      }
+      // Écran / masque : verre d'un seul tenant, plus étroit au pont du nez et vers les tempes.
+      const f = a < 0.4 ? 0.62 + (a / 0.4) * 0.38 : 1 - ((a - 0.4) / (span - 0.4)) * 0.4;
+      const top = hi * f;
+      const bot = lo * f * (a < 0.14 ? 0.35 : 1);
+      if (dy > top || dy < bot) return 0;
+      return dy > top - 0.0035 ? 2 : 1;
+    };
     const I: number[] = [];
     for (let j = 0; j < rows.length - 1; j++) {
       for (let t = 0; t < T; t++) {
+        const th = -span + (2 * span * (t + 0.5)) / T;
+        const k = kind(th, (rows[j] + rows[j + 1]) / 2);
+        if (!k) continue;
         const a = j * (T + 1) + t;
         const b = a + T + 1;
+        const col = k === 1 ? lens : frame;
+        for (const v of [a, a + 1, b, b + 1]) C.splice(v * 3, 3, col.r, col.g, col.b);
         I.push(a, a + 1, b, a + 1, b + 1, b);
       }
     }
@@ -603,7 +740,7 @@ export class Avatar {
     const m = new THREE.Mesh(g, material);
     // Branches fines jusqu'aux oreilles.
     const armMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4 });
-    const mid = Math.floor(rows.length / 2) * (T + 1);
+    const mid = Math.floor(rows.length * 0.6) * (T + 1);
     for (const t of [0, T]) {
       const a = V(P[(mid + t) * 3], P[(mid + t) * 3 + 1], P[(mid + t) * 3 + 2]);
       const ear = V(Math.sign(a.x) * (Math.abs(a.x) + 0.004), a.y + 0.004, eye.z - 0.1 + off.z);
@@ -739,7 +876,7 @@ export class Avatar {
     let cap = Infinity;
     for (const s of [1, -1]) {
       const a = angle + (s > 0 ? 0 : Math.PI);
-      const td = 0.26 + STAND_TOE + Math.sin(a - 0.3) * 0.12;
+      const td = ankling(a) + STAND_TOE;
       const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(td) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(td) * this.footLen);
       const dx = b.hip.x - ankle.x;
       const dz = b.hip.z + STAND_FWD - ankle.z;
@@ -847,7 +984,7 @@ export class Avatar {
       // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
       // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
       // Amplitude modérée (≈ 8° à 22°), comme un pédalage souple de cycliste entraîné.
-      const toeDown = 0.26 + STAND_TOE * stand + Math.sin(a - 0.3) * 0.12;
+      const toeDown = ankling(a) + STAND_TOE * stand;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);

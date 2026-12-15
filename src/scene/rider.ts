@@ -141,11 +141,13 @@ export interface RiderLook {
   skin?: string;
   hair?: string;
   glasses?: boolean;
+  glassesModel?: 'ecran' | 'cerclees' | 'masque';
+  lensColor?: string;
 }
 
 /** Apparence choisie dans « Mon cycliste ». */
 export function profileLook(): RiderLook {
-  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses };
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor };
 }
 
 export class Rider {
@@ -476,7 +478,7 @@ export class Rider {
     av.headGroup.add(av.eyeballs());
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
     const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
-    if (look.glasses !== false) av.headGroup.add(av.glasses(lensMat));
+    if (look.glasses !== false) av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;
