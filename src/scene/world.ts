@@ -806,7 +806,7 @@ function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy
  * doublée (deux faces avec les mêmes normales « de volume ») : éclairage doux des deux côtés
  * sans `DoubleSide`, qui inverserait la normale au dos.
  */
-function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, count: number, size: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
+function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, count: number, size: number, green: THREE.Color, rnd: () => number, sp = 0): THREE.BufferGeometry {
   const pos: number[] = [];
   const nrm: number[] = [];
   const uv: number[] = [];
@@ -860,6 +860,8 @@ function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, co
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  // Essence (couleurs d'automne) : 0 feuillu ordinaire, 1 chêne (roux, garde ses feuilles), 2 peuplier (jaune).
+  g.setAttribute('aSp', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(sp), 1));
   return g;
 }
 
@@ -868,7 +870,65 @@ function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g.userData.bark ? g : noBark(g);
 }
 
-type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher';
+type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2';
+
+/** Branche maîtresse (cylindre écorcé) d'un point à un autre. */
+function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
+  const d = b.clone().sub(a);
+  const L = d.length();
+  const g = new THREE.CylinderGeometry(r1, r0, L, 5, 1).translate(0, L / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.translate(a.x, a.y, a.z);
+  g.computeVertexNormals();
+  return barkUv(paint(g.toNonIndexed(), bark, 0.2, rnd), L);
+}
+
+/**
+ * Touffe d'aiguilles de pin maritime : cartes d'aiguilles (texture des sapins) rayonnant depuis
+ * l'extrémité d'une branche, surtout vers le haut et l'extérieur (houppier en parasol).
+ */
+function needleTuft(cx: number, cy: number, cz: number, r: number, count: number, green: THREE.Color, rnd: () => number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const out = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const nv = new THREE.Vector3();
+  const cxz = Math.hypot(cx, cz) || 1;
+  for (let k = 0; k < count; k++) {
+    out.set(rnd() * 2 - 1, rnd() * 1.3 - 0.35, rnd() * 2 - 1);
+    // Penche vers l'extérieur de l'arbre.
+    out.x += (cx / cxz) * 0.5;
+    out.z += (cz / cxz) * 0.5;
+    out.normalize();
+    side.set(-out.z, 0, out.x);
+    if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+    side.normalize().applyAxisAngle(out, (rnd() - 0.5) * 1.4);
+    const L = r * (0.7 + rnd() * 0.5);
+    const W = L * 0.5;
+    const P = (u: number, v: number) => [cx + out.x * L * u + side.x * W * v, cy + out.y * L * u + side.y * W * v, cz + out.z * L * u + side.z * W * v];
+    const q = [P(0, -1), P(1, -1), P(1, 1), P(0, 1)];
+    const quv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    nv.set(out.x, out.y + 0.6, out.z).normalize();
+    const shade = (0.7 + out.y * 0.4) * (0.88 + rnd() * 0.24);
+    for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
+      for (const o of order) {
+        pos.push(...q[o]);
+        uv.push(quv[o][0], quv[o][1]);
+        nrm.push(nv.x, nv.y, nv.z);
+        const tip = 0.8 + quv[o][0] * 0.35;
+        col.push(green.r * shade * tip, green.g * shade * tip, green.b * shade * tip);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
 
 interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry; needles?: THREE.BufferGeometry }
 
@@ -913,6 +973,100 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       parts.push(leafyUv(crown(r * 0.7, 0, x, y, z, 0.85, dark(green), rnd)));
       leaves.push(leafCloud(r, x, y, z, 0.85, 15, 1.6, leafy, rnd));
     }
+  } else if (kind === 'pinmar') {
+    // Pin maritime (Landes, Gironde) : long fût nu un peu penché, écorce gris-brun crevassée,
+    // chicots de branches mortes, houppier en dôme aplati et irrégulier fait de nombreuses touffes
+    // d'aiguilles serrées (trouées par endroits) au bout de branches maîtresses.
+    const barkP = new THREE.Color(0x4c3b30);
+    const H = 12 + rnd() * 3.5;
+    const lean = new THREE.Vector3((rnd() - 0.5) * 1.4, 0, (rnd() - 0.5) * 1.4);
+    const mid = new THREE.Vector3(lean.x * 0.3, H * 0.55, lean.z * 0.3);
+    const top = new THREE.Vector3(lean.x, H, lean.z);
+    parts.push(limb(new THREE.Vector3(0, 0, 0), mid, 0.3, 0.21, rnd, barkP));
+    parts.push(limb(mid, top, 0.21, 0.08, rnd, barkP));
+    // Chicots (branches mortes élaguées naturellement) le long du fût.
+    for (let i = 0; i < 5; i++) {
+      const y = H * (0.35 + rnd() * 0.3);
+      const a = rnd() * Math.PI * 2;
+      const at = new THREE.Vector3(lean.x * (y / H), y, lean.z * (y / H));
+      parts.push(limb(at, at.clone().add(new THREE.Vector3(Math.cos(a) * 0.7, 0.15 + rnd() * 0.3, Math.sin(a) * 0.7)), 0.04, 0.015, rnd, barkP));
+    }
+    const green = new THREE.Color([0x3a5528, 0x40592a, 0x354f26][seed % 3]);
+    const needleParts: THREE.BufferGeometry[] = [];
+    const crownR = 3.2 + rnd() * 1.2;
+    const crownY = H - 0.6;
+    const nb = 7;
+    const tips: THREE.Vector3[] = [];
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + rnd() * 0.6;
+      const from = mid.clone().lerp(top, 0.45 + rnd() * 0.45);
+      const reach = crownR * (0.55 + rnd() * 0.4);
+      const to = new THREE.Vector3(top.x + Math.cos(a) * reach, crownY - 0.6 + rnd() * 1.4, top.z + Math.sin(a) * reach);
+      parts.push(limb(from, to, 0.09, 0.035, rnd, barkP));
+      tips.push(to);
+    }
+    // Touffes : au bout des branches et réparties dans le dôme (plus serrées au centre).
+    const clumps: THREE.Vector3[] = [...tips, top.clone().setY(crownY + 0.5)];
+    for (let i = 0; i < 9; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = crownR * Math.sqrt(rnd()) * 0.9;
+      const hY = (1 - (rr / crownR) ** 2) * 1.3;
+      clumps.push(new THREE.Vector3(top.x + Math.cos(a) * rr, crownY - 0.5 + hY + rnd() * 0.6, top.z + Math.sin(a) * rr));
+    }
+    for (const cl of clumps) {
+      const r = 0.95 + rnd() * 0.45;
+      parts.push(soft(paint(new THREE.IcosahedronGeometry(r * 0.75, 0).scale(1, 0.5, 1).translate(cl.x, cl.y, cl.z).toNonIndexed(), green.clone().multiplyScalar(0.42), 0.25, rnd), cl, 0.7));
+      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.2, 10, green, rnd));
+    }
+    needles = mergeGeometries(needleParts)!;
+  } else if (kind === 'chene') {
+    // Chêne : fût court et épais, branches maîtresses étalées, houppier large et bosselé, vert sombre.
+    const barkC = new THREE.Color(0x4f4436);
+    parts.push(trunk(0.5, 0.32, 3.2, rnd, barkC));
+    const green = new THREE.Color([0x3b5a24, 0x42612a, 0x37541f][seed % 3]);
+    const leafy = green.clone().multiplyScalar(1.22);
+    const base = new THREE.Vector3(0, 3.0, 0);
+    parts.push(leafyUv(crown(2.6, 0, 0, 6.6, 0, 0.62, dark(green), rnd)));
+    leaves.push(leafCloud(3.6, 0, 6.8, 0, 0.62, 56, 2.2, leafy, rnd, 1));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rnd() * 0.6;
+      const d = 2.2 + rnd() * 1.6;
+      const to = new THREE.Vector3(Math.cos(a) * d, 5.2 + rnd() * 2.6, Math.sin(a) * d);
+      if (i % 2 === 0) parts.push(limb(base, to.clone().multiplyScalar(0.75).setY(to.y - 0.6), 0.2, 0.08, rnd, barkC));
+      const r = 1.3 + rnd() * 0.8;
+      parts.push(leafyUv(crown(r * 0.7, 0, to.x, to.y, to.z, 0.75, dark(green), rnd)));
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.75, 16, 1.7, leafy, rnd, 1));
+    }
+  } else if (kind === 'peuplier') {
+    // Peuplier d'Italie : fût mince, houppier en colonne, feuillage clair (jaune d'or en automne).
+    const barkW = new THREE.Color(0x6d6a5e);
+    parts.push(trunk(0.26, 0.1, 13, rnd, barkW));
+    const green = new THREE.Color(0x587a33);
+    const leafy = green.clone().multiplyScalar(1.2);
+    parts.push(leafyUv(crown(1.1, 1, 0, 9, 0, 4.6, dark(green), rnd)));
+    for (let i = 0; i < 5; i++) {
+      const y = 4.2 + i * 2.3;
+      const r = 1.55 - Math.abs(i - 1.6) * 0.18;
+      leaves.push(leafCloud(r, (rnd() - 0.5) * 0.4, y, (rnd() - 0.5) * 0.4, 1.5, 22, 1.25, leafy, rnd, 2));
+    }
+  } else if (kind === 'feuillu2') {
+    // Châtaignier / frêne : fût plus haut, houppier ovale ouvert, branches visibles.
+    const barkF = new THREE.Color(0x544637);
+    parts.push(trunk(0.32, 0.14, 6.2, rnd, barkF));
+    const green = new THREE.Color([0x4a6c2c, 0x527434][seed % 2]);
+    const leafy = green.clone().multiplyScalar(1.25);
+    const base = new THREE.Vector3(0, 4.0, 0);
+    parts.push(leafyUv(crown(1.7, 0, 0, 8.2, 0, 1.15, dark(green), rnd)));
+    leaves.push(leafCloud(2.4, 0, 8.4, 0, 1.15, 40, 1.9, leafy, rnd));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + rnd() * 0.8;
+      const d = 1.3 + rnd() * 0.9;
+      const to = new THREE.Vector3(Math.cos(a) * d, 6.2 + rnd() * 4, Math.sin(a) * d);
+      if (i < 4) parts.push(limb(base, to.clone().multiplyScalar(0.8), 0.13, 0.05, rnd, barkF));
+      const r = 1.0 + rnd() * 0.6;
+      parts.push(leafyUv(crown(r * 0.65, 0, to.x, to.y, to.z, 0.9, dark(green), rnd)));
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.9, 14, 1.4, leafy, rnd));
+    }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
     for (let i = 0; i < 3; i++) {
@@ -933,8 +1087,17 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 }
 
 /** Arbres lointains très simples : sapin (deux cônes étagés) ou feuillu (boule bosselée sur un fût). */
-function farTreeGeometry(conifer: boolean): THREE.BufferGeometry {
+function farTreeGeometry(conifer: boolean | 'pinmar'): THREE.BufferGeometry {
   const rnd = mulberry32(conifer ? 99 : 98);
+  if (conifer === 'pinmar') {
+    // Pin maritime lointain : fût fin et parasol aplati.
+    const t = new THREE.CylinderGeometry(0.12, 0.25, 11, 5, 1).translate(0, 5.5, 0).toNonIndexed();
+    paint(t, new THREE.Color(0x5a3d2c), 0.2, rnd);
+    t.computeVertexNormals();
+    const c = jitter(new THREE.IcosahedronGeometry(3.0, 1), 0.4, rnd).scale(1.1, 0.42, 1).translate(0, 12, 0).toNonIndexed();
+    paint(c, new THREE.Color(0x2f4a24), 0.35, rnd);
+    return noBark(mergeGeometries([t, soft(c, new THREE.Vector3(0, 11.5, 0), 0.5)])!);
+  }
   if (conifer) {
     const a = new THREE.ConeGeometry(2.6, 7.5, 6, 1).translate(0, 5.2, 0).toNonIndexed();
     const b = new THREE.ConeGeometry(1.8, 5.5, 6, 1).translate(0, 9.2, 0).toNonIndexed();
@@ -2373,10 +2536,11 @@ export class World {
         sh.uniforms.uLeafTint = this.leafTint;
         sh.uniforms.uBloom = this.bloom;
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vTreeH;')
+          .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;')
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
+            vSp = aSp;
             #ifdef USE_INSTANCING
               vTreeH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
             #else
@@ -2384,18 +2548,23 @@ export class World {
             #endif`,
           );
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying float vTreeH;')
+          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying float vTreeH;\nvarying float vSp;')
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
+            // Automne (uLeafTint.r > 1,5) : chaque essence a ses couleurs (chêne roux, peuplier or).
+            float autumn = step(1.5, uLeafTint.r);
+            vec3 tint = uLeafTint;
+            if (vSp > 1.5) tint = mix(uLeafTint, vec3(1.8, 1.5, 0.38), autumn);
+            else if (vSp > 0.5) tint = mix(uLeafTint, mix(vec3(1.55, 0.92, 0.4), vec3(1.25, 1.05, 0.55), vTreeH), autumn);
+            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), tint, 0.5 + 0.8 * vTreeH));
             // Printemps : un arbre sur huit en fleurs (blanc rosé), ombré d'après le feuillage.
             float bl = uBloom * step(0.875, vTreeH);
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), bl * 0.8);`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season';
+      leafMat.customProgramCacheKey = () => 'leaf-season2';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
@@ -2404,7 +2573,27 @@ export class World {
     const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMat.map, alphaTest: 0.45 });
     this.leafMats.push(leafDepth);
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleTex, alphaTest: 0.4, side: THREE.DoubleSide });
-    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher'];
+    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2'];
+    const tone = new THREE.Color();
+    // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
+    // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
+    const region = c.real?.style === 'gironde' ? 'landes' : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
+    const mountain = (c.maxY - c.minY) / c.vis > 450;
+    const alpine = (y: number) => (mountain ? Math.min(1, Math.max(0, (y - c.minY) / Math.max(1, c.maxY - c.minY) - 0.15) * 1.6) : 0);
+    const forestKind = (y: number, r: number): Kind => {
+      if (r < alpine(y) * 0.9) return 'pin';
+      const t = rnd();
+      if (region === 'landes') return t < 0.62 ? 'pinmar' : t < 0.86 ? 'chene' : t < 0.94 ? 'feuillu2' : 'buisson';
+      if (region === 'med') return t < 0.45 ? 'pinmar' : t < 0.75 ? 'chene' : t < 0.85 ? 'cypres' : 'buisson';
+      if (region === 'basque') return t < 0.45 ? 'chene' : t < 0.8 ? 'feuillu2' : t < 0.92 ? 'feuillu' : 'buisson';
+      return t < 0.35 ? 'chene' : t < 0.65 ? 'feuillu2' : t < 0.85 ? 'feuillu' : t < 0.92 ? 'pinmar' : 'buisson';
+    };
+    const lonelyKind = (): Kind => {
+      const t = rnd();
+      if (region === 'landes') return t < 0.4 ? 'chene' : t < 0.65 ? 'pinmar' : t < 0.85 ? 'peuplier' : 'feuillu';
+      if (region === 'med') return t < 0.4 ? 'pinmar' : t < 0.7 ? 'cypres' : 'chene';
+      return t < 0.4 ? 'chene' : t < 0.65 ? 'feuillu' : t < 0.85 ? 'peuplier' : 'feuillu2';
+    };
     const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     const rnd = mulberry32(42);
     const chunkLen = 300; // échantillons (≈ 600 m)
@@ -2417,7 +2606,7 @@ export class World {
     const perChunk = Math.ceil(treeBudget / Math.ceil(n / chunkLen));
     let placedTotal = 0;
     for (let start = 0; start < n; start += chunkLen) {
-      const lists: Record<Kind, THREE.Matrix4[]> = { pin: [], feuillu: [], cypres: [], buisson: [], rocher: [] };
+      const lists = Object.fromEntries(kinds.map((k) => [k, [] as THREE.Matrix4[]])) as Record<Kind, THREE.Matrix4[]>;
       let guard = 0;
       let placed = 0;
       while (placed < perChunk && guard++ < perChunk * 12) {
@@ -2435,19 +2624,19 @@ export class World {
         if (city && !inForest) continue; // en ville : arbres des parcs et des alignements seulement
         if (city) {
           // Platanes et tilleuls, quelques massifs.
-          lists[rnd() < 0.8 ? 'feuillu' : 'buisson'].push(m.compose(p.set(x, groundAt(x, z, near) - 0.25, z), quat.setFromAxisAngle(yAxis, rnd() * 6.28), scl.setScalar(0.9 + rnd() * 0.5)).clone());
+          lists[rnd() < 0.8 ? (rnd() < 0.5 ? 'feuillu' : 'feuillu2') : 'buisson'].push(m.compose(p.set(x, groundAt(x, z, near) - 0.25, z), quat.setFromAxisAngle(yAxis, rnd() * 6.28), scl.setScalar(0.9 + rnd() * 0.5)).clone());
           placed++;
           continue;
         }
         let kind: Kind;
-        if (inForest) kind = rnd() < 0.6 ? 'pin' : rnd() < 0.85 ? 'feuillu' : 'buisson';
+        if (inForest) kind = forestKind(groundAt(x, z, near), rnd());
         else {
-          // Hors forêt : haies et arbres isolés, plus serrés près de la route.
-          const hedge = valueNoise(x / 40, z / 40) > 0.72;
+          // Hors forêt : haies, arbres isolés et alignements, plus serrés près de la route.
+          const hedge = valueNoise(x / 40, z / 40) > 0.68;
           const r = rnd();
-          if (hedge && r < 0.7) kind = r < 0.35 ? 'feuillu' : 'buisson';
-          else if (r < 0.05) kind = 'feuillu';
-          else if (r < 0.07) kind = 'cypres';
+          if (hedge && r < 0.75) kind = r < 0.38 ? lonelyKind() : 'buisson';
+          else if (r < 0.08) kind = lonelyKind();
+          else if (r < 0.09 && region !== 'landes') kind = 'cypres';
           else if (r < 0.1 && near.d < 40) kind = 'rocher';
           else continue;
         }
@@ -2465,7 +2654,7 @@ export class World {
       // (sapins et feuillus), quelques buissons devant, puis un sous-bois plus clairsemé.
       if (!city) {
         let edge = 0;
-        const edgeMax = Math.ceil(perChunk * 0.9);
+        const edgeMax = Math.ceil(perChunk * 1.2);
         for (let i = start; i < Math.min(n, start + chunkLen) && edge < edgeMax; i += 2) {
           c.at(i * c.ds, this.pt);
           for (const side of [-1, 1]) {
@@ -2479,8 +2668,8 @@ export class World {
               const bx = c.x[i] - this.pt.dz * (off - 6) * side;
               const bz = c.z[i] + this.pt.dx * (off - 6) * side;
               const border = !isForest(bx, bz);
-              if (rnd() > (border ? 0.75 : 0.18)) continue;
-              const kind: Kind = border && rnd() < 0.3 ? 'buisson' : rnd() < 0.55 ? 'pin' : 'feuillu';
+              if (rnd() > (border ? 0.88 : 0.3)) continue;
+              const kind: Kind = border && rnd() < 0.25 ? 'buisson' : forestKind(groundAt(x, z, near), rnd());
               const sc = kind === 'buisson' ? 0.8 + rnd() * 0.7 : 0.85 + rnd() * 0.6;
               let y = groundAt(x, z, near);
               for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) y = Math.min(y, groundAt(x + ox, z + oz));
@@ -2508,7 +2697,7 @@ export class World {
             const tree = rnd() < 0.08;
             const s = tree ? 0.8 + rnd() * 0.5 : 0.75 + rnd() * 0.6;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
-            lists[tree ? 'feuillu' : 'buisson'].push(m.compose(p.set(x, Math.min(groundAt(x, z), lowest(x, z, 0.8 * s)) - 0.25, z), quat, scl.set(s, s * (0.8 + rnd() * 0.35), s)).clone());
+            lists[tree ? lonelyKind() : 'buisson'].push(m.compose(p.set(x, Math.min(groundAt(x, z), lowest(x, z, 0.8 * s)) - 0.25, z), quat, scl.set(s, s * (0.8 + rnd() * 0.35), s)).clone());
             placed++;
           }
         }
@@ -2521,7 +2710,15 @@ export class World {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, mat, list.length);
           if (depth) mesh.customDepthMaterial = depth;
-          list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
+          list.forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            // Teinte propre à chaque arbre (même tirage pour tronc, feuilles et aiguilles).
+            const h = Math.abs(Math.sin(mt.elements[12] * 12.9898 + mt.elements[14] * 78.233) * 43758.5453) % 1;
+            const h2 = Math.abs(Math.sin(mt.elements[12] * 3.17 + mt.elements[14] * 9.71) * 1729.13) % 1;
+            const br = 0.82 + h * 0.34;
+            tone.setRGB(br * (0.96 + h2 * 0.1), br, br * (1.04 - h2 * 0.12));
+            mesh.setColorAt(j, tone);
+          });
           mesh.computeBoundingSphere();
           // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine tout le tronçon).
           mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
@@ -2549,11 +2746,11 @@ export class World {
         if (near.d < 85) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        (rnd() < 0.55 ? far : farLeafy).push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        (rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : 0.55) ? far : farLeafy).push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
       }
       for (const [list, conifer] of [[far, true], [farLeafy, false]] as const) {
         if (!list.length) continue;
-        const mesh = new THREE.InstancedMesh(farTreeGeometry(conifer), vegMat, list.length);
+        const mesh = new THREE.InstancedMesh(farTreeGeometry(conifer && (region === 'landes' || region === 'med') && !mountain ? 'pinmar' : conifer), vegMat, list.length);
         list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
         mesh.computeBoundingSphere();
         this.scene.add(mesh);
