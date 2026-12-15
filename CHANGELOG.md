@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.7.6 — 2026-12-15
+
+Pied du cycliste.
+
+- Le talon ne descend plus sous la pédale : le pied pointe légèrement vers le bas pendant tout le tour (de 2° pendant la poussée à 25° en remontée), comme en vrai. Il était cabré talon en bas d'environ 25°.
+- Pied posé au sol à l'arrêt : semelle à plat.
+
 ## 0.7.5 — 2026-12-15
 
 Maillot net et couleurs libres.

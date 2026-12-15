@@ -232,6 +232,7 @@ export class Avatar {
   readonly thigh: number;
   readonly shin: number;
   readonly footLen: number;
+  private footPitch = 0;
   readonly upperArm: number;
   readonly foreArm: number;
 
@@ -270,6 +271,10 @@ export class Avatar {
     // Pieds réduits (le pied MakeHuman paraissait énorme une fois chaussé) : échelle de l'os du pied.
     this.footLen = V(...this.info[this.n('foot.L')].tail).distanceTo(H('foot.L')) * FOOT_SCALE;
     for (const side of ['L', 'R']) this.bones[this.n(`foot.${side}`)].scale.setScalar(FOOT_SCALE);
+    // L'os du pied descend de la cheville vers l'avant-pied (≈ 27° pied à plat) : ajouté à l'angle
+    // de la semelle (`ankling`). Avant 0.7.6 l'os était orienté comme la semelle : talon trop bas
+    // d'autant (remarque de l'utilisateur).
+    { const d = this.restDir[this.n('foot.L')]; this.footPitch = Math.atan2(-d.y, Math.hypot(d.x, d.z)); }
     this.upperArm = H('lowerarm01.L').distanceTo(H('upperarm01.L'));
     this.foreArm = H('wrist.L').distanceTo(H('lowerarm01.L'));
     // Casque et lunettes : attachés à l'os de la tête (repère de repos = repère de l'avatar).
@@ -886,7 +891,7 @@ export class Avatar {
     let cap = Infinity;
     for (const s of [1, -1]) {
       const a = angle + (s > 0 ? 0 : Math.PI);
-      const td = ankling(a) + STAND_TOE;
+      const td = ankling(a) + STAND_TOE + this.footPitch;
       const ankle = V(b.pedalX * s * 0.6, b.bb.y - Math.sin(a) * b.crank + 0.03 + Math.sin(td) * this.footLen, b.bb.z + Math.cos(a) * b.crank - Math.cos(td) * this.footLen);
       const dx = b.hip.x - ankle.x;
       const dz = b.hip.z + STAND_FWD - ankle.z;
@@ -994,7 +999,7 @@ export class Avatar {
       // Coup de cheville : pied presque à plat en haut (≈ 10°), pointe vers le bas en poussant
       // et au plus bas du pédalier (≈ 35°), puis remontée en fin de tirage.
       // Amplitude modérée (≈ 8° à 22°), comme un pédalage souple de cycliste entraîné.
-      const toeDown = ankling(a) + STAND_TOE * stand;
+      const toeDown = ankling(a) + STAND_TOE * stand + this.footPitch;
       const ball = pedal.clone().add(V(0, 0.03, 0));
       const footDir = V(0, -Math.sin(toeDown), Math.cos(toeDown));
       ankle.copy(ball).addScaledVector(footDir, -this.footLen);
@@ -1004,7 +1009,7 @@ export class Avatar {
         const th = this.act.lean;
         const d = 0.4;
         const ground = V(d * Math.cos(th), d * Math.sin(th) + 0.085, b.bb.z + 0.06);
-        const flat = V(0, Math.sin(th) * 0.0, 1).normalize();
+        const flat = V(0, -Math.sin(this.footPitch), Math.cos(this.footPitch)); // semelle à plat
         // Le pied se lève un peu en quittant la pédale, puis se pose.
         const lift = Math.sin(Math.min(1, st) * Math.PI) * 0.06;
         ankle.lerp(ground, smoothstep(st)).add(V(0, lift, 0));
