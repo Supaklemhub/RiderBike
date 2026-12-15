@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.7.9 — 2026-12-15
+
+Aperçus des parcours côtiers.
+
+- Plus de zone blanche sur les cartes de parcours au bord de la mer (Côte basque, Cap Ferrat, île de Ré, Lacanau, Camargue) : la photo aérienne IGN ne couvre pas le large, le vide est rempli de la couleur de la mer voisine.
+
 ## 0.7.8 — 2026-12-15
 
 Danseuse plus fluide.

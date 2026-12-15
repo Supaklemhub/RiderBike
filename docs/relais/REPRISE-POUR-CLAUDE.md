@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.8
+# Reprise après le relais — RiderBike 0.7.9
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.8, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.9, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.8 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.9 sont dans CLAUDE.md (lot 2).
 6. Demande du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
    direct, podium). Le coach vocal est fait (0.7.7). Voir « Pas fini ».
 ```
@@ -33,9 +33,10 @@ fais `git pull` avant toute chose.
   - 0.7.5 : motifs du maillot nets (calcul au pixel), couleur libre partout dans « Mon cycliste » ;
   - 0.7.6 : pied pointe vers le bas (l'os du pied était orienté comme la semelle : talon trop bas) ;
   - 0.7.7 : coach vocal (cadence, encouragements, félicitations, soutien, bilan, côtes) ;
-  - 0.7.8 : danseuse fluide, ample, en appui sur les jambes.
+  - 0.7.8 : danseuse fluide, ample, en appui sur les jambes ;
+  - 0.7.9 : aperçus côtiers sans zone blanche.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.8** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.7.9** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (26 fichiers, 123 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -203,7 +204,8 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
 - **Inspiration du 15/12** (concepts IA, idées seulement) : murets avec herbe haute et fleurs, feuilles mortes sur la route en automne (route mouillée et brume : faites en 0.7.4) ; ensuite modes (groupe, course IA, contre-la-montre, tour), consignes d'équipe, classement en direct, page « Garage ».
-- **Carte « Côte basque »** (page Parcours) : l'aperçu IGN a une zone blanche en haut à gauche (capture téléphone du 15/12), non traité.
+- **Aperçus côtiers** : zones blanches (ortho IGN vide au large) retouchées en 0.7.9 ; l'outil `construire_parcours.py` ne le fait pas encore.
+- **D+ de la Côte basque** : 206 m à l'Accueil (`course.climb`), 235 m sur la carte (`CourseInfo.dplus`) : à aligner.
 - **Herbe** : quelques taches brunes répétées restent visibles de près (texture prairie en tuile de 1,5 m).
 - **Véhicules** :
   - pas de conducteur ni d'intérieur ;
