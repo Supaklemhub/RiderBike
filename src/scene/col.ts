@@ -32,10 +32,19 @@ export interface ColSet {
 
 const yAxis = new THREE.Vector3(0, 1, 0);
 
-/** Personnage simple (≈ 70 triangles) : jambes, buste, bras, tête, casquette. */
+/**
+ * Spectateur (≈ 560 triangles, 0.8.20 : les boîtes à facettes faisaient « bâton ») : volumes
+ * arrondis à normales lisses : jambes et bras effilés, bassin, buste tourné (épaules, taille),
+ * cou, tête, mains, chaussures, cheveux ou casquette. Face vers +z, bras pivotant à l'épaule
+ * (aArm = ±1, pivot en (±ARM_X, ARM_Y)). aPart : 0 peau, 1 haut, 2 pantalon, 3 casquette,
+ * 4 chaussures, 5 cheveux.
+ */
+const ARM_X = 0.235;
+const ARM_Y = 1.41;
 function personGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, part: number, arm: number) => {
+    g.computeVertexNormals();
     const ni = g.index ? g.toNonIndexed() : g;
     const cnt = ni.getAttribute('position').count;
     ni.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(cnt).fill(part), 1));
@@ -43,18 +52,34 @@ function personGeometry(): THREE.BufferGeometry {
     ni.deleteAttribute('uv');
     parts.push(ni);
   };
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-  add(box(0.13, 0.82, 0.15, -0.1, 0.41, 0), 2, 0);
-  add(box(0.13, 0.82, 0.15, 0.1, 0.41, 0), 2, 0);
-  add(box(0.4, 0.62, 0.24, 0, 1.12, 0), 1, 0);
-  add(box(0.1, 0.62, 0.11, -0.255, 1.1, 0), 1, -1);
-  add(box(0.1, 0.62, 0.11, 0.255, 1.1, 0), 1, 1);
-  add(new THREE.SphereGeometry(0.115, 7, 5).translate(0, 1.56, 0), 0, 0);
-  add(new THREE.CylinderGeometry(0.125, 0.125, 0.06, 7).translate(0, 1.64, 0), 3, 0);
-  add(box(0.18, 0.02, 0.12, 0, 1.62, 0.13), 3, 0);
-  const g = mergeGeometries(parts)!;
-  g.computeVertexNormals();
-  return g;
+  // Tronc de cône d'axe vertical (rayons bas et haut), aplati en z.
+  const limb = (rb: number, rt: number, y0: number, y1: number, x: number, z = 0, flat = 1, seg = 8) =>
+    new THREE.CylinderGeometry(rt, rb, y1 - y0, seg, 1, true).scale(1, 1, flat).translate(x, (y0 + y1) / 2, z);
+  const lathe = (prof: [number, number][], seg: number, flat: number) =>
+    new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg).scale(1, 1, flat);
+  // Chaussures.
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.07, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.75, 1.75).translate(sx * 0.1, 0.0, 0.05), 4, 0);
+  // Jambes (cheville → hanche, mollet et cuisse), bassin.
+  for (const sx of [-1, 1]) {
+    add(lathe([[0.055, 0.04], [0.062, 0.2], [0.07, 0.33], [0.066, 0.48], [0.085, 0.62], [0.1, 0.8], [0.105, 0.88]], 8, 0.92).translate(sx * 0.1, 0, 0), 2, 0);
+  }
+  add(lathe([[0.16, 0.8], [0.19, 0.88], [0.172, 0.96], [0.15, 1.0]], 10, 0.7), 2, 0);
+  // Buste : taille, poitrine, épaules arrondies, col.
+  add(lathe([[0.0, 0.93], [0.188, 0.94], [0.18, 0.98], [0.172, 1.1], [0.19, 1.24], [0.205, 1.34], [0.21, 1.4], [0.18, 1.46], [0.07, 1.5], [0.0, 1.5]], 12, 0.7), 1, 0);
+  // Cou, tête (un peu ovale), cheveux / casquette.
+  add(limb(0.052, 0.047, 1.46, 1.57, 0, 0.0), 0, 0);
+  add(new THREE.SphereGeometry(0.1, 12, 9).scale(0.92, 1.12, 1).translate(0, 1.645, 0.01), 0, 0);
+  add(new THREE.SphereGeometry(0.104, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.94, 1.12, 1.03).rotateX(-0.25).translate(0, 1.66, -0.005), 5, 0);
+  add(new THREE.SphereGeometry(0.108, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.95, 0.9, 1).translate(0, 1.69, 0), 3, 0);
+  add(new THREE.CylinderGeometry(0.075, 0.08, 0.012, 10).scale(1, 1, 0.9).translate(0, 1.7, 0.1), 3, 0);
+  // Bras (pendent le long du corps : épaule → main), manche courte, main.
+  for (const sx of [-1, 1]) {
+    const x = sx * ARM_X;
+    add(lathe([[0.036, ARM_Y - 0.66], [0.046, ARM_Y - 0.6], [0.052, ARM_Y - 0.44], [0.055, ARM_Y - 0.3], [0.06, ARM_Y - 0.2]], 7, 1).translate(x, 0, 0), 0, sx);
+    add(lathe([[0.068, ARM_Y - 0.22], [0.072, ARM_Y - 0.1], [0.065, ARM_Y + 0.02], [0.0, ARM_Y + 0.07]], 8, 1).translate(x, 0, 0), 1, sx);
+    add(new THREE.SphereGeometry(0.05, 7, 5).scale(0.7, 1.25, 1).translate(x, ARM_Y - 0.71, 0), 0, sx);
+  }
+  return mergeGeometries(parts)!;
 }
 
 /** Drapeau tenu au-dessus de la tête : hampe et tissu (u : 0 à la hampe → 1 au bout). */
@@ -190,18 +215,31 @@ function crowdMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         varying vec3 vCrowd;`,
       )
       .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
         vec3 ip = instanceMatrix[3].xyz;
         float ph = aLook.x * 6.2831;
         float e = 1.0 - smoothstep(14.0, 55.0, distance(ip, uRider));
-        float jump = step(0.55, aLook.y) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.28;
+        float th = mix(0.1 + 0.05 * sin(uTime * 1.3 + ph), 2.55 + 0.35 * sin(uTime * 6.0 + ph), e * step(0.25, aLook.y));
+        float cs = cos(th);
+        float sn = sin(th);
         if (aArm != 0.0) {
-          float th = mix(0.12 + 0.06 * sin(uTime * 1.3 + ph), 2.55 + 0.35 * sin(uTime * 6.0 + ph), e * step(0.25, aLook.y));
-          vec3 p = transformed - vec3(aArm * 0.255, 1.4, 0.0);
-          float cs = cos(th);
-          float sn = sin(th);
-          transformed = vec3(aArm * 0.255, 1.4, 0.0) + vec3(p.x * cs - p.y * aArm * sn, p.x * aArm * sn + p.y * cs, p.z);
+          vec3 n0 = objectNormal;
+          objectNormal = vec3(n0.x * cs - n0.y * aArm * sn, n0.x * aArm * sn + n0.y * cs, n0.z);
+        }`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float jump = step(0.55, aLook.y) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.28;
+        // Casquette pour un sur deux, cheveux sinon.
+        float capOn = step(0.5, fract(aLook.z * 13.0));
+        if (aPart > 2.5 && aPart < 3.5 && capOn < 0.5) transformed = vec3(0.0, 1.62, 0.0);
+        if (aPart > 4.5 && capOn > 0.5) transformed = vec3(0.0, 1.62, 0.0);
+        if (aArm != 0.0) {
+          vec3 piv = vec3(aArm * ${ARM_X}, ${ARM_Y}, 0.0);
+          vec3 p = transformed - piv;
+          transformed = piv + vec3(p.x * cs - p.y * aArm * sn, p.x * aArm * sn + p.y * cs, p.z);
         }
         transformed.y += jump;
         // Ils se tournent un peu vers le cycliste quand il approche.
@@ -211,13 +249,15 @@ function crowdMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         #ifdef USE_INSTANCING_COLOR
           shirt = instanceColor.rgb;
         #endif
-        vCrowd = aPart < 0.5 ? skin : aPart < 1.5 ? shirt : aPart < 2.5 ? pants : shirt.bgr * 0.9;`,
+        vec3 hair = mix(vec3(0.06, 0.045, 0.035), vec3(0.45, 0.32, 0.18), fract(aLook.z * 5.0) * fract(aLook.x * 3.0));
+        vec3 shoe = mix(vec3(0.08), vec3(0.85), step(0.6, fract(aLook.x * 11.0)));
+        vCrowd = aPart < 0.5 ? skin : aPart < 1.5 ? shirt : aPart < 2.5 ? pants : aPart < 3.5 ? shirt.bgr * 0.9 : aPart < 4.5 ? shoe : hair;`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vCrowd;');
   };
-  mat.customProgramCacheKey = () => 'crowd';
+  mat.customProgramCacheKey = () => 'crowd2';
   return mat;
 }
 
@@ -297,7 +337,8 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const yaw = Math.atan2(-rx, -rz) + (rnd() - 0.5) * 0.7 - sd * 0.35;
     q.setFromAxisAngle(yAxis, yaw);
     const sc = 0.9 + rnd() * 0.2;
-    const mt = new THREE.Matrix4().compose(p.set(x, y - 0.03, z), q, s.set(sc, sc, sc));
+    const wide = 0.88 + rnd() * 0.3;
+    const mt = new THREE.Matrix4().compose(p.set(x, y - 0.03, z), q, s.set(sc * wide, sc, sc * (0.9 + (wide - 0.88) * 0.6)));
     const look: [number, number, number] = [rnd(), rnd(), rnd()];
     const flag = rnd() < 0.16 ? Math.floor(rnd() * 4) : -1;
     people.push({ mt, look, shirt: SHIRTS[Math.floor(rnd() * SHIRTS.length)], flag });

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.20 — 2026-12-15
+
+- **Public (arrivées et cols)** : les spectateurs étaient faits de boîtes à facettes, d'où l'aspect « bâton ». Ils ont maintenant des volumes arrondis : jambes et bras effilés, bassin, buste plus large aux épaules, cou, mains et chaussures.
+- **Variété** : cheveux ou casquette selon la personne, carrures plus ou moins larges.
+
 ## 0.8.19 — 2026-12-15
 
 Danseuse, d'après la capture iPad : vu de profil, le cycliste restait plié, buste à plat, comme assis juste au-dessus de la selle.
