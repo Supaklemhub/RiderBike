@@ -423,7 +423,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'luberon', nom: 'Luberon : Gordes, Roussillon, Goult', lieu: 'Vaucluse', meta: 'Vaucluse · villages perchés · 24,1 km · 465 m D+', km: 24.1, dplus: 465 },
   { id: 'cote-basque', nom: 'Côte basque, de Biarritz à Guéthary', lieu: 'Pyrénées-Atlantiques', meta: 'Pyrénées-Atlantiques · bord de mer · 12,8 km · 235 m D+', km: 12.8, dplus: 235 },
   { id: 'camargue', nom: "Camargue, des Saintes-Maries aux étangs", lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · étangs · 16,2 km · plat', km: 16.2, dplus: 16 },
-  { id: 'piste-arcachon', nom: 'Piste cyclable de La Brède à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 83,7 km · 213 m D+', km: 83.7, dplus: 213 },
+  { id: 'piste-arcachon', nom: 'Piste cyclable de Saint-Selve à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 88,9 km · 250 m D+', km: 88.9, dplus: 250 },
   { id: 'dordogne', nom: 'Vallée de la Dordogne, Beynac et La Roque-Gageac', lieu: 'Dordogne', meta: 'Dordogne · rivière et châteaux · 18,4 km · 180 m D+', km: 18.4, dplus: 180 },
 ];
 

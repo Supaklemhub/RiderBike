@@ -15,7 +15,7 @@ Version de relais (autre agent, pendant la pause du principal) : nouveaux parcou
   - Côte basque ;
   - Camargue ;
   - Dordogne ;
-  - piste cyclable de La Brède à Arcachon (83,7 km, voie verte dans les pins, sans voitures).
+  - piste cyclable de Saint-Selve à Arcachon (88,9 km : 5 km de petites routes jusqu’à La Brède, puis voie verte dans les pins, sans voitures).
 - Chaussée photo-réaliste (textures CC0 Poly Haven) :
   - grain de l'enrobé, gravillonné sur les petites routes ;
   - fissures pontées au goudron, reprises, nids-de-poule, bords effrités ;

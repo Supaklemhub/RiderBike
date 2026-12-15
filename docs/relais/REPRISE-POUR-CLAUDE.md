@@ -15,7 +15,7 @@ Son travail est sur la branche `relais` (version 0.7.0), livrée dans le paquet 
      npx tsc --noEmit && npm test && npm run build
    puis pousse sur main (déploiement GitHub Pages) et suis le déploiement.
 3. Demande à l'utilisateur une sortie de test sur l'iPad 9 (Bluefy) en qualité moyenne sur
-   « Piste cyclable de La Brède à Arcachon » et « Les Graves » : i/s, temps de chargement,
+   « Piste cyclable de Saint-Selve à Arcachon » et « Les Graves » : i/s, temps de chargement,
    captures. Priorité : les points « Non vérifié » ci-dessous.
 4. Garde les règles de CLAUDE.md (français, concis, ressources CC0 créditées, pas de modèle
    d'IA nommé dans les commits). La note technique 0.7.0 est déjà dans CLAUDE.md (lot 2).
@@ -23,7 +23,7 @@ Son travail est sur la branche `relais` (version 0.7.0), livrée dans le paquet 
 
 ## État
 
-- La branche `relais` contient 8 commits au-dessus de `main` (9d8e8dc) : 7 étapes et la documentation.
+- La branche `relais` contient 10 commits au-dessus de `main` (9d8e8dc) : 7 étapes, la documentation et le départ de la piste à Saint-Selve (2 commits).
 - La version est passée à **0.7.0** (`package.json`). L'entrée est en tête de `CHANGELOG.md`, la note technique dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (22 fichiers, 105 tests) et `npm run build` passent.
 - Rien n'a été poussé sur GitHub : l'accès en écriture n'était pas disponible. Tout est dans le paquet.
@@ -47,12 +47,12 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 | cote-basque | Côte basque | 12,8 | 235 | aller simple |
 | camargue | Camargue, des Saintes-Maries aux étangs | 16,2 | 16 | aller simple, plat |
 | dordogne | Vallée de la Dordogne | 18,4 | 180 | boucle |
-| piste-arcachon | Piste cyclable de La Brède à Arcachon | 83,7 | 213 | aller simple, voie verte, sans voitures |
+| piste-arcachon | Piste cyclable de Saint-Selve à Arcachon | 88,9 | 250 | aller simple, voie verte, sans voitures |
 
-- **Piste** : demandée par l'utilisateur, qui la voulait de « Saint-Selve à Arcachon ».
-  - Les itinéraires cyclables BD TOPO partent de La Brède, à 4 km du centre de Saint-Selve.
-  - Le tracé suit : Scandibérique → Hostens → voie verte Mios–Bazas → Biganos → Vélodyssée → La Teste → Arcachon. Cela fait 77,5 km de piste et 6 km de rues.
-  - Le relief brut contenait un point sans donnée (−99 999) : il est interpolé (`trous_altitude`).
+- **Piste** : demandée par l'utilisateur, « de Saint-Selve à Arcachon ».
+  - Départ au centre de Saint-Selve (géocodage IGN), 5,1 km de routes (itinéraire IGN, `completer_depart`) jusqu'à la Scandibérique à La Brède.
+  - Puis : Scandibérique → Hostens → voie verte Mios–Bazas → Biganos → Vélodyssée → La Teste → Arcachon (77,5 km de piste + 6 km de rues à l'arrivée).
+  - Altitudes manquantes (nodata RGE ALTI, ou −1000 sur des tronçons 3D BD TOPO aux ponts) interpolées par `trous_altitude`.
 - **Outils** :
   - `construire_parcours.py` accepte `boucle: false`, `trace`, `piste` ;
   - `trace_cyclable.py` est nouveau.
@@ -130,7 +130,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 - **Arbres** :
   - pas d'imposteurs (cartes) pour les lointains ;
   - les buissons et le sapin d'origine n'ont pas été retouchés.
-- **Piste La Brède – Arcachon** : départ à La Brède. Si l'utilisateur veut partir du centre de Saint-Selve, il faut ajouter dans `outils/parcours/piste-arcachon.json` un point de départ avec `completer_depart`, à écrire sur le modèle de `completer_arrivee` dans `trace_cyclable.py`, puis relancer les deux outils.
+- **Piste Saint-Selve – Arcachon** : la partie de route de Saint-Selve à La Brède a une route étroite comme la piste (pas de voitures sur tout le parcours).
 - **Saint-Émilion, Médoc, Graves** : à reconstruire seulement si on change l'outil. Les vignes sont déjà au format 0.6.21.
 
 ## Pour intégrer
@@ -138,7 +138,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 ```bash
 # Dans le dépôt principal (à jour de origin/main = 9d8e8dc) :
 git fetch /chemin/riderbike-relais.bundle relais:relais
-git log --oneline main..relais          # 8 commits « Relais 0.7.0 … »
+git log --oneline main..relais          # 10 commits « Relais 0.7.0 … »
 git checkout main
 git merge --ff-only relais               # main n'a pas bougé depuis 9d8e8dc ; sinon `git merge relais`
 npx tsc --noEmit && npm test && npm run build

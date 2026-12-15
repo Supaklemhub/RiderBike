@@ -509,6 +509,8 @@ def main():
     rb = [min(a for a, _ in ll) - mg, min(b for _, b in ll) - mg, max(a for a, _ in ll) + mg, max(b for _, b in ll) + mg]
     print('Ponts (BD TOPO)…')
     plages = ponts(wfs('troncon_de_route', rb, ['position_par_rapport_au_sol'], 0.03), proj, route, alt, proche)
+    # La BD TOPO note −1000 les altitudes inconnues des tronçons 3D : interpolées aussi.
+    alt = trous_altitude(alt)
 
     # Grille du relief : emprise de la route + marge.
     m = cfg.get('marge', 2200)
