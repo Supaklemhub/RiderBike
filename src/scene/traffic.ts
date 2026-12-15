@@ -1,12 +1,12 @@
-// RiderBike — circulation (0.6.16) : voitures et camionnettes qui doublent le cycliste en s'écartant
+// RiderBike — circulation (0.6.16 ; six modèles réalistes en 0.7.0, voir vehicles.ts) : voitures et camionnettes qui doublent le cycliste en s'écartant
 // largement, et d'autres en sens inverse. Elles apparaissent loin derrière ou loin devant et
 // disparaissent au-delà de 500 m : seules quelques-unes existent à la fois.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Course, CoursePoint } from './course';
 import { mulberry32 } from './noise';
+import { VEHICLES, pickModel, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
 
 export interface Car {
   /** Position le long du tracé (m, non bouclée : peut dépasser la longueur). */
@@ -20,12 +20,15 @@ export interface Car {
   lane: number;
   kind: number;
   color: number;
+  /** Demi-largeur (m), 0,9 par défaut ; angle des roues (rad). */
+  half?: number;
+  spin?: number;
 }
 
 /** Voie normale : à droite dans son sens (France). */
 export const CAR_LANE = 1.7;
-/** Écart latéral minimal en doublant un cycliste (1,5 m réglementaire + demi-largeur de voiture). */
-const PASS_GAP = 2.4;
+/** Écart latéral minimal en doublant un cycliste : 1,5 m réglementaire + demi-largeur du véhicule. */
+const PASS_CLEAR = 1.5;
 
 /**
  * Pas d'une voiture (pur, testé) : elle roule à sa vitesse ; en arrivant sur le cycliste, elle se
@@ -41,7 +44,7 @@ export function stepCar(car: Car, user: { d: number; lane: number; v: number }, 
         // Attend derrière le cycliste.
         want = Math.min(want, Math.max(user.v, (gap - 12) * 0.6 + user.v));
       } else {
-        lane = Math.min(lane, user.lane - PASS_GAP);
+        lane = Math.min(lane, user.lane - PASS_CLEAR - (car.half ?? 0.9));
         if (gap > 0) want = Math.min(want, 15);
       }
     }
@@ -49,60 +52,24 @@ export function stepCar(car: Car, user: { d: number; lane: number; v: number }, 
   const acc = want > car.v ? 2.2 : 4.5;
   car.v += Math.sign(want - car.v) * Math.min(Math.abs(want - car.v), acc * dt);
   car.s += car.dir * car.v * dt;
+  if (car.spin !== undefined) car.spin += car.v * dt;
   car.lane += (lane - car.lane) * Math.min(1, dt * 1.2);
 }
 
-/** Voiture simple (≈ 120 triangles) : caisse colorée (couleur d'instance), vitres, roues, feux. */
-function carGeometry(van: boolean): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, r: number, gr: number, b: number) => {
-    const ni = g.index ? g.toNonIndexed() : g;
-    ni.deleteAttribute('uv');
-    const n = ni.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) col.set([r, gr, b], k * 3);
-    ni.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    parts.push(ni);
-  };
-  const L = van ? 4.9 : 4.2;
-  const W = van ? 1.9 : 1.75;
-  // Caisse (blanc = couleur d'instance), bas de caisse sombre.
-  add(new THREE.BoxGeometry(W, 0.62, L).translate(0, 0.62, 0), 1, 1, 1);
-  add(new THREE.BoxGeometry(W + 0.02, 0.16, L + 0.02).translate(0, 0.3, 0), 0.08, 0.08, 0.09);
-  if (van) {
-    add(new THREE.BoxGeometry(W - 0.04, 1.0, L * 0.72).translate(0, 1.43, -L * 0.12), 1, 1, 1);
-    add(new THREE.BoxGeometry(W - 0.02, 0.5, 0.05).translate(0, 1.4, L * 0.24 + 0.02), 0.05, 0.07, 0.09);
-    const ws = new THREE.BoxGeometry(W - 0.1, 0.55, 0.9).translate(0, 1.2, L * 0.33);
-    add(ws, 0.06, 0.08, 0.1);
-  } else {
-    // Habitacle vitré, toit de la couleur de la caisse.
-    add(new THREE.BoxGeometry(W - 0.12, 0.46, L * 0.5).translate(0, 1.16, -L * 0.06), 0.06, 0.08, 0.1);
-    add(new THREE.BoxGeometry(W - 0.14, 0.05, L * 0.46).translate(0, 1.41, -L * 0.07), 1, 1, 1);
-  }
-  // Feux avant (clairs) et arrière (rouges).
-  for (const sx of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.32, 0.12, 0.04).translate(sx * (W / 2 - 0.25), 0.76, L / 2 + 0.01), 1.4, 1.35, 1.2);
-    add(new THREE.BoxGeometry(0.3, 0.12, 0.04).translate(sx * (W / 2 - 0.24), 0.78, -L / 2 - 0.01), 0.75, 0.05, 0.05);
-  }
-  // Roues.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 10).rotateZ(Math.PI / 2).translate(sx * (W / 2 - 0.06), 0.33, sz * L * 0.32), 0.05, 0.05, 0.05);
-  }
-  const g = mergeGeometries(parts)!;
-  g.computeVertexNormals();
-  return g;
-}
-
-const COLORS = [0xe9e9e9, 0x1b1d22, 0x8d9299, 0xb3122a, 0x1d3f8a, 0x4f5a63, 0xd8d2c4, 0x0f5c46, 0xc9c9c9, 0x6b1f2a];
+const PER = 6;
+const WHEELS = 64;
 
 export class Traffic {
   readonly cars: Car[] = [];
   private meshes: THREE.InstancedMesh[];
+  private wheels: THREE.InstancedMesh;
+  private night: { value: number };
   private rnd = mulberry32(911);
   private nextSame: number;
   private nextOpp: number;
   private pt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
   private m = new THREE.Matrix4();
+  private w = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
   private p = new THREE.Vector3();
@@ -111,33 +78,49 @@ export class Traffic {
   /** Distance (m) de la voiture la plus proche du cycliste (son). */
   nearest = Infinity;
 
-  /** `rate` : voitures par minute et par sens (≈ 0,6 en campagne, 1,5 en ville). */
+  /** `rate` : voitures par minute et par sens (≈ 0,6 en campagne, 1,5 en ville). `bus` : autocars permis. */
   constructor(
     private c: Course,
     scene: THREE.Scene,
     private rate: number,
     shadows: boolean,
+    private bus = true,
   ) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.meshes = [carGeometry(false), carGeometry(true)].map((g) => {
-      const mesh = new THREE.InstancedMesh(g, mat, 8);
+    const { mat, night } = vehicleMaterial();
+    this.night = night;
+    this.meshes = vehicleGeometries().map((g) => {
+      const mesh = new THREE.InstancedMesh(g, mat, PER);
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = shadows;
       mesh.name = 'voitures';
-      for (let k = 0; k < 8; k++) mesh.setColorAt(k, this.col.set(0xffffff));
+      for (let k = 0; k < PER; k++) mesh.setColorAt(k, this.col.set(0xffffff));
       scene.add(mesh);
       return mesh;
     });
+    const wm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.2 });
+    this.wheels = new THREE.InstancedMesh(wheelGeometry(), wm, WHEELS);
+    this.wheels.count = 0;
+    this.wheels.frustumCulled = false;
+    this.wheels.castShadow = shadows;
+    this.wheels.name = 'roues';
+    scene.add(this.wheels);
     this.nextSame = 20 + this.rnd() * 40;
     this.nextOpp = 8 + this.rnd() * 30;
   }
 
+  /** Feux allumés (0 jour … 1 nuit). */
+  setNight(k: number): void {
+    this.night.value = k;
+  }
+
   private spawn(dir: number, user: number): void {
     if (this.cars.length >= 12) return;
-    const van = this.rnd() < 0.22 ? 1 : 0;
-    const cruise = (van ? 14 : 16) + this.rnd() * 6;
-    this.cars.push({ s: dir > 0 ? user - 420 : user + 480, dir, cruise, v: cruise, lane: dir > 0 ? CAR_LANE : -CAR_LANE, kind: van, color: COLORS[Math.floor(this.rnd() * COLORS.length)] });
+    const kind = pickModel(this.rnd(), this.bus);
+    const md = VEHICLES[kind];
+    const cruise = md.cruise + this.rnd() * 6;
+    const color = md.colors[Math.floor(this.rnd() * md.colors.length)];
+    this.cars.push({ s: dir > 0 ? user - 420 : user + 480, dir, cruise, v: cruise, lane: dir > 0 ? CAR_LANE : -CAR_LANE, kind, color, half: md.half, spin: 0 });
   }
 
   update(dt: number, user: { d: number; lane: number; v: number }): void {
@@ -160,7 +143,8 @@ export class Traffic {
       return r;
     };
     const oncoming = this.cars.some((k) => k.dir < 0 && rel(k.s) > -10 && rel(k.s) < 140);
-    const counts = [0, 0];
+    const counts = this.meshes.map(() => 0);
+    let nw = 0;
     this.nearest = Infinity;
     for (let k = this.cars.length - 1; k >= 0; k--) {
       const car = this.cars[k];
@@ -175,7 +159,8 @@ export class Traffic {
       this.nearest = Math.min(this.nearest, Math.hypot(r2, car.lane - user.lane));
       const mesh = this.meshes[car.kind];
       const idx = counts[car.kind]++;
-      if (idx >= 8) continue;
+      if (idx >= PER) continue;
+      const md = VEHICLES[car.kind];
       const c = this.c;
       c.at(car.s, this.pt);
       const x = this.pt.x - this.pt.dz * car.lane;
@@ -185,11 +170,22 @@ export class Traffic {
       this.m.compose(this.p.set(x, this.pt.y + 0.02, z), this.q, this.one);
       mesh.setMatrixAt(idx, this.m);
       mesh.setColorAt(idx, this.col.set(car.color));
+      // Roues : rotation autour de x selon la distance parcourue.
+      const ang = (car.spin ?? 0) / md.wheelR;
+      for (const az of md.axles) for (const sx of [-1, 1]) {
+        if (nw >= WHEELS) break;
+        this.w.makeRotationX(ang);
+        this.w.scale(this.p.set(0.22, md.wheelR, md.wheelR));
+        this.w.setPosition(sx * md.track, md.wheelR, az);
+        this.wheels.setMatrixAt(nw++, this.w.premultiply(this.m));
+      }
     }
     this.meshes.forEach((mesh, k) => {
-      mesh.count = Math.min(8, counts[k]);
+      mesh.count = Math.min(PER, counts[k]);
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
+    this.wheels.count = nw;
+    this.wheels.instanceMatrix.needsUpdate = true;
   }
 }

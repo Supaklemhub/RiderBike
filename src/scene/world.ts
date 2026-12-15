@@ -3251,6 +3251,7 @@ export class World {
     this.roadMat.color.setHex(P.roadCol);
     this.roadMat.metalness = P.metal;
     this.windowGlow?.setHex(P.win);
+    this.traffic?.setNight(Math.min(1, P.head / 60));
     this.poolMat.color.setHex(P.pool);
     this.haloMat.color.setHex(P.halo);
     this.lampMat.emissive.setHex(P.lamp);
