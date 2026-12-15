@@ -985,7 +985,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(limb(new THREE.Vector3(0, 0, 0), mid, 0.3, 0.21, rnd, barkP));
     parts.push(limb(mid, top, 0.21, 0.08, rnd, barkP));
     // Chicots (branches mortes élaguées naturellement) le long du fût.
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       const y = H * (0.35 + rnd() * 0.3);
       const a = rnd() * Math.PI * 2;
       const at = new THREE.Vector3(lean.x * (y / H), y, lean.z * (y / H));
@@ -1007,16 +1007,20 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     }
     // Touffes : au bout des branches et réparties dans le dôme (plus serrées au centre).
     const clumps: THREE.Vector3[] = [...tips, top.clone().setY(crownY + 0.5)];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 5; i++) {
       const a = rnd() * Math.PI * 2;
       const rr = crownR * Math.sqrt(rnd()) * 0.9;
       const hY = (1 - (rr / crownR) ** 2) * 1.3;
       clumps.push(new THREE.Vector3(top.x + Math.cos(a) * rr, crownY - 0.5 + hY + rnd() * 0.6, top.z + Math.sin(a) * rr));
     }
+    // Un seul cœur sombre, aplati et bosselé, sous l'ensemble des touffes (bouche les trous).
+    {
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.35, rnd).scale(crownR * 0.8, 0.75, crownR * 0.8).translate(top.x, crownY + 0.15, top.z);
+      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.42), 0.3, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
+    }
     for (const cl of clumps) {
-      const r = 0.95 + rnd() * 0.45;
-      parts.push(soft(paint(new THREE.IcosahedronGeometry(r * 0.75, 0).scale(1, 0.5, 1).translate(cl.x, cl.y, cl.z).toNonIndexed(), green.clone().multiplyScalar(0.42), 0.25, rnd), cl, 0.7));
-      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.2, 10, green, rnd));
+      const r = 1.05 + rnd() * 0.45;
+      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.25, 9, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
   } else if (kind === 'chene') {
@@ -3259,7 +3263,7 @@ export class World {
     // Voitures : plus nombreuses en ville, rares en montagne.
     const carRate = city ? 1.6 : (c.maxY - c.minY) / c.vis > 500 ? 0.35 : 0.6;
     // Voie verte (0.7.0) : aucune voiture.
-    if (!c.real?.piste) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0);
+    if (!c.real?.piste) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0, true, q.name !== 'basse');
 
     this.setAmbiance(this.ambiance);
     this.setSeason(this.season);

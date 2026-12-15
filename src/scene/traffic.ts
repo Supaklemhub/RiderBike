@@ -62,8 +62,9 @@ const WHEELS = 64;
 export class Traffic {
   readonly cars: Car[] = [];
   private meshes: THREE.InstancedMesh[];
-  private wheels: THREE.InstancedMesh;
-  private night: { value: number };
+  /** Roues : jantes alliage (0) et enjoliveurs (1). */
+  private wheels: THREE.InstancedMesh[];
+  private night = { value: 0 };
   private rnd = mulberry32(911);
   private nextSame: number;
   private nextOpp: number;
@@ -85,11 +86,10 @@ export class Traffic {
     private rate: number,
     shadows: boolean,
     private bus = true,
+    gloss = true,
   ) {
-    const { mat, night } = vehicleMaterial();
-    this.night = night;
-    this.meshes = vehicleGeometries().map((g) => {
-      const mesh = new THREE.InstancedMesh(g, mat, PER);
+    this.meshes = vehicleGeometries().map((g, k) => {
+      const mesh = new THREE.InstancedMesh(g, vehicleMaterial(this.night, VEHICLES[k], gloss), PER);
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = shadows;
@@ -98,13 +98,16 @@ export class Traffic {
       scene.add(mesh);
       return mesh;
     });
-    const wm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.2 });
-    this.wheels = new THREE.InstancedMesh(wheelGeometry(), wm, WHEELS);
-    this.wheels.count = 0;
-    this.wheels.frustumCulled = false;
-    this.wheels.castShadow = shadows;
-    this.wheels.name = 'roues';
-    scene.add(this.wheels);
+    const wm = vehicleMaterial(this.night, null, false);
+    this.wheels = [false, true].map((hub) => {
+      const w = new THREE.InstancedMesh(wheelGeometry(hub), wm, WHEELS);
+      w.count = 0;
+      w.frustumCulled = false;
+      w.castShadow = shadows;
+      w.name = 'roues';
+      scene.add(w);
+      return w;
+    });
     this.nextSame = 20 + this.rnd() * 40;
     this.nextOpp = 8 + this.rnd() * 30;
   }
@@ -144,7 +147,7 @@ export class Traffic {
     };
     const oncoming = this.cars.some((k) => k.dir < 0 && rel(k.s) > -10 && rel(k.s) < 140);
     const counts = this.meshes.map(() => 0);
-    let nw = 0;
+    const nw = [0, 0];
     this.nearest = Infinity;
     for (let k = this.cars.length - 1; k >= 0; k--) {
       const car = this.cars[k];
@@ -172,12 +175,13 @@ export class Traffic {
       mesh.setColorAt(idx, this.col.set(car.color));
       // Roues : rotation autour de x selon la distance parcourue.
       const ang = (car.spin ?? 0) / md.wheelR;
+      const wk = md.hubcap ? 1 : 0;
       for (const az of md.axles) for (const sx of [-1, 1]) {
-        if (nw >= WHEELS) break;
+        if (nw[wk] >= WHEELS) break;
         this.w.makeRotationX(ang);
-        this.w.scale(this.p.set(0.22, md.wheelR, md.wheelR));
+        this.w.scale(this.p.set(md.wheelR * 0.62, md.wheelR, md.wheelR));
         this.w.setPosition(sx * md.track, md.wheelR, az);
-        this.wheels.setMatrixAt(nw++, this.w.premultiply(this.m));
+        this.wheels[wk].setMatrixAt(nw[wk]++, this.w.premultiply(this.m));
       }
     }
     this.meshes.forEach((mesh, k) => {
@@ -185,7 +189,9 @@ export class Traffic {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
-    this.wheels.count = nw;
-    this.wheels.instanceMatrix.needsUpdate = true;
+    this.wheels.forEach((w, k) => {
+      w.count = nw[k];
+      w.instanceMatrix.needsUpdate = true;
+    });
   }
 }
