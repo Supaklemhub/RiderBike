@@ -107,6 +107,37 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.6.20 (demandé : « Bordeaux pas réaliste ») : `RealCourseData.style` ('bordeaux'), `eau` ('limon'), `ponts_type` ('arches' | 'levant', dans l'ordre de `ponts` ; recopiés par `construire_parcours.py`). `city.ts` : `facadeTexture(city, bdx)` = atlas de 3 tuiles (pierre de taille | brique | rez-de-chaussée à arcade), shader `tile` (aStyle.z = 1 et v < 1 → tuile 2), `BDX_WALLS`, `BDX_ZINC`, étage/travée 3,6 m, `kind` 1 traité en immeuble à Bordeaux ; `mansard()` (brisis 2,6 m rentré de 1,1 m par décalage en onglet, terrasson triangulé, lucarnes si à moins de 90 m de la route) + `pushOBox` (cheminées) ; `buildWater` : limon 0x6b5536 ; `buildBridges` en couleurs de sommets : `arches` (travées ≈ 27 m, tympans brique + bande de pierre, intrados, piles et avant-becs, médaillons, candélabres), `levant` (4 pylônes de 70 m + coiffes, parapet acier sur 117 m) ; `pavingTexture(warm)`. À proposer ensuite : tram (rails, caténaires), miroir d'eau / place de la Bourse, arbres des quais.
   - 0.6.21 (demandé : « Castres gironde beautiran la brede saint morillon ») : parcours `graves` (24 km, `style: 'gironde'`, masque 2048). Masque : vignes en rouge 8–108 (`sens_des_rangs` dans `construire_parcours.py`, rectangle d'aire minimale ; 'Vigne' retiré de `FORET`), `Surface` 'vigne', `Course.vineCode`. `src/scene/vines.ts` (`buildVines` : réseau par parcelle `vineLattice`, tronçons de 3 m `VINE_LEN`, rangs `VINE_ROW` 2,1 m, InstancedMesh par 600 m, `leafTint` de saison, test `tests/vines.test.ts`). Horizon plat si le relief varie de moins de 160 m. `city.ts` : `buildBuildings(..., style)` (`gir` : `GIR_WALLS`, `GIR_ROOFS`, pente 0,3–0,4). Cache WFS `outils/parcours/.cache/wfs-*.json`. Les anciens parcours gardent les vignes comme forêt tant qu'ils ne sont pas reconstruits. À faire : pins maritimes (les sapins font alpins).
   - 0.6.22 (demandé : ligne de départ/arrivée matérialisée sur tous les parcours + validation au passage) : `col.ts` : `FinishMark` { d, front, back? }, `buildCols(ctx, climbs, marks)` (barrières bleues de −50 à +30 m, public, `gantry(..., front, pt, back, color)` : bannière recto/verso) ; appelé aussi en ville (sans les cols). `World.loop` / `World.finishD` (boucle : 0 ; sinon longueur − 8, départ à 8 m). `world-view.ts` : `watchFinish` (tours `motion.laps` ou franchissement de `finishD`, `session.distanceM` ≥ 300, pas en survol) → `.w-finish` (`arrival` : 10 s, terminer d'office si sortie libre ou `ride.workoutDone`, sinon continuer), `arrivalAnswer` pour les boutons 0x41/0x42 de RiderBike Control (`main.ts`). `?debug` : `rbMotion`, `rbRide`, `rbSession`.
+  - 0.7.0 (relais, autre agent pendant la pause ; détails et non vérifié dans `docs/relais/REPRISE-POUR-CLAUDE.md`) :
+    - Parcours : 11 nouveaux dans `COURSES`. `construire_parcours.py` gagne :
+      - `boucle: false` (aller simple, `itineraire(..., boucle)`, `reechantillonne(..., boucle)`) ;
+      - `trace` (fichier [[lon, lat]] au lieu de l'itinéraire IGN) ;
+      - `piste` (recopié dans parcours.json) ;
+      - `trous_altitude` (nodata RGE ALTI interpolé).
+    - `outils/parcours/trace_cyclable.py` : tronçons BD TOPO dont `cpx_nature_itineraire_autre` contient « cyclable », graphe et Dijkstra entre `depart` et `arrivee`. Attention : dans le CQL, BBOX est en lat, lon.
+    - `RealCourseData.piste` : demi-largeur étroite hors bourg, pas de `Traffic`.
+    - `src/scene/pbr.ts` : `loadPbr`/`loadPbrs` lisent `public/pbr/<nom>_{c,n,r}.webp` (Poly Haven CC0, versionnées, `SOURCES.txt`) ; `null` si échec.
+    - `src/scene/road.ts` : `roadPbr(mat, {asphalte, gravillon, terre})`, clé `road-pbr3`.
+      - Repère métrique `rdM`, grain à deux échelles, gravillonné selon `vNarrow`.
+      - Pontages, reprises, nids-de-poule (inclinaison de normale), bords effrités (`rdBite` ≤ 0,55 m), boue.
+      - Mouillé si `roughness` < 0,9 (flaques). Qualité basse : `roadPatches`.
+    - `src/scene/facade.ts` : `facadeLook(seed, …)` (pur, testé) et `facadeMaterial(walls, lit, glow)` (attributs `aFac`, `aFac2`), branchés dans `buildBuildings(..., walls)` hors Bordeaux.
+    - `src/scene/furniture.ts` : `poleGeometry`, `WIRES`, `signGeometry`/`signTexture`, `sharpBends` (pur, testé). Maillages `poteaux`, `fils`, `panneaux`.
+    - Avatar :
+      - casque à aérations creusées et sangles (TubeGeometry) ;
+      - `GlassesModel` 'ecran' | 'cerclees' | 'masque' (`profile.glassesModel`, `lensColor`) ;
+      - `ankling(a)` (coup de cheville) ;
+      - `sculptLegs` (mollets, quadriceps).
+    - `src/scene/vehicles.ts` : `VEHICLES` (6 modèles), caisse en loft de sections arrondies (Chaikin, extrémités galbées) avec passages de roue repliés ; `aMat` (peinture vernie / vitre / plastique / chrome / optique) lu dans le shader ; joints de portes `uSeams`, arches `uArch`, feux `aLight` + `uNight`. Matériau : `MeshPhysicalMaterial` clearcoat, sauf qualité basse.
+    - `Traffic` : un InstancedMesh par modèle + roues `roues` (alliage, enjoliveurs) ; `Car.half` (écart en doublant), `Car.spin` ; `setNight` appelé dans `applyNumbers` (`P.head`).
+    - Arbres :
+      - nouvelles essences 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' (`limb`, `needleTuft`) ;
+      - mélange `forestKind`/`lonelyKind` selon `region` (style gironde → landes, ids med/basque, sinon tempéré ; sapins si `alpine(y)` en montagne) ;
+      - `aSp` des cartes de feuilles (automne : chêne roux, peuplier or) ;
+      - teinte par instance (`setColorAt`) ;
+      - `perChunk` à la densité de 19 tronçons ;
+      - `vegMeshes` / `farMeshes` masqués selon la distance dans `animate` ;
+      - arbres lointains placés le long du tracé, par groupes de 600 échantillons.
+    - Ciel calculé (`skyMesh`) qui suit la caméra (noir hors de la boîte de 13 km sans HDRI).
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).

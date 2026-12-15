@@ -1,5 +1,57 @@
 # Journal des versions — RiderBike
 
+## 0.7.0 — 2026-12-15
+
+Version de relais (autre agent, pendant la pause du principal) : nouveaux parcours et monde 3D beaucoup plus réaliste.
+
+- 11 nouveaux parcours, surtout plats ou vallonnés (21 au total) :
+  - Arcachon ;
+  - Saint-Émilion ;
+  - Lacanau ;
+  - Médoc ;
+  - Loire ;
+  - Alsace ;
+  - Luberon ;
+  - Côte basque ;
+  - Camargue ;
+  - Dordogne ;
+  - piste cyclable de La Brède à Arcachon (83,7 km, voie verte dans les pins, sans voitures).
+- Chaussée photo-réaliste (textures CC0 Poly Haven) :
+  - grain de l'enrobé, gravillonné sur les petites routes ;
+  - fissures pontées au goudron, reprises, nids-de-poule, bords effrités ;
+  - marquage usé, boue aux entrées de champs ;
+  - flaques sous la pluie.
+- Façades variées :
+  - enduit, pierre, moellons, brique ;
+  - fenêtres de tailles différentes, volets battants ou roulants, portes et garages ;
+  - salissures, gouttières.
+- Bord de route :
+  - poteaux bois et fils qui pendent ;
+  - panneaux d'entrée d'agglomération et de virage ;
+  - lampadaires dans les hameaux.
+- Cycliste :
+  - casque ajouré avec sangles ;
+  - trois modèles de lunettes (écran, cerclées, masque) et cinq teintes de verres, au choix dans « Mon cycliste » ;
+  - coup de cheville plus naturel ;
+  - mollets et cuisses dessinés.
+- Circulation : six véhicules (citadine, berline, break, SUV, fourgon, autocar) :
+  - formes arrondies et peinture vernie qui reflète le ciel ;
+  - passages de roue, joints de portes ;
+  - jantes alu ou enjoliveurs, roues qui tournent ;
+  - phares et feux allumés la nuit.
+- Arbres selon la région :
+  - pins maritimes et chênes en Gironde ;
+  - pins et chênes au sud-est ;
+  - feuillus mêlés ailleurs (chênes, châtaigniers, peupliers) ;
+  - sapins seulement en montagne.
+- Arbres : couleurs et densité :
+  - teinte propre à chaque arbre ;
+  - en automne, chênes roux et peupliers dorés ;
+  - lisières plus denses, même densité sur les longs parcours.
+- Corrections :
+  - le ciel de secours (sans HDRI) ne devient plus noir sur les grands parcours ;
+  - arbres lointains masqués selon la distance (moins de calcul).
+
 ## 0.6.22 — 2026-12-14
 
 - Ligne de départ et d'arrivée sur tous les parcours : arche bleue « DÉPART » / « ARRIVÉE » avec le nom du parcours, ligne à damier, barrières sur 80 m et public. Sur une boucle, l'arrivée est au départ ; sinon arches séparées (départ à 8 m, arrivée 8 m avant la fin).
