@@ -14,7 +14,7 @@ import { showCongrats } from './congrats';
 import type { PartnerSetup } from '../scene/bots';
 import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/export';
 import { formatDuration, session } from '../app/session';
-import { say, unlockAudio } from '../app/speech';
+import { unlockAudio } from '../app/speech';
 import { log } from '../ble/log';
 import { refreshAccueil } from './accueil';
 import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
@@ -27,6 +27,7 @@ import { parseZwo } from '../workout/zwo';
 import { fmt, h } from './dom';
 import { workoutChart } from './workout-chart';
 import { backupCard } from './backup-card';
+import { voiceCard } from './voice-card';
 import { FTP_TEST_LABEL, ftpFromTest, testOf } from '../app/ftp-test';
 import { monthStart, totals, weekStart, type RideBrief } from '../app/history';
 import { idbDelete } from '../platform/storage';
@@ -700,7 +701,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.coach, onchange: (e: Event) => updateProfile({ coach: (e.target as HTMLInputElement).checked }) }), ' Coach vocal (séances et sorties libres) : cadence, encouragements, félicitations'),
-      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),
+      voiceCard(),
       h(
         'label',
         { class: 'field' },

@@ -761,3 +761,17 @@ body { background: transparent; }
   .r-speaker .rs-tag { padding: 5px 6px; letter-spacing: .04em; }
 }
 @keyframes rs-in2 { 0% { opacity: 0; transform: translateY(-10px); } 6% { opacity: 1; transform: none; } 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+
+/* 0.8.2 : choix des voix */
+.voice-card { display: grid; gap: 14px; margin: 6px 0; }
+.voice-pick { display: grid; gap: 6px; }
+.voice-row { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
+.voice-row select { flex: 1; min-width: 0; }
+.voice-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.voice-chips .chip { padding: 6px 12px; font-size: 13px; }
+.voice-row, .voice-chips { margin: 0; }
+.voice-row .btn { flex: none; width: auto; min-width: 0; padding: 8px 14px; font-size: 14px; }
+.voice-pick > small { margin-top: 2px; }
+.voice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.voice-row select { width: 100%; }
+.voice-row .btn.ghost { min-height: 40px; padding: 6px 12px; }

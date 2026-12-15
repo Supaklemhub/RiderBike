@@ -10,6 +10,7 @@ import { course, COURSES, savedCourseId } from '../scene/course';
 import { courseCards, courseMeta } from './course-cards';
 import { fmt, h } from './dom';
 import { savedQuality } from '../scene/quality';
+import { voicePicker } from './voice-card';
 
 const KEY = 'riderbike.course-simulee';
 const PALMARES = 'riderbike.course-palmares';
@@ -127,6 +128,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
         h('span', {}, 'Niveau'),
         h('div', { class: 'row pace-row' }, ...(Object.keys(LEVELS) as RaceLevel[]).map((l) => h('button', { class: `chip pace ${l === s.level ? 'on' : ''}`, onclick: () => set({ level: l }) }, h('b', {}, LEVELS[l].label), h('small', {}, `${Math.round(LEVELS[l].share * profile.ftp)} W · ${LEVELS[l].hint.replace('peloton à ', '')}`)))),
       ),
+      voicePicker('speaker'),
       h('p', { class: 'hint' }, `${info.nom} · ${fmt(km, 1)} km${loop && laps > 1 ? ` (${laps} tours)` : ''} · ${n + 1} coureurs au départ${n < s.count ? ' (10 adversaires au plus en qualité basse)' : ''}.`),
     ),
     h('div', { class: 'sec-head' }, h('h2', {}, 'Les engagés'), h('button', { class: 'btn ghost', onclick: () => set({ seed: (Math.random() * 1e9) | 0 }) }, 'Autre peloton')),

@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.8.2 — 2026-12-15
+
+Choix des voix (demandé).
+
+- Réglages › Profil : voix du coach et des annonces (liste des voix françaises de l'appareil, débit lent / normal / rapide) et voix du commentateur de course (ton reportage / posé / grave / emballé), chacune avec un bouton « Écouter ».
+- Page Course : le choix de la voix et du ton du commentateur est aussi dans « Réglages de la course ».
+- Les voix sont celles de l'appareil : sur iPad, d'autres voix françaises se téléchargent dans Réglages › Accessibilité › Contenu énoncé › Voix.
+
 ## 0.8.1 — 2026-12-15
 
 Course : commentaire déplacé (capture téléphone : il cachait le cycliste).

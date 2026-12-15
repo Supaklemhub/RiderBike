@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.8.1
+# Reprise après le relais — RiderBike 0.8.2
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.8.1, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.8.2, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.8.1 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.8.2 sont dans CLAUDE.md (lot 2).
 6. Demandes du 15/12 faites : coach vocal (0.7.7) et course simulée (0.8.0, onglet « Course »,
    commentateur). À faire tester sur l'iPad : voix du commentateur, i/s avec 12 à 20 coureurs.
 ```
@@ -37,8 +37,9 @@ fais `git pull` avant toute chose.
   - 0.7.9 : aperçus côtiers sans zone blanche ;
   - 0.8.0 : course simulée (onglet « Course », peloton à profils, classement en direct, commentateur, podium) ;
   - 0.8.1 : bandeau du commentateur en haut (il cachait le cycliste), classement compact sur téléphone en paysage.
+  - 0.8.2 : choix des voix (coach et commentateur, débit et ton), dans Réglages et sur la page Course.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.8.1** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.8.2** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (27 fichiers, 133 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -193,6 +194,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - voix du commentateur dans Bluefy (`shout` : autre voix française si l'appareil en a une, sinon la même voix plus aiguë) ;
   - équilibre des niveaux face à une vraie puissance (essais faits en simulation : à 90 % de la FTP sur le plat, milieu de peloton en « moyen ») ;
   - le temps de course suit l'horloge réelle (jusqu'à 2 s rattrapées par image).
+- **Choix des voix (0.8.2)** : liste des voix de Bluefy (WKWebView : `getVoices` peut être vide avant le premier toucher, la liste se remplit sur `voiceschanged`) ; hauteur (`pitch`) peut-être ignorée par certaines voix iOS.
 
 - **Rien n'a été testé sur l'iPad 9 / Bluefy.**
   - Les i/s en qualité moyenne sont inconnus.
