@@ -30,7 +30,7 @@ export function xpBar(compact = false): HTMLElement {
   return h(
     'div',
     { class: `xp ${compact ? 'compact' : ''}` },
-    h('div', { class: 'xp-lv' }, h('small', {}, 'Niveau'), String(l.level)),
+    h('div', { class: 'xp-lv' }, h('small', {}, 'Niv.'), String(l.level)),
     h(
       'div',
       { class: 'xp-main' },

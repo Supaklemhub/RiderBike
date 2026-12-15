@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.18 — 2026-12-15
+
+- Pastille de niveau (capture iPad) : le mot « NIVEAU » dépassait du rond. Il devient « NIV. », en lettres moins espacées.
+
 ## 0.8.17 — 2026-12-15
 
 La danseuse était trop robotique. En cause : le vélo balançait et le dos suivait d'un bloc. Ce qui change :
