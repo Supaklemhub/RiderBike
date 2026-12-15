@@ -699,6 +699,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       ),
       h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.coach, onchange: (e: Event) => updateProfile({ coach: (e.target as HTMLInputElement).checked }) }), ' Coach vocal (séances et sorties libres) : cadence, encouragements, félicitations'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { unlockAudio(); say('Trente secondes. Dernier intervalle.'); } }, 'Tester la voix')),
       h(
         'label',

@@ -10,7 +10,8 @@ import { profile } from './profile';
 import { session } from './session';
 import { motion } from './motion';
 import { course } from '../scene/course';
-import { beep, say } from './speech';
+import { beep, say, speaking } from './speech';
+import { Coach, type CoachLine } from './coach';
 import { coffee } from './coffee';
 
 /** Altitude du cycliste sur le parcours (la boucle inventée est posée à 200 m). */
@@ -139,6 +140,12 @@ class Ride {
     this.photos.push(p);
     void this.persist();
   }
+  /** Coach vocal de la sortie (0.7.7) et distance au sommet de la côte en cours (fournie par le monde 3D). */
+  coach = new Coach();
+  toTop: number | null = null;
+  /** Dernière phrase du coach (affichée un moment à l'écran). */
+  onCoach: (l: CoachLine) => void = () => undefined;
+  private coachAcc = 0;
   /** Envoie la consigne au home trainer (fourni par l'interface). */
   apply: () => void = () => undefined;
   private last = 0;
@@ -191,6 +198,8 @@ class Ride {
     this.workoutDone = false;
     this.samples = [];
     this.photos = [];
+    this.coach = new Coach();
+    this.toTop = null;
     this.lastIndex = -1;
     this.lastRemaining = Infinity;
     this.lastSent = 0;
@@ -231,6 +240,11 @@ class Ride {
     // Pause café : la séance attend (le bloc en cours reprend là où il en était).
     if (this.workout && !this.workoutDone && moving && !coffee.active) this.t += dt;
     this.step(false);
+    this.coachAcc += dt;
+    if (this.coachAcc >= 1) {
+      this.coachAcc = 0;
+      this.coachTick(moving);
+    }
     if (moving) {
       this.sampleAcc += dt;
       while (this.sampleAcc >= 1) {
@@ -265,7 +279,10 @@ class Ride {
       this.workoutDone = true;
       session.mode = 'libre';
       this.apply();
-      say('Séance terminée. Bravo !');
+      const last = this.coachSpeaks() ? this.coach.endBlock(session.elapsedS) : null;
+      const end = this.coachSpeaks() ? this.coach.summary() : 'Séance terminée. Bravo !';
+      say(last ? `${last.text} ${end}` : end);
+      if (last) this.onCoach(last);
       log('Séance terminée');
       return;
     }
@@ -311,8 +328,40 @@ class Ride {
       text = `${KIND_LABEL[s.kind]}. De ${Math.round(s.start * profile.ftp)} à ${Math.round(s.end * profile.ftp)} watts, ${spokenDuration(s.durationS)}`;
     else if (s.kind === 'libre') text = `Libre, ${spokenDuration(s.durationS)}`;
     else text = `${KIND_LABEL[s.kind]}. ${watts} watts, ${spokenDuration(s.durationS)}`;
-    if (pos.index > 0 || this.t > 1) say(text);
+    // Bilan de l'effort qui vient de finir, dit avant l'annonce du bloc suivant.
+    const verdict = this.coachSpeaks() && pos.index > 0 ? this.coach.endBlock(session.elapsedS) : null;
+    if (verdict) this.onCoach(verdict);
+    if (pos.index > 0 || this.t > 1) say(verdict ? `${verdict.text} ${text}` : text);
     log(`Séance : bloc ${pos.index + 1}/${w.steps.length} — ${text}`);
+  }
+
+  /** Coach actif : réglage, voix, pas de pause café. */
+  private coachSpeaks(): boolean {
+    return profile.coach && profile.voice;
+  }
+
+  /** Une seconde de coach : état de la sortie → au plus une phrase (jamais par-dessus une annonce). */
+  private coachTick(moving: boolean): void {
+    if (!this.coachSpeaks() || coffee.active) return;
+    const w = this.workout;
+    const pos = w && !this.workoutDone ? positionAt(w, this.t) : null;
+    const s = pos && w ? w.steps[pos.index] : null;
+    const target = s && s.kind !== 'libre' ? Math.round(pos!.power * profile.ftp * (session.intensity / 100)) : 0;
+    const line = this.coach.step({
+      t: session.elapsedS,
+      moving,
+      power: live.power3s,
+      cadence: live.cadenceRpm,
+      grade: motion.grade,
+      ftp: profile.ftp,
+      distanceM: session.distanceM,
+      toTop: this.toTop,
+      block: s && pos ? { index: pos.index, effort: s.kind !== 'recup' && s.kind !== 'libre' && pos.power >= 0.85, durationS: s.durationS, inStep: pos.inStep, remaining: pos.remaining, target } : null,
+    });
+    if (!line) return;
+    if (speaking()) say(line.text, true);
+    else say(line.text);
+    this.onCoach(line);
   }
 
   snapshot(): CurrentRide {

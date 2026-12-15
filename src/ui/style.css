@@ -259,6 +259,12 @@ button { font: inherit; color: inherit; }
 .w-meteo { position: absolute; left: 50%; top: calc(122px + var(--sat)); transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; background: rgba(10,10,14,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 18px; font-weight: 700; white-space: nowrap; pointer-events: none; opacity: 0; }
 /* Changement de météo : apparaît doucement, reste quelques secondes, puis s'efface. */
 .w-meteo.show { animation: meteo-fx 6s ease-in-out forwards; }
+/* Coach vocal (0.7.7) : bulle sous le haut de l'écran, couleur selon le type de phrase. */
+.w-coach { position: absolute; left: 50%; top: calc(26vh + var(--sat)); transform: translateX(-50%); max-width: min(560px, 70vw); padding: 9px 16px; border-radius: 14px; background: rgba(10,10,14,.6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 16px; font-weight: 600; text-align: center; pointer-events: none; opacity: 0; border-left: 4px solid var(--accent, #ffa477); }
+.w-coach.bravo { border-left-color: #9fdcb0; }
+.w-coach.soutien { border-left-color: #f2a3b3; }
+.w-coach.cadence { border-left-color: #f3d37a; }
+.w-coach.show { animation: meteo-fx 7s ease-in-out forwards; }
 @keyframes meteo-fx { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 .warn-text { color: var(--warn); }
 .grid.metrics { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin: 10px 0; }

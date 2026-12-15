@@ -7,6 +7,8 @@ export interface Profile {
   hrMax: number;
   /** Annonces vocales pendant les séances. */
   voice: boolean;
+  /** Coach vocal (0.7.7) : cadence, encouragements, félicitations, bilan. Suit `voice`. */
+  coach: boolean;
   /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
   difficulty: number;
   /** Cycliste du monde 3D : casque (ou aucun), couleurs du casque et du maillot. */
@@ -35,7 +37,7 @@ export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 
 import type { BikeType } from './physics';
 
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, glassesModel: 'ecran', lensColor: '#4a6f96', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, coach: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, glassesModel: 'ecran', lensColor: '#4a6f96', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
 
 export function loadProfile(): Profile {
   try {

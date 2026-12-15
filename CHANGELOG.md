@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.7.7 — 2026-12-15
+
+Coach vocal.
+
+- Coach vocal en séance et en sortie libre, activé par défaut, à couper dans le menu ☰ ou dans Réglages › Profil :
+  - cadence trop basse (seuil plus bas en côte) ou trop haute pendant 20 s : conseil, puis compliment quand elle redevient bonne ;
+  - efforts de séance : encouragement à mi-bloc, relance si la puissance décroche ;
+  - fin de chaque effort : félicitations s'il est tenu, « presque » avec le pourcentage, ou soutien sans reproche s'il est raté ;
+  - fin de séance : bilan (« 5 efforts tenus sur 6 ») ;
+  - côtes : sommet dans 1 km, dans 300 m, puis sommet atteint ; paliers de 5 km ; rappel de boire toutes les 20 minutes.
+- Une phrase au plus toutes les 25 s, jamais par-dessus une annonce ; chaque phrase s'affiche aussi quelques secondes à l'écran.
+
 ## 0.7.6 — 2026-12-15
 
 Pied du cycliste.

@@ -31,7 +31,8 @@ export function unlockAudio(): void {
   }
 }
 
-export function say(text: string): void {
+/** Dit une phrase ; `queue` : à la suite de ce qui se dit déjà (sinon le coupe). */
+export function say(text: string, queue = false): void {
   if (!profile.voice) return;
   log(`Annonce : ${text}`);
   if (!('speechSynthesis' in window)) return;
@@ -39,8 +40,13 @@ export function say(text: string): void {
   u.lang = 'fr-FR';
   if (voice) u.voice = voice;
   u.rate = 1.05;
-  speechSynthesis.cancel();
+  if (!queue) speechSynthesis.cancel();
   speechSynthesis.speak(u);
+}
+
+/** Vrai si la synthèse parle (le coach attend alors la seconde suivante). */
+export function speaking(): boolean {
+  return 'speechSynthesis' in window && speechSynthesis.speaking;
 }
 
 export function beep(freq = 880, ms = 120): void {

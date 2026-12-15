@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.6
+# Reprise après le relais — RiderBike 0.7.7
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.6, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.7, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,10 +17,9 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.6 sont dans CLAUDE.md (lot 2).
-6. Demandes du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
-   direct, podium) et coach vocal désactivable (cadence, encouragements, motivation, félicitations
-   en cas de réussite, soutien en cas d'échec), en séance et en sortie libre. Voir « Pas fini ».
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.7 sont dans CLAUDE.md (lot 2).
+6. Demande du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
+   direct, podium). Le coach vocal est fait (0.7.7). Voir « Pas fini ».
 ```
 
 ## État
@@ -32,10 +31,11 @@ fais `git pull` avant toute chose.
   - 0.7.3 : scintillement des toits plats corrigé, murets en pierre sèche, herbe haute et fleurs ;
   - 0.7.4 : brume, route mouillée (flaques, ronds de pluie, bords trempés), reflet de ciel couvert corrigé ;
   - 0.7.5 : motifs du maillot nets (calcul au pixel), couleur libre partout dans « Mon cycliste » ;
-  - 0.7.6 : pied pointe vers le bas (l'os du pied était orienté comme la semelle : talon trop bas).
+  - 0.7.6 : pied pointe vers le bas (l'os du pied était orienté comme la semelle : talon trop bas) ;
+  - 0.7.7 : coach vocal (cadence, encouragements, félicitations, soutien, bilan, côtes).
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.6** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
-- `npx tsc --noEmit`, `npm test` (25 fichiers, 116 tests) et `npm run build` passent.
+- La version est **0.7.7** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- `npx tsc --noEmit`, `npm test` (26 fichiers, 123 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
 ## Fait
@@ -100,6 +100,11 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Densité : densité constante quelle que soit la longueur, lisières denses.
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
+
+### 0.7.7 : coach vocal
+
+- `src/app/coach.ts` pur et testé (7 tests), branché dans `ride.ts` ; bulle `.w-coach` ; réglage `profile.coach`.
+- Vérifié en rendu (bulle, menu, palier de 5 km déclenché en démo). Non vérifié : voix dans Bluefy, pertinence des seuils de cadence en vraie sortie.
 
 ### 0.7.6 : pied
 
@@ -188,7 +193,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 ## Pas fini
 
 - **Demandes du 15/12** (prochaines, dans cet ordre) :
-  - coach vocal désactivable (Réglages et menu ☰), en séance et en sortie libre : conseils de cadence, encouragements dans les blocs durs, leviers de motivation (distance au sommet, % de la cible), félicitations quand un bloc est réussi, soutien sans reproche en cas d'échec ; synthèse vocale existante (`speech.ts`) ;
+  - coach vocal : fait en 0.7.7 (à écouter sur l'iPad : voix et rythme des phrases) ;
   - simulation de course : coureurs fictifs (grimpeur, rouleur, sprinteur) calés sur la FTP, jauge d'énergie, attaques en côte, classement et écarts en direct, podium.
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.

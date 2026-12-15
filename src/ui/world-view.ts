@@ -4,7 +4,7 @@
 
 import { live } from '../app/live';
 import { gearLabel, motion } from '../app/motion';
-import { profile } from '../app/profile';
+import { profile, updateProfile } from '../app/profile';
 import { ride } from '../app/ride';
 import { formatDuration, session } from '../app/session';
 import { log } from '../ble/log';
@@ -248,6 +248,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     gearLadder: h('div', { class: 'g-ladder' }),
     shift: h('div', { class: 'w-shift' }),
     meteo: h('div', { class: 'w-meteo' }),
+    coach: h('div', { class: 'w-coach' }),
     draft: h('div', { class: 'w-draft' }, h('span', {}, 'Aspiration'), h('i', {})),
     work: h('div', { class: 'w-work' }),
     stats: h('div', { class: 'w-fps' }),
@@ -308,6 +309,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     localStorage.setItem(SKEY, soundOn ? '1' : '0');
     world?.sound?.setEnabled(soundOn);
   }, true);
+  // Coach vocal (0.7.7) : cadence, encouragements, félicitations ; coupé ici ou dans Réglages.
+  const coachItem = item('', () => updateProfile({ coach: !profile.coach }), true);
   // Météo choisie à la main (le tirage automatique s'arrête alors pour cette sortie).
   const SKIES: Ambiance[] = ['jour', 'aube', 'soir', 'pluie'];
   const meteoItem = item('', () => {
@@ -339,6 +342,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     meteoItem,
     seasonItem,
     soundItem,
+    coachItem,
     item('Reconnecter les capteurs', () => ctx.reconnectAll(), false, 'refresh'),
     item('Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`)), false, 'expand'),
     item('Images par seconde', () => { showStats = !showStats; }, false, 'gauge'),
@@ -455,6 +459,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.gearBox,
     el.shift,
     el.meteo,
+    el.coach,
     el.banner,
     el.ask,
     el.coffee,
@@ -569,6 +574,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       const ca = world?.climbAt(motion.distance);
       el.toTop.textContent = ca ? `sommet à ${fmt(ca.toTop / 1000, ca.toTop < 1000 ? 2 : 1)} km` : '';
       el.toTop.style.display = ca ? '' : 'none';
+      ride.toTop = ca ? ca.toTop : null;
       world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
     const gr = world?.fly ? course().at(world.fly.d).grade : motion.grade;
@@ -627,6 +633,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     endItem.classList.toggle('danger', confirm);
     endItem.style.display = ride.active ? '' : 'none';
     setItem(soundItem, soundOn ? 'volume' : 'mute', soundOn ? 'Son : activé' : 'Son : coupé');
+    setItem(coachItem, 'coach', !profile.voice ? 'Coach vocal : voix coupée (Réglages)' : profile.coach ? 'Coach vocal : activé' : 'Coach vocal : coupé');
     el.go.style.display = ride.active ? 'none' : '';
     // Séance en cours.
     const w = ride.workout;
@@ -722,6 +729,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.meteo.className = 'w-meteo';
     void el.meteo.offsetWidth;
     el.meteo.className = 'w-meteo show';
+  };
+  // Phrase du coach : aussi écrite un moment à l'écran (utile son coupé).
+  ride.onCoach = (l) => {
+    el.coach.textContent = l.text;
+    el.coach.className = `w-coach ${l.kind}`;
+    void el.coach.offsetWidth;
+    el.coach.className = `w-coach ${l.kind} show`;
   };
   wd.onPhoto = (img, k) => {
     ride.addPhoto({ img, t: session.elapsedS, alt: Math.round(k.topAlt), course: course().name });
