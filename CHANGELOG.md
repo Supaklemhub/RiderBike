@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.7.8 — 2026-12-15
+
+Danseuse plus fluide.
+
+- Mouvement continu, sans à-coups : le bassin monte et descend en douceur, en appui sur les jambes (il s'enfonce quand une manivelle est à l'horizontale, genou jamais verrouillé).
+- Balancement du vélo deux fois plus ample (≈ 9°), le buste reste presque droit au-dessus de la pédale qui pousse.
+- Périodes plus longues : 12 à 28 s debout, au moins 15 s assis ; se lever et se rasseoir prend ≈ 1,4 s ; un replat d'un instant ne le fait plus se rasseoir.
+
 ## 0.7.7 — 2026-12-15
 
 Coach vocal.

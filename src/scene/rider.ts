@@ -165,7 +165,7 @@ export class Rider {
   /** Cadence affichée par les jambes (lissée). */
   private cad = 0;
   grade = 0;
-  private standT = { on: false, until: 0, next: 6, t: 0 };
+  private standT = { on: false, until: 0, next: 6, t: 0, flat: 0 };
   /** Roulis du vélo en danseuse (rad), appliqué par le monde. */
   /** Balancement assis au rythme du pédalage (−1 à 1) : roulis du vélo, vu surtout en cockpit. */
   get pedalSway(): number {
@@ -173,7 +173,8 @@ export class Rider {
   }
 
   get rock(): number {
-    return Math.cos(this.angle) * 0.08 * this.stand;
+    // 0.7.8 : balancement ample (≈ 9°) : le vélo s'écarte de la jambe qui pousse.
+    return Math.cos(this.angle) * 0.155 * smooth01(this.stand);
   }
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;
@@ -639,17 +640,20 @@ export class Rider {
     {
       const s = this.standT;
       s.t += dt;
-      // Seuil avec hystérésis : debout au-delà de 5 %, il ne se rassoit qu'en dessous de 3,5 %.
+      // Seuil avec hystérésis : debout au-delà de 5 %, il ne se rassoit qu'en dessous de 3,5 %
+      // tenu 3 s (un replat d'un instant ne le rassoit plus). 0.7.8 : périodes plus longues
+      // (12 à 28 s debout, 15 s assis au moins), lever et rassoir en ≈ 1,4 s.
       const climbing = this.grade > (s.on ? 3.5 : 5) && cadenceRpm > 35 && this.stop === 0;
-      if (s.on && (s.t > s.until || !climbing)) {
+      s.flat = climbing ? 0 : s.flat + dt;
+      if (s.on && (s.t > s.until || s.flat > 3 || this.stop > 0)) {
         s.on = false;
-        s.next = s.t + Math.max(8, 50 - this.grade * 3) * (0.6 + Math.random() * 0.8);
+        s.next = s.t + Math.max(15, 55 - this.grade * 3) * (0.7 + Math.random() * 0.6);
       } else if (!s.on && climbing && s.t > s.next) {
         s.on = true;
-        s.until = s.t + 6 + Math.random() * 12;
+        s.until = s.t + 12 + Math.random() * 16;
       }
       const want = s.on ? 1 : 0;
-      this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 1.6);
+      this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 0.72);
     }
     if (this.avatar) {
       this.avatar.act.stand = this.stand;
@@ -737,4 +741,10 @@ function shoeGeometry(len: number, width: number, sole: number, height: number, 
   cleat.setAttribute('color', new THREE.BufferAttribute(cc, 3));
   cleat.deleteAttribute('uv');
   return mergeGeometries([g.toNonIndexed(), cleat])!;
+}
+
+/** Transition douce (0 → 1) sans à-coup au départ ni à l'arrivée. */
+function smooth01(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
 }

@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.7
+# Reprise après le relais — RiderBike 0.7.8
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.7, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.8, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.7 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.8 sont dans CLAUDE.md (lot 2).
 6. Demande du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
    direct, podium). Le coach vocal est fait (0.7.7). Voir « Pas fini ».
 ```
@@ -32,9 +32,10 @@ fais `git pull` avant toute chose.
   - 0.7.4 : brume, route mouillée (flaques, ronds de pluie, bords trempés), reflet de ciel couvert corrigé ;
   - 0.7.5 : motifs du maillot nets (calcul au pixel), couleur libre partout dans « Mon cycliste » ;
   - 0.7.6 : pied pointe vers le bas (l'os du pied était orienté comme la semelle : talon trop bas) ;
-  - 0.7.7 : coach vocal (cadence, encouragements, félicitations, soutien, bilan, côtes).
+  - 0.7.7 : coach vocal (cadence, encouragements, félicitations, soutien, bilan, côtes) ;
+  - 0.7.8 : danseuse fluide, ample, en appui sur les jambes.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.7** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.7.8** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (26 fichiers, 123 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -100,6 +101,10 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Densité : densité constante quelle que soit la longueur, lisières denses.
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
+
+### 0.7.8 : danseuse
+
+- Capture téléphone : saccadée. Cause : hauteur du bassin = limite de la jambe tendue (minimum des deux jambes, change d'un coup). Remplacée par une sinusoïde ; vélo ±9°, périodes plus longues. Vérifié en images fixes (de dos, de profil) ; fluidité à confirmer sur l'appareil.
 
 ### 0.7.7 : coach vocal
 

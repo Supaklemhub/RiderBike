@@ -934,14 +934,15 @@ export class Avatar {
         lo = Math.min(lo, c);
         hi = Math.max(hi, c);
       }
-      this.standBase = Math.min(0.12, Math.max(0.02, lo - 0.003));
+      this.standBase = Math.min(0.12, Math.max(0.02, lo - 0.015)); // genou jamais verrouillé (0.7.8)
       this.standTop = Math.max(lo + 0.001, hi);
       this.fitStandLean();
     }
-    // Bassin porté par la jambe tendue : il monte et descend doucement (3,5 cm au plus) en suivant
-    // la hauteur permise, sans jamais revenir sur la selle.
-    const k = (this.capAt(angle) - this.standBase) / (this.standTop - this.standBase);
-    return this.standBase + 0.035 * Math.min(1, Math.max(0, k));
+    // 0.7.8 : bassin porté par les jambes, mouvement sinusoïdal continu (l'ancienne limite de la
+    // jambe tendue changeait de jambe d'un coup : saccades). Au plus haut aux points morts (jambe
+    // presque tendue), il s'enfonce de 4,5 cm quand une manivelle est à l'horizontale : le poids
+    // tombe sur la pédale qui pousse. Jamais au-dessus de la hauteur permise sur tout le tour.
+    return this.standBase - 0.045 * (0.5 + 0.5 * Math.cos(2 * angle));
   }
 
 
@@ -973,8 +974,10 @@ export class Avatar {
     // En danseuse, le buste compense le roulis du vélo (il reste presque vertical).
     const stand = smoothstep(Math.min(1, this.act.stand));
     if (stand > 0) this.standLift = this.liftFor(angle);
+    // Le vélo balance de ≈ 9° (rider.rock) ; le buste en compense ≈ 7° : il reste presque droit et
+    // le bassin passe au-dessus de la pédale qui pousse (solveTorso).
     this.solveTorso(
-      Math.sin(angle) * 0.008 - Math.cos(angle) * 0.06 * stand - dp.reach * 0.1,
+      Math.sin(angle) * 0.008 - Math.cos(angle) * 0.125 * stand - dp.reach * 0.1,
       dp.reach * 0.16 + (this.standLean - this.lean) * stand,
     );
     const head = this.n('head');
