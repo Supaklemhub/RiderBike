@@ -616,6 +616,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const toGo = Math.max(0, rc.total - raced);
     const lap = c.closed ? Math.floor(Math.max(0, raced) / c.length) + 1 : 1;
     rhud.update(rank, toGo, lap, rc.setup.laps);
+    if (!rc.clm) world?.setRaceJerseys(rc.leaderOf('sprint'), rc.leaderOf('kom'));
     if (rc.t < 0) return;
     if (!done) wbal = wbalStep(wbal, live.stale ? 0 : live.powerW, profile.ftp, 1);
     rhud.setReserve(wbal / (80 * profile.ftp));

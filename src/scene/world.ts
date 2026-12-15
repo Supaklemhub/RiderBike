@@ -4044,6 +4044,34 @@ export class World {
   race: Race | null = null;
   raceStart = 0;
   raceUser: (() => { raced: number; speedKmh: number; kg: number }) | null = null;
+  /** Porteurs actuels des maillots (0.8.6). */
+  private jerseyHolders = new Map<string, number | 'user'>();
+  /**
+   * Maillots distinctifs de course : vert (sprints) et à pois (sommets) portés par les avatars,
+   * l'utilisateur compris. Un coureur qui a les deux porte le vert.
+   */
+  setRaceJerseys(green: number | 'user' | null, kom: number | 'user' | null): void {
+    const want = new Map<number | 'user', { color: string; pattern: string; color2: string }>();
+    if (kom !== null) want.set(kom, { color: '#f6f6f2', pattern: 'pois', color2: '#d4202a' });
+    if (green !== null) want.set(green, { color: '#22a84a', pattern: 'uni', color2: '#f2f2f2' });
+    const key = (id: number | 'user') => String(id);
+    const riderOf = (id: number | 'user') => (id === 'user' ? this.rider : this.bots?.riders[id] ?? null);
+    // Rendre leur tenue à ceux qui ne portent plus de maillot ou en changent.
+    for (const [k, id] of this.jerseyHolders) {
+      const w = want.get(id);
+      if (!w || JSON.stringify(w) !== k.split('|')[1]) {
+        riderOf(id)?.setJersey(null);
+        this.jerseyHolders.delete(k);
+      }
+    }
+    for (const [id, w] of want) {
+      const k = `${key(id)}|${JSON.stringify(w)}`;
+      if (this.jerseyHolders.has(k)) continue;
+      riderOf(id)?.setJersey(w);
+      this.jerseyHolders.set(k, id);
+    }
+  }
+
   /** Position sur le parcours d'une distance de course (tours enchaînés sur une boucle). */
   racePos(raced: number): number {
     const L = this.course.length;

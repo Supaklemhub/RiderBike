@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.6 — 2026-12-15
+
+- Course en ligne : les porteurs des maillots les portent vraiment. Le leader des sprints roule en vert, le meilleur grimpeur en blanc à pois rouges ; vous aussi si vous les prenez (votre tenue revient quand vous les perdez).
+- Mon cycliste : nouveau motif « Pois » pour votre maillot.
+
 ## 0.8.5 — 2026-12-15
 
 Course : contre-la-montre.

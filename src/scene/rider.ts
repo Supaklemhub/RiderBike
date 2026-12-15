@@ -455,6 +455,19 @@ export class Rider {
       .catch((e) => console.warn('avatar indisponible', e));
   }
 
+  /**
+   * Change le maillot en cours de route (maillots distinctifs de course, 0.8.6) ;
+   * `null` revient à la tenue d'origine. Appliqué à l'arrivée du corps s'il n'est pas encore chargé.
+   */
+  setJersey(j: { color: string; pattern: string; color2: string } | null): void {
+    this.jerseyOverride = j;
+    if (!this.avatar) return;
+    const look = this.look ?? profileLook();
+    if (j) this.avatar.setJersey(j.color, j.pattern, j.color2);
+    else this.avatar.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
+  }
+  private jerseyOverride: { color: string; pattern: string; color2: string } | null = null;
+
   /** Vrai si le corps MakeHuman est en place. */
   get realistic(): boolean {
     return this.avatar !== null;
@@ -466,6 +479,7 @@ export class Rider {
     const hs = av.headSize;
     const look = this.look ?? profileLook();
     av.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
+    if (this.jerseyOverride) av.setJersey(this.jerseyOverride.color, this.jerseyOverride.pattern, this.jerseyOverride.color2);
     if (look.bib) av.setBib(look.bib);
     if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });

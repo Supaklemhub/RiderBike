@@ -32,7 +32,7 @@ export interface Profile {
   bike: BikeType;
 }
 
-export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 'degrade';
+export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 'degrade' | 'pois';
 
 import type { BikeType } from './physics';
 

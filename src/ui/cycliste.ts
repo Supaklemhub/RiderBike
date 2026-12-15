@@ -130,7 +130,7 @@ const FRAMES: [string, string, string][] = [
   ['#9aa3ab', '#1d4fa3', 'Alu brossé'],
   ['#16171b', '#9fdcb0', 'Noir menthe'],
 ];
-const PATTERNS: [JerseyPattern, string][] = [['uni', 'Uni'], ['bande', 'Bande'], ['rayures', 'Rayures'], ['epaules', 'Épaules'], ['cotes', 'Côtés'], ['degrade', 'Dégradé']];
+const PATTERNS: [JerseyPattern, string][] = [['uni', 'Uni'], ['bande', 'Bande'], ['rayures', 'Rayures'], ['epaules', 'Épaules'], ['cotes', 'Côtés'], ['degrade', 'Dégradé'], ['pois', 'Pois']];
 
 /** Petit dessin d'un maillot vu de face avec son motif. */
 function patternIcon(p: JerseyPattern, c1: string, c2: string): HTMLCanvasElement {
@@ -152,6 +152,15 @@ function patternIcon(p: JerseyPattern, c1: string, c2: string): HTMLCanvasElemen
       else if (p === 'degrade') k = Math.min(1, Math.max(0, (t - 0.15) / 0.75));
       g.fillStyle = mix(c1, c2, k);
       g.fillRect(x0, y, x1 - x0, 1);
+      if (p === 'pois') {
+        // Ronds en quinconce, dessinés par-dessus la ligne.
+        for (let x = x0; x < x1; x++) {
+          const row = Math.floor((y - 14) / 9);
+          const cx = ((x + (row % 2) * 6) % 12) - 6;
+          const cy = ((y - 14) % 9) - 4.5;
+          if (cx * cx + cy * cy < 9) { g.fillStyle = c2; g.fillRect(x, y, 1, 1); }
+        }
+      }
     }
   }
   g.restore();

@@ -364,7 +364,7 @@ export class Avatar {
     col.needsUpdate = true;
     this.jersey.uJ1.value.set(hex);
     this.jersey.uJ2.value.set(hex2);
-    this.jersey.uPat.value = Math.max(0, ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade'].indexOf(pattern));
+    this.jersey.uPat.value = Math.max(0, ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade', 'pois'].indexOf(pattern));
     if (!this.jerseyReady) {
       this.jerseyReady = true;
       jerseyShader(this.mesh.material as THREE.MeshStandardMaterial, this.jersey);
@@ -1142,11 +1142,18 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
           else if (uPat == 3) k = max(jAa(0.74, t), jAa(1.05, ax));
           else if (uPat == 4) k = jAa(0.62, ax);
           else if (uPat == 5) k = clamp((t - 0.15) / 0.75, 0.0, 1.0);
+          else if (uPat == 6) {
+            // Pois (0.8.6) : ronds de la 2e couleur en quinconce.
+            vec2 q = vec2(vJer.z * 3.4 + floor(t * 9.0) * 0.5, t * 9.0);
+            float d = length(fract(q) - 0.5);
+            float w = fwidth(d) * 0.8 + 1e-5;
+            k = 1.0 - smoothstep(0.27 - w, 0.27 + w, d);
+          }
           diffuseColor.rgb = mix(uJ1, uJ2, clamp(k, 0.0, 1.0));
         }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|jersey1';
+  mat.customProgramCacheKey = () => key() + '|jersey2';
   mat.needsUpdate = true;
 }
