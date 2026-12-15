@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.14 — 2026-12-15
+
+D'après la capture de l'iPad (ville, 37 i/s) : façades mouchetées qui clignotent au niveau des fenêtres et des portes.
+- **Cause :** chaque travée tire au sort porte, fenêtre ou volet fermé à partir d'un numéro propre au bâtiment. Sur l'iPad, ce numéro arrivait avec de minuscules écarts d'un pixel à l'autre, et le tirage changeait donc au pixel près : volet marron et vitre mélangés, différents à chaque image.
+- **Correction :** le numéro est arrondi avant le tirage. Chaque fenêtre et chaque porte a maintenant un aspect fixe.
+
 ## 0.8.13 — 2026-12-15
 
 D'après les captures de l'iPad (qualité haute, Camargue et villes).
