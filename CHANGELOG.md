@@ -1,5 +1,24 @@
 # Journal des versions — RiderBike
 
+## 0.7.1 — 2026-12-15
+
+Corrections des parcours en aller simple et nouveau rendu du sol.
+
+- Parcours en aller simple (piste Saint-Selve – Arcachon, Arcachon, Alsace, Camargue, Côte basque, Lacanau) :
+  - plus de retour fantôme en ligne droite de l'arrivée au départ ;
+  - altitudes remises à leur place le long du tracé (elles étaient décalées) ;
+  - l'arrivée est bien reconnue.
+- Piste Saint-Selve – Arcachon : le terrain ne recouvre plus la route (cycliste « enterré » vers le km 20, ciel noir vers le km 30).
+- Relief sans la hauteur des arbres dans les Landes (piste, Arcachon, Lacanau, Graves) : plus de tranchée autour de la route.
+- Terrain plus fin sur les longs parcours.
+- Sol photo-réaliste (textures CC0 Poly Haven) :
+  - herbe de prairie, avec des plaques plus sèches ;
+  - aiguilles de pin sous les pinèdes (Landes, Provence), sous-bois ailleurs ;
+  - relief de l'herbe éclairé par le soleil.
+- Bordure de terre plus fine (grain de sable à l'échelle réelle), bords effrités de la chaussée plus sombres.
+- Étalonnage des couleurs (lumière d'été, ombres légèrement froides), sans coût pour l'iPad.
+- Feuillage : le soleil traverse les feuilles à contre-jour.
+
 ## 0.7.0 — 2026-12-15
 
 Version de relais (autre agent, pendant la pause du principal) : nouveaux parcours et monde 3D beaucoup plus réaliste.

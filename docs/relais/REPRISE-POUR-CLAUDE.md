@@ -1,32 +1,30 @@
-# Reprise après le relais — RiderBike 0.7.0
+# Reprise après le relais — RiderBike 0.7.1
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est sur la branche `relais` (version 0.7.0), livrée dans le paquet git
-`riderbike-relais.bundle` (plage main..relais, base 9d8e8dc = origin/main).
+Son travail est déjà publié sur main (versions 0.7.0 et 0.7.1, déployées sur GitHub Pages) :
+fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
    ce qui n'est PAS vérifié sur l'iPad, ce qui n'est pas fini.
-2. Intègre :
-     git fetch <chemin>/riderbike-relais.bundle relais:relais
-     git checkout main && git merge --ff-only relais    (sinon : git merge relais)
-     npx tsc --noEmit && npm test && npm run build
-   puis pousse sur main (déploiement GitHub Pages) et suis le déploiement.
+2. Vérifie : npx tsc --noEmit && npm test && npm run build.
 3. Demande à l'utilisateur une sortie de test sur l'iPad 9 (Bluefy) en qualité moyenne sur
    « Piste cyclable de Saint-Selve à Arcachon » et « Les Graves » : i/s, temps de chargement,
    captures. Priorité : les points « Non vérifié » ci-dessous.
 4. Garde les règles de CLAUDE.md (français, concis, ressources CC0 créditées, pas de modèle
-   d'IA nommé dans les commits). La note technique 0.7.0 est déjà dans CLAUDE.md (lot 2).
+   d'IA nommé dans les commits). Les notes techniques 0.7.0 et 0.7.1 sont dans CLAUDE.md (lot 2).
 ```
 
 ## État
 
-- La branche `relais` contient 10 commits au-dessus de `main` (9d8e8dc) : 7 étapes, la documentation et le départ de la piste à Saint-Selve (2 commits).
-- La version est passée à **0.7.0** (`package.json`). L'entrée est en tête de `CHANGELOG.md`, la note technique dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
-- `npx tsc --noEmit`, `npm test` (22 fichiers, 105 tests) et `npm run build` passent.
-- Rien n'a été poussé sur GitHub : l'accès en écriture n'était pas disponible. Tout est dans le paquet.
+- Tout est sur `main`, publié et déployé :
+  - 0.7.0 : 10 commits (7 étapes, la documentation, le départ de la piste à Saint-Selve) ;
+  - 0.7.1 : corrections des allers simples et du terrain, sol PBR, étalonnage.
+- L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
+- La version est **0.7.1** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- `npx tsc --noEmit`, `npm test` (24 fichiers, 113 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
 ## Fait
@@ -92,6 +90,29 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
 
+### 0.7.1 : corrections et direction artistique
+
+- **Bug grave corrigé (introduit en 0.7.0)** : les parcours en aller simple étaient fermés par une ligne droite de l'arrivée au départ.
+  - Piste : 143 km au lieu de 88,9.
+  - Les altitudes étaient étalées sur toute cette longueur, donc décalées : terrain au-dessus de la route, cycliste enterré au km 20, « ciel noir » au km 30 (dessous du terrain).
+  - L'arrivée n'était jamais reconnue.
+  - Corrigé dans `Course` (`closed`), testé (`tests/course-ouvert.test.ts`).
+  - Parcours touchés : piste, Arcachon, Alsace, Camargue, Côte basque, Lacanau.
+- **Terrain** :
+  - mailles plus fines sur les longs parcours (210 m → 110 m en qualité moyenne sur la piste) ;
+  - tuiles invisibles depuis la route non construites ;
+  - maille traversée par la route plafonnée sous la chaussée.
+- **Relief sans canopée** (`outils/parcours/canopee.py`) : le relief Terrarium compte la cime des pins (≈ 8 à 10 m dans les Landes).
+  - Retirée sur piste-arcachon, arcachon, lacanau, graves.
+  - Désormais faite aussi par `construire_parcours.py` en pays plat.
+- **Sol** :
+  - herbe de prairie PBR (couleur et relief), plaques sèches ;
+  - aiguilles de pin sous les pinèdes (Landes, Provence), sous-bois ailleurs ;
+  - bordure de terre au grain de sable ;
+  - terre des bords effrités plus sombre.
+- **Étalonnage** (`grade.ts`) : dans la conversion de tonalité, donc sans passe supplémentaire.
+- **Feuillage** : translucidité à contre-jour.
+
 ## Décisions
 
 - **Moteur** : on garde Three.js (r187). Rien ne justifiait de changer : tout a été obtenu par des shaders (`onBeforeCompile`) et de la géométrie générée.
@@ -99,7 +120,8 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 - **Véhicules** : `MeshPhysicalMaterial` avec clearcoat pour les reflets demandés (« reflets sur la carrosserie quand elle brille »). Il est réservé aux qualités moyenne et haute ; la qualité basse garde `MeshStandardMaterial`.
 - **Piste** : pas de circulation sur un parcours `piste`, route étroite hors bourgs.
 - **Arbres** : les tronçons de végétation détaillée (≈ 600 m) sont masqués au-delà de 0,6 × la distance de vue. Les silhouettes lointaines prennent le relais jusqu'à 1,0 × la distance de vue.
-- **Pas de post-traitement** (bloom, étalonnage) : le coût sur l'A13 n'est pas mesurable ici.
+- **Pas de passe de post-traitement** (bloom) : coût non mesurable ici. L'étalonnage passe par `CustomToneMapping` (gratuit).
+- **Relief** : correction de canopée par rapport à la route, seulement en pays plat. Saint-Émilion exclu (ses côtes seraient aplaties).
 - **Commits** : attribution « Claude », sans identifiant de modèle (règle du projet).
 
 ## Non vérifié
@@ -113,8 +135,10 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
     - couper le clearcoat.
 - **Chargement des textures** : sept fichiers WebP en plus au démarrage (route, murs), environ 6 Mo. Temps de chargement dans Bluefy inconnu.
 - **Mémoire** :
-  - la piste fait 83,7 km, avec un masque de 4096 px et environ 2 200 maillages instanciés d'arbres ;
+  - la piste fait 88,9 km, avec un masque de 4096 px et environ 2 200 maillages instanciés d'arbres ;
   - l'iPad a 3 Go de RAM.
+- **Terrain plus fin (0.7.1)** : sur la piste, la grille passe d'environ 270 × 120 à 520 × 240 sommets (tuiles lointaines non construites). Temps de chargement dans Bluefy à mesurer.
+- **Sol PBR (0.7.1)** : 6 fichiers WebP de plus (≈ 2 Mo), normal map sur le terrain : coût GPU à mesurer.
 - **Clearcoat des véhicules** sur le GPU de l'A13 : coût et rendu à vérifier.
 - **Gros plan des véhicules** : de petits crénelages restent sur le bord des passages de roue. Ils ne se voient qu'à moins de 2 m.
 - **Lacanau et la piste** : vérifiés en rendu avec forêt dense après la correction de densité. Le Médoc reste majoritairement en vignes, ce qui est normal.
@@ -122,7 +146,9 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 ## Pas fini
 
-- **Post-traitement** (bloom léger, étalonnage) : pas commencé.
+- **Post-traitement** : pas de bloom (l'étalonnage est fait).
+- **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
+- **Feuillus** : houppiers encore en boules (cartes de feuilles groupées), à retravailler.
 - **Véhicules** :
   - pas de conducteur ni d'intérieur ;
   - pas de camion ni de tracteur ;
@@ -135,14 +161,9 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 ## Pour intégrer
 
+Rien à faire : tout est sur `main` (`git pull`). Suivre le déploiement :
+
 ```bash
-# Dans le dépôt principal (à jour de origin/main = 9d8e8dc) :
-git fetch /chemin/riderbike-relais.bundle relais:relais
-git log --oneline main..relais          # 10 commits « Relais 0.7.0 … »
-git checkout main
-git merge --ff-only relais               # main n'a pas bougé depuis 9d8e8dc ; sinon `git merge relais`
-npx tsc --noEmit && npm test && npm run build
-git push origin main                     # déploiement GitHub Pages
 gh api repos/Supaklemhub/RiderBike/actions/runs?per_page=3
 ```
 

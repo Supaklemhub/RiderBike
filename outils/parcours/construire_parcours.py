@@ -25,6 +25,8 @@ import urllib.request
 
 from PIL import Image
 
+import canopee
+
 R = 6378137.0
 GEOPF = 'https://data.geopf.fr'
 UA = {'User-Agent': 'RiderBike-outils/1.0'}
@@ -528,10 +530,6 @@ def main():
             H.append(ter.h(*proj.lonlat(gx0 + i * sp, gz0 + j * sp)))
         if j % 50 == 0:
             print(f'  ligne {j}/{nz}')
-    base = math.floor(min(H)) - 5
-    import struct
-    with open(os.path.join(out_dir, 'relief.bin'), 'wb') as f:
-        f.write(struct.pack(f'<{len(H)}H', *[max(0, min(65535, round((h - base) * 10))) for h in H]))
 
     # Emprise en degrés (coins de la grille) : sert à demander la photo aérienne et à la placer.
     lon1, lat2 = proj.lonlat(gx0, gz0)
@@ -548,7 +546,16 @@ def main():
     eau = [f for f in wfs('surface_hydrographique', bbox, ['persistance']) if f['properties'].get('persistance') != 'Intermittent']
     rayon = cfg.get('rayon_bati', 260)
     bati = wfs('batiment', rb if rayon < 600 else bbox, ['hauteur', 'nombre_d_etages', 'nature', 'construction_legere'], 0.02)
-    masque_bdtopo(bbox, cfg.get('masque', 1024), veg, eau, bati, vignes).save(os.path.join(out_dir, 'masque.png'), optimize=True)
+    masque = masque_bdtopo(bbox, cfg.get('masque', 1024), veg, eau, bati, vignes)
+    masque.save(os.path.join(out_dir, 'masque.png'), optimize=True)
+    # Pays plat : le relief Terrarium compte la cime des arbres, on la retire (canopee.py, 0.7.1).
+    if cfg.get('canopee', True) and max(alt) - min(alt) <= canopee.PLAT_M:
+        H, med = canopee.sans_canopee(H, nx, nz, gx0, gz0, sp, canopee.part_foret(masque, nx, nz), list(zip(xs, zs, alt)))
+        print(f'  canopée retirée du relief : {med:.1f} m (médiane)')
+    base = math.floor(min(H)) - 5
+    import struct
+    with open(os.path.join(out_dir, 'relief.bin'), 'wb') as f:
+        f.write(struct.pack(f'<{len(H)}H', *[max(0, min(65535, round((h - base) * 10))) for h in H]))
     batiments(bati, proj, proche, rayon, os.path.join(out_dir, 'batiments.bin'))
 
     data = {

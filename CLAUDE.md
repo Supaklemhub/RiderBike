@@ -138,6 +138,29 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
       - `vegMeshes` / `farMeshes` masqués selon la distance dans `animate` ;
       - arbres lointains placés le long du tracé, par groupes de 600 échantillons.
     - Ciel calculé (`skyMesh`) qui suit la caméra (noir hors de la boîte de 13 km sans HDRI).
+  - 0.7.1 (relais, demandé : « textures et direction artistique ») :
+    - `Course.closed` : faux pour un parcours réel dont l'arrivée est loin du départ (« boucle »: false dans l'outil).
+      - Courbe ouverte, n points du départ à l'arrivée comprise (`ds = length / (n − 1)`).
+      - `idx(i)` borne les voisins ; `boxFilter` (lissages bornés aux extrémités) ; `at`/`lerp` sans bouclage.
+      - Avant, la courbe fermée ajoutait un retour en ligne droite (piste : 143 km au lieu de 88,9) et décalait toutes les altitudes.
+      - `World` lit `c.closed`. Test : `tests/course-ouvert.test.ts`.
+    - Terrain (`world.ts`) :
+      - mailles de 80/110/160 m au plus selon la qualité (`cellMax`, plafond 900 segments) ;
+      - tuiles d'environ 3 km, non construites au-delà de `viewDistance × 1,15 + 300` m du tracé (`seen`) ;
+      - les 4 sommets de la maille traversée par la route sont plafonnés sous la chaussée.
+    - `outils/parcours/canopee.py` (pays plat, dénivelé < 160 m) : retire la cime des arbres du relief Terrarium (modèle de surface).
+      - Canopée = médiane (relief − route) des mailles boisées, lissée sur 1,2 km, retirée selon la part de forêt du masque.
+      - Abaisse la base dans parcours.json si besoin.
+      - Appelé par `construire_parcours.py` (`canopee: false` pour l'éviter). Appliqué à piste-arcachon, arcachon, lacanau, graves ; ne pas le relancer sur ces parcours (correction cumulée).
+    - Sol PBR (`detailGround(mat, cm, pbr)`) :
+      - `public/pbr/prairie_*` (grass_ground) ; litière `aiguilles_*` (forrest_ground_03) si `pineLand`, sinon `terre` ;
+      - part de litière dans l'alpha de la carte de couleurs (`litW` dans `colorAt`) ;
+      - normal map (`normal_fragment_maps` remplacé), niveau 0,24 + 0,06 × macro (calé sur l'ancienne photo), plaques sèches (`gDry`) ;
+      - qualité basse : ancienne photo `herbe`.
+    - `sandEdge` : bordure au grain du sable PBR en coordonnées monde.
+    - `road.ts` : terre des bords effrités sombre et désaturée (`road-pbr4`).
+    - `src/scene/grade.ts` : étalonnage dans `CustomToneMapping` (saturation 0,9, ombres froides / lumières chaudes, contraste 1,06, puis ACES), `gradeReady()` ; test `tests/grade.test.ts`.
+    - Feuillage : translucidité à contre-jour (`leaf-season3`, lumière directionnelle 0 de three).
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).

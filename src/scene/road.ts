@@ -121,7 +121,9 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
         // Bords effrités : l'asphalte s'arrête sur une ligne déchiquetée, terre et herbe rase dessous.
         float rdBite = min(0.55, (0.06 + (0.16 + vNarrow * 0.18) * rdN(vec2(rdM.y * 0.55, rdSide * 17.0)) + 0.22 * smoothstep(0.72, 0.95, rdN(vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0)))) * (0.6 + 0.6 * rdWear)) * rdRural;
         float rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
-        vec3 rdDirt = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM * vec3(0.30, 0.25, 0.18);
+        // Terre sombre et peu saturée (la photo, divisée par sa moyenne, virait au lilas, 0.7.1).
+        vec3 rdDt = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM;
+        vec3 rdDirt = mix(vec3(dot(rdDt, vec3(0.333))), rdDt, 0.35) * vec3(0.16, 0.13, 0.095);
         diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
         // Gravillons projetés le long des rives.
         // Grains fins (bruit, pas de cases visibles), dans les 35 cm au-delà de la cassure.
@@ -172,5 +174,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
         mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr3';
+  mat.customProgramCacheKey = () => 'road-pbr4';
 }

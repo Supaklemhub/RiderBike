@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
-import { loadPbrs } from './pbr';
+import { loadPbrs, type PbrSet } from './pbr';
+import { gradeReady } from './grade';
 import { roadPbr } from './road';
 import { poleGeometry, sharpBends, signGeometry, signTexture, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -206,6 +207,8 @@ function groundTexture(): THREE.CanvasTexture {
  * et raccord visible avec les accotements.
  */
 type ColourMap = { value: THREE.Texture | null; box: THREE.Vector4 };
+/** Herbe et litière PBR du sol (0.7.1). */
+type GroundPbr = { g: PbrSet; l: PbrSet };
 
 /** Réglages de saison du sol (0.6.16) : teinte, limite de la neige (hauteur affichée), feuilles mortes. */
 const SEASON_U = {
@@ -214,17 +217,66 @@ const SEASON_U = {
   uLitter: { value: 0 },
 };
 
-function detailGround(mat: THREE.Material, cm?: ColourMap): void {
+function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: GroundPbr | null): void {
+  if (pbr) {
+    // Herbe photo PBR (couleur + relief) ; litière (aiguilles de pin ou sous-bois) sous les arbres,
+    // dosée par le canal alpha de la carte de couleurs (0.7.1).
+    mat.map = pbr.g.c;
+    mat.normalMap = pbr.g.n;
+    pbr.g.c.repeat.set(2, 2);
+    pbr.g.n.repeat.set(2, 2);
+    mat.normalScale.set(0.85, 0.85);
+  }
   mat.onBeforeCompile = (sh) => {
-    if (cm?.value) {
+    if (pbr) {
+      sh.uniforms.uGMean = { value: pbr.g.mean };
+      sh.uniforms.uLMean = { value: pbr.l.mean };
+      sh.uniforms.uLitC = { value: pbr.l.c };
+      sh.uniforms.uLitN = { value: pbr.l.n };
+    }
+    const useCm = !!cm?.value;
+    if (useCm) {
       sh.uniforms.uCm = cm;
-      sh.uniforms.uCmBox = { value: cm.box };
+      sh.uniforms.uCmBox = { value: cm!.box };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aBlend;\nvarying float vBlend;\nvarying vec2 vCm;\nuniform vec4 uCmBox;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = aBlend;\nvec4 cmW = modelMatrix * vec4(position, 1.0);\nvCm = (cmW.xz - uCmBox.xy) / uCmBox.zw;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uCm;\nvarying float vBlend;\nvarying vec2 vCm;');
+    }
+    if (pbr) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGMean;\nuniform vec3 uLMean;\nuniform sampler2D uLitC;\nuniform sampler2D uLitN;');
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `float gLit = 0.0;
+      #ifdef USE_COLOR
+        vec3 gBase = vColor.rgb;
+        ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
+        ${pbr ? `// Plaques plus sèches (paille) à grande échelle, hors sous-bois.
+        float gDry = smoothstep(0.5, 0.85, rkN(vRkP.xz * 0.011)) * (1.0 - gLit) * 0.45;
+        gBase = mix(gBase, gBase * vec3(1.2, 1.02, 0.62), gDry);
+        vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
+        vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
+        vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
+        vec3 lB = texture2D(uLitC, vMapUv * 0.23 + vec2(0.71, 0.29)).rgb / uLMean;
+        float gC = texture2D(map, vMapUv * 0.021 + vec2(0.57, 0.13)).g / uGMean.g;
+        vec3 gDet = mix(mix(gA, gB, 0.45), mix(lA, lB, 0.4), gLit);
+        // 0.3 : niveau de l'ancienne texture photo (moyenne 140/255 en sRGB, × macro), sur lequel la palette est réglée.
+        gDet = mix(vec3(dot(gDet, vec3(0.333))), gDet, 0.75) * (0.24 + 0.06 * gC);
+        diffuseColor.rgb *= gBase * gDet;` : 'diffuseColor.rgb *= gBase;'}
+      #endif`,
+    );
+    if (pbr) {
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uCm;\nvarying float vBlend;\nvarying vec2 vCm;')
-        .replace('#include <color_fragment>', '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vColor.rgb, texture2D(uCm, vCm).rgb, vBlend);\n#endif');
+        .replace('#include <map_fragment>', '')
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 gNg = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+          vec3 gNl = texture2D(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0;
+          vec3 mapN = mix(gNg, gNl, gLit);
+          mapN.xy *= normalScale;
+          normal = normalize(tbn * mapN);
+          #endif`,
+        );
     }
     // Roche sur les fortes pentes (montagne) : projection verticale (pas d'herbe étirée), strates.
     sh.vertexShader = sh.vertexShader
@@ -268,7 +320,7 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
         float sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y + (rkN(vRkP.xz * 0.02) - 0.5) * 70.0) * smoothstep(0.55, 0.78, vRkN.y);
         if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.48, 0.52) * (0.9 + 0.1 * rkN(vRkP.xz * 1.7)), sn);`,
       );
-    sh.fragmentShader = sh.fragmentShader.replace(
+    if (!pbr) sh.fragmentShader = sh.fragmentShader.replace(
       '#include <map_fragment>',
       `#ifdef USE_MAP
         vec3 gA = texture2D( map, vMapUv ).rgb;
@@ -278,7 +330,7 @@ function detailGround(mat: THREE.Material, cm?: ColourMap): void {
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk2' : 'ground-rk2');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk3' : 'ground-rk3') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -320,6 +372,33 @@ function dirtEdgeTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+/**
+ * Bordure de terre : garde la découpe (alpha) et l'assombrissement de la texture calculée, le grain
+ * vient du sable PBR projeté en coordonnées monde (1,7 m), moins saturé (0.7.1).
+ */
+function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSaC = { value: sand.c };
+    sh.uniforms.uSaM = { value: sand.mean };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSaW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSaW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uSaC;\nuniform vec3 uSaM;\nvarying vec2 vSaW;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 saA = texture2D(uSaC, vSaW / 1.7).rgb / uSaM;
+        vec3 saB = texture2D(uSaC, vSaW.yx / 5.3 + vec2(0.31, 0.77)).rgb / uSaM;
+        vec3 saD = mix(saA, saB, 0.35);
+        saD = mix(vec3(dot(saD, vec3(0.333))), saD, 0.6);
+        float saL = dot(diffuseColor.rgb, vec3(0.333));
+        diffuseColor.rgb = vec3(0.19, 0.16, 0.12) * saD * (0.5 + 0.5 * saL / 0.14);`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'edge-sand1';
 }
 
 /**
@@ -1363,7 +1442,8 @@ export class World {
     // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
     canvas.addEventListener('webglcontextlost', () => log('Monde 3D : contexte WebGL perdu (mémoire ?)'));
     canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Étalonnage maison (grade.ts) puis ACES ; repli sur ACES seul si three change ses morceaux de shader.
+    this.renderer.toneMapping = gradeReady() ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = quality.shadows > 0;
@@ -1489,7 +1569,7 @@ export class World {
     // Parcours non bouclé (départ et arrivée éloignés) : pas de faces entre le dernier et le premier
     // point (avant 0.6.10, une nappe traversait la carte : coin au départ du Cap Ferrat, herbe sur la
     // route au départ de l'île de Ré).
-    const closed = Math.hypot(c.x[0] - c.x[n - 1], c.z[0] - c.z[n - 1]) < 4 * c.ds;
+    const closed = c.closed;
     // Largeur de chaussée variable : de 6,5 m à 4,6 m (petite route sans marquage) sur une partie
     // du tracé, tirée au bruit, avec des transitions d'environ 60 m. Pleine largeur en ville et
     // près des ponts. Les accotements, le fossé et la bordure suivent le bord (edgeShift).
@@ -1742,7 +1822,10 @@ export class World {
     // Couleurs linéaires (≈ gris beige moyen en sRGB) : un sol clair éblouit sous le ciel HDRI.
     const pave = new THREE.Color(0.25, 0.235, 0.21);
     const park = new THREE.Color(0.11, 0.2, 0.06);
+    /** Part de litière (sous-bois) du dernier point de `colorAt`, rangée dans l'alpha de la carte de couleurs. */
+    let litW = 0;
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
+      litW = 0;
       if (city) {
         const sf = c.surface(x, z);
         if (sf === 'eau') return out.copy(water);
@@ -1755,6 +1838,7 @@ export class World {
         if (sf === 'eau') return out.copy(water);
         // Près de la route, la photo montre l'asphalte : on la prend un peu plus loin du bord, et on verdit.
         photo(x, z, out);
+        if (sf === 'foret') litW = Math.min(1, Math.max(0, (d - 9) / 8));
         if (d < 22) out.lerp(verge, (1 - Math.max(0, d - 6) / 16) * 0.75);
         return out.multiplyScalar(0.92 + fbm(x / 30, z / 30, 2) * 0.16);
       }
@@ -1763,17 +1847,26 @@ export class World {
         const sf = c.surface(x, z);
         if (sf === 'eau') return out.copy(water);
         out.copy(sf === 'foret' ? forestCol : sf === 'bati' ? built : palette[parcel(x, z)]);
+        if (sf === 'foret') litW = Math.min(1, Math.max(0, (d - 9) / 8));
         if (d < 40 && sf !== 'bati') out.lerp(verge, (1 - Math.max(0, d - 8) / 32) * 0.6);
         return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
       }
       out.copy(palette[parcel(x, z)]);
       const f = forest(x, z);
-      if (f > 0.55) out.lerp(forestCol, Math.min(1, (f - 0.55) / 0.05));
+      if (f > 0.55) {
+        out.lerp(forestCol, Math.min(1, (f - 0.55) / 0.05));
+        litW = Math.min(1, (f - 0.55) / 0.08) * Math.min(1, Math.max(0, (d - 9) / 8));
+      }
       if (d < 40) out.lerp(verge, 1 - Math.max(0, d - 8) / 32);
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
+    // Litière : aiguilles de pin (Landes, Méditerranée), sous-bois feuillu ailleurs.
+    const pineLand = c.real?.style === 'gironde' || ['luberon', 'camargue', 'cap-ferrat', 'ventoux'].includes(c.real?.id ?? '');
+    const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], this.quality.name === 'haute' ? 8 : 4);
+    const groundPbr = gSets ? { g: gSets.prairie, l: pineLand ? gSets.aiguilles! : gSets.terre! } : null;
+    if (groundPbr) this.envSource += ' · sol : PBR Poly Haven';
     // Herbe : photo CC0 si présente (tuile de 3 m), sinon texture calculée.
-    const photoGrass = city ? null : await photoTexture('herbe', 1024, 140);
+    const photoGrass = city || groundPbr ? null : await photoTexture('herbe', 1024, 140);
     if (photoGrass) {
       photoGrass.repeat.set(2, 2);
       this.envSource += ' · herbe : photo Poly Haven';
@@ -1784,7 +1877,7 @@ export class World {
     if (city) ground.repeat.set(1.6, 1.6);
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
-    if (!city) detailGround(groundMat, colourMap);
+    if (!city) detailGround(groundMat, colourMap, groundPbr);
 
     /**
      * Point plus proche d'un autre passage de la route (lacets, aller-retour, port) : l'accotement
@@ -1918,10 +2011,13 @@ export class World {
       const mat = paved
         ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'bordeaux'), color: c.real?.style === 'bordeaux' ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
       const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
       edge.receiveShadow = true;
       this.scene.add(edge);
     };
+    // Grain de la bordure : sable gravillonneux PBR en mètres (la texture calculée seule est floue de près).
+    const edgeSand = city || this.quality.name === 'basse' ? null : (await loadPbrs(['sable'], 4))?.sable ?? null;
     buildEdge(city);
     if (!city && town.some((t) => t >= 0.5)) buildEdge(true);
 
@@ -2090,8 +2186,13 @@ export class World {
     /** Hauteur du sol tel qu'il est dessiné (les objets y sont posés, sans flotter). */
     let groundAt = (x: number, z: number, near = road(x, z)) => heightAt(x, z, near);
     {
-      const segX = Math.round(q.terrainSegments * (sizeX / Math.max(sizeX, sizeZ)) * 1.4);
-      const segZ = Math.round(q.terrainSegments * (sizeZ / Math.max(sizeX, sizeZ)) * 1.4);
+      // Mailles de 80 à 160 m au plus selon la qualité (0.7.1) : sur un long parcours (piste
+      // d'Arcachon, 57 km de large) elles faisaient 210 m et le terrain passait sur la chaussée.
+      const big = Math.max(sizeX, sizeZ);
+      const cellMax = q.name === 'basse' ? 160 : q.name === 'haute' ? 80 : 110;
+      const segMain = Math.max(q.terrainSegments * 1.4, Math.min(big / cellMax, 900));
+      const segX = Math.round(segMain * (sizeX / big));
+      const segZ = Math.round(segMain * (sizeZ / big));
       const nx = segX + 1;
       const nz = segZ + 1;
       const hx = sizeX / segX;
@@ -2141,6 +2242,11 @@ export class World {
               if (H[v] > lim && Dd[v] < 40) H[v] = lim;
             }
           }
+          // Les quatre sommets de la maille où passe la route, quelle que soit leur distance : sinon
+          // l'interpolation d'un sommet lointain (plus haut) recouvre la chaussée.
+          const ci = Math.min(nx - 2, Math.max(0, Math.floor((c.x[k] - x0) / hx)));
+          const cj = Math.min(nz - 2, Math.max(0, Math.floor((c.z[k] - z0) / hz)));
+          for (const v of [cj * nx + ci, cj * nx + ci + 1, (cj + 1) * nx + ci, (cj + 1) * nx + ci + 1]) if (H[v] > lim) H[v] = lim;
         }
       }
       groundAt = (x, z, near = road(x, z)) => {
@@ -2221,7 +2327,7 @@ export class World {
             px[k] = enc(col.r);
             px[k + 1] = enc(col.g);
             px[k + 2] = enc(col.b);
-            px[k + 3] = 255;
+            px[k + 3] = Math.round(litW * 255);
           }
           if (j % 96 === 0) await step(44, 'Couleurs des champs');
         }
@@ -2235,13 +2341,26 @@ export class World {
         colourMap.value = tex;
         colourMap.box.set(x0, z0, sizeX, sizeZ);
       }
-      const T = 6;
+      // Tuiles d'environ 3 km ; celles qu'on ne peut voir depuis la route (au-delà du brouillard)
+      // ne sont pas construites.
+      const T = Math.max(6, Math.ceil(big / 3000));
+      const reach = q.viewDistance * 1.15 + 300;
+      const every = Math.max(1, Math.round(60 / c.ds));
+      const seen = (xa: number, xb: number, za: number, zb: number) => {
+        for (let k = 0; k < n; k += every) {
+          const dx = Math.max(xa - c.x[k], 0, c.x[k] - xb);
+          const dz = Math.max(za - c.z[k], 0, c.z[k] - zb);
+          if (dx * dx + dz * dz < reach * reach) return true;
+        }
+        return false;
+      };
       for (let tj = 0; tj < T; tj++) {
         for (let ti = 0; ti < T; ti++) {
           const ia = Math.floor((ti * segX) / T);
           const ib = Math.floor(((ti + 1) * segX) / T);
           const ja = Math.floor((tj * segZ) / T);
           const jb = Math.floor(((tj + 1) * segZ) / T);
+          if (!seen(x0 + ia * hx, x0 + ib * hx, z0 + ja * hz, z0 + jb * hz)) continue;
           const w = ib - ia + 1;
           const tp: number[] = [];
           const tn: number[] = [];
@@ -2568,9 +2687,24 @@ export class World {
             float bl = uBloom * step(0.875, vTreeH);
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), bl * 0.8);`,
+          )
+          // Translucidité (0.7.1) : à contre-jour, le soleil traverse les feuilles (vert-jaune), plus
+          // fort au bord des houppiers ; atténuée dans l'ombre portée (lumière directe reçue).
+          .replace(
+            '#include <opaque_fragment>',
+            `#if NUM_DIR_LIGHTS > 0
+            {
+              vec3 lfV = normalize(vViewPosition);
+              float lfBack = pow(max(0.0, dot(-lfV, directionalLights[0].direction)), 3.0);
+              float lfRim = 1.0 - abs(dot(normalize(normal), lfV));
+              float lfLit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(1e-3, dot(diffuseColor.rgb * directionalLights[0].color, vec3(0.333))) * 1.6, 0.25, 1.0);
+              outgoingLight += diffuseColor.rgb * vec3(1.05, 1.15, 0.45) * directionalLights[0].color * lfBack * (0.25 + 0.45 * lfRim) * lfLit;
+            }
+            #endif
+            #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season2';
+      leafMat.customProgramCacheKey = () => 'leaf-season3';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });

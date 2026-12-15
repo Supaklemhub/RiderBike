@@ -92,6 +92,12 @@ export class Course {
   readonly name: string;
   readonly ds: number;
   readonly length: number;
+  /**
+   * Boucle (vrai) ou aller simple (parcours réel dont l'arrivée est loin du départ, « boucle »: false
+   * dans l'outil, 0.7.1). Aller simple : pas de retour du dernier point au premier (avant, une ligne
+   * droite fermait la courbe et décalait toutes les altitudes), lissages bornés aux extrémités.
+   */
+  readonly closed: boolean;
   readonly x: Float32Array;
   readonly y: Float32Array;
   readonly z: Float32Array;
@@ -126,15 +132,17 @@ export class Course {
       pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r * 0.8));
     }
     }
-    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    this.closed = !real || pts[0].distanceTo(pts[pts.length - 1]) < 3 * (real.route.pas || 10);
+    const curve = new THREE.CatmullRomCurve3(pts, this.closed, 'centripetal');
     // Mesure fine de la longueur : par défaut three.js n'utilise que 200 cordes, ce qui coupait les
     // lacets et raccourcissait les longs parcours (Ventoux 48,8 km au lieu de 54, pentes surestimées).
     curve.arcLengthDivisions = Math.max(200, pts.length * 6);
     const len = curve.getLength();
-    this.n = Math.round(len / 2);
-    this.ds = len / this.n;
+    // Aller simple : n points du départ à l'arrivée comprise (n − 1 intervalles).
+    this.n = Math.round(len / 2) + (this.closed ? 0 : 1);
+    this.ds = len / (this.closed ? this.n : this.n - 1);
     this.length = len;
-    const spaced = curve.getSpacedPoints(this.n);
+    const spaced = curve.getSpacedPoints(this.closed ? this.n : this.n - 1);
     this.x = new Float32Array(this.n);
     this.y = new Float32Array(this.n);
     this.z = new Float32Array(this.n);
@@ -150,8 +158,8 @@ export class Course {
       const ry = real.route.y;
       const m = ry.length;
       for (let i = 0; i < this.n; i++) {
-        const u = (i / this.n) * m;
-        const k = Math.floor(u);
+        const u = this.closed ? (i / this.n) * m : (i / (this.n - 1)) * (m - 1);
+        const k = Math.min(Math.floor(u), this.closed ? m : m - 2);
         this.y[i] = ry[k % m] + (ry[(k + 1) % m] - ry[k % m]) * (u - k);
       }
       // Altitudes mesurées avant lissage : sert à reconnaître un vrai recouvrement (même altitude)
@@ -161,7 +169,8 @@ export class Course {
       this.heightScale = 1;
       this.bridge = new Uint8Array(this.n);
       for (const [a, b] of real.ponts ?? []) {
-        for (let i = Math.floor((a / m) * this.n); i <= Math.ceil((b / m) * this.n) && i < this.n; i++) this.bridge[i] = 1;
+        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
+        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.bridge[i] = 1;
       }
       this.matchOverlaps();
       this.smooth(5);
@@ -187,7 +196,7 @@ export class Course {
     for (let i = 0; i < this.n; i++) {
       this.grade[i] = this.rawGrade(i);
       maxG = Math.max(maxG, Math.abs(this.grade[i]));
-      const dy = this.y[(i + 1) % this.n] - this.y[i];
+      const dy = i + 1 < this.n || this.closed ? this.y[(i + 1) % this.n] - this.y[i] : 0;
       if (dy > 0) climb += dy;
     }
     // Montagne : relief déjà marqué, l'accentuer ferait des falaises (Alpe d'Huez, Ventoux).
@@ -232,8 +241,8 @@ export class Course {
       for (let a = -1; a <= 1; a++) {
         for (let b = -1; b <= 1; b++) {
           for (const j of grid.get(key(gx + a, gz + b)) ?? []) {
-            const g = Math.abs(i - j);
-            if (Math.min(g, n - g) < far) continue;
+            const g = this.closed ? Math.min(Math.abs(i - j), n - Math.abs(i - j)) : Math.abs(i - j);
+            if (g < far) continue;
             const d = Math.hypot(this.x[i] - this.x[j], this.z[i] - this.z[j]);
             // Pont ou tunnel : les deux routes se croisent à des hauteurs différentes.
             // Lacets : les deux branches d'une épingle sont proches mais pas à la même altitude.
@@ -243,7 +252,7 @@ export class Course {
             const w =
               (1 - THREE.MathUtils.smoothstep(d, 4, 12)) *
               (raw ? 1 - THREE.MathUtils.smoothstep(Math.abs(raw[i] - raw[j]), 2, 5) : 1) *
-              THREE.MathUtils.smoothstep(Math.min(g, n - g) * this.ds, 60, 140);
+              THREE.MathUtils.smoothstep(g * this.ds, 60, 140);
             if (w > 0 && !this.bridge[i] && !this.bridge[j]) {
               wsum += w;
               ysum += w * src[j];
@@ -261,32 +270,36 @@ export class Course {
     // Correction étalée le long du tracé (±30 m) : là où deux routes se séparent en biais, le poids
     // tombe en quelques mètres et la correction appliquée telle quelle ferait une marche.
     const half = Math.max(1, Math.round(30 / this.ds));
-    for (let pass = 0; pass < 2; pass++) {
-      const s0 = Float32Array.from(delta);
-      let sum = 0;
-      for (let j = -half; j <= half; j++) sum += s0[(j + n) % n];
-      for (let i = 0; i < n; i++) {
-        delta[i] = sum / (2 * half + 1);
-        sum += s0[(i + half + 1) % n] - s0[(i - half + n) % n];
-      }
-    }
+    for (let pass = 0; pass < 2; pass++) this.boxFilter(delta, half);
     for (let i = 0; i < n; i++) this.y[i] = src[i] + delta[i];
   }
 
-  private smooth(half: number): void {
+  /** Indice voisin : modulo n en boucle, borné aux extrémités en aller simple. */
+  idx(i: number): number {
     const n = this.n;
-    const src = Float32Array.from(this.y);
+    return this.closed ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i));
+  }
+
+  /** Moyenne glissante sur ±half échantillons (extrémités répétées en aller simple). */
+  private boxFilter(arr: Float32Array, half: number): void {
+    const n = this.n;
+    const src = Float32Array.from(arr);
     let sum = 0;
-    for (let j = -half; j <= half; j++) sum += src[(j + n) % n];
+    for (let j = -half; j <= half; j++) sum += src[this.idx(j)];
     for (let i = 0; i < n; i++) {
-      this.y[i] = sum / (2 * half + 1);
-      sum += src[(i + half + 1) % n] - src[(i - half + n) % n];
+      arr[i] = sum / (2 * half + 1);
+      sum += src[this.idx(i + half + 1)] - src[this.idx(i - half)];
     }
   }
 
+  private smooth(half: number): void {
+    this.boxFilter(this.y, half);
+  }
+
   private rawGrade(i: number): number {
-    const n = this.n;
-    return ((this.y[(i + 1) % n] - this.y[(i - 1 + n) % n]) / (2 * this.ds)) * 100;
+    const a = this.idx(i - 1);
+    const b = this.idx(i + 1);
+    return ((this.y[b] - this.y[a]) / ((b - a) * this.ds)) * 100;
   }
 
   /** Hauteur du relief naturel mise à la même échelle que la route (grille mesurée si parcours réel). */
@@ -341,9 +354,9 @@ export class Course {
   at(d: number, out: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 }): CoursePoint {
     const n = this.n;
     const u = ((((d % this.length) + this.length) % this.length) / this.ds);
-    const i = Math.floor(u) % n;
-    const j = (i + 1) % n;
-    const f = u - Math.floor(u);
+    const i = this.closed ? Math.floor(u) % n : Math.min(n - 2, Math.floor(u));
+    const j = this.closed ? (i + 1) % n : i + 1;
+    const f = this.closed ? u - Math.floor(u) : Math.min(1, u - i);
     out.x = this.x[i] + (this.x[j] - this.x[i]) * f;
     out.y = this.y[i] + (this.y[j] - this.y[i]) * f;
     out.z = this.z[i] + (this.z[j] - this.z[i]) * f;
@@ -369,6 +382,11 @@ export class Course {
 
   private lerp(arr: Float32Array, u: number): number {
     const n = this.n;
+    if (!this.closed) {
+      // Aller simple : extrapolation linéaire au-delà des extrémités (direction continue).
+      const i = Math.min(n - 2, Math.max(0, Math.floor(u)));
+      return arr[i] + (arr[i + 1] - arr[i]) * (u - i);
+    }
     const f = Math.floor(u);
     const i = ((f % n) + n) % n;
     const j = (i + 1) % n;
