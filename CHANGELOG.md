@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.8.15 — 2026-12-15
+
+Demandé : savoir où l'on est exactement.
+- **Carte en haut à droite :**
+  - photo aérienne IGN autour du cycliste, sur environ 2,2 km, nord en haut ;
+  - noms des villages, hameaux et châteaux (BD TOPO), le tracé coloré selon la pente, et la flèche du cycliste.
+- **Un toucher sur la carte** affiche le parcours entier avec les noms des communes. Un second toucher revient à la vue rapprochée, et le choix est retenu.
+- La carte est plus grande sur tablette (176 px au lieu de 120).
+- Sans réseau, c'est l'aperçu du parcours qui sert de fond.
+
 ## 0.8.14 — 2026-12-15
 
 D'après la capture de l'iPad (ville, 37 i/s) : façades mouchetées qui clignotent au niveau des fenêtres et des portes.

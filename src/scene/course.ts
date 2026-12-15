@@ -45,6 +45,8 @@ export interface RealCourseData {
   /** Type de chaque pont, dans l'ordre de `ponts` : 'arches' (pierre et brique), 'levant' (pylônes). */
   ponts_type?: ('arches' | 'levant' | '')[];
   credits: string;
+  /** Lieux habités (BD TOPO) près du tracé : [nom, x, z, importance 1–6] (0.8.15, `outils/parcours/lieux.py`). */
+  lieux?: [string, number, number, number][];
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */

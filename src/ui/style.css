@@ -857,3 +857,6 @@ body { background: transparent; }
 .bike-card.seen { box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .bike-card .btn.small { align-self: flex-start; margin-top: 4px; padding: 6px 14px; font-size: 13px; }
 .cy-side > .xp { margin-bottom: 2px; }
+/* 0.8.15 : carte plus grande (photo aérienne, noms des villages) sur tablette ; touchable. */
+@media (min-width: 761px) and (min-height: 521px) { .w-map { width: 176px; height: 176px; } }
+.w-map { cursor: pointer; }

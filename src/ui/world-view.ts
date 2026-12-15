@@ -18,6 +18,7 @@ import type { World } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scene/weather';
 import { currentSeason, saveSeason, SEASON_LABEL, SEASONS, seasonOf } from '../scene/season';
 import { ico, iconSvg } from './icons';
+import { MiniMap } from './minimap';
 import { loadPartners } from '../app/partners';
 import { simulator } from '../sim/simulator';
 import { coffee, coffeeWaitS } from '../app/coffee';
@@ -127,59 +128,6 @@ function drawProfile(cv: HTMLCanvasElement): void {
   g.strokeStyle = '#000';
   g.lineWidth = 2;
   g.stroke();
-}
-
-function drawMap(cv: HTMLCanvasElement): void {
-  const c = course();
-  const g = cv.getContext('2d');
-  if (!g) return;
-  const S = cv.width;
-  g.clearRect(0, 0, S, S);
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (let i = 0; i < c.n; i += 10) {
-    minX = Math.min(minX, c.x[i]);
-    maxX = Math.max(maxX, c.x[i]);
-    minZ = Math.min(minZ, c.z[i]);
-    maxZ = Math.max(maxZ, c.z[i]);
-  }
-  const sc = (S * 0.84) / Math.max(maxX - minX, maxZ - minZ);
-  const ox = S / 2 - ((minX + maxX) / 2) * sc;
-  const oz = S / 2 - ((minZ + maxZ) / 2) * sc;
-  g.fillStyle = 'rgba(10,14,18,.6)';
-  g.beginPath();
-  g.roundRect(0, 0, S, S, S * 0.12);
-  g.fill();
-  g.lineWidth = S * 0.035;
-  g.lineJoin = 'round';
-  for (let i = 0; i < c.n; i += 10) {
-    const j = (i + 10) % c.n;
-    g.strokeStyle = gradeColor(c.grade[i]);
-    g.beginPath();
-    g.moveTo(ox + c.x[i] * sc, oz + c.z[i] * sc);
-    g.lineTo(ox + c.x[j] * sc, oz + c.z[j] * sc);
-    g.stroke();
-  }
-  const p = c.at(at());
-  const x = ox + p.x * sc;
-  const z = oz + p.z * sc;
-  const a = Math.atan2(p.dz, p.dx);
-  g.save();
-  g.translate(x, z);
-  g.rotate(a);
-  g.fillStyle = '#fff';
-  g.strokeStyle = '#000';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(S * 0.07, 0);
-  g.lineTo(-S * 0.045, S * 0.04);
-  g.lineTo(-S * 0.045, -S * 0.04);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.restore();
 }
 
 export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<void> {
@@ -312,7 +260,14 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     h('div', { class: 'w-cells' }, ...Object.values(T).map((x) => x.t)),
   );
   const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 110 }) as HTMLCanvasElement;
-  const mapCv = h('canvas', { class: 'w-map', width: 300, height: 300 }) as HTMLCanvasElement;
+  const mapCv = h('canvas', { class: 'w-map', width: 360, height: 360 }) as HTMLCanvasElement;
+  // Carte (0.8.15) : photo aérienne et villages autour du cycliste ; un toucher montre le parcours entier.
+  const minimap = new MiniMap(course(), gradeColor);
+  mapCv.addEventListener('click', (e) => {
+    e.stopPropagation();
+    minimap.toggle();
+    minimap.draw(mapCv, course().at(at()));
+  });
   el.go.addEventListener('click', () => ctx.startFree());
   // Menu ☰ : tout ce qui ne sert pas en roulant.
   let confirm = false;
@@ -821,7 +776,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const pw = Math.round(profileCv.clientWidth * Math.min(2, devicePixelRatio || 1));
     if (pw > 100 && Math.abs(pw - profileCv.width) > 4) { profileCv.width = pw; profileCv.height = Math.round(pw * profileCv.clientHeight / profileCv.clientWidth); }
     drawProfile(profileCv);
-    drawMap(mapCv);
+    const mw = Math.round(mapCv.clientWidth * Math.min(2.5, devicePixelRatio || 1));
+    if (mw > 60 && Math.abs(mw - mapCv.width) > 4) mapCv.width = mapCv.height = mw;
+    minimap.draw(mapCv, course().at(at()));
   }
   refresh();
   // Niveau en direct (0.8.11) : jauge près du chrono, annonce au passage d'un niveau.

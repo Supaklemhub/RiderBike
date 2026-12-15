@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.8.14
+# Reprise après le relais — RiderBike 0.8.15
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.8.14, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.8.15, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.8.14 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.8.15 sont dans CLAUDE.md (lot 2).
 6. Demandes du 15/12 faites : coach vocal (0.7.7) et course simulée (0.8.0, onglet « Course »,
    commentateur). À faire tester sur l'iPad : voix du commentateur, i/s avec 12 à 20 coureurs.
 ```
@@ -49,9 +49,10 @@ fais `git pull` avant toute chose.
   - 0.8.11 : niveau en direct pendant la sortie et annonce « Niveau N atteint ! ».
   - 0.8.12 : niveaux de détail des arbres et des forêts (fluidité iPad).
   - 0.8.13 : netteté sur iPad, arbres sans double dessin, façades sans clignotement, couleurs du décor, lunettes refaites, casque CLM à visière.
-  - 0.8.14 : façades mouchetées corrigées (tirage des fenêtres et portes au pixel sur l'iPad).
+  - 0.8.14 : façades mouchetées corrigées (tirage des fenêtres et portes au pixel sur l'iPad) ; confirmé sur l'iPad.
+  - 0.8.15 : carte satellite (photo IGN autour du cycliste) avec les noms des villages ; toucher = parcours entier.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.8.14** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.8.15** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (27 fichiers, 133 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -232,6 +233,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - coach vocal : fait en 0.7.7 (à écouter sur l'iPad : voix et rythme des phrases) ;
   - simulation de course : faite en 0.8.0. Suites possibles : contre-la-montre (fait en 0.8.5), équipes et maillots distinctifs (pois, vert), tours à étapes, sprints intermédiaires (faits en 0.8.4, maillots portés en 0.8.6), réglage du niveau en cours de route (fait en 0.8.3).
 - **Mon cycliste** (demandé le 15/12, dans cet ordre) : casques détaillés (CLM à visière fait en 0.8.13 ; reste : décors deux tons, autres formes), roues de dessins différents (rayons, pleines, marquages, jantes épaisses ou fines), cadres de formes différentes (aéro, CLM à prolongateurs), aperçu « debout à côté du vélo » (gestes, se penche vers les roues), gants/chaussettes/chaussures. Les jantes et la roue pleine se voient depuis la 0.8.8, pas encore la forme des cadres. Rien de vu sur l'iPad.
+- **Public des arrivées** (capture Saint-Émilion du 15/12) : personnages en blocs grossiers, à affiner.
 - **Fluidité iPad** (question du 15/12 sur Biketerra) : mesuré le 15/12 (captures : 19–38 i/s, jusqu'à 4,5 M triangles en qualité haute) ; fait en 0.8.12 : niveaux de détail des arbres et forêts. Reste : résolution de base sur iPad, décor fusionné par zone et imposteurs, matériaux allégés en « moyenne », coureurs lointains simplifiés.
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
