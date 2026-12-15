@@ -4,8 +4,8 @@
 
 | Élément | Rôle |
 |---|---|
-| `riderbike.bundle` | Le dépôt git complet (historique, branche `main`). C'est la référence pour travailler. |
-| `RiderBike/` | Copie lisible des sources au même commit, pour consultation. Le dossier `.cache` des parcours y est inclus. |
+| `riderbike.bundle` | Le dépôt git complet (historique, toutes les sources). |
+| `cache-parcours/` | Altitudes déjà téléchargées des parcours existants (non versionnées), à recopier dans `outils/parcours/.cache/`. |
 | `docs/relais/` | Le prompt, la mission et ce fichier (aussi présents dans le dépôt). |
 
 ## Reconstituer le dépôt
@@ -16,7 +16,7 @@ git clone riderbike.bundle depot
 cd depot
 git checkout -b relais
 # Recopier le cache des parcours (non versionné, accélère les reconstructions) :
-cp -r ../RiderBike/outils/parcours/.cache outils/parcours/
+mkdir -p outils/parcours/.cache && cp ../cache-parcours/* outils/parcours/.cache/
 npm ci
 npm test && npm run build
 ```
