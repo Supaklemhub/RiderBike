@@ -111,7 +111,7 @@ export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): v
   ctx.render(true);
 }
 
-export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
+export async function finishRide(ctx: SeanceCtx, save: boolean, extra: HTMLElement | null = null): Promise<void> {
   const demo = ride.demo;
   const rec = await ride.finish(save);
   confirmEnd = false;
@@ -121,7 +121,7 @@ export async function finishRide(ctx: SeanceCtx, save: boolean): Promise<void> {
   ridesList = null;
   ctx.render(true);
   // Page « Bravo » : envoi vers Intervals.icu proposé, Oui par défaut (Cycling Coach la récupère ensuite).
-  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true), ftpOffer(ctx, rec));
+  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true), ftpOffer(ctx, rec) ?? extra);
 }
 
 let lastRide: RideRecord | null = null;

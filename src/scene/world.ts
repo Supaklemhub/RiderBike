@@ -17,7 +17,8 @@ import { Spray } from './spray';
 import { Sounds } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
-import { Rider, STOP_LEAN } from './rider';
+import { Rider, STOP_LEAN, type RiderLook } from './rider';
+import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
@@ -3614,11 +3615,34 @@ export class World {
     this.scene.add(this.spray.points);
     // Cyclistes IA sur la route.
     const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
-    if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
+    const race = this.race;
+    if (race) {
+      // Course : tenues variées (motifs, couleurs), puis le peloton avance d'un bloc à chaque image.
+      const PATS = ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade'];
+      const looks: RiderLook[] = race.racers.map((b, k) => ({ jersey: b.jersey, helmet: k % 5 === 2 ? 'aero' : 'route', helmetColor: b.helmetColor, jerseyPattern: PATS[k % PATS.length], jersey2: k % 2 ? '#f4f4f4' : '#15171b' }));
+      for (const b of race.racers) b.distance = this.racePos(b.raced);
+      this.bots = new Bots(c, this.scene, 0, 0, undefined, { states: race.racers, looks });
+      // Horloge réelle (comme la vitesse de l'utilisateur) : une image lente ne ralentit pas la course ;
+      // pas de 0,1 s au plus, jusqu'à 2 s rattrapées.
+      let lastReal = performance.now();
+      this.bots.stepper = () => {
+        const now = performance.now();
+        let left = Math.min(2, (now - lastReal) / 1000);
+        lastReal = now;
+        const u = this.raceUser?.() ?? { raced: 0, speedKmh: 0, kg: 85 };
+        while (left > 1e-4) {
+          const dt = Math.min(0.1, left);
+          left -= dt;
+          race.step(dt, { gradeAt: (r) => c.at(this.racePos(r)).grade, user: { raced: u.raced, speedKmh: u.speedKmh, lane: this.uLane, finishT: null }, ftp: profile.ftp, userKg: u.kg });
+        }
+        for (const b of race.racers) b.distance = this.racePos(b.raced);
+      };
+    } else if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
     // Voitures : plus nombreuses en ville, rares en montagne.
     const carRate = city ? 1.6 : (c.maxY - c.minY) / c.vis > 500 ? 0.35 : 0.6;
     // Voie verte (0.7.0) : aucune voiture.
-    if (!c.real?.piste) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0, true, q.name !== 'basse');
+    // Course simulée : route fermée.
+    if (!c.real?.piste && !race) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0, true, q.name !== 'basse');
 
     this.setAmbiance(this.ambiance);
     this.setSeason(this.season);
@@ -4013,6 +4037,19 @@ export class World {
   /** Partenaires choisis avant de rouler (0 à 3). */
   partners: PartnerSetup = { count: 0, pace: 0.7 };
   bots: Bots | null = null;
+  /**
+   * Course simulée (0.8.0), réglée avant `build` : le peloton remplace les cyclistes de passage.
+   * `raceStart` = position sur le parcours de la ligne de départ ; `raceUser` = l'utilisateur.
+   */
+  race: Race | null = null;
+  raceStart = 0;
+  raceUser: (() => { raced: number; speedKmh: number; kg: number }) | null = null;
+  /** Position sur le parcours d'une distance de course (tours enchaînés sur une boucle). */
+  racePos(raced: number): number {
+    const L = this.course.length;
+    const d = this.raceStart + raced;
+    return this.course.closed ? ((d % L) + L) % L : Math.max(0, Math.min(L - 0.5, d));
+  }
   /** Voitures (0.6.16). */
   traffic: Traffic | null = null;
   /** Centres des troupeaux (cloches). */

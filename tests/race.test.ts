@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { COUNTDOWN, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
+import { Speaker, type SpeakerInput } from '../src/app/commentary';
+import { speedFromPower } from '../src/sim/simulator';
+
+/** Course complète : l'utilisateur roule à `share` de sa FTP. */
+function run(race: Race, gradeAt: (d: number) => number, share: number, maxS = 4000) {
+  const ftp = 250;
+  const kg = 85;
+  let raced = 0;
+  let v = 0;
+  const dt = 0.5;
+  for (let s = 0; s < maxS / dt; s++) {
+    if (race.t >= 0) {
+      const target = speedFromPower(ftp * share, gradeAt(raced), kg);
+      v += (target - v) * Math.min(1, dt / 4);
+      raced += (v / 3.6) * dt;
+    }
+    const inp: RaceInput = { gradeAt, user: { raced, speedKmh: v, lane: 1.5, finishT: null }, ftp, userKg: kg };
+    race.step(dt, inp);
+    if (race.over && race.racers.every((b) => b.finishT !== null)) break;
+  }
+}
+
+describe('course simulée', () => {
+  it('peloton : noms uniques, grille derrière la ligne, profils variés', () => {
+    const f = makeField({ laps: 1, count: 20, level: 'moyen' }, 4);
+    expect(f.length).toBe(20);
+    expect(new Set(f.map((b) => b.name)).size).toBe(20);
+    expect(f.every((b) => b.raced <= 0)).toBe(true);
+    expect(new Set(f.map((b) => b.kind)).size).toBe(4);
+  });
+
+  it('personne ne part avant la fin du compte à rebours', () => {
+    const r = new Race({ laps: 1, count: 8, level: 'moyen' }, 5000, 2);
+    for (let k = 0; k < (COUNTDOWN - 0.5) * 10; k++) r.step(0.1, { gradeAt: () => 0, user: { raced: 0, speedKmh: 0, lane: 1.5, finishT: null }, ftp: 250, userKg: 85 });
+    expect(r.started).toBe(false);
+    expect(r.racers.every((b) => b.speedKmh === 0)).toBe(true);
+  });
+
+  it('tout le monde arrive ; classement trié et écarts positifs', () => {
+    const r = new Race({ laps: 1, count: 12, level: 'moyen' }, 8000, 3);
+    run(r, () => 0, 0.9);
+    expect(r.over).toBe(true);
+    expect(r.racers.every((b) => b.finishT !== null)).toBe(true);
+    const fin = r.finalRanking();
+    expect(fin.length).toBe(13);
+    for (let k = 1; k < fin.length; k++) expect(fin[k].finishT!).toBeGreaterThanOrEqual(fin[k - 1].finishT!);
+    expect(fin[0].gapS).toBe(0);
+    expect(r.events.filter((e) => e.type === 'finish').length).toBe(13);
+  });
+
+  it('un utilisateur bien plus fort gagne, un plus faible finit loin', () => {
+    const fort = new Race({ laps: 1, count: 8, level: 'facile' }, 6000, 5);
+    run(fort, () => 0, 1.15);
+    expect(fort.userRank(fort.finalRanking())).toBe(1);
+    const faible = new Race({ laps: 1, count: 8, level: 'costaud' }, 6000, 5);
+    run(faible, () => 0, 0.7);
+    expect(faible.userRank(faible.finalRanking())).toBeGreaterThan(6);
+  });
+
+  it('sur le plat le peloton reste groupé (aspiration) ; en côte les grimpeurs passent devant', () => {
+    // Paquets : sur 4 tirages, au moins 4 coureurs à moins de 30 m les uns des autres après 10 min.
+    for (const seed of [1, 2, 3, 4]) {
+      const plat = new Race({ laps: 1, count: 16, level: 'moyen' }, 20000, seed);
+      run(plat, () => 0, 0.9, 600);
+      const ds = plat.racers.map((b) => b.raced).sort((a, b) => b - a);
+      let best = 0;
+      for (let i = 0; i < ds.length; i++) best = Math.max(best, ds.filter((d) => d <= ds[i] && d > ds[i] - 30).length);
+      expect(best).toBeGreaterThanOrEqual(4);
+    }
+    const col = new Race({ laps: 1, count: 16, level: 'moyen' }, 6000, 7);
+    run(col, () => 7, 0.9);
+    const avg = (k: string) => {
+      const l = col.racers.filter((b) => b.kind === k);
+      return l.reduce((s, b) => s + b.finishT!, 0) / l.length;
+    };
+    expect(avg('grimpeur')).toBeLessThan(avg('sprinteur'));
+  });
+
+  it('réserve W′ : se vide au-dessus de la FTP, se recharge en dessous', () => {
+    let w = 80 * 250;
+    for (let k = 0; k < 60; k++) w = wbalStep(w, 400, 250, 1);
+    expect(w).toBe(80 * 250 - 150 * 60);
+    const low = w;
+    for (let k = 0; k < 300; k++) w = wbalStep(w, 150, 250, 1);
+    expect(w).toBeGreaterThan(low + 3000);
+  });
+
+  it('textes : rangs et écarts', () => {
+    expect(ordinal(4)).toBe('quatrième');
+    expect(formatGap(12.3)).toBe('+12 s');
+    expect(formatGap(65)).toBe('+1 min 05');
+    expect(formatGap(0.2)).toBe('');
+  });
+});
+
+describe('commentateur', () => {
+  const base: SpeakerInput = {
+    t: 0, rank: 5, field: 13, toGo: 8000, lap: 1, laps: 1, leaderName: 'Léo Fabre', ahead: { name: 'Emma Rey', gapS: 10 }, behind: { name: 'Hugo Vidal', gapS: 3 },
+    gapLeadS: 20, leadGroup: 1, draft: 0, effort: 0.9, reserve: 1, toTop: null, grade: 0, events: [], names: () => ({ name: 'Zoé Morin', kind: 'grimpeur' }), courseName: 'Graves', finished: false,
+  };
+  it('annonce le départ, puis la flamme rouge et le sprint au bon moment', () => {
+    const s = new Speaker(() => 0);
+    expect(s.step(base)?.text).toContain('13 coureurs');
+    expect(s.step({ ...base, t: 20, toGo: 1100 })?.text).toContain('Deux kilomètres');
+    expect(s.step({ ...base, t: 21, toGo: 990 })?.text).toContain('Flamme rouge');
+    expect(s.step({ ...base, t: 60, toGo: 290 })?.text).toContain('300 derniers');
+  });
+  it('places gagnées et attaques, sans parler sans arrêt', () => {
+    const s = new Speaker(() => 0);
+    s.step(base);
+    const a = s.step({ ...base, t: 30, events: [{ type: 'attack', id: 2, climb: true }] });
+    expect(a?.text).toContain('Zoé Morin');
+    expect(s.step({ ...base, t: 32, rank: 4 })).toBeNull();
+    expect(s.step({ ...base, t: 40, rank: 3 })?.text).toContain('troisième');
+  });
+  it('victoire et podium', () => {
+    const w = new Speaker(() => 0);
+    w.step(base);
+    expect(w.step({ ...base, t: 900, rank: 1, finished: true })?.text).toContain('VICTOIRE');
+    const p = new Speaker(() => 0);
+    p.step(base);
+    expect(p.step({ ...base, t: 900, rank: 2, finished: true })?.text).toContain('deuxième');
+  });
+});

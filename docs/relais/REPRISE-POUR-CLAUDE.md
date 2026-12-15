@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.9
+# Reprise après le relais — RiderBike 0.8.0
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.9, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.8.0, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,9 +17,9 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.9 sont dans CLAUDE.md (lot 2).
-6. Demande du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
-   direct, podium). Le coach vocal est fait (0.7.7). Voir « Pas fini ».
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.8.0 sont dans CLAUDE.md (lot 2).
+6. Demandes du 15/12 faites : coach vocal (0.7.7) et course simulée (0.8.0, onglet « Course »,
+   commentateur). À faire tester sur l'iPad : voix du commentateur, i/s avec 12 à 20 coureurs.
 ```
 
 ## État
@@ -34,13 +34,22 @@ fais `git pull` avant toute chose.
   - 0.7.6 : pied pointe vers le bas (l'os du pied était orienté comme la semelle : talon trop bas) ;
   - 0.7.7 : coach vocal (cadence, encouragements, félicitations, soutien, bilan, côtes) ;
   - 0.7.8 : danseuse fluide, ample, en appui sur les jambes ;
-  - 0.7.9 : aperçus côtiers sans zone blanche.
+  - 0.7.9 : aperçus côtiers sans zone blanche ;
+  - 0.8.0 : course simulée (onglet « Course », peloton à profils, classement en direct, commentateur, podium).
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.9** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
-- `npx tsc --noEmit`, `npm test` (26 fichiers, 123 tests) et `npm run build` passent.
+- La version est **0.8.0** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- `npx tsc --noEmit`, `npm test` (27 fichiers, 133 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
 ## Fait
+
+### 0.8.0 : course simulée (demande du 15/12)
+
+- Onglet « Course » : parcours, tours, 8 à 20 adversaires, niveau facile / moyen / costaud, engagés, palmarès.
+- Moteur pur et testé (`src/app/race.ts`) : profils grimpeur, rouleur, sprinteur, puncheur ; réserve d'énergie, attaques, défaillances, aspiration et paquets, sprint final ; classement et écarts.
+- Commentateur (`src/app/commentary.ts`) : phrases façon reportage télé, autre voix que le coach, bandeau « EN DIRECT » ; le coach se tait en course.
+- Départ arrêté avec compte à rebours, route fermée ; arrivée avec podium, classement complet, puis bilan « Bravo » avec le résultat.
+- Détails techniques : CLAUDE.md, note 0.8.0.
 
 ### Mission A : parcours
 
@@ -178,6 +187,12 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 ## Non vérifié
 
+- **Course simulée (0.8.0)** :
+  - i/s avec 12 à 20 cyclistes 3D proches de la caméra (chaque coureur est un avatar complet) ; en qualité basse, 10 adversaires au plus ;
+  - voix du commentateur dans Bluefy (`shout` : autre voix française si l'appareil en a une, sinon la même voix plus aiguë) ;
+  - équilibre des niveaux face à une vraie puissance (essais faits en simulation : à 90 % de la FTP sur le plat, milieu de peloton en « moyen ») ;
+  - le temps de course suit l'horloge réelle (jusqu'à 2 s rattrapées par image).
+
 - **Rien n'a été testé sur l'iPad 9 / Bluefy.**
   - Les i/s en qualité moyenne sont inconnus.
   - Mesures SwiftShader, avec la passe d'ombres (renderer.info) : environ 3,2 à 3,4 millions de triangles par image sur Graves et sur la piste, 120 à 340 appels de rendu. C'est du même ordre qu'avant le relais : Médoc mesurait 4,6 millions avant les nouveaux arbres.
@@ -200,7 +215,7 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
 
 - **Demandes du 15/12** (prochaines, dans cet ordre) :
   - coach vocal : fait en 0.7.7 (à écouter sur l'iPad : voix et rythme des phrases) ;
-  - simulation de course : coureurs fictifs (grimpeur, rouleur, sprinteur) calés sur la FTP, jauge d'énergie, attaques en côte, classement et écarts en direct, podium.
+  - simulation de course : faite en 0.8.0. Suites possibles : contre-la-montre, équipes et maillots distinctifs (pois, vert), tours à étapes, sprints intermédiaires, réglage du niveau en cours de route.
 - **Post-traitement** : pas de bloom (l'étalonnage est fait).
 - **Public des arrivées** (`col.ts`) : personnages en blocs, à affiner.
 - **Inspiration du 15/12** (concepts IA, idées seulement) : murets avec herbe haute et fleurs, feuilles mortes sur la route en automne (route mouillée et brume : faites en 0.7.4) ; ensuite modes (groupe, course IA, contre-la-montre, tour), consignes d'équipe, classement en direct, page « Garage ».

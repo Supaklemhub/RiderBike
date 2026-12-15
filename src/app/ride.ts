@@ -49,6 +49,8 @@ export interface CurrentRide {
   samples: Sample[];
   /** Photos prises aux sommets (0.6.16). */
   photos?: RidePhoto[];
+  /** Nom donné à une sortie sans séance (course simulée, 0.8.0). */
+  label?: string;
 }
 
 export interface RidePhoto {
@@ -187,6 +189,9 @@ class Ride {
 
   /** Sortie roulée avec le simulateur (Démo) : jamais enregistrée ni envoyée. */
   demo = false;
+  /** Course simulée en cours (0.8.0) : le commentateur remplace le coach ; nom de la sortie. */
+  racing = false;
+  label: string | null = null;
 
   start(workout: Workout | null): void {
     this.active = true;
@@ -200,6 +205,8 @@ class Ride {
     this.photos = [];
     this.coach = new Coach();
     this.toTop = null;
+    this.racing = false;
+    this.label = null;
     this.lastIndex = -1;
     this.lastRemaining = Infinity;
     this.lastSent = 0;
@@ -342,7 +349,7 @@ class Ride {
 
   /** Une seconde de coach : état de la sortie → au plus une phrase (jamais par-dessus une annonce). */
   private coachTick(moving: boolean): void {
-    if (!this.coachSpeaks() || coffee.active) return;
+    if (!this.coachSpeaks() || coffee.active || this.racing) return;
     const w = this.workout;
     const pos = w && !this.workoutDone ? positionAt(w, this.t) : null;
     const s = pos && w ? w.steps[pos.index] : null;
@@ -376,6 +383,7 @@ class Ride {
       intensity: session.intensity,
       samples: this.samples,
       photos: this.photos,
+      label: this.label ?? undefined,
     };
   }
 
@@ -397,6 +405,8 @@ class Ride {
     this.t = c.t;
     this.samples = c.samples;
     this.photos = c.photos ?? [];
+    this.label = c.label ?? null;
+    this.racing = false;
     this.workoutDone = false;
     coffee.reset();
     session.elapsedS = c.elapsedS;
@@ -434,7 +444,7 @@ class Ride {
 export async function saveRecord(c: CurrentRide, completed: boolean): Promise<RideRecord> {
   const rec: RideRecord = {
     id: c.id,
-    name: c.workout?.name ?? 'Sortie libre',
+    name: c.workout?.name ?? c.label ?? 'Sortie libre',
     startedAt: c.startedAt,
     durationS: Math.round(c.elapsedS),
     distanceM: Math.round(c.distanceM),

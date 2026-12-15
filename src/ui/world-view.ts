@@ -23,7 +23,10 @@ import { coffee, coffeeWaitS } from '../app/coffee';
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
-import { say } from '../app/speech';
+import { beep, say, shout } from '../app/speech';
+import { Race, wbalStep } from '../app/race';
+import { Speaker } from '../app/commentary';
+import { addPalmares, fieldSize, RaceHud, type RaceChoice } from './race-view';
 
 export interface WorldCtx {
   links: BleLink[];
@@ -36,7 +39,8 @@ export interface WorldCtx {
   plus: () => void;
   back: () => void;
   startFree: () => void;
-  finish: (save: boolean) => Promise<void>;
+  /** `extra` : bloc ajouté à la page « Bravo » (résultat de course). */
+  finish: (save: boolean, extra?: HTMLElement | null) => Promise<void>;
   /** Pause café (menu ☰) : démarre si elle est permise. */
   startCoffee: () => void;
 }
@@ -54,6 +58,13 @@ export function arrivalAnswer(yes: boolean): boolean {
   if (!arrival) return false;
   arrival.answer(yes);
   return true;
+}
+
+/** Course simulée demandée (page Course) ; gardée si le monde se rouvre (qualité automatique). */
+let raceWanted: RaceChoice | null = null;
+let lastRace: RaceChoice | null = null;
+export function requestRace(s: RaceChoice): void {
+  raceWanted = s;
 }
 
 export function requestFlyover(): void {
@@ -183,6 +194,31 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (token !== opening) return;
   opening = 0;
   if (motion.distance >= course().length) motion.reset();
+  // Course simulée : ligne de départ au début du parcours (à 30 m sur un aller simple, pour la grille),
+  // arrivée après les tours demandés (ou à l'arche d'arrivée).
+  const setup = raceWanted ?? (ride.active && ride.racing ? lastRace : null);
+  raceWanted = null;
+  let rc: Race | null = null;
+  let rhud: RaceHud | null = null;
+  let raceStart = 0;
+  if (setup && ride.active) {
+    const c = course();
+    lastRace = setup;
+    raceStart = c.closed ? 0 : 30;
+    const laps = c.closed ? setup.laps : 1;
+    const total = c.closed ? laps * c.length : c.length - 8 - raceStart;
+    rc = new Race({ ...setup, laps, count: fieldSize(setup) }, total, setup.seed);
+    rhud = new RaceHud(rc);
+    motion.reset();
+    motion.distance = raceStart;
+    ride.racing = true;
+    ride.label = `Course · ${c.name}`;
+    log(`Course simulée : ${c.name}, ${laps} tour(s), ${(total / 1000).toFixed(1)} km, ${rc.racers.length} adversaires (${setup.level})`);
+  }
+  const userRaced = () => {
+    const c = course();
+    return c.closed ? motion.laps * c.length + motion.distance - raceStart : motion.distance - raceStart;
+  };
   const auto = !qName && !savedQuality();
   const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
   const canvas = h('canvas', { class: 'scene-canvas' });
@@ -474,6 +510,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   // Indicateur de vitesse : numéro, braquet, échelle des 24 vitesses (petit puis grand plateau).
   el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder, gearBtns);
   for (let g = 1; g <= session.gears; g++) el.gearLadder.append(h('i', { class: g === 13 ? 'big' : '' }));
+  if (rhud) {
+    hud.append(rhud.board, rhud.speaker, rhud.count, rhud.result);
+    statsBox.insertBefore(rhud.reserve, el.draft.nextSibling);
+    hud.classList.add('racing');
+  }
   let lastGear = session.gear;
   root = h('div', { class: 'scene-root' }, canvas, hud, loader);
   document.body.append(root);
@@ -490,6 +531,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.finish.style.display = 'none';
   };
   const watchFinish = () => {
+    if (rc) return;
     const laps = motion.laps;
     const d = motion.distance;
     const crossed = !!world && (laps > lastLaps || (!world.loop && lastD < world.finishD && d >= world.finishD));
@@ -527,8 +569,87 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   };
   el.finish.style.display = 'none';
 
+  // Course : classement, commentateur et réserve à chaque seconde de course ; arrivée → podium.
+  const speaker = new Speaker();
+  let raceSec = -Infinity;
+  let wbal = 80 * profile.ftp;
+  let resultUntil = 0;
+  let resultDone = false;
+  const raceTick = () => {
+    if (!rc || !rhud) return;
+    const said = rhud.countdown(rc.t);
+    if (said) {
+      if (said === 'Prêts ?') shout('Coureurs, prêts ?', true);
+      else if (said === 'Partez !') { shout('Partez !', true); beep(1320, 300); }
+      else { shout(said, true); beep(880); }
+    }
+    const c = course();
+    const sec = Math.floor(rc.t);
+    if (sec === raceSec) return;
+    raceSec = sec;
+    const rank = rc.ranking();
+    const me = rc.userRank(rank);
+    const done = rc.over;
+    const raced = done ? rc.total : userRaced();
+    const toGo = Math.max(0, rc.total - raced);
+    const lap = c.closed ? Math.floor(Math.max(0, raced) / c.length) + 1 : 1;
+    rhud.update(rank, toGo, lap, rc.setup.laps);
+    if (rc.t < 0) return;
+    if (!done) wbal = wbalStep(wbal, live.stale ? 0 : live.powerW, profile.ftp, 1);
+    rhud.setReserve(wbal / (80 * profile.ftp));
+    const mine = rank[me - 1];
+    const ahead = me > 1 ? rank[me - 2] : null;
+    const behind = rank[me] ?? null;
+    const line = speaker.step({
+      t: rc.t,
+      rank: me,
+      field: rank.length,
+      toGo,
+      lap,
+      laps: rc.setup.laps,
+      leaderName: rank[0].id === 'user' ? 'Vous' : rank[0].name,
+      ahead: ahead ? { name: ahead.name, gapS: mine.gapS - ahead.gapS } : null,
+      behind: behind ? { name: behind.name, gapS: behind.gapS - mine.gapS } : null,
+      gapLeadS: mine.gapS,
+      leadGroup: rc.leadGroup(rank),
+      draft: motion.draft,
+      effort: (live.stale ? 0 : live.power3s) / profile.ftp,
+      reserve: wbal / (80 * profile.ftp),
+      toTop: ride.toTop,
+      grade: motion.grade,
+      events: rc.events.splice(0),
+      names: (id) => rc!.racers[id],
+      courseName: c.name,
+      finished: done,
+    });
+    if (line) {
+      shout(line.text, line.urgent);
+      rhud.say(line);
+    }
+    if (done && !resultUntil) {
+      const final = rc.finalRanking();
+      const pos = final.findIndex((e) => e.id === 'user') + 1;
+      log(`Course : arrivée ${pos}e sur ${final.length}`);
+      if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level });
+      ride.label = `Course · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
+      resultUntil = performance.now() + 25000;
+      rhud.showResult(final, c.name, () => {
+        if (resultDone) return;
+        resultDone = true;
+        void ctx.finish(true, RaceHud.summary(final));
+      });
+    }
+    if (resultUntil && !resultDone) {
+      const rest = resultUntil - performance.now();
+      const n = rhud.result.querySelector('.rr-n');
+      if (n) n.textContent = `Enregistrement dans ${Math.max(0, Math.ceil(rest / 1000))} s`;
+      if (rest <= 0) (rhud.result.querySelector('.wf-btns button') as HTMLElement | null)?.click();
+    }
+  };
+
   function refresh(): void {
     watchFinish();
+    raceTick();
     if (arrival) {
       const rest = arrival.until - performance.now();
       const n = el.finish.querySelector('.wf-n') as HTMLElement | null;
@@ -723,6 +844,20 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   wd.ambiance = amb;
   wd.weather = plan;
   wd.partners = loadPartners();
+  if (rc) {
+    const race = rc;
+    wd.race = race;
+    wd.raceStart = raceStart;
+    // Avant le départ, l'utilisateur reste sur la ligne.
+    wd.raceUser = () => {
+      if (race.t < 0) {
+        motion.distance = raceStart;
+        motion.speedKmh = 0;
+        motion.laps = 0;
+      }
+      return { raced: userRaced(), speedKmh: motion.speedKmh, kg: motion.massKg };
+    };
+  }
   wd.onWeather = (a) => {
     log(`Météo : ${WEATHER_LABEL[a]}`);
     el.meteo.textContent = WEATHER_LABEL[a];

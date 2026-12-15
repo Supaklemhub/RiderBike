@@ -6,11 +6,14 @@ import { profile } from './profile';
 
 let ctx: AudioContext | null = null;
 let voice: SpeechSynthesisVoice | null = null;
+/** Voix du commentateur de course (0.8.0) : une autre voix française si l'appareil en a une. */
+let speakerVoice: SpeechSynthesisVoice | null = null;
 
 function pickVoice(): void {
   if (!('speechSynthesis' in window)) return;
   const voices = speechSynthesis.getVoices();
   voice = voices.find((v) => v.lang === 'fr-FR') ?? voices.find((v) => v.lang.startsWith('fr')) ?? null;
+  speakerVoice = voices.find((v) => v.lang.startsWith('fr') && v !== voice) ?? voice;
 }
 
 /** À appeler depuis un geste (iOS n'autorise le son qu'après une action de l'utilisateur). */
@@ -41,6 +44,25 @@ export function say(text: string, queue = false): void {
   if (voice) u.voice = voice;
   u.rate = 1.05;
   if (!queue) speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+/**
+ * Commentateur de course : autre voix (si possible), plus aiguë et plus rapide, façon reportage.
+ * `urgent` coupe ce qui se dit ; sinon la phrase est abandonnée si quelqu'un parle déjà.
+ */
+export function shout(text: string, urgent = false): void {
+  if (!profile.voice) return;
+  log(`Commentateur : ${text}`);
+  if (!('speechSynthesis' in window)) return;
+  if (!urgent && speechSynthesis.speaking) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'fr-FR';
+  if (!speakerVoice) pickVoice();
+  if (speakerVoice) u.voice = speakerVoice;
+  u.rate = 1.16;
+  u.pitch = 1.25;
+  if (urgent) speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 

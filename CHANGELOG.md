@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.8.0 — 2026-12-15
+
+Course simulée.
+
+- Nouvel onglet « Course » : choix du parcours, du nombre de tours (sur une boucle), de 8 à 20 adversaires (10 au plus en qualité basse) et du niveau (facile, moyen, costaud : ~78, 90 ou 100 % de votre FTP). Liste des engagés avec leur profil, bouton « Autre peloton », palmarès (courses, victoires, podiums, 5 derniers résultats).
+- Coureurs fictifs à profils : grimpeurs (légers, forts en côte), rouleurs (costauds sur le plat), sprinteurs (imbattables dans les 400 derniers mètres), puncheurs (attaquent dans les bosses). Chacun a une réserve d'énergie : il peut attaquer, s'accrocher dans les roues, puis craquer s'il en fait trop.
+- Peloton réaliste : on se cale dans la roue de devant pour l'aspiration, les paquets se forment, les plus forts prennent les relais, les lâchés s'accrochent ; sprint final.
+- Départ arrêté sur la ligne avec compte à rebours (« Prêts ? », 3, 2, 1, « Partez ! »), route fermée (pas de voitures).
+- Classement en direct en haut à gauche (place, tour, distance restante, écarts en secondes, « Flamme rouge »), jauge « Réserve » (votre énergie au-dessus de la FTP).
+- Commentateur au micro, avec une autre voix que le coach et un bandeau « EN DIRECT » : départ, attaques, défaillances, places gagnées ou perdues, prise de tête, coureur à reprendre, abri dans les roues, réserve dans le rouge, côtes et sommets, 5 et 2 km, flamme rouge, sprint, victoire ou podium. Le coach se tait pendant la course.
+- Arrivée : podium et classement complet, puis bilan et enregistrement (la sortie s'appelle « Course · parcours · rang ») ; le résultat apparaît aussi dans la page « Bravo ».
+
 ## 0.7.9 — 2026-12-15
 
 Aperçus des parcours côtiers.

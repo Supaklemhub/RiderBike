@@ -158,8 +158,12 @@ export class Bots {
   readonly states: BotState[];
   readonly riders: Rider[] = [];
   private leans: number[] = [];
+  private tags: THREE.Sprite[] = [];
   private pt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
   private t = 0;
+
+  /** Course simulée (0.8.0) : avance tout le peloton d'un coup (les cyclistes sont alors seulement placés). */
+  stepper: ((dt: number) => void) | null = null;
 
   constructor(
     private c: Course,
@@ -167,12 +171,16 @@ export class Bots {
     count: number,
     start: number,
     partners?: PartnerSetup,
+    /** Peloton déjà prêt (course simulée) et tenue de chacun. */
+    preset?: { states: BotState[]; looks: RiderLook[] },
   ) {
-    this.states = initialBots(count, start, c.length, partners);
+    this.states = preset ? preset.states : initialBots(count, start, c.length, partners);
     this.states.forEach((b, k) => {
-      const look = LOOKS[k % LOOKS.length];
+      const look = preset ? preset.looks[k] : LOOKS[k % LOOKS.length];
       const r = new Rider({ ...DEFAULT_COLORS, jersey: new THREE.Color(look.jersey).getHex(), frame: [0x1a1c21, 0xe8e8e8, 0xb3121b, 0x14325c][k % 4] }, look);
-      r.group.add(nameSprite(b.mate ? `${b.name} ★` : b.name, look.jersey));
+      const tag = nameSprite(b.mate ? `${b.name} ★` : b.name, look.jersey);
+      r.group.add(tag);
+      this.tags.push(tag);
       scene.add(r.group);
       this.riders.push(r);
       this.leans.push(0);
@@ -206,16 +214,20 @@ export class Bots {
     this.t += dt;
     const c = this.c;
     const all = [...this.states, user];
+    if (this.stepper) this.stepper(dt);
     this.states.forEach((b, k) => {
-      stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length, user);
+      if (!this.stepper) stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length, user);
       const r = this.riders[k];
       c.at(b.distance, this.pt);
       const rx = -this.pt.dz;
       const rz = this.pt.dx;
       const x = this.pt.x + rx * b.lane;
       const z = this.pt.z + rz * b.lane;
-      const far = Math.hypot(x - camera.x, z - camera.z) > 320;
+      const dc = Math.hypot(x - camera.x, z - camera.z);
+      const far = dc > 320;
       r.group.visible = !far;
+      // Nom masqué tout près de la caméra (il remplirait l'écran) et, en course, au-delà de 60 m (fouillis).
+      this.tags[k].visible = dc > 7 && (!this.stepper || dc < 60);
       if (far) return;
       r.group.position.set(x, this.pt.y + 0.02, z);
       r.group.rotation.order = 'YXZ';

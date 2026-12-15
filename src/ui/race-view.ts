@@ -1,0 +1,294 @@
+// RiderBike — course simulée (0.8.0) : page « Course » (réglages, engagés, palmarès) et
+// surimpression de course dans le monde 3D (classement en direct, commentateur, compte à rebours,
+// arrivée avec podium).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type Race, type RaceLevel, type RaceSetup, type RankEntry } from '../app/race';
+import type { SpeakerLine } from '../app/commentary';
+import { profile } from '../app/profile';
+import { course, COURSES, savedCourseId } from '../scene/course';
+import { courseCards, courseMeta } from './course-cards';
+import { fmt, h } from './dom';
+import { savedQuality } from '../scene/quality';
+
+const KEY = 'riderbike.course-simulee';
+const PALMARES = 'riderbike.course-palmares';
+
+export interface RaceChoice extends RaceSetup {
+  /** Tirage du peloton (noms, profils) : gardé jusqu'à « Autre peloton ». */
+  seed: number;
+}
+
+export function loadRaceSetup(): RaceChoice {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<RaceChoice>;
+    return {
+      laps: Math.max(1, Math.min(5, v.laps ?? 2)),
+      count: COUNTS.includes(v.count ?? 0) ? v.count! : 12,
+      level: v.level && v.level in LEVELS ? v.level : 'moyen',
+      seed: v.seed ?? ((Math.random() * 1e9) | 0),
+    };
+  } catch {
+    return { laps: 2, count: 12, level: 'moyen', seed: 1 };
+  }
+}
+
+export function saveRaceSetup(s: RaceChoice): void {
+  localStorage.setItem(KEY, JSON.stringify(s));
+}
+
+/** Nombre d'adversaires retenu : 10 au plus en qualité basse (chaque coureur est un cycliste 3D). */
+export function fieldSize(s: RaceSetup): number {
+  return savedQuality() === 'basse' ? Math.min(10, s.count) : s.count;
+}
+
+export interface RaceResult {
+  at: number;
+  course: string;
+  rank: number;
+  field: number;
+  km: number;
+  level: RaceLevel;
+}
+
+export function loadPalmares(): RaceResult[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PALMARES) ?? '[]') as RaceResult[];
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addPalmares(r: RaceResult): void {
+  const all = [r, ...loadPalmares()].slice(0, 50);
+  localStorage.setItem(PALMARES, JSON.stringify(all));
+}
+
+export interface RaceCtx {
+  render: (now?: boolean) => void;
+  chooseCourse: (id: string) => void;
+  start: (s: RaceChoice) => void;
+  /** Revenir à la sortie en cours (monde 3D). */
+  resume: () => void;
+  rideActive: () => boolean;
+}
+
+const KIND_ICON: Record<string, string> = { grimpeur: '⛰', rouleur: '➜', sprinteur: '⚡', puncheur: '✸' };
+
+/** Page « Course ». */
+export function raceView(ctx: RaceCtx): HTMLElement {
+  if (ctx.rideActive()) {
+    return h('div', { class: 'card hero' }, h('h2', {}, 'Une sortie est en cours'), h('p', { class: 'hint' }, 'Terminez-la avant de prendre le départ d’une course.'), h('button', { class: 'btn big', onclick: () => ctx.resume() }, 'Revenir à la sortie'));
+  }
+  const s = loadRaceSetup();
+  const set = (q: Partial<RaceChoice>) => {
+    saveRaceSetup({ ...s, ...q });
+    ctx.render(true);
+  };
+  const cur = savedCourseId();
+  const info = COURSES.find((c) => c.id === cur) ?? COURSES[0];
+  const loaded = (course().real?.id ?? 'collines') === cur;
+  const loop = !loaded || course().closed;
+  const laps = loop ? s.laps : 1;
+  const km = loaded ? (loop ? laps * course().length : course().length - 38) / 1000 : laps * info.km;
+  const n = fieldSize(s);
+  const field = makeField({ ...s, count: n }, s.seed);
+  const chips = <T>(opts: T[], curV: T, label: (v: T) => string, pick: (v: T) => void) =>
+    h('div', { class: 'row' }, ...opts.map((v) => h('button', { class: `chip ${v === curV ? 'on' : ''}`, onclick: () => pick(v) }, label(v))));
+  const pal = loadPalmares();
+  const wins = pal.filter((r) => r.rank === 1).length;
+  const podiums = pal.filter((r) => r.rank <= 3).length;
+  return h(
+    'div',
+    { class: 'race-page' },
+    h(
+      'div',
+      { class: 'card hero race-hero' },
+      h('div', { class: 'eyebrow' }, 'Course simulée'),
+      h('h2', {}, 'Prenez le départ !'),
+      h('p', { class: 'hint' }, 'Un peloton de coureurs fictifs, chacun avec son profil : ça frotte, ça attaque dans les côtes, ça sprinte pour la gagne. Classement en direct et commentateur au micro.'),
+    ),
+    h(
+      'div',
+      { class: 'card go-card race-go' },
+      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt ?'), h('h3', {}, `${info.nom}`), h('div', { class: 'hint' }, `${courseMeta(info)} · ${LEVELS[s.level].label.toLowerCase()} · départ arrêté, compte à rebours`)),
+      h('button', { class: 'btn big', onclick: () => ctx.start({ ...s, laps }) }, '▶ Prendre le départ'),
+    ),
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Réglages de la course')),
+    h(
+      'div',
+      { class: 'card setup race-setup' },
+      h('div', { class: 'field' }, h('span', {}, 'Tours'), loop ? chips([1, 2, 3, 4, 5], s.laps, (v) => String(v), (v) => set({ laps: v })) : h('div', { class: 'hint' }, 'Aller simple : de la ligne de départ à l’arrivée.')),
+      h('div', { class: 'field' }, h('span', {}, 'Adversaires'), chips(COUNTS, s.count, (v) => String(v), (v) => set({ count: v }))),
+      h(
+        'div',
+        { class: 'field' },
+        h('span', {}, 'Niveau'),
+        h('div', { class: 'row pace-row' }, ...(Object.keys(LEVELS) as RaceLevel[]).map((l) => h('button', { class: `chip pace ${l === s.level ? 'on' : ''}`, onclick: () => set({ level: l }) }, h('b', {}, LEVELS[l].label), h('small', {}, `${Math.round(LEVELS[l].share * profile.ftp)} W · ${LEVELS[l].hint.replace('peloton à ', '')}`)))),
+      ),
+      h('p', { class: 'hint' }, `${info.nom} · ${fmt(km, 1)} km${loop && laps > 1 ? ` (${laps} tours)` : ''} · ${n + 1} coureurs au départ${n < s.count ? ' (10 adversaires au plus en qualité basse)' : ''}.`),
+    ),
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Les engagés'), h('button', { class: 'btn ghost', onclick: () => set({ seed: (Math.random() * 1e9) | 0 }) }, 'Autre peloton')),
+    h(
+      'div',
+      { class: 'card race-field' },
+      ...field.map((b) => h('div', { class: 'rf-item' }, h('i', { class: 'rf-dot', style: `background:${b.jersey}` }), h('span', { class: 'rf-name' }, b.name), h('span', { class: `rf-kind k-${b.kind}` }, `${KIND_ICON[b.kind]} ${KIND_LABEL[b.kind]}`))),
+      h('p', { class: 'hint rf-hint' }, 'Grimpeurs : redoutables en côte. Rouleurs : costauds sur le plat. Sprinteurs : imbattables dans les 400 derniers mètres. Puncheurs : attaquent dans les bosses.'),
+    ),
+    pal.length
+      ? h(
+          'div',
+          { class: 'card race-pal' },
+          h('h3', {}, 'Palmarès'),
+          h('div', { class: 'rp-tiles' }, h('div', {}, h('b', {}, String(pal.length)), h('small', {}, pal.length > 1 ? 'courses' : 'course')), h('div', {}, h('b', {}, String(wins)), h('small', {}, wins > 1 ? 'victoires' : 'victoire')), h('div', {}, h('b', {}, String(podiums)), h('small', {}, podiums > 1 ? 'podiums' : 'podium'))),
+          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.course} · ${fmt(r.km, 1)} km`), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
+        )
+      : null,
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Changer de parcours')),
+    courseCards(cur, (id) => ctx.chooseCourse(id), true),
+  );
+}
+
+// ------------------------------------------------------------------ surimpression de course
+
+/** Surimpression : classement (haut gauche), bandeau du commentateur, compte à rebours, arrivée. */
+export class RaceHud {
+  readonly board = h('div', { class: 'r-board' });
+  readonly speaker = h('div', { class: 'r-speaker' });
+  readonly count = h('div', { class: 'r-count' });
+  readonly result = h('div', { class: 'r-result' });
+  readonly reserve = h('div', { class: 'w-draft r-reserve' }, h('span', {}, 'Réserve'), h('i', {}));
+  private speakerTimer = 0;
+  private lastCount = '';
+
+  constructor(private race: Race) {
+    this.result.style.display = 'none';
+    this.count.style.display = 'none';
+  }
+
+  /** Classement en direct : le premier, puis les places autour de l'utilisateur (7 lignes au plus). */
+  update(rank: RankEntry[], toGo: number, lap: number, laps: number): void {
+    const me = rank.findIndex((e) => e.id === 'user');
+    const show = new Set<number>([0, 1, 2]);
+    for (let k = me - 2; k <= me + 2; k++) if (k >= 0 && k < rank.length) show.add(k);
+    const rows: HTMLElement[] = [];
+    let prev = -1;
+    for (const k of [...show].sort((a, b) => a - b).slice(0, 8)) {
+      if (prev >= 0 && k > prev + 1) rows.push(h('div', { class: 'rb-gap' }, '···'));
+      prev = k;
+      const e = rank[k];
+      const you = e.id === 'user';
+      rows.push(
+        h(
+          'div',
+          { class: `rb-row ${you ? 'you' : ''} ${k < 3 ? `p${k + 1}` : ''}` },
+          h('b', {}, String(k + 1)),
+          h('i', { style: you ? '' : `background:${e.jersey}` }),
+          h('span', {}, you ? 'Vous' : e.name),
+          h('small', {}, e.finishT !== null ? '🏁' : k === 0 ? '' : formatGap(e.gapS)),
+        ),
+      );
+    }
+    const flamme = toGo <= 1000 && toGo > 0;
+    this.board.replaceChildren(
+      h(
+        'div',
+        { class: 'rb-head' },
+        h('div', { class: 'rb-pos' }, h('b', {}, ordinalShort(me + 1)), h('small', {}, `/${rank.length}`)),
+        h(
+          'div',
+          { class: 'rb-info' },
+          laps > 1 ? h('div', {}, `Tour ${Math.min(lap, laps)}/${laps}`) : null,
+          h('div', { class: flamme ? 'flamme' : '' }, toGo <= 0 ? 'Arrivé' : flamme ? `Flamme rouge · ${Math.round(toGo)} m` : `Reste ${fmt(toGo / 1000, toGo < 10000 ? 1 : 0)} km`),
+        ),
+      ),
+      ...rows,
+    );
+  }
+
+  /** Bandeau « en direct » du commentateur (7 s). */
+  say(l: SpeakerLine): void {
+    this.speaker.replaceChildren(h('span', { class: 'rs-tag' }, 'EN DIRECT'), h('span', { class: 'rs-t' }, l.text));
+    this.speaker.className = `r-speaker ${l.kind}`;
+    void this.speaker.offsetWidth;
+    this.speaker.className = `r-speaker ${l.kind} show`;
+    clearTimeout(this.speakerTimer);
+    this.speakerTimer = window.setTimeout(() => this.speaker.classList.remove('show'), 7000);
+  }
+
+  /** Compte à rebours : « Prêts ? », 3, 2, 1, « Partez ! » ; renvoie le texte s'il vient de changer. */
+  countdown(t: number): string | null {
+    let txt = '';
+    if (t < -3) txt = 'Prêts ?';
+    else if (t < 0) txt = String(Math.ceil(-t));
+    else if (t < 1.6) txt = 'Partez !';
+    this.count.style.display = txt ? '' : 'none';
+    if (txt === this.lastCount) return null;
+    this.lastCount = txt;
+    if (!txt) return null;
+    this.count.textContent = txt;
+    this.count.className = 'r-count';
+    void this.count.offsetWidth;
+    this.count.className = `r-count pop ${txt === 'Partez !' ? 'go' : ''}`;
+    return txt;
+  }
+
+  setReserve(f: number): void {
+    this.reserve.style.opacity = this.race.started && !this.race.over ? '1' : '0';
+    const bar = this.reserve.lastChild as HTMLElement;
+    bar.style.width = `${Math.round(f * 100)}%`;
+    bar.style.background = f < 0.2 ? '#ff5a4e' : f < 0.5 ? '#f3d37a' : '';
+  }
+
+  /** Arrivée : podium et classement complet ; `done` enregistre la sortie (bouton ou au bout de 25 s). */
+  showResult(final: RankEntry[], courseName: string, done: () => void): void {
+    const me = final.findIndex((e) => e.id === 'user') + 1;
+    const title = me === 1 ? 'Victoire !' : me <= 3 ? `${ordinalShort(me)} · sur le podium !` : `${ordinalShort(me)} sur ${final.length}`;
+    const step = (k: number) => {
+      const e = final[k];
+      if (!e) return h('div', {});
+      const you = e.id === 'user';
+      return h('div', { class: `rr-step s${k + 1} ${you ? 'you' : ''}` }, h('div', { class: 'rr-name' }, you ? 'Vous' : e.name), h('i', { style: you ? '' : `background:${e.jersey}` }), h('div', { class: 'rr-block' }, String(k + 1)));
+    };
+    const winT = final[0].finishT ?? 0;
+    const btn = h('button', { class: 'chip big', onclick: () => done() }, 'Voir le bilan et enregistrer');
+    this.result.replaceChildren(
+      h('div', { class: 'rr-card' },
+        h('div', { class: 'rr-t' }, title),
+        h('div', { class: 'rr-s' }, courseName),
+        h('div', { class: 'rr-podium' }, step(1), step(0), step(2)),
+        h(
+          'div',
+          { class: 'rr-table' },
+          ...final.map((e, k) =>
+            h('div', { class: `rr-row ${e.id === 'user' ? 'you' : ''}` }, h('b', {}, String(k + 1)), h('i', { style: e.id === 'user' ? '' : `background:${e.jersey}` }), h('span', {}, e.id === 'user' ? 'Vous' : e.name), h('small', {}, k === 0 ? clock(winT) : formatGap(e.gapS) || 'm.t.')),
+          ),
+        ),
+        h('div', { class: 'rr-n' }),
+        h('div', { class: 'wf-btns' }, btn),
+      ),
+    );
+    this.result.style.display = '';
+  }
+
+  /** Petit résumé gardé dans la page « Bravo ». */
+  static summary(final: RankEntry[]): HTMLElement {
+    const me = final.findIndex((e) => e.id === 'user') + 1;
+    return h(
+      'div',
+      { class: 'race-sum' },
+      h('div', { class: 'rs-head' }, h('b', {}, me === 1 ? '🏆 Victoire !' : `${ordinalShort(me)} sur ${final.length}`), h('small', {}, 'course simulée')),
+      ...final.slice(0, 5).map((e, k) => h('div', { class: `rr-row ${e.id === 'user' ? 'you' : ''}` }, h('b', {}, String(k + 1)), h('i', { style: e.id === 'user' ? '' : `background:${e.jersey}` }), h('span', {}, e.id === 'user' ? 'Vous' : e.name), h('small', {}, k === 0 ? '' : formatGap(e.gapS) || 'm.t.'))),
+      me > 5 ? h('div', { class: 'rr-row you' }, h('b', {}, String(me)), h('i', {}), h('span', {}, 'Vous'), h('small', {}, formatGap(final[me - 1].gapS))) : null,
+    );
+  }
+}
+
+function clock(s: number): string {
+  const t = Math.max(0, Math.round(s));
+  const hh = Math.floor(t / 3600);
+  const mm = Math.floor((t % 3600) / 60);
+  const ss = t % 60;
+  return hh ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min ${String(ss).padStart(2, '0')}`;
+}

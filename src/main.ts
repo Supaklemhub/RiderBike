@@ -22,7 +22,8 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { arrivalAnswer, closeWorld, nextWorldView, openWorld, requestFlyover, worldOpen, type WorldCtx } from './ui/world-view';
+import { arrivalAnswer, closeWorld, nextWorldView, openWorld, requestFlyover, requestRace, worldOpen, type WorldCtx } from './ui/world-view';
+import { raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
@@ -165,7 +166,7 @@ async function togglePause(): Promise<void> {
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'accueil' | 'parcours' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
+type Tab = 'accueil' | 'parcours' | 'course' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
 let tab: Tab = (location.hash.replace('#', '') as Tab) || 'accueil';
 // Le monde 3D ne s'ouvre pas directement au lancement : on passe par l'accueil.
 if (tab === 'scene') tab = 'accueil';
@@ -203,6 +204,7 @@ const TABS: [Tab, string][] = [
   ['accueil', 'Accueil'],
   ['parcours', 'Parcours'],
   ['seance', 'Entraînement'],
+  ['course', 'Course'],
   ['cycliste', 'Mon cycliste'],
   ['capteurs', '⚙ Réglages'],
 ];
@@ -458,12 +460,13 @@ const worldCtx: WorldCtx = {
   back: () => setTab(ride.active ? 'seance' : beforeWorld),
   startFree: () => startRide(seanceCtx, null),
   startCoffee: () => startCoffee(),
-  finish: async (save) => {
-    // Démo : rien n'est enregistré, retour à l'Accueil (sinon Entraînement, avec le bilan).
+  finish: async (save, extra) => {
+    // Démo : rien n'est enregistré, retour à l'Accueil (sinon Entraînement, avec le bilan ; Course après une course).
     const demo = ride.demo;
-    await finishRide(seanceCtx, save);
+    const racing = ride.racing;
+    await finishRide(seanceCtx, save, extra);
     refreshAccueil();
-    setTab(demo ? 'accueil' : 'seance');
+    setTab(racing ? 'course' : demo ? 'accueil' : 'seance');
   },
 };
 
@@ -533,6 +536,7 @@ function render(now = false): void {
   const view =
     tab === 'accueil' ? accueilView(accueilCtx)
     : tab === 'parcours' ? parcoursView(seanceCtx)
+    : tab === 'course' ? raceView(raceCtx)
     : tab === 'cycliste' ? cyclisteView({ render })
     : tab === 'outils' ? tools()
     : tab === 'seance' ? seanceView(seanceCtx)
@@ -548,6 +552,17 @@ function render(now = false): void {
 }
 
 const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), flyover: () => { requestFlyover(); setTab('scene'); }, chooseCourse: (id) => { void selectCourse(id); }, go: (t) => setTab(t) };
+const raceCtx: RaceCtx = {
+  render,
+  chooseCourse: (id) => { void selectCourse(id); },
+  start: (s) => {
+    saveRaceSetup(s);
+    requestRace(s);
+    startRide(seanceCtx, null, true);
+  },
+  resume: () => setTab('scene'),
+  rideActive: () => ride.active,
+};
 const accueilCtx: AccueilCtx = {
   render,
   startWorkout: (w, inWorld) => {
