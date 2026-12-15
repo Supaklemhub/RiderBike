@@ -1,0 +1,35 @@
+{
+  "id": "saint-emilion",
+  "nom": "Saint-Émilion et ses coteaux",
+  "lieu": "Gironde",
+  "description": "Boucle dans les vignes de Saint-Émilion : Saint-Christophe-des-Bardes, Saint-Laurent-des-Combes et la plaine de Saint-Sulpice-de-Faleyrens.",
+  "waypoints": [
+    [
+      -0.155,
+      44.894
+    ],
+    [
+      -0.119983,
+      44.897871
+    ],
+    [
+      -0.139741,
+      44.873695
+    ],
+    [
+      -0.183335,
+      44.864684
+    ],
+    [
+      -0.155,
+      44.894
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "gironde"
+}

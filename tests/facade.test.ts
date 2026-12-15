@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { facadeLook, SHUTTERS } from '../src/scene/facade';
+
+describe('facadeLook', () => {
+  const base = { industrial: false, monument: false, brick: false, city: false, region: '' };
+  it('varie les travées et les fenêtres d’un bâtiment à l’autre', () => {
+    const bays = new Set<number>();
+    for (let k = 0; k < 40; k++) bays.add(Math.round(facadeLook(k / 40, base).bay * 10));
+    expect(bays.size).toBeGreaterThan(10);
+  });
+  it('garde des fenêtres plus étroites que la travée et plus basses que l’étage', () => {
+    for (let k = 0; k < 200; k++) {
+      const l = facadeLook(k / 200, base);
+      expect(l.winW).toBeLessThan(l.bay);
+      expect(l.winH).toBeLessThan(l.floor);
+      expect(l.shutterColor).toBeLessThan(SHUTTERS.length);
+    }
+  });
+  it('respecte la région et les cas particuliers', () => {
+    for (let k = 0; k < 50; k++) {
+      expect(facadeLook(k / 50, { ...base, region: 'gironde' }).material).toBeLessThan(2);
+      expect([1, 3, 4]).toContain(facadeLook(k / 50, { ...base, region: 'basque' }).shutterColor);
+      expect(facadeLook(k / 50, { ...base, brick: true }).material).toBe(3);
+      expect(facadeLook(k / 50, { ...base, industrial: true }).shutter).toBe(3);
+    }
+  });
+  it('est déterministe', () => {
+    expect(facadeLook(0.123, base)).toEqual(facadeLook(0.123, base));
+  });
+});

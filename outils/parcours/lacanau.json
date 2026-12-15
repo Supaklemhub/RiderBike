@@ -1,0 +1,36 @@
+{
+  "id": "lacanau",
+  "nom": "Lacanau et Carcans, lacs et forêt de pins",
+  "lieu": "Gironde",
+  "description": "De Lacanau-Océan au bourg de Lacanau par le lac, puis à travers la forêt de pins jusqu'à Carcans et Maubuisson.",
+  "waypoints": [
+    [
+      -1.201261,
+      45.003656
+    ],
+    [
+      -1.136059,
+      45.003952
+    ],
+    [
+      -1.09762,
+      44.982416
+    ],
+    [
+      -1.055088,
+      45.085103
+    ],
+    [
+      -1.1432,
+      45.079
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "gironde",
+  "boucle": false
+}

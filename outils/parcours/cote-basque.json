@@ -1,0 +1,32 @@
+{
+  "id": "cote-basque",
+  "nom": "Côte basque, de Biarritz à Guéthary",
+  "lieu": "Pyrénées-Atlantiques",
+  "description": "Corniche vallonnée au-dessus de l'océan : Biarritz, Bidart et le port de Guéthary.",
+  "waypoints": [
+    [
+      -1.5579,
+      43.4935
+    ],
+    [
+      -1.555076,
+      43.472166
+    ],
+    [
+      -1.575579,
+      43.437712
+    ],
+    [
+      -1.608833,
+      43.420612
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "boucle": false,
+  "style": "basque"
+}

@@ -1,0 +1,175 @@
+// RiderBike — chaussée réaliste et abîmée (0.7.0), textures PBR CC0 (voir pbr.ts).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// La texture calculée (`asphaltTexture` de world.ts : traces de roues, lignes) reste la carte de
+// base ; ce shader y ajoute, en coordonnées métriques (u × largeur, v × 12 m) :
+// - le grain photo de l'asphalte (fissures comprises), ou de l'enduit gravillonné sur les petites
+//   routes (aNarrow), avec cartes de normales et de rugosité ;
+// - des nids-de-poule (plus nombreux sur les petites routes et les tronçons usés), bord en relief ;
+// - des bords effrités qui mordent sur la terre, des gravillons projetés le long des rives ;
+// - un marquage usé par endroits, des reprises de goudron, des taches d'humidité, de la terre aux
+//   entrées de champs (hors bourg : aTown) ;
+// - mouillé (rugosité de l'ambiance < 0,9) : route brillante, flaques dans les trous et les ornières.
+
+import * as THREE from 'three';
+import type { PbrSet } from './pbr';
+
+export interface RoadSets {
+  asphalte: PbrSet;
+  gravillon: PbrSet;
+  terre: PbrSet;
+}
+
+/** Tuile des photos (m). */
+const TILE_ASPH = 2.6;
+const TILE_GRAV = 1.8;
+const TILE_DIRT = 2.2;
+
+export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets): void {
+  mat.normalMap = s.asphalte.n;
+  mat.normalMap.repeat.set(6.5 / TILE_ASPH, 12 / TILE_ASPH);
+  mat.normalScale.set(0.9, 0.9);
+  mat.roughnessMap = s.asphalte.r;
+  mat.roughnessMap.repeat.set(6.5 / TILE_ASPH, 12 / TILE_ASPH);
+  const uniforms = {
+    uAsC: { value: s.asphalte.c },
+    uAsM: { value: s.asphalte.mean },
+    uGrC: { value: s.gravillon.c },
+    uGrN: { value: s.gravillon.n },
+    uGrR: { value: s.gravillon.r },
+    uGrM: { value: s.gravillon.mean },
+    uDiC: { value: s.terre.c },
+    uDiM: { value: s.terre.mean },
+  };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nvarying float vNarrow;\nvarying float vTown;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vNarrow;
+        varying float vTown;
+        uniform sampler2D uAsC; uniform vec3 uAsM;
+        uniform sampler2D uGrC; uniform sampler2D uGrN; uniform sampler2D uGrR; uniform vec3 uGrM;
+        uniform sampler2D uDiC; uniform vec3 uDiM;
+        float rdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rdN(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), f.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + 1.0), f.x), f.y);
+        }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // ---- chaussée abîmée (road.ts) ----
+        float rdHw = 3.25 - vNarrow * 0.95;
+        vec2 rdM = vec2(vMapUv.x * 2.0 * rdHw, vMapUv.y * 12.0);
+        float rdEx = min(vMapUv.x, 1.0 - vMapUv.x) * 2.0 * rdHw;
+        float rdSide = step(0.5, vMapUv.x);
+        float rdRural = 1.0 - vTown;
+        // Usure du tronçon (lente, le long de la route) : petites routes plus abîmées.
+        float rdWear = clamp(rdN(vec2(rdM.y / 260.0, 3.7)) * 1.3 - 0.25 + vNarrow * 0.45, 0.0, 1.0) * mix(0.35, 1.0, rdRural);
+        // Marquage usé : effacé par plaques sur les tronçons usés (remplacé par l'asphalte voisin).
+        float rdLine = step(0.45, sampledDiffuseColor.g) * step(0.6, sampledDiffuseColor.r);
+        if (rdLine > 0.5 && rdN(rdM * vec2(1.7, 0.35)) < rdWear * 0.75 - 0.05) {
+          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.06 : -0.06, 0.0));
+          diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
+          rdLine = 0.0;
+        }
+        // Grain photo : asphalte ou enduit gravillonné.
+        // Deux échelles décalées et mélangées au bruit : plus de fissures qui se répètent.
+        float rdMix = smoothstep(0.3, 0.7, rdN(rdM * 0.21 + 4.0));
+        vec3 rdAs = mix(texture2D(uAsC, rdM / ${TILE_ASPH.toFixed(2)}).rgb, texture2D(uAsC, rdM.yx / 4.7 + vec2(0.37, 0.61)).rgb, rdMix) / uAsM;
+        rdAs = mix(vec3(1.0), rdAs, 0.85);
+        vec3 rdGr = texture2D(uGrC, rdM / ${TILE_GRAV.toFixed(2)}).rgb / uGrM;
+        vec3 rdPh = mix(rdAs, rdGr, clamp(vNarrow * 1.2, 0.0, 1.0));
+        diffuseColor.rgb *= mix(rdPh, vec3(1.0), rdLine * 0.75) * mix(vec3(1.05, 1.0, 0.92), vec3(1.0), rdLine);
+        // Joints de goudron (pontage des fissures) : traits noirs sinueux, par endroits.
+        float rdTar = (1.0 - smoothstep(0.0, 0.014, abs(rdN(rdM * vec2(0.55, 0.3) + 7.0) - 0.5))) * smoothstep(0.45, 0.7, rdN(rdM * 0.05 + 2.0)) * (1.0 - rdLine);
+        diffuseColor.rgb *= 1.0 - rdTar * 0.55;
+        // Reprises de goudron (plus sombres, bords nets) et variation lente de teinte.
+        float rdAlong = rdM.y;
+        float rdCell = floor(rdAlong / 23.0);
+        float h1 = rdH(vec2(rdCell, 1.3)); float h2 = rdH(vec2(rdCell, 7.1)); float h3 = rdH(vec2(rdCell, 4.9));
+        float rdA = rdAlong - rdCell * 23.0;
+        float rdA0 = h2 * 9.0;
+        float rdInA = smoothstep(rdA0, rdA0 + 0.05, rdA) * (1.0 - smoothstep(rdA0 + 3.0 + h3 * 10.0, rdA0 + 3.05 + h3 * 10.0, rdA));
+        float rdX0 = h3 < 0.5 ? 0.06 : 0.5;
+        float rdInX = smoothstep(rdX0, rdX0 + 0.004, vMapUv.x) * (1.0 - smoothstep(rdX0 + 0.44, rdX0 + 0.444, vMapUv.x));
+        float rdPatch = step(0.62 - rdWear * 0.2, h1) * rdInA * rdInX * (1.0 - rdLine);
+        float rdSlow = 0.5 + 0.5 * sin(rdAlong * 0.045 + sin(rdAlong * 0.011) * 3.0);
+        diffuseColor.rgb *= mix(0.94 + 0.1 * rdSlow, 1.0, rdLine) * mix(1.0, 0.72, rdPatch);
+        // Nids-de-poule : cellules de 3 × 5 m, rares en bourg, nombreux sur les tronçons usés.
+        vec2 rdC = floor(rdM / vec2(3.0, 5.0));
+        float rdP = rdH(rdC + 0.37);
+        float rdPot = 0.0; float rdRim = 0.0; vec2 rdDir = vec2(0.0);
+        if (rdP < 0.03 + rdWear * 0.2) {
+          vec2 ctr = (rdC + vec2(0.15 + 0.7 * rdH(rdC + 2.1), 0.2 + 0.6 * rdH(rdC + 5.3))) * vec2(3.0, 5.0);
+          float r = 0.16 + 0.42 * rdH(rdC + 8.8);
+          vec2 dv = (rdM - ctr) * vec2(1.0, 0.75);
+          float d = length(dv) + (rdN(rdM * 5.0) - 0.5) * 0.16 * (1.0 + r);
+          rdPot = 1.0 - smoothstep(r - 0.04, r, d);
+          rdRim = (1.0 - smoothstep(r, r + 0.1, d)) * (1.0 - rdPot);
+          rdDir = dv / max(length(dv), 1e-3);
+          vec3 grit = texture2D(uGrC, rdM / 0.9).rgb / uGrM;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * grit * vec3(0.5, 0.46, 0.4), rdPot);
+          diffuseColor.rgb *= 1.0 + rdRim * 0.25;
+        }
+        // Bords effrités : l'asphalte s'arrête sur une ligne déchiquetée, terre et herbe rase dessous.
+        float rdBite = (0.08 + (0.3 + vNarrow * 0.4) * rdN(vec2(rdM.y * 0.55, rdSide * 17.0)) + 0.35 * smoothstep(0.7, 0.95, rdN(vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0)))) * rdRural * (0.5 + rdWear);
+        float rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
+        vec3 rdDirt = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM * vec3(0.30, 0.25, 0.18);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
+        // Gravillons projetés le long des rives.
+        float rdGrv = step(0.9, rdH(floor(rdM * 38.0))) * (1.0 - smoothstep(0.0, 0.55, rdEx - rdBite)) * rdRural * (1.0 - rdEdge);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.34), rdGrv * 0.7);
+        // Terre aux entrées de champs (traînées depuis un bord, tous les ~140 m selon un tirage).
+        float rdFc = floor(rdAlong / 140.0);
+        float rdFh = rdH(vec2(rdFc, 9.4));
+        float rdMud = 0.0;
+        if (rdFh < 0.4 * rdRural) {
+          float y0 = rdFc * 140.0 + 20.0 + rdH(vec2(rdFc, 2.2)) * 100.0;
+          float sideF = step(0.5, rdH(vec2(rdFc, 6.6)));
+          float ex = sideF > 0.5 ? (1.0 - vMapUv.x) * 2.0 * rdHw : vMapUv.x * 2.0 * rdHw;
+          float len = 5.0 + rdH(vec2(rdFc, 3.1)) * 6.0;
+          float along = abs(rdAlong - y0) / len;
+          float reach = (1.0 - along * along) * (1.2 + 1.6 * rdH(vec2(rdFc, 1.9)));
+          rdMud = clamp((reach - ex) * 1.5, 0.0, 1.0) * step(along, 1.0) * smoothstep(0.25, 0.65, rdN(rdM * vec2(2.5, 1.2)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt * 1.25, rdMud * 0.85);
+        }
+        // Taches d'humidité près des bords (ombre des arbres, ruissellement).
+        float rdStain = smoothstep(0.55, 0.85, rdN(rdM * 0.18 + 11.0)) * (1.0 - smoothstep(0.3, 2.2, rdEx)) * rdRural;
+        diffuseColor.rgb *= 1.0 - rdStain * 0.22;
+        // Mouillé : l'ambiance baisse la rugosité (0,93 sec, 0,28 sous la pluie).
+        float rdWet = clamp((0.9 - roughness) / 0.55, 0.0, 1.0);
+        float rdTrack = 0.0;
+        { float u = vMapUv.x; for (int k = 0; k < 4; k++) { float t = k == 0 ? 0.2 : k == 1 ? 0.36 : k == 2 ? 0.64 : 0.8; rdTrack += exp(-pow((u - t) * 26.0, 2.0)); } }
+        float rdPuddle = rdWet * clamp(rdPot + rdStain * 0.6 + smoothstep(0.62, 0.8, rdN(rdM * vec2(0.6, 0.12))) * rdTrack * 0.8, 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 - rdWet * 0.28 - rdPuddle * 0.25;
+        // ---- fin chaussée ----`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = 0.93;
+        {
+          float ra = texture2D(roughnessMap, vRoughnessMapUv).g;
+          float rg = texture2D(uGrR, rdM / ${TILE_GRAV.toFixed(2)}).g;
+          roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0));
+          roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
+          roughnessFactor = mix(roughnessFactor, 0.36, rdWet);
+          roughnessFactor = mix(roughnessFactor, 0.05, rdPuddle);
+        }`,
+      )
+      .replace(
+        'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        `vec3 mapN = mix(texture2D( normalMap, vNormalMapUv ).xyz, texture2D(uGrN, rdM / ${TILE_GRAV.toFixed(2)}).xyz, clamp(vNarrow * 1.2, 0.0, 1.0)) * 2.0 - 1.0;
+        mapN.xy *= 1.0 - rdLine * 0.6 - rdPuddle * 0.9;
+        // Bord du nid-de-poule : pente vers le centre ; fond un peu plus rugueux.
+        mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'road-pbr2';
+}

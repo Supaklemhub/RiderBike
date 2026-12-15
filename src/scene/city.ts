@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { facadeLook, facadeMaterial, type WallSets } from './facade';
 import type { Building, Course } from './course';
 import { fbm, mulberry32 } from './noise';
 
@@ -623,14 +624,14 @@ function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean)
   return false;
 }
 
-export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, style = ''): BuildingSet {
+export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, style = '', walls: WallSets | null = null): BuildingSet {
   const bdx = style === 'bordeaux';
   // Gironde rurale : pierre blonde ou enduit crème, tuiles canal à faible pente, pas de brique.
   const gir = style === 'gironde';
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
-  type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; rp: number[]; rc: number[] };
+  type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; wf: number[]; wg: number[]; rp: number[]; rc: number[] };
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();
   const rcol = new THREE.Color();
@@ -671,7 +672,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const top = Math.min(high, base + 12) + b.h;
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
-    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], rp: [], rc: [] }));
+    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], rp: [], rc: [] }));
     // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
     const ind = b.kind === 1 && !bdx;
     const mon = b.kind === 2;
@@ -681,8 +682,11 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (gir ? GIR_ROOFS : city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
-    const bay = ind ? 9 : bdx ? 3.6 : city ? 3.4 : 4.2;
-    const floor = ind ? 5.5 : bdx ? 3.6 : 3.1;
+    // 0.7.0 : aspect tiré par bâtiment (travées, fenêtres, volets, matériau) hors Bordeaux.
+    const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city, region: style });
+    const bay = bdx ? 3.6 : look.bay;
+    const floor = bdx ? 3.6 : look.floor;
+    const fseed = rnd();
     // Bordeaux : toit mansardé (brisis de 2,6 m rentré de 1,1 m) sur les immeubles d'habitation.
     const mans = bdx && !ind && !mon && b.h >= 7 && Math.abs(area) / 2 > 50;
     // Repère du toit à deux pans : rectangle orienté selon la plus longue arête, faîtage dans le
@@ -749,6 +753,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
       // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
       for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx && !ind ? 1 : 0);
+      for (let q = 0; q < 6; q++) A.wf.push(fseed, look.winW, look.winH, look.shutter);
+      for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material, look.shutterColor);
       if (para > 0) {
         // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.
         const ic = col.clone().multiplyScalar(0.78);
@@ -862,7 +868,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     }
     count++;
   }
-  const wallMat = new THREE.MeshLambertMaterial({ map: facadeTexture(city, bdx), vertexColors: true });
+  const wallMat = new THREE.MeshLambertMaterial({ map: bdx ? facadeTexture(city, bdx) : null, vertexColors: true });
   wallMat.customProgramCacheKey = () => 'facade3';
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
@@ -901,15 +907,18 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   };
   const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const meshes: THREE.Mesh[] = [];
+  const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow);
   for (const A of cells.values()) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(A.wp, 3));
     wg.setAttribute('uv', new THREE.Float32BufferAttribute(A.wu, 2));
     wg.setAttribute('color', new THREE.Float32BufferAttribute(A.wc, 3));
     wg.setAttribute('aStyle', new THREE.Float32BufferAttribute(A.ws, 3));
+    wg.setAttribute('aFac', new THREE.Float32BufferAttribute(A.wf, 4));
+    wg.setAttribute('aFac2', new THREE.Float32BufferAttribute(A.wg, 4));
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
-    meshes.push(new THREE.Mesh(wg, wallMat));
+    meshes.push(new THREE.Mesh(wg, mat));
     if (A.rp.length) {
       const rg = new THREE.BufferGeometry();
       rg.setAttribute('position', new THREE.Float32BufferAttribute(A.rp, 3));

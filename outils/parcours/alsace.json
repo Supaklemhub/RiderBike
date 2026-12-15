@@ -1,0 +1,47 @@
+{
+  "id": "alsace",
+  "nom": "Route des vins d'Alsace, de Ribeauvillé à Kaysersberg",
+  "lieu": "Haut-Rhin",
+  "description": "Villages de la route des vins : Ribeauvillé, Hunawihr, Riquewihr, Mittelwihr, Bennwihr, Sigolsheim, Kientzheim et Kaysersberg.",
+  "waypoints": [
+    [
+      7.3191,
+      48.1953
+    ],
+    [
+      7.310562,
+      48.180068
+    ],
+    [
+      7.2977,
+      48.1666
+    ],
+    [
+      7.31774,
+      48.152235
+    ],
+    [
+      7.332343,
+      48.142053
+    ],
+    [
+      7.2995,
+      48.135
+    ],
+    [
+      7.2862,
+      48.1386
+    ],
+    [
+      7.2636,
+      48.1386
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "boucle": false
+}

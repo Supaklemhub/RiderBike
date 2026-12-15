@@ -1,0 +1,32 @@
+{
+  "id": "arcachon",
+  "nom": "Bassin d'Arcachon, jusqu'à la dune du Pilat",
+  "lieu": "Gironde",
+  "description": "Le long du Bassin : front de mer d'Arcachon, Le Moulleau, Pyla-sur-Mer, puis la forêt de pins jusqu'au pied de la dune du Pilat.",
+  "waypoints": [
+    [
+      -1.164841,
+      44.662592
+    ],
+    [
+      -1.203265,
+      44.63899
+    ],
+    [
+      -1.203506,
+      44.632349
+    ],
+    [
+      -1.200477,
+      44.597827
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "gironde",
+  "boucle": false
+}

@@ -37,7 +37,9 @@ export interface RealCourseData {
   /** Parcours en ville : trottoirs, pas d'herbe ni de bornes en bord de route. */
   ville?: boolean;
   /** Style des façades et des toits (Bordeaux : pierre blonde, toits mansardés). */
-  style?: 'bordeaux' | 'gironde';
+  style?: 'bordeaux' | 'gironde' | 'basque';
+  /** Voie verte (piste cyclable) : chaussée étroite sans marquage, pas de voitures (0.7.0). */
+  piste?: boolean;
   /** Teinte de l'eau : 'limon' = fleuve chargé (Garonne). */
   eau?: 'limon';
   /** Type de chaque pont, dans l'ordre de `ponts` : 'arches' (pierre et brique), 'levant' (pylônes). */
@@ -411,6 +413,17 @@ export const COURSES: CourseInfo[] = [
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 54 km · 1 780 m D+', km: 54, dplus: 1780 },
   { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 250 m D+ · col', km: 44.5, dplus: 1250 },
   { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
+  // 0.7.0 (relais) : parcours accessibles, surtout plats ou vallonnés.
+  { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 100 m D+', km: 10.8, dplus: 100 },
+  { id: 'saint-emilion', nom: 'Saint-Émilion et ses coteaux', lieu: 'Gironde', meta: 'Gironde · vignes · 17,3 km · 145 m D+', km: 17.3, dplus: 145 },
+  { id: 'lacanau', nom: 'Lacanau et Carcans, lacs et forêt de pins', lieu: 'Gironde', meta: 'Gironde · lacs et pins · 40,5 km · 90 m D+', km: 40.5, dplus: 90 },
+  { id: 'medoc', nom: 'Médoc, la route des châteaux', lieu: 'Gironde', meta: 'Gironde · vignes et châteaux · 58,6 km · 235 m D+', km: 58.6, dplus: 235 },
+  { id: 'loire', nom: 'Amboise et Chenonceau, bords de Loire', lieu: 'Indre-et-Loire', meta: 'Indre-et-Loire · forêt et châteaux · 28,3 km · 280 m D+', km: 28.3, dplus: 280 },
+  { id: 'alsace', nom: "Route des vins d'Alsace, de Ribeauvillé à Kaysersberg", lieu: 'Haut-Rhin', meta: 'Haut-Rhin · vignes et villages · 17,6 km · 260 m D+', km: 17.6, dplus: 260 },
+  { id: 'luberon', nom: 'Luberon : Gordes, Roussillon, Goult', lieu: 'Vaucluse', meta: 'Vaucluse · villages perchés · 24,1 km · 465 m D+', km: 24.1, dplus: 465 },
+  { id: 'cote-basque', nom: 'Côte basque, de Biarritz à Guéthary', lieu: 'Pyrénées-Atlantiques', meta: 'Pyrénées-Atlantiques · bord de mer · 12,8 km · 235 m D+', km: 12.8, dplus: 235 },
+  { id: 'camargue', nom: "Camargue, des Saintes-Maries aux étangs", lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · étangs · 16,2 km · plat', km: 16.2, dplus: 16 },
+  { id: 'dordogne', nom: 'Vallée de la Dordogne, Beynac et La Roque-Gageac', lieu: 'Dordogne', meta: 'Dordogne · rivière et châteaux · 18,4 km · 180 m D+', km: 18.4, dplus: 180 },
 ];
 
 const KEY = 'riderbike.parcours';

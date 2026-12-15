@@ -42,11 +42,14 @@ def get(url, data=None, timeout=120, tries=4):
             time.sleep(2 + 3 * k)
 
 
-def itineraire(wps, profil='car', optimisation='shortest'):
+def itineraire(wps, profil='car', optimisation='shortest', boucle=True):
+    """Boucle : retour au premier point. Sinon (« boucle »: false) : du premier au dernier point."""
     a = wps[0]
+    b = a if boucle else wps[-1]
+    mid = wps[1:] if boucle else wps[1:-1]
     q = dict(resource='bdtopo-osrm', profile=profil, optimization=optimisation,
-             start=f'{a[0]},{a[1]}', end=f'{a[0]},{a[1]}',
-             intermediates='|'.join(f'{x},{y}' for x, y in wps[1:]),
+             start=f'{a[0]},{a[1]}', end=f'{b[0]},{b[1]}',
+             intermediates='|'.join(f'{x},{y}' for x, y in mid),
              geometryFormat='geojson', getSteps='false')
     d = json.loads(get(f'{GEOPF}/navigation/itineraire?' + urllib.parse.urlencode(q)))
     return [tuple(c) for c in d['geometry']['coordinates']], d['distance']
@@ -85,9 +88,9 @@ class Projection:
         return (self.lon0 + math.degrees(x / (R * self.k)), self.lat0 - math.degrees(z / R))
 
 
-def reechantillonne(xz, pas):
-    """Points régulièrement espacés de « pas » mètres le long de la boucle fermée."""
-    pts = xz + [xz[0]]
+def reechantillonne(xz, pas, boucle=True):
+    """Points régulièrement espacés de « pas » mètres le long de la boucle fermée (ou du tracé ouvert)."""
+    pts = xz + [xz[0]] if boucle else list(xz)
     seg = [math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
     total = sum(seg)
     n = max(8, round(total / pas))
@@ -448,13 +451,19 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     print('Itinéraire IGN…')
-    pts, dist = itineraire(cfg['waypoints'], cfg.get('profil', 'car'), cfg.get('optimisation', 'shortest'))
+    if cfg.get('trace'):
+        # Tracé déjà calculé (pistes cyclables : trace_cyclable.py), [[lon, lat], ...].
+        pts = [tuple(p) for p in json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', cfg['trace'])))]
+        dist = sum(math.dist(Projection(*pts[0]).xz(*pts[i]), Projection(*pts[0]).xz(*pts[i + 1])) for i in range(len(pts) - 1))
+    else:
+        pts, dist = itineraire(cfg['waypoints'], cfg.get('profil', 'car'), cfg.get('optimisation', 'shortest'),
+                               cfg.get('boucle', True))
     pts = sans_impasses(pts)
     lons = [p[0] for p in pts]
     lats = [p[1] for p in pts]
     proj = Projection((min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2)
     xz = [proj.xz(*p) for p in pts]
-    route, total = reechantillonne(xz, cfg.get('pas', 10))
+    route, total = reechantillonne(xz, cfg.get('pas', 10), cfg.get('boucle', True))
     print(f'  {total:.0f} m (IGN : {dist:.0f} m), {len(route)} points')
 
     print('Altitude de la route (RGE ALTI)…')
@@ -532,7 +541,7 @@ def main():
         'ville': bool(cfg.get('ville')),
         # Réglages de rendu repris tels quels de la configuration (style de ville, couleur de l'eau,
         # type de chaque pont dans l'ordre des plages : 'arches', 'levant' ou '').
-        **{k: cfg[k] for k in ('style', 'eau', 'ponts_type') if k in cfg},
+        **{k: cfg[k] for k in ('style', 'eau', 'ponts_type', 'piste') if k in cfg},
         'credits': 'IGN – BD TOPO (bâtiments, eau, végétation, ponts), RGE ALTI, BD ORTHO (Licence Ouverte 2.0) ; relief Mapzen/Tilezen (EU-DEM, Copernicus)',
     }
     with open(os.path.join(out_dir, 'parcours.json'), 'w') as f:

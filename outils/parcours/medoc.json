@@ -1,0 +1,43 @@
+{
+  "id": "medoc",
+  "nom": "Médoc, la route des châteaux",
+  "lieu": "Gironde",
+  "description": "Grande boucle entre vignes et châteaux : Pauillac, Saint-Julien-Beychevelle, Cussac-Fort-Médoc, Margaux, puis retour par Moulis et Listrac.",
+  "waypoints": [
+    [
+      -0.744,
+      45.199
+    ],
+    [
+      -0.758197,
+      45.157264
+    ],
+    [
+      -0.733793,
+      45.115946
+    ],
+    [
+      -0.66974,
+      45.035305
+    ],
+    [
+      -0.785766,
+      45.054318
+    ],
+    [
+      -0.81775,
+      45.074634
+    ],
+    [
+      -0.744,
+      45.199
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "gironde"
+}

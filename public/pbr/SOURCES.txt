@@ -1,0 +1,12 @@
+Textures PBR CC0 de Poly Haven (https://polyhaven.com), cartes 1K converties en WebP.
+nom -> identifiant Poly Haven
+asphalte -> asphalt_02 (https://polyhaven.com/a/asphalt_02)
+gravillon -> tarred_gravel (https://polyhaven.com/a/tarred_gravel)
+terre -> forrest_ground_01 (https://polyhaven.com/a/forrest_ground_01)
+sable -> gravelly_sand (https://polyhaven.com/a/gravelly_sand)
+pierre -> yellow_stone_wall (https://polyhaven.com/a/yellow_stone_wall)
+enduit -> plastered_stone_wall (https://polyhaven.com/a/plastered_stone_wall)
+moellon -> old_stone_wall (https://polyhaven.com/a/old_stone_wall)
+brique -> brick_wall_02 (https://polyhaven.com/a/brick_wall_02)
+tuiles -> clay_roof_tiles (https://polyhaven.com/a/clay_roof_tiles)
+ardoise -> roof_slates_02 (https://polyhaven.com/a/roof_slates_02)

@@ -1,0 +1,23 @@
+{
+  "id": "camargue",
+  "nom": "Camargue, des Saintes-Maries aux étangs",
+  "lieu": "Bouches-du-Rhône",
+  "description": "Route toute plate entre étangs et marais, des Saintes-Maries-de-la-Mer vers le nord : flamants, chevaux et taureaux de Camargue.",
+  "waypoints": [
+    [
+      4.4285,
+      43.4535
+    ],
+    [
+      4.478,
+      43.539
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "boucle": false
+}

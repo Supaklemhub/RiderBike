@@ -1,0 +1,34 @@
+{
+  "id": "dordogne",
+  "nom": "Vallée de la Dordogne, Beynac et La Roque-Gageac",
+  "lieu": "Dordogne",
+  "description": "Boucle au fil de la Dordogne : Beynac, Castelnaud, Cénac et La Roque-Gageac, villages de pierre et châteaux.",
+  "waypoints": [
+    [
+      1.144,
+      44.8385
+    ],
+    [
+      1.183,
+      44.825
+    ],
+    [
+      1.204567,
+      44.799473
+    ],
+    [
+      1.15328,
+      44.810459
+    ],
+    [
+      1.144,
+      44.8385
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220
+}

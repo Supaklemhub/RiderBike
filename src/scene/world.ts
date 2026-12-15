@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { loadPbrs } from './pbr';
+import { roadPbr } from './road';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -1364,7 +1366,8 @@ export class World {
       for (let i = 0; i < n; i++) if (c.bridge[i]) for (let k = -reach; k <= reach; k++) nearBr[(i + k + n) % n] = 1;
       for (let i = 0; i < n; i++) {
         const v = valueNoise((i * c.ds) / 900, 51.3);
-        raw[i] = nearBr[i] || town[i] > 0.05 ? 0 : 1 - THREE.MathUtils.smoothstep(v, 0.36, 0.44);
+        // Voie verte : étroite partout, sans marquage (enduit gravillonné), sauf en bourg.
+        raw[i] = c.real?.piste ? (town[i] > 0.5 ? 0 : 1) : nearBr[i] || town[i] > 0.05 ? 0 : 1 - THREE.MathUtils.smoothstep(v, 0.36, 0.44);
       }
       const half = Math.max(1, Math.round(30 / c.ds));
       let acc = 0;
@@ -1387,6 +1390,7 @@ export class World {
       const uv: number[] = [];
       const idx: number[] = [];
       const narrow: number[] = [];
+      const townA: number[] = [];
       for (let k = 0; k <= n; k++) {
         const i = k % n;
         c.at(i * c.ds, this.pt);
@@ -1399,6 +1403,7 @@ export class World {
         uv.push(0, along / 12, 1, along / 12);
         const nar = (ROAD_WIDTH / 2 - hw) / NARROW;
         narrow.push(nar, nar);
+        townA.push(town[i], town[i]);
         if (k < n && (closed || k < n - 1)) {
           const b = k * 2;
           idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -1408,11 +1413,15 @@ export class World {
       roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       roadGeo.setAttribute('aNarrow', new THREE.Float32BufferAttribute(narrow, 1));
+      roadGeo.setAttribute('aTown', new THREE.Float32BufferAttribute(c.real?.ville ? townA.map(() => 1) : townA, 1));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
       this.roadMat.map = asphaltTexture();
-      roadPatches(this.roadMat);
+      // 0.7.0 : chaussée PBR abîmée (textures CC0 de public/pbr) ; qualité basse : texture calculée seule.
+      const roadSets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon', 'terre'], this.quality.name === 'haute' ? 16 : 8);
+      if (roadSets) roadPbr(this.roadMat, roadSets);
+      else roadPatches(this.roadMat);
       road.receiveShadow = true;
       this.scene.add(road);
     }
@@ -2217,7 +2226,9 @@ export class World {
       }
       if (c.real.buildings?.length) {
         await step(37, 'Bâtiments');
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style ?? '');
+        // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
+        const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style ?? '', walls);
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
           mesh.receiveShadow = true;
@@ -2946,7 +2957,8 @@ export class World {
     if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
     // Voitures : plus nombreuses en ville, rares en montagne.
     const carRate = city ? 1.6 : (c.maxY - c.minY) / c.vis > 500 ? 0.35 : 0.6;
-    this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0);
+    // Voie verte (0.7.0) : aucune voiture.
+    if (!c.real?.piste) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0);
 
     this.setAmbiance(this.ambiance);
     this.setSeason(this.season);
