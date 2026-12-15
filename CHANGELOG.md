@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.3 — 2026-12-15
+
+- Course : le niveau du peloton se change en pleine course (menu ☰ › « Niveau du peloton », facile → moyen → costaud). Les écarts entre coureurs restent, le commentateur annonce le changement.
+- Dénivelé des parcours : le D+ des cartes est recalculé sur le profil roulé (Côte basque : 205 m partout au lieu de 206 / 235). Un test vérifie que les deux restent d'accord.
+
 ## 0.8.2 — 2026-12-15
 
 Choix des voix (demandé).

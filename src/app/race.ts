@@ -231,6 +231,18 @@ export class Race {
     return this.t >= 0;
   }
 
+  /**
+   * Niveau changé en pleine course (0.8.3) : chaque coureur garde son écart avec les autres,
+   * tout le peloton passe à la nouvelle part de FTP. Rend faux si rien ne change.
+   */
+  setLevel(level: RaceLevel): boolean {
+    if (level === this.setup.level) return false;
+    const k = LEVELS[level].share / LEVELS[this.setup.level].share;
+    for (const b of this.racers) b.share *= k;
+    this.setup.level = level;
+    return true;
+  }
+
   get over(): boolean {
     return this.user.finishT !== null;
   }

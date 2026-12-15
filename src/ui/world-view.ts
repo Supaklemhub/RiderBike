@@ -24,7 +24,7 @@ import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 import { beep, say, shout } from '../app/speech';
-import { Race, wbalStep } from '../app/race';
+import { LEVELS, Race, wbalStep, type RaceLevel } from '../app/race';
 import { Speaker } from '../app/commentary';
 import { addPalmares, fieldSize, RaceHud, type RaceChoice } from './race-view';
 
@@ -366,12 +366,28 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     setItem(seasonItem, 'leaf', `Saison : ${SEASON_LABEL[next]}`);
   }, true);
   setItem(seasonItem, 'leaf', `Saison : ${SEASON_LABEL[currentSeason()]}`);
+  // Course (0.8.3) : niveau du peloton changé en route (facile → moyen → costaud).
+  const LEVEL_ORDER: RaceLevel[] = ['facile', 'moyen', 'costaud'];
+  const levelItem = item('', () => {
+    if (!rc || rc.over) return;
+    const from = rc.setup.level;
+    const next = LEVEL_ORDER[(LEVEL_ORDER.indexOf(from) + 1) % LEVEL_ORDER.length];
+    if (!rc.setLevel(next)) return;
+    log(`Course : niveau ${from} → ${next}`);
+    const harder = LEVELS[next].share > LEVELS[from].share;
+    const text = harder ? 'Ça accélère en tête ! Le peloton hausse le ton.' : 'Le peloton lève le pied, on souffle un peu.';
+    if (rc.started) {
+      shout(text, true);
+      rhud?.say({ kind: 'info', text, urgent: true });
+    }
+  }, true);
   // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
   const quitItem = item('Quitter le monde 3D', () => ctx.back(), false, 'exit');
   const panel = h(
     'div',
     { class: 'w-panel' },
     pauseItem,
+    levelItem,
     coffeeItem,
     endItem,
     item('Changer de vue', () => world?.nextView(), false, 'camera'),
@@ -754,6 +770,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     quitItem.style.display = ride.active ? 'none' : '';
     endItem.classList.toggle('danger', confirm);
     endItem.style.display = ride.active ? '' : 'none';
+    if (rc) setItem(levelItem, 'gauge', `Niveau du peloton : ${LEVELS[rc.setup.level].label}`);
+    levelItem.style.display = rc && !rc.over ? '' : 'none';
     setItem(soundItem, soundOn ? 'volume' : 'mute', soundOn ? 'Son : activé' : 'Son : coupé');
     setItem(coachItem, 'coach', !profile.voice ? 'Coach vocal : voix coupée (Réglages)' : profile.coach ? 'Coach vocal : activé' : 'Coach vocal : coupé');
     el.go.style.display = ride.active ? 'none' : '';

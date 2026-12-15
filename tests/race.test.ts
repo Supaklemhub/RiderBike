@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COUNTDOWN, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
+import { COUNTDOWN, LEVELS, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
 import { Speaker, type SpeakerInput } from '../src/app/commentary';
 import { speedFromPower } from '../src/sim/simulator';
 
