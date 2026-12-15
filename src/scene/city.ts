@@ -757,9 +757,6 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material, look.shutterColor);
       if (para > 0) {
         // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.
-        const ic = col.clone().multiplyScalar(0.78);
-        A.rp.push(bx, top, bz, ax, top, az, ax, wallTop, az, bx, top, bz, ax, wallTop, az, bx, wallTop, bz);
-        for (let t = 0; t < 6; t++) A.rc.push(ic.r, ic.g, ic.b);
         const l = len || 1;
         let ix = (-(bz - az) / l) * 0.3;
         let iz = ((bx - ax) / l) * 0.3;
@@ -767,6 +764,13 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           ix = -ix;
           iz = -iz;
         }
+        // Face intérieure rentrée de 0,25 m (épaisseur du mur) : dans le plan de la façade, elle
+        // scintillait avec elle (double face) sur toute la longueur du toit.
+        const ic = col.clone().multiplyScalar(0.78);
+        const jx = ix * (0.25 / 0.3);
+        const jz = iz * (0.25 / 0.3);
+        A.rp.push(bx + jx, top, bz + jz, ax + jx, top, az + jz, ax + jx, wallTop, az + jz, bx + jx, top, bz + jz, ax + jx, wallTop, az + jz, bx + jx, wallTop, bz + jz);
+        for (let t = 0; t < 6; t++) A.rc.push(ic.r, ic.g, ic.b);
         const cc = col.clone().lerp(WHITE, 0.4);
         A.rp.push(ax, wallTop, az, bx, wallTop, bz, bx + ix, wallTop, bz + iz, ax, wallTop, az, bx + ix, wallTop, bz + iz, ax + ix, wallTop, az + iz);
         for (let t = 0; t < 6; t++) A.rc.push(cc.r, cc.g, cc.b);

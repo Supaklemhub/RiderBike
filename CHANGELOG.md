@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.7.3 — 2026-12-15
+
+Murets, herbe haute et toits.
+
+- Toits plats : plus de scintillement sur toute la longueur du haut des façades (le petit mur du bord du toit était dans le même plan que la façade).
+- Murets en pierre sèche (texture CC0 Poly Haven avec relief), faîte irrégulier, mousse au pied ; qualité basse inchangée.
+- Herbe haute et fleurs au pied des murets.
+- Touffes d'herbe redessinées : brins effilés de hauteurs variées, graminées en épi, pâquerettes, boutons d'or, coquelicots, trèfle.
+- Feuillus : plus de petites boules sombres visibles dans le feuillage, masses plus larges.
+
 ## 0.7.2 — 2026-12-15
 
 Arbres feuillus et herbe retravaillés.

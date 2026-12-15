@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
-import { loadPbrs, type PbrSet } from './pbr';
+import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
 import { roadPbr } from './road';
 import { poleGeometry, sharpBends, signGeometry, signTexture, WIRES } from './furniture';
@@ -745,33 +745,72 @@ function grassTexture(flowers: boolean): THREE.Texture {
   const rnd = mulberry32(flowers ? 23 : 17);
   return cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 130; i++) {
-      const x = s * (0.06 + rnd() * 0.88);
-      const h = s * (0.3 + rnd() * 0.65);
-      const lean = (rnd() - 0.5) * s * 0.4;
+    // Brin effilé (forme pleine, pas un trait) : large au pied, pointe fine, courbé.
+    const blade = (x: number, h: number, lean: number, w: number, col: string) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x - w, s);
+      ctx.quadraticCurveTo(x - w * 0.6 + lean * 0.3, s - h * 0.6, x + lean, s - h);
+      ctx.quadraticCurveTo(x + w * 0.6 + lean * 0.3, s - h * 0.6, x + w, s);
+      ctx.fill();
+    };
+    // Fond : brins courts et sombres ; devant : brins longs, quelques-uns secs (paille).
+    for (let i = 0; i < 90; i++) {
+      const g = 95 + rnd() * 60;
+      blade(s * (0.05 + rnd() * 0.9), s * (0.2 + rnd() * 0.35), (rnd() - 0.5) * s * 0.25, 1.5 + rnd() * 2, `rgb(${g * 0.9},${g},${g * 0.7})`);
+    }
+    for (let i = 0; i < 150; i++) {
+      const dry = rnd() < 0.12;
       const g = 150 + rnd() * 100;
-      ctx.strokeStyle = `rgb(${g * 0.92},${g},${g * 0.78})`;
-      ctx.lineWidth = 2 + rnd() * 3;
+      const col = dry ? `rgb(${g * 1.05},${g * 0.95},${g * 0.62})` : `rgb(${g * 0.9},${g},${g * 0.74})`;
+      blade(s * (0.05 + rnd() * 0.9), s * (0.3 + Math.pow(rnd(), 1.8) * 0.68), (rnd() - 0.5) * s * 0.42, 1.2 + rnd() * 2.2, col);
+    }
+    // Graminées en épi.
+    for (let i = 0; i < 9; i++) {
+      const x = s * (0.12 + rnd() * 0.76);
+      const top = s * (0.02 + rnd() * 0.12);
+      const lean = (rnd() - 0.5) * 14;
+      ctx.strokeStyle = 'rgb(190,190,140)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(x, s);
-      ctx.quadraticCurveTo(x + lean * 0.3, s - h * 0.6, x + lean, s - h);
+      ctx.quadraticCurveTo(x + lean * 0.5, s * 0.5, x + lean, top + 18);
       ctx.stroke();
+      ctx.fillStyle = rnd() < 0.5 ? 'rgb(205,195,140)' : 'rgb(170,175,120)';
+      for (let k = 0; k < 7; k++) {
+        ctx.beginPath();
+        ctx.ellipse(x + lean + (rnd() - 0.5) * 3, top + k * 3, 1.8, 3.2, (rnd() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     if (flowers) {
-      const cols = ['#ffffff', '#ffe14a', '#c9a2f0', '#ff6a5c', '#ffffff'];
-      for (let i = 0; i < 16; i++) {
+      // Pâquerettes, boutons d'or, coquelicots, trèfle violet.
+      const kinds = [
+        { petal: '#fbfbf6', heart: '#f2c531', r: 4.5 },
+        { petal: '#f7d52b', heart: '#d9a514', r: 3.8 },
+        { petal: '#e8402c', heart: '#2a1c18', r: 5.5 },
+        { petal: '#b98ad6', heart: '#9a6cc0', r: 3.6 },
+      ];
+      for (let i = 0; i < 18; i++) {
+        const kd = kinds[Math.floor(rnd() * kinds.length)];
         const fx = s * (0.1 + rnd() * 0.8);
-        const fy = s * (0.12 + rnd() * 0.45);
-        ctx.strokeStyle = 'rgb(170,190,140)';
-        ctx.lineWidth = 2;
+        const fy = s * (0.1 + rnd() * 0.5);
+        ctx.strokeStyle = 'rgb(120,150,90)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(fx, fy);
-        ctx.lineTo(fx + (rnd() - 0.5) * 8, s);
+        ctx.quadraticCurveTo(fx + (rnd() - 0.5) * 10, (fy + s) / 2, fx + (rnd() - 0.5) * 8, s);
         ctx.stroke();
-        ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        ctx.fillStyle = kd.petal;
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + rnd() * 0.3;
+          ctx.beginPath();
+          ctx.ellipse(fx + Math.cos(a) * kd.r * 0.6, fy + Math.sin(a) * kd.r * 0.45, kd.r * 0.55, kd.r * 0.32, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = kd.heart;
         ctx.beginPath();
-        ctx.arc(fx, fy, 5 + rnd() * 5, 0, Math.PI * 2);
+        ctx.arc(fx, fy, kd.r * 0.32, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -787,7 +826,10 @@ function grassTexture(flowers: boolean): THREE.Texture {
 function grassGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 3; k++) {
-    const a = new THREE.PlaneGeometry(0.8, 0.46).translate(0, 0.22, 0).rotateY((k * Math.PI) / 3);
+    // Plans de tailles et de décalages différents : pas de bord supérieur commun.
+    const w = [0.8, 0.66, 0.74][k];
+    const h = [0.46, 0.38, 0.52][k];
+    const a = new THREE.PlaneGeometry(w, h).translate([0, 0.08, -0.06][k], h / 2 - 0.01, 0).rotateY((k * Math.PI) / 3 + 0.2 * k);
     parts.push(a);
     const b = a.clone();
     const idx = b.index!.array as Uint16Array;
@@ -1133,13 +1175,12 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     // Masses de feuillage irrégulières (silhouette en chou-fleur, plus haute d'un côté).
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + rnd() * 0.8;
-      const r = 1.2 + rnd() * 0.8;
-      const d = 1.6 + rnd() * 0.8;
+      const r = 1.45 + rnd() * 0.8;
+      const d = 1.5 + rnd() * 0.8;
       const x = Math.cos(a) * d;
       const y = 5.2 + rnd() * 2.4;
       const z = Math.sin(a) * d;
-      parts.push(leafyUv(crown(r * 0.45, 0, x, y, z, 0.85, dark(green), rnd)));
-      leaves.push(leafCloud(r, x, y, z, 0.85, 17, 1.9, leafy, rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.85, 20, 1.9, leafy, rnd));
     }
   } else if (kind === 'pinmar') {
     // Pin maritime (Landes, Gironde) : long fût nu un peu penché, écorce gris-brun crevassée,
@@ -1208,12 +1249,12 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     leaves.push(leafCloud(2.6, 0, 6.0, 0, 0.35, 16, 2.4, leafy.clone().multiplyScalar(0.8), rnd, 1));
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + rnd() * 0.7;
-      const d = 2.0 + rnd() * 2.2;
+      const d = 1.8 + rnd() * 1.9;
       const to = new THREE.Vector3(Math.cos(a) * d, 4.9 + rnd() * 3.2 + (d < 3 ? 0.9 : 0), Math.sin(a) * d);
       if (i % 2 === 0) parts.push(limb(base, to.clone().multiplyScalar(0.75).setY(to.y - 0.6), 0.2, 0.08, rnd, barkC));
-      const r = 1.1 + rnd() * 0.9;
-      parts.push(leafyUv(crown(r * 0.4, 0, to.x, to.y, to.z, 0.75, core, rnd)));
-      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.7 + rnd() * 0.2, 20, 2.3, leafy, rnd, 1));
+      const r = 1.5 + rnd() * 0.9;
+      // Pas de cœur par masse (il se voyait à travers les feuilles, lisse et éclairé).
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.7 + rnd() * 0.2, 23, 2.3, leafy, rnd, 1));
     }
   } else if (kind === 'peuplier') {
     // Peuplier d'Italie : fût mince, houppier en colonne, feuillage clair (jaune d'or en automne).
@@ -1235,15 +1276,14 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const leafy = green.clone().multiplyScalar(1.25);
     const base = new THREE.Vector3(0, 4.0, 0);
     parts.push(leafyUv(crown(1.25, 0, 0, 8.2, 0, 1.15, dark(green), rnd)));
-    leaves.push(leafCloud(2.4, 0, 8.4, 0, 1.15, 40, 2.2, leafy, rnd));
+    leaves.push(leafCloud(2.8, 0, 8.4, 0, 1.15, 44, 2.3, leafy, rnd));
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + rnd() * 0.8;
       const d = 1.3 + rnd() * 0.9;
       const to = new THREE.Vector3(Math.cos(a) * d, 6.2 + rnd() * 4, Math.sin(a) * d);
       if (i < 4) parts.push(limb(base, to.clone().multiplyScalar(0.8), 0.13, 0.05, rnd, barkF));
-      const r = 1.0 + rnd() * 0.6;
-      parts.push(leafyUv(crown(r * 0.42, 0, to.x, to.y, to.z, 0.9, dark(green), rnd)));
-      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.9, 17, 1.7, leafy, rnd));
+      const r = 1.3 + rnd() * 0.7;
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.9, 20, 1.7, leafy, rnd));
     }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
@@ -1998,6 +2038,8 @@ export class World {
     // les objets le suivent (groundAt). Le muret (≈ 1 m, à 8,6 m) est construit plus loin.
     const bankH = [new Float32Array(n), new Float32Array(n)];
     const wallOn = [new Uint8Array(n), new Uint8Array(n)];
+    /** Pieds des murets (x, z, sol) : herbe haute plantée plus loin. */
+    const wallFeet: number[] = [];
     if (!city) {
       const nearBridge = new Uint8Array(n);
       const reach = Math.ceil(25 / c.ds);
@@ -2508,8 +2550,30 @@ export class World {
       Math.min(groundAt(x, z), groundAt(x + r, z), groundAt(x - r, z), groundAt(x, z + r), groundAt(x, z - r));
     // ---------------- murets de pierre sèche (tronçons tirés plus haut, à 8,6 m de l'axe)
     if (!city) {
-      const stoneMat = new THREE.MeshLambertMaterial({ map: stoneTexture(), vertexColors: true, side: THREE.DoubleSide });
+      // Pierre sèche photo (Poly Haven, CC0) avec relief ; texture calculée en qualité basse.
+      const wallPbr = this.quality.name === 'basse' ? null : await loadPbr('muret', 4);
+      const stoneMat = new THREE.MeshLambertMaterial({ map: wallPbr ? wallPbr.c : stoneTexture(), vertexColors: true, side: THREE.DoubleSide });
+      if (wallPbr) {
+        stoneMat.normalMap = wallPbr.n;
+        stoneMat.normalScale.set(1.1, 1.1);
+        const meanL = (wallPbr.mean.x + wallPbr.mean.y + wallPbr.mean.z) / 3;
+        stoneMat.onBeforeCompile = (sh) => {
+          sh.uniforms.uWallL = { value: meanL };
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uWallL;')
+            .replace(
+              '#include <map_fragment>',
+              `// Pierre photo ramenée à la teinte des sommets (calcaire gris-beige, mousse au pied).
+              vec3 wT = texture2D(map, vMapUv).rgb;
+              float wL = dot(wT, vec3(0.333));
+              // 0,26 : niveau de l'ancienne texture calculée (moyenne ≈ 0,22 en linéaire).
+              diffuseColor.rgb *= mix(vec3(wL), wT, 0.3) / uWallL * 0.26;`,
+            );
+        };
+        stoneMat.customProgramCacheKey = () => 'wall-pbr2';
+      }
       const every = Math.max(1, Math.round(2 / c.ds));
+      const wr = mulberry32(611);
       // Profil en travers (décalage depuis le milieu du muret, hauteur relative au haut) : pied
       // intérieur, haut intérieur, faîte, haut extérieur, pied extérieur.
       const prof: [number, number][] = [[-0.3, -1], [-0.22, 0], [0, 0.07], [0.22, 0], [0.3, -1]];
@@ -2558,8 +2622,11 @@ export class World {
           }
           let g0 = Infinity;
           for (const o of [-0.35, 0, 0.35]) g0 = Math.min(g0, groundAt(mx + rx * o, mz + rz * o));
-          const top = g0 + 0.82 + 0.22 * valueNoise((i * c.ds) / 9, 40.3 + sd);
+          // Faîte irrégulier (pierres de couronnement de tailles différentes).
+          const top = g0 + 0.78 + 0.24 * valueNoise((i * c.ds) / 9, 40.3 + sd) + (wr() - 0.5) * 0.09;
           cur.push([mx, mz, rx, rz, g0 - 0.35, top, (i * c.ds) / 1.6]);
+          // Herbe haute au pied, des deux côtés.
+          for (const o of [-0.45, -0.42, 0.42, 0.45]) if (wr() < 0.85) wallFeet.push(mx + rx * o + (wr() - 0.5) * 0.4 + this.pt.dx * (wr() - 0.5) * 2, mz + rz * o + (wr() - 0.5) * 0.4 + this.pt.dz * (wr() - 0.5) * 2, g0);
         }
         close();
         for (const { pts } of run) {
@@ -2573,8 +2640,10 @@ export class World {
                 wp.push(mx + rx * o, y, mz + rz * o);
                 // v : hauteur sur les faces, largeur sur le dessus.
                 wu.push(u, b === 0 || b === 3 ? (y - bot) / 1.6 : o / 1.6 + 0.3);
-                const sh = b === 1 || b === 2 ? 0.8 : 0.68;
-                wc.push(sh, sh, sh);
+                // Dessus clair, faces plus sombres et verdies (mousse) vers le pied.
+                if (b === 1 || b === 2) wc.push(0.74, 0.71, 0.63);
+                else if (hy < 0) wc.push(0.36, 0.4, 0.29);
+                else wc.push(0.64, 0.61, 0.53);
               }
             }
             for (let k = 0; k < pts.length - 1; k++) {
@@ -3385,6 +3454,36 @@ export class World {
           this.scene.add(mesh);
         }
       }
+      // Herbe haute et fleurs au pied des murets (fauchée moins souvent), par paquets de 400.
+      const tall: THREE.Matrix4[][] = [[], []];
+      const tallT: THREE.Color[][] = [[], []];
+      const flushTall = () => {
+        for (const f of [0, 1]) {
+          if (!tall[f].length) continue;
+          const mesh = new THREE.InstancedMesh(tuft, mats[f], tall[f].length);
+          tall[f].forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, tallT[f][j]);
+          });
+          mesh.computeBoundingSphere();
+          mesh.name = 'herbe';
+          this.scene.add(mesh);
+          tall[f].length = tallT[f].length = 0;
+        }
+      };
+      for (let k = 0; k < wallFeet.length; k += 3) {
+        const x = wallFeet[k];
+        const z = wallFeet[k + 1];
+        const s = 0.9 + rnd() * 0.5;
+        quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
+        const f = rnd() < 0.3 ? 1 : 0;
+        tall[f].push(m.compose(p.set(x, wallFeet[k + 2] - 0.05, z), quat, scl.set(s, s * (1.5 + rnd() * 0.9), s)).clone());
+        colorAt(x, z, 9, tint);
+        tint.multiplyScalar(0.5 + (rnd() - 0.5) * 0.2);
+        tallT[f].push(tint.clone());
+        if (tall[0].length + tall[1].length >= 400) flushTall();
+      }
+      flushTall();
     }
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin

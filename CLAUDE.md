@@ -167,6 +167,12 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
     - `farTreeGeometry` : feuillu = fût + 4 `crown` (détail 0), pin = 3 lobes aplatis.
     - `detailGround` : détail de l'herbe en luminance compressée (×0,6, bornée 0,62–1,3) et teinte ×0,25 (litière ×0,5).
     - `World.debugCam` (essais `?debug` : caméra posée à la main, `{ pos, look }`).
+  - 0.7.3 (relais, demandé : murets et herbe haute ; capture téléphone : toits) :
+    - `city.ts` : face intérieure de l'acrotère rentrée de 0,25 m (elle était dans le plan du mur, matériau des toits double face → scintillement).
+    - Murets : `loadPbr('muret')` (stacked_stone_wall), `map_fragment` remplacé (luminance, teinte × 0,3, / moyenne × 0,26), normal map, clé `wall-pbr2` ; couleurs de sommets (dessus clair, pied verdi) ; faîte + bruit `wr` ; `stoneTexture` en qualité basse.
+    - `wallFeet` (x, z, sol au pied des murets, 4 par échantillon) → touffes hautes (× 1,5–2,4 en y, 30 % fleuries) par paquets de 400 dans le bloc des herbes.
+    - `grassTexture` : brins pleins effilés (fond court sombre + devant), 12 % secs, épis, 4 fleurs ; `grassGeometry` : plans de tailles/décalages différents.
+    - Feuillus : plus de `crown` par masse (seulement le cœur central), masses plus larges.
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).
