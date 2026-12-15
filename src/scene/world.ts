@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { loadPbrs } from './pbr';
 import { roadPbr } from './road';
+import { poleGeometry, sharpBends, signGeometry, signTexture, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -2616,14 +2617,17 @@ export class World {
     }
 
     // ---------------- ville : lampadaires (tous les 28 m, des deux côtés, aussi sur les ponts)
-    if (city || town.some((t) => t >= 0.5)) {
-      // Lampadaires : en ville, et dans les bourgs (allumés la nuit).
+    if (city || town.some((t) => t >= 0.2)) {
+      // Lampadaires : en ville, dans les bourgs (des deux côtés) et, depuis 0.7.0, dans les hameaux
+      // (un seul côté, en quinconce, tous les 34 m). Allumés le soir, à l'aube et la nuit.
       const every = Math.round(28 / c.ds);
       const list: THREE.Matrix4[] = [];
-      for (let i = 0; i < n; i += every) {
-        if (!city && town[i] < 0.5) continue;
+      for (let i = 0, k = 0; i < n; i += every, k++) {
+        if (!city && town[i] < 0.2) continue;
+        const hamlet = !city && town[i] < 0.5;
+        if (hamlet && k % 2) continue;
         c.at(i * c.ds, this.pt);
-        for (const s of [-1, 1]) {
+        for (const s of hamlet ? [k % 4 ? 1 : -1] : [-1, 1]) {
           const off = halfW[i] + (c.bridge[i] ? 1.5 : 1.1);
           // Lanterne tournée vers la route.
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
@@ -2671,6 +2675,106 @@ export class World {
         list.forEach((mt, j) => bornes.setMatrixAt(j, mt));
         bornes.computeBoundingSphere();
         this.scene.add(bornes);
+      }
+    }
+    // ---------------- mobilier (0.7.0) : poteaux et fils, panneaux d'agglomération et de virage
+    if (!city && q.name !== 'basse') {
+      const right = (i: number, off: number, side: number) => {
+        c.at(i * c.ds, this.pt);
+        return [c.x[i] - this.pt.dz * off * side, c.z[i] + this.pt.dx * off * side] as const;
+      };
+      // Poteaux tous les 45 m d'un côté (le côté change par tronçons de ~1,5 km), hors bourg et ponts.
+      const poles: THREE.Matrix4[] = [];
+      const wires: number[] = [];
+      let prev: THREE.Vector3[] | null = null;
+      const step = Math.max(1, Math.round(45 / c.ds));
+      for (let i = 0; i < n; i += step) {
+        const side = valueNoise((i * c.ds) / 1500, 7.7) < 0.5 ? -1 : 1;
+        const off = halfW[i] + 4.6;
+        const [x, z] = right(i, off, side);
+        const bad = town[i] >= 0.5 || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati';
+        if (bad || valueNoise((i * c.ds) / 2600, 3.1) < 0.3) {
+          prev = null;
+          continue;
+        }
+        const y = lowest(x, z, 0.3) - 0.2;
+        // Traverse (z local) en travers de la route : les fils suivent la route.
+        quat.setFromAxisAngle(yAxis, Math.atan2(-this.pt.dz, this.pt.dx));
+        const mt = m.compose(p.set(x, y, z), quat, scl.set(1, 0.92 + ((i * 7919) % 17) / 100, 1)).clone();
+        poles.push(mt);
+        const tips = WIRES.map(([dz, h]) => new THREE.Vector3(0, h, dz).applyMatrix4(mt));
+        if (prev && prev[0].distanceTo(tips[0]) < 80) {
+          for (let w = 0; w < tips.length; w++) {
+            const a = prev[w];
+            const b = tips[w];
+            // Chaînette approchée : 4 segments, flèche de 0,6 m.
+            for (let k = 0; k < 4; k++) {
+              const t0 = k / 4;
+              const t1 = (k + 1) / 4;
+              const sag = (t: number) => 0.6 * 4 * t * (1 - t);
+              wires.push(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0 - sag(t0), a.z + (b.z - a.z) * t0, a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1 - sag(t1), a.z + (b.z - a.z) * t1);
+            }
+          }
+        }
+        prev = tips;
+      }
+      if (poles.length) {
+        const pm = new THREE.InstancedMesh(poleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), poles.length);
+        poles.forEach((mt, j) => pm.setMatrixAt(j, mt));
+        pm.computeBoundingSphere();
+        pm.castShadow = q.shadows > 0;
+        pm.name = 'poteaux';
+        this.scene.add(pm);
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+        const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75 }));
+        wl.name = 'fils';
+        this.scene.add(wl);
+      }
+      // Panneaux : entrée de bourg (à droite, 25 m avant) et virage dangereux (80 m avant).
+      const signs: { m: THREE.Matrix4; kind: 'agglo' | 'virage' }[] = [];
+      for (let i = 1; i < n; i++) {
+        if (town[i] >= 0.5 && town[i - 1] < 0.5) {
+          const j = (i - Math.round(25 / c.ds) + n) % n;
+          const off = halfW[j] + 1.4;
+          const [x, z] = right(j, off, 1);
+          if (c.bridge[j] || foreign(j, x, z, off)) continue;
+          quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx)); // plaque face au cycliste
+          signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'agglo' });
+        }
+      }
+      const dxs = new Float32Array(n);
+      const dzs = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        c.at(i * c.ds, this.pt);
+        dxs[i] = this.pt.dx;
+        dzs[i] = this.pt.dz;
+      }
+      for (const b of sharpBends(dxs, dzs, c.ds)) {
+        const j = b - Math.round(30 / c.ds);
+        if (j < 0 || town[j] >= 0.5 || c.bridge[j]) continue;
+        const off = halfW[j] + 1.3;
+        const [x, z] = right(j, off, 1);
+        if (foreign(j, x, z, off)) continue;
+        quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx));
+        signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'virage' });
+      }
+      for (const kind of ['agglo', 'virage'] as const) {
+        const list = signs.filter((sg) => sg.kind === kind);
+        if (!list.length) continue;
+        const geo = kind === 'agglo' ? signGeometry(1.3, 0.65, 1.9) : signGeometry(0.9, 0.9, 2.1);
+        const mat = new THREE.MeshLambertMaterial({ map: signTexture(kind), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+        // La texture ne s'applique qu'à la plaque (uv ≥ 0), le reste garde sa couleur.
+        mat.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.0) { vec4 sc = texture2D(map, vMapUv); diffuseColor *= sc; }\n#endif');
+        };
+        mat.customProgramCacheKey = () => 'sign1';
+        const sm = new THREE.InstancedMesh(geo, mat, list.length);
+        list.forEach((sg, j) => sm.setMatrixAt(j, sg.m));
+        sm.computeBoundingSphere();
+        sm.castShadow = q.shadows > 0;
+        sm.name = 'panneaux';
+        this.scene.add(sm);
       }
     }
     // ---------------- ambiance de col : public, barrières, inscriptions, arche au sommet (0.6.15)

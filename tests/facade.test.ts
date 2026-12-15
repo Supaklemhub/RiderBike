@@ -28,3 +28,18 @@ describe('facadeLook', () => {
     expect(facadeLook(0.123, base)).toEqual(facadeLook(0.123, base));
   });
 });
+
+import { sharpBends } from '../src/scene/furniture';
+describe('sharpBends', () => {
+  it('trouve une épingle et ignore une ligne droite', () => {
+    const n = 400;
+    const dx = new Float32Array(n).fill(1);
+    const dz = new Float32Array(n).fill(0);
+    expect(sharpBends(dx, dz, 10)).toEqual([]);
+    for (let i = 200; i < n; i++) { dx[i] = -1; dz[i] = 0; }
+    const b = sharpBends(dx, dz, 10);
+    expect(b.length).toBe(1);
+    expect(b[0]).toBeGreaterThan(190);
+    expect(b[0]).toBeLessThan(200);
+  });
+});
