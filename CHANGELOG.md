@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.10 — 2026-12-15
+
+- Compteur « Images par seconde » (menu ☰) : en mode Démo, il était caché sous le bandeau Démo. Il s'affiche maintenant juste en dessous.
+
 ## 0.8.9 — 2026-12-15
 
 Sensation de vitesse par temps sec.

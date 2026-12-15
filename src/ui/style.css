@@ -346,7 +346,9 @@ body { background: transparent; }
 .w-gear.pulse.up, .w-gear.pulse.down { transform: translateY(-50%); }
 .w-shift { top: 50%; right: calc(98px + var(--sar)); }
 .w-go { position: absolute; left: 50%; bottom: calc(150px + var(--sab)); transform: translateX(-50%); }
-.w-fps { position: absolute; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%); font-size: 12px; background: rgba(0,0,0,.5); padding: 4px 10px; border-radius: 10px; }
+.w-fps { position: absolute; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%); font-size: 12px; background: rgba(0,0,0,.5); padding: 4px 10px; border-radius: 10px; z-index: 6; white-space: nowrap; }
+.demo-on .w-fps { top: calc(66px + var(--sat)); }
+@media (max-width: 760px) { .demo-on .w-fps { top: calc(112px + var(--sat)); } }
 .w-meteo { top: calc(16px + var(--sat)); }
 .w-work { top: calc(10px + var(--sat)); }
 @media (max-width: 760px) {
