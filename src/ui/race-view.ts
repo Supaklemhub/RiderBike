@@ -3,7 +3,7 @@
 // arrivée avec podium).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type Race, type RaceLevel, type RaceSetup, type RankEntry } from '../app/race';
+import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type PrimeKind, type Race, type RaceLevel, type RaceSetup, type RankEntry } from '../app/race';
 import type { SpeakerLine } from '../app/commentary';
 import { profile } from '../app/profile';
 import { course, COURSES, savedCourseId } from '../scene/course';
@@ -50,6 +50,9 @@ export interface RaceResult {
   field: number;
   km: number;
   level: RaceLevel;
+  /** Maillots gardés jusqu'à l'arrivée (0.8.4). */
+  green?: boolean;
+  kom?: boolean;
 }
 
 export function loadPalmares(): RaceResult[] {
@@ -144,7 +147,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
           { class: 'card race-pal' },
           h('h3', {}, 'Palmarès'),
           h('div', { class: 'rp-tiles' }, h('div', {}, h('b', {}, String(pal.length)), h('small', {}, pal.length > 1 ? 'courses' : 'course')), h('div', {}, h('b', {}, String(wins)), h('small', {}, wins > 1 ? 'victoires' : 'victoire')), h('div', {}, h('b', {}, String(podiums)), h('small', {}, podiums > 1 ? 'podiums' : 'podium'))),
-          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.course} · ${fmt(r.km, 1)} km`), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
+          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.course} · ${fmt(r.km, 1)} km`, r.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, r.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
         )
       : null,
     h('div', { class: 'sec-head' }, h('h2', {}, 'Changer de parcours')),
@@ -179,6 +182,8 @@ export class RaceHud {
     const around = compact ? 1 : 2;
     for (let k = me - around; k <= me + around; k++) if (k >= 0 && k < rank.length) show.add(k);
     const rows: HTMLElement[] = [];
+    const green = this.race.leaderOf('sprint');
+    const kom = this.race.leaderOf('kom');
     let prev = -1;
     for (const k of [...show].sort((a, b) => a - b).slice(0, 8)) {
       if (prev >= 0 && k > prev + 1) rows.push(h('div', { class: 'rb-gap' }, '···'));
@@ -191,12 +196,17 @@ export class RaceHud {
           { class: `rb-row ${you ? 'you' : ''} ${k < 3 ? `p${k + 1}` : ''}` },
           h('b', {}, String(k + 1)),
           h('i', { style: you ? '' : `background:${e.jersey}` }),
-          h('span', {}, you ? 'Vous' : e.name),
+          h('span', {}, you ? 'Vous' : e.name, e.id === green ? h('i', { class: 'rj g' }) : null, e.id === kom ? h('i', { class: 'rj k' }) : null),
           h('small', {}, e.finishT !== null ? '🏁' : k === 0 ? '' : formatGap(e.gapS)),
         ),
       );
     }
     const flamme = toGo <= 1000 && toGo > 0;
+    // Prochaine ligne à points (moins de 5 km) : sprint intermédiaire ou sommet.
+    const raced = this.race.total - toGo;
+    const next = this.race.nextPrime(raced);
+    const inM = next ? next.at - raced : Infinity;
+    const primeLine = next && inM < 5000 && next.at < this.race.total - 1 ? h('div', { class: `rb-prime ${next.kind}` }, h('i', { class: `rj ${next.kind === 'sprint' ? 'g' : 'k'}` }), `${next.kind === 'sprint' ? 'Sprint' : 'Sommet'} · ${inM < 1000 ? `${Math.round(inM / 10) * 10} m` : `${fmt(inM / 1000, 1)} km`}`) : null;
     this.board.classList.toggle('compact', compact);
     this.board.replaceChildren(
       h(
@@ -208,6 +218,7 @@ export class RaceHud {
           { class: 'rb-info' },
           laps > 1 ? h('div', {}, `Tour ${Math.min(lap, laps)}/${laps}`) : null,
           h('div', { class: flamme ? 'flamme' : '' }, toGo <= 0 ? 'Arrivé' : flamme ? `Flamme rouge · ${Math.round(toGo)} m` : `Reste ${fmt(toGo / 1000, toGo < 10000 ? 1 : 0)} km`),
+          primeLine,
         ),
       ),
       ...rows,
@@ -272,6 +283,7 @@ export class RaceHud {
             h('div', { class: `rr-row ${e.id === 'user' ? 'you' : ''}` }, h('b', {}, String(k + 1)), h('i', { style: e.id === 'user' ? '' : `background:${e.jersey}` }), h('span', {}, e.id === 'user' ? 'Vous' : e.name), h('small', {}, k === 0 ? clock(winT) : formatGap(e.gapS) || 'm.t.')),
           ),
         ),
+        jerseyLine(this.race),
         h('div', { class: 'rr-n' }),
         h('div', { class: 'wf-btns' }, btn),
       ),
@@ -280,7 +292,7 @@ export class RaceHud {
   }
 
   /** Petit résumé gardé dans la page « Bravo ». */
-  static summary(final: RankEntry[]): HTMLElement {
+  static summary(final: RankEntry[], race?: Race): HTMLElement {
     const me = final.findIndex((e) => e.id === 'user') + 1;
     return h(
       'div',
@@ -288,8 +300,25 @@ export class RaceHud {
       h('div', { class: 'rs-head' }, h('b', {}, me === 1 ? '🏆 Victoire !' : `${ordinalShort(me)} sur ${final.length}`), h('small', {}, 'course simulée')),
       ...final.slice(0, 5).map((e, k) => h('div', { class: `rr-row ${e.id === 'user' ? 'you' : ''}` }, h('b', {}, String(k + 1)), h('i', { style: e.id === 'user' ? '' : `background:${e.jersey}` }), h('span', {}, e.id === 'user' ? 'Vous' : e.name), h('small', {}, k === 0 ? '' : formatGap(e.gapS) || 'm.t.'))),
       me > 5 ? h('div', { class: 'rr-row you' }, h('b', {}, String(me)), h('i', {}), h('span', {}, 'Vous'), h('small', {}, formatGap(final[me - 1].gapS))) : null,
+      race ? jerseyLine(race) : null,
     );
   }
+}
+
+/** Maillots de la course : porteur et points, plus les points de l'utilisateur s'il ne porte pas le maillot. */
+function jerseyLine(race: Race): HTMLElement | null {
+  const part = (kind: PrimeKind, label: string, cls: string) => {
+    if (!race.primes.some((p) => p.kind === kind)) return null;
+    const pts = race.points(kind);
+    const who = race.leaderOf(kind);
+    const mine = pts.get('user') ?? 0;
+    const name = who === null ? 'personne' : who === 'user' ? 'Vous' : race.racers[who].name;
+    const extra = who !== 'user' && mine > 0 ? ` · vous : ${mine} pt${mine > 1 ? 's' : ''}` : '';
+    return h('div', { class: `rr-jersey ${who === 'user' ? 'you' : ''}` }, h('i', { class: `rj ${cls}` }), h('span', {}, `${label} : ${name}${who !== null ? ` (${pts.get(who)} pts)` : ''}${extra}`));
+  };
+  const g = part('sprint', 'Maillot vert', 'g');
+  const k = part('kom', 'Maillot à pois', 'k');
+  return g || k ? h('div', { class: 'rr-jerseys' }, g, k) : null;
 }
 
 function clock(s: number): string {

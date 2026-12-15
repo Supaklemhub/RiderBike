@@ -775,3 +775,17 @@ body { background: transparent; }
 .voice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .voice-row select { width: 100%; }
 .voice-row .btn.ghost { min-height: 40px; padding: 6px 12px; }
+
+/* 0.8.4 : maillots vert (sprints) et à pois (sommets) */
+.rj { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-left: 5px; vertical-align: -1px; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.rj.g { background: #2fbf5b; }
+.rj.k { background-color: #fff; background-image: radial-gradient(circle, #d8232a 34%, transparent 38%); background-size: 5px 5px; background-position: 0 0; }
+.rb-prime { display: flex; align-items: center; gap: 2px; font-weight: 600; color: #b9f0c8; }
+.rb-prime.kom { color: #ffd0d0; }
+.rb-prime .rj { margin: 0 4px 0 0; }
+.rr-jerseys { display: grid; gap: 4px; margin: 10px 0 2px; font-size: 14px; }
+.rr-jersey { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.rr-jersey .rj { margin: 0 4px 0 0; }
+.rr-jersey.you { color: var(--text); font-weight: 700; }
+.rp-line .rj { margin-left: 6px; }
+.r-board.compact .rb-prime { font-size: 11px; }

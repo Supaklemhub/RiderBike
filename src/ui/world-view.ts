@@ -24,7 +24,8 @@ import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 import { beep, say, shout } from '../app/speech';
-import { LEVELS, Race, wbalStep, type RaceLevel } from '../app/race';
+import { findClimbs } from '../app/climbs';
+import { LEVELS, placePrimes, Race, wbalStep, type RaceLevel } from '../app/race';
 import { Speaker } from '../app/commentary';
 import { addPalmares, fieldSize, RaceHud, type RaceChoice } from './race-view';
 
@@ -208,6 +209,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const laps = c.closed ? setup.laps : 1;
     const total = c.closed ? laps * c.length : c.length - 8 - raceStart;
     rc = new Race({ ...setup, laps, count: fieldSize(setup) }, total, setup.seed);
+    // Sprints intermédiaires et sommets (montées d'au moins 30 m à 3 %).
+    const climbs = findClimbs(Float32Array.from(c.y, (v) => v / c.vis), c.ds, c.closed, 30, 3);
+    rc.setPrimes(placePrimes(total, c.length, laps, raceStart, climbs.map((k) => ({ top: k.top, gain: k.gain }))));
     rhud = new RaceHud(rc);
     motion.reset();
     motion.distance = raceStart;
@@ -592,6 +596,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let wbal = 80 * profile.ftp;
   let resultUntil = 0;
   let resultDone = false;
+  const nameOf = (id: number | 'user' | null) => (id === null ? undefined : id === 'user' ? 'Vous' : rc!.racers[id].name);
   const raceTick = () => {
     if (!rc || !rhud) return;
     const said = rhud.countdown(rc.t);
@@ -638,6 +643,15 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       names: (id) => rc!.racers[id],
       courseName: c.name,
       finished: done,
+      prime: (() => {
+        const p = rc.nextPrime(raced);
+        return p && !done ? { kind: p.kind, inM: p.at - raced } : null;
+      })(),
+      primeKinds: rc.primes.map((p) => p.kind),
+      green: rc.leaderOf('sprint') === 'user',
+      kom: rc.leaderOf('kom') === 'user',
+      leaderGreen: nameOf(rc.leaderOf('sprint')),
+      leaderKom: nameOf(rc.leaderOf('kom')),
     });
     if (line) {
       shout(line.text, line.urgent);
@@ -647,13 +661,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       const final = rc.finalRanking();
       const pos = final.findIndex((e) => e.id === 'user') + 1;
       log(`Course : arrivée ${pos}e sur ${final.length}`);
-      if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level });
+      if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level, green: rc.leaderOf('sprint') === 'user', kom: rc.leaderOf('kom') === 'user' });
       ride.label = `Course · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
       resultUntil = performance.now() + 25000;
       rhud.showResult(final, c.name, () => {
         if (resultDone) return;
         resultDone = true;
-        void ctx.finish(true, RaceHud.summary(final));
+        void ctx.finish(true, RaceHud.summary(final, rc ?? undefined));
       });
     }
     if (resultUntil && !resultDone) {

@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.8.4 — 2026-12-15
+
+Course : sprints intermédiaires et Grand Prix de la montagne.
+
+- Un sprint intermédiaire au milieu de chaque tour (sur un aller simple : un, ou deux au-delà de 30 km), et des points au sommet de chaque côte (au moins 30 m de dénivelé). Barème : 6-4-2-1 au sprint, 3 à 10 points au sommet selon la côte.
+- Maillot vert (points des sprints) et maillot à pois (sommets) : pastilles dans le classement en direct, prochaine ligne à points affichée sous la distance restante (« Sprint · 670 m »), porteurs et points sur le podium, dans le bilan et au palmarès.
+- Les sprinteurs et rouleurs de tête disputent les sprints, les grimpeurs et puncheurs attaquent avant les sommets.
+- Le commentateur annonce le sprint à 1 km et le sommet à 500 m, le vainqueur, vos points et les maillots pris ou perdus.
+
 ## 0.8.3 — 2026-12-15
 
 - Course : le niveau du peloton se change en pleine course (menu ☰ › « Niveau du peloton », facile → moyen → costaud). Les écarts entre coureurs restent, le commentateur annonce le changement.

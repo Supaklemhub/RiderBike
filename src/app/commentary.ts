@@ -3,7 +3,7 @@
 // attentes pour ne pas parler sans arrêt. Pur et testé : tests/race.test.ts.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { KIND_LABEL, ordinal, type RaceEvent, type RacerKind } from './race';
+import { KIND_LABEL, ordinal, type PrimeKind, type RaceEvent, type RacerKind } from './race';
 
 export type SpeakerKind = 'big' | 'user' | 'race' | 'info';
 export interface SpeakerLine {
@@ -39,6 +39,16 @@ export interface SpeakerInput {
   names: (id: number) => { name: string; kind: RacerKind };
   courseName: string;
   finished: boolean;
+  /** Prochaine ligne à points devant l'utilisateur (0.8.4) : type et distance (m). */
+  prime?: { kind: PrimeKind; inM: number } | null;
+  /** Lignes à points dans la course (index des événements `prime`). */
+  primeKinds?: PrimeKind[];
+  /** Maillots portés par l'utilisateur. */
+  green?: boolean;
+  kom?: boolean;
+  /** Porteurs des maillots (noms), pour annoncer qui les prend. */
+  leaderGreen?: string;
+  leaderKom?: string;
 }
 
 /** Phrases ; {n} nom, {r} rang en lettres, {k} profil, {s} secondes, {c} parcours, {x} nombre. */
@@ -71,6 +81,18 @@ export const SPEAKER = {
   podium: ['Sur le podium ! {r} place, superbe course !', 'Vous montez sur la boîte, {r} ! Bravo !'],
   top: ['Vous terminez à la {r} place sur {x}. Belle bagarre !'],
   finish: ['Vous franchissez la ligne à la {r} place. L’essentiel, c’est d’avoir tout donné !', 'Arrivée à la {r} place. La prochaine sera la bonne !'],
+  sprintSoon: ['Sprint intermédiaire dans un kilomètre, des points pour le maillot vert !', 'Attention, sprint intermédiaire dans 1000 mètres, les sprinteurs se placent !'],
+  komSoon: ['Sommet dans 500 mètres, des points pour le maillot à pois !', 'Le sommet approche, le Grand Prix de la montagne se joue maintenant !'],
+  sprintBot: ['{n} remporte le sprint intermédiaire !', 'Sprint intermédiaire pour {n}, {x} points dans la besace !'],
+  komBot: ['{n} bascule en tête au sommet !', '{n} passe le premier en haut, {x} points pour la montagne !'],
+  sprintUser: ['Vous remportez le sprint intermédiaire ! {x} points pour le maillot vert !', 'Sprint gagné ! {x} points, superbe !'],
+  komUser: ['Vous basculez en tête au sommet ! {x} points pour le maillot à pois !', 'Premier au sommet ! {x} points, quel grimpeur !'],
+  sprintPlace: ['Vous passez {r} au sprint intermédiaire, {x} points de pris.', '{r} au sprint, {x} points, c’est toujours ça !'],
+  komPlace: ['{r} au sommet, {x} points pour la montagne.', 'Vous passez {r} en haut, {x} points au Grand Prix de la montagne.'],
+  green: ['Vous prenez le maillot vert !', 'Le maillot vert est pour vous !'],
+  greenLost: ['{n} vous prend le maillot vert !'],
+  komJersey: ['Le maillot à pois est pour vous !', 'Vous voilà meilleur grimpeur, maillot à pois !'],
+  komLost: ['{n} vous prend le maillot à pois !'],
   filler: ['Quelle ambiance sur le bord de la route !', 'Le public est en feu aujourd’hui !', 'Ça roule vite, très vite dans ce peloton !', 'Belle journée pour une course de vélo !'],
 };
 type Key = keyof typeof SPEAKER;
@@ -93,6 +115,9 @@ export class Speaker {
   private inClimb = false;
   private started = false;
   private done = false;
+  private prevPrimeIn = Infinity;
+  private hadGreen = false;
+  private hadKom = false;
 
   constructor(private rand: () => number = Math.random) {}
 
@@ -148,6 +173,32 @@ export class Speaker {
     }
     if (prevToGo > 2000 && i.toGo <= 2000 && i.toGo > 1000) return this.say('km2', t, 'big', {});
     if (prevToGo > 5000 && i.toGo <= 5000 && i.toGo > 2000) return this.say('km5', t, 'big', {});
+    // --- sprints et sommets (0.8.4).
+    if (i.prime) {
+      const was = this.prevPrimeIn;
+      this.prevPrimeIn = i.prime.inM;
+      const soon = i.prime.kind === 'sprint' ? 1000 : 500;
+      if (was > soon && i.prime.inM <= soon && i.prime.inM > soon - 200 && i.toGo - i.prime.inM > 800) return this.say(i.prime.kind === 'sprint' ? 'sprintSoon' : 'komSoon', t, 'info', {}, true);
+    } else this.prevPrimeIn = Infinity;
+    for (const e of events) {
+      if (e.type !== 'prime') continue;
+      const kind = i.primeKinds?.[e.prime] ?? 'sprint';
+      if (e.id === 'user') {
+        if (e.place === 1) return this.say(kind === 'sprint' ? 'sprintUser' : 'komUser', t, 'user', { x: e.points }, true);
+        return this.say(kind === 'sprint' ? 'sprintPlace' : 'komPlace', t, 'user', { r: ordinal(e.place), x: e.points }, true);
+      }
+      if (e.place === 1 && t - this.last >= 3) return this.say(kind === 'sprint' ? 'sprintBot' : 'komBot', t, 'race', { n: i.names(e.id).name, x: e.points });
+    }
+    if (i.green !== undefined && i.green !== this.hadGreen) {
+      this.hadGreen = i.green;
+      if (i.green) return this.say('green', t, 'big', {}, true);
+      return this.say('greenLost', t, 'race', { n: i.leaderGreen ?? 'Un adversaire' });
+    }
+    if (i.kom !== undefined && i.kom !== this.hadKom) {
+      this.hadKom = i.kom;
+      if (i.kom) return this.say('komJersey', t, 'big', {}, true);
+      return this.say('komLost', t, 'race', { n: i.leaderKom ?? 'Un adversaire' });
+    }
     // --- place de l'utilisateur.
     const leader = i.rank === 1;
     const rankWas = this.prevRank;

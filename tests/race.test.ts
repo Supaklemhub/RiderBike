@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COUNTDOWN, LEVELS, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
+import { COUNTDOWN, LEVELS, placePrimes, SPRINT_POINTS, formatGap, makeField, ordinal, Race, wbalStep, type RaceInput } from '../src/app/race';
 import { Speaker, type SpeakerInput } from '../src/app/commentary';
 import { speedFromPower } from '../src/sim/simulator';
 
@@ -122,5 +122,57 @@ describe('commentateur', () => {
     const p = new Speaker(() => 0);
     p.step(base);
     expect(p.step({ ...base, t: 900, rank: 2, finished: true })?.text).toContain('deuxième');
+  });
+});
+
+describe('sprints intermédiaires et sommets', () => {
+  it('place un sprint par tour et un sommet par montée et par tour', () => {
+    const p = placePrimes(3 * 10000, 10000, 3, 0, [{ top: 7000, gain: 80 }]);
+    expect(p.filter((x) => x.kind === 'sprint').map((x) => x.at)).toEqual([5000, 15000, 25000]);
+    expect(p.filter((x) => x.kind === 'kom').map((x) => x.at)).toEqual([7000, 17000, 27000]);
+    expect(p.every((x, i) => i === 0 || x.at >= p[i - 1].at)).toBe(true);
+  });
+
+  it('écarte le sprint d’un sommet trop proche et ne met rien près de l’arrivée', () => {
+    const p = placePrimes(10000, 10000, 1, 0, [{ top: 4600, gain: 150 }]);
+    const s = p.find((x) => x.kind === 'sprint')!;
+    expect(Math.abs(s.at - 4600)).toBeGreaterThanOrEqual(400);
+    expect(placePrimes(3000, 3000, 1, 0, []).length).toBe(0);
+  });
+
+  it('compte les passages dans l’ordre et donne les maillots', () => {
+    const race = new Race({ laps: 1, count: 8, level: 'moyen' }, 8000, 2);
+    race.setPrimes([{ kind: 'sprint', at: 3000, points: SPRINT_POINTS, order: [] }, { kind: 'kom', at: 5000, points: [3, 2, 1], order: [] }]);
+    // L'utilisateur roule bien plus vite que le peloton : il passe premier partout.
+    let raced = 0;
+    for (let i = 0; i < 4000; i++) {
+      const t = i * 0.25;
+      raced = t > COUNTDOWN ? (t - COUNTDOWN) * 14 : 0;
+      race.step(0.25, { gradeAt: () => 0, user: { raced, speedKmh: 50, lane: 1.5, finishT: null }, ftp: 250, userKg: 75 });
+      if (race.over) break;
+    }
+    expect(race.primes[0].order[0]).toBe('user');
+    expect(race.primes[1].order[0]).toBe('user');
+    expect(race.points('sprint').get('user')).toBe(SPRINT_POINTS[0]);
+    expect(race.leaderOf('kom')).toBe('user');
+    expect(race.primes[0].order.length).toBe(9);
+  });
+});
+
+describe('commentateur : sprints et sommets', () => {
+  it('annonce le sprint à 1 km, la victoire au sprint et le maillot vert', () => {
+    const sp = new Speaker(() => 0);
+    const base: SpeakerInput = {
+      t: 0, rank: 5, field: 13, toGo: 8000, lap: 1, laps: 1, leaderName: 'Léo Fabre', ahead: null, behind: null,
+      gapLeadS: 20, leadGroup: 1, draft: 0, effort: 0.9, reserve: 1, toTop: null, grade: 0, events: [], names: () => ({ name: 'Zoé Morin', kind: 'grimpeur' }), courseName: 'Graves', finished: false,
+    };
+    sp.step({ ...base, t: 0 });
+    let l = sp.step({ ...base, t: 60, prime: { kind: 'sprint', inM: 1200 } });
+    l = sp.step({ ...base, t: 61, prime: { kind: 'sprint', inM: 990 } });
+    expect(l?.text).toContain('Sprint intermédiaire');
+    l = sp.step({ ...base, t: 90, primeKinds: ['sprint'], events: [{ type: 'prime', prime: 0, id: 'user', place: 1, points: 6 }] });
+    expect(l?.text).toContain('6 points');
+    l = sp.step({ ...base, t: 91, green: true });
+    expect(l?.text).toContain('maillot vert');
   });
 });

@@ -71,7 +71,54 @@ export interface Racer {
 export type RaceEvent =
   | { type: 'attack'; id: number; climb: boolean }
   | { type: 'crack'; id: number }
-  | { type: 'finish'; id: number | 'user'; rank: number };
+  | { type: 'finish'; id: number | 'user'; rank: number }
+  /** Passage classé à un sprint intermédiaire ou un sommet (`place` ≤ nombre de places à points). */
+  | { type: 'prime'; prime: number; id: number | 'user'; place: number; points: number };
+
+// ------------------------------------------------------------------ sprints et sommets (0.8.4)
+
+export type PrimeKind = 'sprint' | 'kom';
+/** Sprint intermédiaire ou sommet comptant pour le Grand Prix de la montagne. */
+export interface Prime {
+  kind: PrimeKind;
+  /** Distance de course (m) de la ligne. */
+  at: number;
+  /** Points des premiers passages. */
+  points: number[];
+  /** Ordre de passage (identifiants, 'user' pour l'utilisateur). */
+  order: (number | 'user')[];
+}
+export const SPRINT_POINTS = [6, 4, 2, 1];
+/** Sommets : barème selon le dénivelé de la montée. */
+export function komPoints(gain: number): number[] {
+  return gain >= 300 ? [10, 6, 4, 2] : gain >= 120 ? [6, 4, 2, 1] : [3, 2, 1];
+}
+
+/**
+ * Lignes des sprints et des sommets d'une course : un sprint au milieu de chaque tour
+ * (aller simple : un sprint, deux au-delà de 30 km), un sommet par montée et par tour.
+ * `climbs` : sommets sur le parcours (`top`, distance sur le parcours, et `gain`) ;
+ * `start` : distance sur le parcours de la ligne de départ.
+ */
+export function placePrimes(total: number, lapLen: number, laps: number, start: number, climbs: { top: number; gain: number }[]): Prime[] {
+  const out: Prime[] = [];
+  for (let lap = 0; lap < laps; lap++) {
+    for (const c of climbs) {
+      const at = c.top - start + lap * lapLen;
+      if (at > 800 && at <= total + 1) out.push({ kind: 'kom', at, points: komPoints(c.gain), order: [] });
+    }
+  }
+  const sprintsAt: number[] = [];
+  if (laps > 1) for (let lap = 0; lap < laps; lap++) sprintsAt.push((lap + 0.5) * lapLen);
+  else if (total > 30000) sprintsAt.push(total / 3, (total * 2) / 3);
+  else sprintsAt.push(total * 0.45);
+  for (let at of sprintsAt) {
+    // Pas trop près d'un sommet (deux lignes collées), ni du départ, ni de l'arrivée.
+    for (const k of out) if (k.kind === 'kom' && Math.abs(k.at - at) < 400) at = k.at + (at >= k.at ? 400 : -400);
+    if (at > 1500 && at < total - 2500) out.push({ kind: 'sprint', at, points: SPRINT_POINTS, order: [] });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
 
 export interface RaceUser {
   raced: number;
@@ -214,6 +261,10 @@ export class Race {
   events: RaceEvent[] = [];
   user: RaceUser = { raced: 0, speedKmh: 0, lane: 1.5, finishT: null };
   finishers = 0;
+  /** Sprints intermédiaires et sommets (`setPrimes`). */
+  primes: Prime[] = [];
+  /** Distance de tête (m), pour savoir qui joue les points. */
+  private headRaced = 0;
   private lastAttack = -60;
   private rand: () => number;
 
@@ -247,6 +298,35 @@ export class Race {
     return this.user.finishT !== null;
   }
 
+  setPrimes(list: Prime[]): void {
+    this.primes = list;
+  }
+
+  /** Prochaine ligne (sprint ou sommet) devant la distance `raced`, encore à disputer. */
+  nextPrime(raced: number): Prime | null {
+    return this.primes.find((p) => p.at > raced) ?? null;
+  }
+
+  /** Points de chaque coureur pour un classement (sprints → maillot vert, sommets → à pois). */
+  points(kind: PrimeKind): Map<number | 'user', number> {
+    const m = new Map<number | 'user', number>();
+    for (const p of this.primes) {
+      if (p.kind !== kind) continue;
+      p.order.forEach((id, i) => {
+        if (i < p.points.length) m.set(id, (m.get(id) ?? 0) + p.points[i]);
+      });
+    }
+    return m;
+  }
+
+  /** Porteur du maillot (le plus de points ; à égalité, le premier à les avoir marqués), ou null. */
+  leaderOf(kind: PrimeKind): number | 'user' | null {
+    let best: number | 'user' | null = null;
+    let bp = 0;
+    for (const [id, v] of this.points(kind)) if (v > bp) { bp = v; best = id; }
+    return best;
+  }
+
   /** Un pas de simulation : utilisateur (fourni), puis chaque coureur. */
   step(dt: number, inp: RaceInput): void {
     const before = this.t;
@@ -267,7 +347,33 @@ export class Race {
     }
     const all: { raced: number; lane: number; speedKmh: number }[] = [...this.racers, this.user];
     const wkg = inp.ftp / Math.max(40, inp.userKg);
+    const prev = this.racers.map((b) => b.raced);
+    const prevUser = this.prevUserRaced;
+    this.headRaced = Math.max(...all.map((o) => o.raced));
     for (const b of this.racers) this.stepRacer(b, all, inp, wkg, dt, before);
+    this.prevUserRaced = this.user.raced;
+    this.crossPrimes(prev, prevUser);
+  }
+
+  private prevUserRaced = 0;
+
+  /** Passages aux lignes de sprint et aux sommets, dans l'ordre (fraction du pas où chacun passe). */
+  private crossPrimes(prev: number[], prevUser: number): void {
+    for (let pi = 0; pi < this.primes.length; pi++) {
+      const p = this.primes[pi];
+      const crossed: { id: number | 'user'; f: number }[] = [];
+      const test = (id: number | 'user', a: number, b: number) => {
+        if (a < p.at && b >= p.at && !p.order.includes(id)) crossed.push({ id, f: (p.at - a) / Math.max(1e-6, b - a) });
+      };
+      this.racers.forEach((b, i) => test(b.id, prev[i], b.raced));
+      test('user', prevUser, this.user.raced);
+      crossed.sort((a, b) => a.f - b.f);
+      for (const c of crossed) {
+        p.order.push(c.id);
+        const place = p.order.length;
+        if (place <= p.points.length) this.events.push({ type: 'prime', prime: pi, id: c.id, place, points: p.points[place - 1] });
+      }
+    }
   }
 
   private stepRacer(b: Racer, all: { raced: number; lane: number; speedKmh: number }[], inp: RaceInput, wkg: number, dt: number, before: number): void {
@@ -293,6 +399,16 @@ export class Race {
     if (b.attackS > 0) {
       b.attackS -= dt;
       mult = k.attack;
+    }
+    // Points en jeu (0.8.4) : les sprinteurs et rouleurs de tête disputent les sprints intermédiaires,
+    // les grimpeurs et puncheurs de tête basculent les premiers au sommet.
+    if (!done && !b.cracked && this.headRaced - b.raced < 40) {
+      const p = this.nextPrime(b.raced);
+      if (p && p.order.length < p.points.length) {
+        const to = p.at - b.raced;
+        if (p.kind === 'sprint' && to < 280 && (b.kind === 'sprinteur' || b.kind === 'rouleur') && b.energy > 0.4) mult = Math.max(mult, 1 + (k.sprint - 1) * 0.75);
+        if (p.kind === 'kom' && to < 400 && (b.kind === 'grimpeur' || b.kind === 'puncheur') && b.energy > 0.45) mult = Math.max(mult, 1 + (k.attack - 1) * 0.9);
+      }
     }
     // Sprint : dans les 250–450 derniers mètres selon le profil.
     const sprintAt = b.kind === 'sprinteur' ? 450 : b.kind === 'puncheur' ? 350 : 250;
