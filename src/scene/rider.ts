@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { preview as garagePreview, progress, wheelOf } from '../app/garage';
 import { Avatar, loadAvatarData, type Header } from './avatar';
 import { profile } from '../app/profile';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -275,16 +276,25 @@ export class Rider {
       new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.45 }),
     );
 
-    // Roues : jante haute carbone, pneu, rayons, moyeu.
-    const rimProfile = [P(0.3, -0.011, 0), P(0.318, -0.0125, 0), P(0.334, -0.011, 0), P(0.334, 0.011, 0), P(0.318, 0.0125, 0), P(0.3, 0.011, 0)].map((v) => new THREE.Vector2(v.x, v.y));
+    // Roues : jante (hauteur selon les roues montées, 0.8.8), pneu, rayons ou disque, moyeu.
+    // Autres cyclistes : jantes de 45 mm ; aperçu de « Mon cycliste » : roues essayées.
+    const wheelSpec = wheelOf(look ? 'carbone45' : (own && garagePreview.wheels) || progress().wheels);
+    const rin = 0.334 - wheelSpec.depth;
+    const rimProfile = [P(rin, -0.0105, 0), P((rin + 0.334) / 2, -0.0125, 0), P(0.334, -0.011, 0), P(0.334, 0.011, 0), P((rin + 0.334) / 2, 0.0125, 0), P(rin, 0.0105, 0)].map((v) => new THREE.Vector2(v.x, v.y));
     const makeWheel = (g: THREE.Group, withCassette: boolean) => {
       const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
       const tire = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.0125, 0.0135, 10, 56).rotateY(Math.PI / 2), rubber);
       const spokes: THREE.BufferGeometry[] = [];
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        const side = i % 2 ? 0.028 : -0.028;
-        spokes.push(tube(P(side, 0, 0), P(0, Math.cos(a) * 0.302, Math.sin(a) * 0.302), 0.0016, 0.0016, 3));
+      if (withCassette && wheelSpec.disc) {
+        // Roue pleine : deux flasques légèrement bombées.
+        g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.001, -0.022), new THREE.Vector2(rin * 0.5, -0.018), new THREE.Vector2(rin + 0.002, -0.0105), new THREE.Vector2(rin + 0.002, 0.0105), new THREE.Vector2(rin * 0.5, 0.018), new THREE.Vector2(0.001, 0.022)], 48).rotateZ(Math.PI / 2), carbon));
+      } else {
+        const n = wheelSpec.depth > 0.05 ? 18 : 20;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const side = i % 2 ? 0.028 : -0.028;
+          spokes.push(tube(P(side, 0, 0), P(0, Math.cos(a) * (rin + 0.002), Math.sin(a) * (rin + 0.002)), 0.0016, 0.0016, 3));
+        }
       }
       spokes.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 12).rotateZ(Math.PI / 2));
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));

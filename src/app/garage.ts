@@ -1,0 +1,254 @@
+// RiderBike — progression et garage (0.8.8). XP gagnée en roulant (1 point par kJ : la durée et
+// l'intensité comptent), niveaux 1 à 30, équipements débloqués par niveau. Cadres et roues ont un
+// vrai effet dans la physique (masse, CdA, inertie). Idée de progression vue chez Rouvy et Zwift ;
+// barème, noms et objets propres à RiderBike. Partie pure testée dans tests/garage.test.ts.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { DRIVETRAIN, resistance } from './physics';
+import { profile } from './profile';
+
+// ------------------------------------------------------------------ niveaux
+
+export const MAX_LEVEL = 30;
+
+/** XP totale pour atteindre le niveau n (niveau 1 = 0). */
+export function xpForLevel(n: number): number {
+  const k = Math.max(1, Math.min(MAX_LEVEL, Math.floor(n)));
+  return 150 * (k - 1) * k;
+}
+
+export interface LevelInfo {
+  level: number;
+  /** XP gagnée dans le niveau, XP qu'il faut pour le finir (0 au niveau maximal), part 0–1. */
+  into: number;
+  need: number;
+  pct: number;
+}
+
+export function levelOf(xp: number): LevelInfo {
+  let level = 1;
+  while (level < MAX_LEVEL && xp >= xpForLevel(level + 1)) level++;
+  if (level === MAX_LEVEL) return { level, into: xp - xpForLevel(level), need: 0, pct: 1 };
+  const into = xp - xpForLevel(level);
+  const need = xpForLevel(level + 1) - xpForLevel(level);
+  return { level, into, need, pct: into / need };
+}
+
+/** Résultat de course pour les bonus (rempli par le monde 3D à l'arrivée, lu à l'enregistrement). */
+export interface RaceBonus {
+  rank: number;
+  field: number;
+  green: boolean;
+  kom: boolean;
+}
+
+export interface RideXp {
+  total: number;
+  /** Détail : libellé, points. */
+  parts: [string, number][];
+}
+
+/** Coefficient de difficulté d'un parcours : +1 % par 0,4 m de D+ au km, plafonné à +50 %. */
+export function courseFactor(km: number, dplus: number): number {
+  if (!(km > 0)) return 1;
+  return 1 + Math.min(0.5, Math.max(0, dplus / km) / 40);
+}
+
+export const PODIUM_XP = [500, 300, 200];
+export const JERSEY_XP = 150;
+
+/**
+ * XP d'une sortie : 1 point par kJ produit (durée × intensité), × difficulté du parcours ;
+ * en course : +10 % de participation, podium 500 / 300 / 200, maillot vert ou à pois gardé 150.
+ */
+export function xpOfRide(kJ: number, factor = 1, race: RaceBonus | null = null): RideXp {
+  const base = Math.max(0, Math.round(kJ));
+  const parts: [string, number][] = [['Effort (1 point par kJ)', base]];
+  const hill = Math.round(base * (factor - 1));
+  if (hill > 0) parts.push([`Parcours difficile (+${Math.round((factor - 1) * 100)} %)`, hill]);
+  if (race && base > 0) {
+    parts.push(['Course (+10 %)', Math.round(base * 0.1)]);
+    if (race.rank >= 1 && race.rank <= 3) parts.push([race.rank === 1 ? 'Victoire' : `Podium (${race.rank}e)`, PODIUM_XP[race.rank - 1]]);
+    if (race.green) parts.push(['Maillot vert', JERSEY_XP]);
+    if (race.kom) parts.push(['Maillot à pois', JERSEY_XP]);
+  }
+  return { total: parts.reduce((a, [, v]) => a + v, 0), parts };
+}
+
+/** Bonus de la dernière course, en attente de l'enregistrement de la sortie. */
+export const pending: { race: RaceBonus | null } = { race: null };
+
+// ------------------------------------------------------------------ cadres et roues
+
+export interface FrameSpec {
+  id: string;
+  name: string;
+  desc: string;
+  /** Vélo sans les roues (kg) ; CdA cycliste compris (m²). */
+  kg: number;
+  cda: number;
+  level: number;
+}
+
+export interface WheelSpec {
+  id: string;
+  name: string;
+  desc: string;
+  /** Paire de roues (kg), écart de CdA (m²), inertie (kg équivalents), hauteur de jante (m). */
+  kg: number;
+  cda: number;
+  inertia: number;
+  depth: number;
+  /** Roue arrière pleine. */
+  disc?: boolean;
+  level: number;
+}
+
+export const FRAMES: FrameSpec[] = [
+  { id: 'polyvalent', name: 'Polyvalent', kg: 6.35, cda: 0.32, level: 1, desc: 'Cadre carbone de tous les jours, position classique mains sur les cocottes.' },
+  { id: 'plume', name: 'Plume', kg: 5.55, cda: 0.328, level: 7, desc: 'Le plus léger du garage : fait pour les cols, un peu moins à l’aise face au vent.' },
+  { id: 'aero', name: 'Aéro', kg: 6.35, cda: 0.302, level: 11, desc: 'Tubes profilés, cintre intégré : des watts gagnés dès 30 km/h.' },
+  { id: 'chrono', name: 'Chrono', kg: 7.2, cda: 0.258, level: 15, desc: 'Prolongateurs et position couchée : imbattable sur le plat, lourd en côte.' },
+  { id: 'aeropro', name: 'Aéro Pro', kg: 5.9, cda: 0.297, level: 20, desc: 'Profilé et léger à la fois : le cadre qui va partout.' },
+];
+
+export const WHEELS: WheelSpec[] = [
+  { id: 'alu30', name: 'Alu 30', kg: 1.85, cda: 0, inertia: 1.2, depth: 0.03, level: 1, desc: 'Roues d’origine en aluminium, robustes et sans surprise.' },
+  { id: 'carbone45', name: 'Carbone 45', kg: 1.5, cda: -0.005, inertia: 1.05, depth: 0.045, level: 4, desc: 'Jantes carbone de 45 mm : plus légères et un peu plus rapides partout.' },
+  { id: 'plume25', name: 'Plume 25', kg: 1.25, cda: 0.002, inertia: 0.9, depth: 0.025, level: 9, desc: 'Jantes basses et très légères : relances vives et montées faciles.' },
+  { id: 'aero60', name: 'Aéro 60', kg: 1.6, cda: -0.009, inertia: 1.15, depth: 0.06, level: 13, desc: 'Jantes de 60 mm : le bon compromis pour rouler vite.' },
+  { id: 'profondes85', name: 'Profondes 85', kg: 1.85, cda: -0.013, inertia: 1.3, depth: 0.085, level: 17, desc: 'Jantes de 85 mm : elles filent sur le plat, plus lourdes à relancer.' },
+  { id: 'disque', name: 'Disque', kg: 2.05, cda: -0.018, inertia: 1.45, depth: 0.09, disc: true, level: 22, desc: 'Roue arrière pleine et avant de 90 mm : l’arme du contre-la-montre.' },
+];
+
+export const frameOf = (id: string): FrameSpec => FRAMES.find((f) => f.id === id) ?? FRAMES[0];
+export const wheelOf = (id: string): WheelSpec => WHEELS.find((w) => w.id === id) ?? WHEELS[0];
+
+export interface BikeBuild {
+  kg: number;
+  cda: number;
+  inertia: number;
+}
+
+/** Vélo complet : cadre + roues. Le vélo d'origine (Polyvalent + Alu 30) = 8,2 kg, CdA 0,32. */
+export function buildOf(frame: string, wheels: string): BikeBuild {
+  const f = frameOf(frame);
+  const w = wheelOf(wheels);
+  return { kg: f.kg + w.kg, cda: f.cda + w.cda, inertia: w.inertia };
+}
+
+/** Puissance (W) pour tenir une vitesse (km/h) sur une pente, vélo et cycliste donnés. */
+export function wattsAt(b: BikeBuild, riderKg: number, kmh: number, grade: number): number {
+  const v = kmh / 3.6;
+  return (v * resistance(v, { mass: riderKg + b.kg, cda: b.cda, crr: 0.004, rho: 1.2, grade, headwind: 0 })) / DRIVETRAIN;
+}
+
+/** Watts gagnés (positif) ou perdus par rapport au vélo actuel : plat à 35 km/h, col à 7 % à 14 km/h. */
+export function wattGains(next: BikeBuild, cur: BikeBuild, riderKg: number): { flat: number; climb: number } {
+  return {
+    flat: wattsAt(cur, riderKg, 35, 0) - wattsAt(next, riderKg, 35, 0),
+    climb: wattsAt(cur, riderKg, 14, 7) - wattsAt(next, riderKg, 14, 7),
+  };
+}
+
+// ------------------------------------------------------------------ déblocages
+
+/**
+ * Niveau requis par élément (clé « famille:id »). Absent = libre dès le niveau 1.
+ * Tenues (`kit:`), motifs sur mesure (`motif:`), casques (`casque:`), lunettes (`lunettes:`),
+ * cadres (`cadre:`), roues (`roues:`).
+ */
+export const UNLOCKS: Record<string, number> = {
+  'kit:cote': 2, 'kit:rayures': 3, 'kit:epaules': 4, 'kit:fluo': 5, 'kit:crepuscule': 6, 'kit:chevrons': 8,
+  'kit:damier': 10, 'kit:manches': 12, 'kit:echarpe': 14, 'kit:sommet': 16, 'kit:eclair': 18,
+  'motif:cotes': 2, 'motif:epaules': 4, 'motif:degrade': 6, 'motif:chevrons': 8, 'motif:damier': 10,
+  'motif:manches': 12, 'motif:echarpe': 14, 'motif:pois': 16,
+  'casque:aero': 9,
+  'lunettes:cerclees': 5, 'lunettes:masque': 12,
+  ...Object.fromEntries(FRAMES.map((f) => [`cadre:${f.id}`, f.level])),
+  ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
+};
+
+export const unlockLevel = (key: string): number => UNLOCKS[key] ?? 1;
+
+/** Éléments débloqués en passant du niveau `from` au niveau `to` (exclu / inclus). */
+export function unlockedBetween(from: number, to: number): string[] {
+  return Object.entries(UNLOCKS).filter(([, l]) => l > from && l <= to).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+}
+
+// ------------------------------------------------------------------ état sur l'appareil
+
+export interface Progress {
+  xp: number;
+  /** Sorties déjà comptées (identifiants) : chaque sortie ne rapporte qu'une fois. */
+  credited: string[];
+  frame: string;
+  wheels: string;
+}
+
+const KEY = 'riderbike.progression';
+let state: Progress | null = null;
+
+export function progress(): Progress {
+  if (!state) {
+    let saved: Partial<Progress> = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Progress>; } catch { /* rien */ }
+    state = { xp: 0, credited: [], frame: 'polyvalent', wheels: 'alu30', ...saved };
+  }
+  return state;
+}
+
+function save(): void {
+  localStorage.setItem(KEY, JSON.stringify(progress()));
+}
+
+/** Pure : ajoute les sorties pas encore comptées (XP déjà calculée par sortie). */
+export function credit(p: Progress, rides: { id: string; xp: number }[]): { next: Progress; gained: number } {
+  const seen = new Set(p.credited);
+  let gained = 0;
+  const ids = [...p.credited];
+  for (const r of rides) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    ids.push(r.id);
+    gained += Math.max(0, Math.round(r.xp));
+  }
+  return { next: { ...p, xp: p.xp + gained, credited: ids }, gained };
+}
+
+/** Compte des sorties enregistrées ; rend l'XP gagnée et les niveaux avant / après. */
+export function creditRides(rides: { id: string; xp: number }[]): { gained: number; before: number; after: number } {
+  const before = levelOf(progress().xp).level;
+  const { next, gained } = credit(progress(), rides);
+  if (gained > 0 || next.credited.length !== progress().credited.length) {
+    state = next;
+    save();
+  }
+  return { gained, before, after: levelOf(progress().xp).level };
+}
+
+export function level(): number {
+  return levelOf(progress().xp).level;
+}
+
+export function unlocked(key: string): boolean {
+  return level() >= unlockLevel(key);
+}
+
+export function equip(part: 'frame' | 'wheels', id: string): void {
+  progress()[part] = id;
+  save();
+}
+
+/** Écart de CdA selon le casque (aéro : coque lisse et longue ; sans casque : cheveux au vent). */
+export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, aucun: 0.003 };
+
+/** Vélo monté (pour la physique de la sortie), casque compris. */
+export function currentBuild(): BikeBuild {
+  const b = buildOf(progress().frame, progress().wheels);
+  return { ...b, cda: b.cda + (HELMET_CDA[profile.helmet] ?? 0) };
+}
+
+/** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */
+export const preview: { wheels: string | null; frame: string | null } = { wheels: null, frame: null };
+

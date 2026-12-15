@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { profile } from '../app/profile';
+import { xpBar } from './xp';
 import { allRides, type RideRecord } from '../app/ride';
 import { loadIntervals, loadPlanned, plannedWorkouts, type PlannedWorkout } from '../net/intervals';
 import { COURSES, course, savedCourseId } from '../scene/course';
@@ -217,6 +218,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       ),
     ),
     courseProfile(THEME.butter),
+    h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true)),
     h(
       'div',
       { class: 'btns' },

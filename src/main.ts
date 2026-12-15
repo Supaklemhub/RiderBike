@@ -18,6 +18,7 @@ import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wak
 import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
 import { cyclisteView } from './ui/cycliste';
+import { syncXp } from './ui/xp';
 import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
@@ -589,7 +590,11 @@ function renderLive(): void {
   }, wait);
 }
 ride.onChange(() => { if (tab === 'seance') renderLive(); });
-void checkPending(seanceCtx).then((has) => { if (has && tab !== 'seance') setTab('seance'); });
+void checkPending(seanceCtx).then((has) => {
+  if (has && tab !== 'seance') setTab('seance');
+  // XP des sorties déjà enregistrées (0.8.8), une seule fois par sortie.
+  void syncXp().then(() => render(true));
+});
 
 for (const l of [trainer, hrm, cad, remote]) l.onChange(() => render());
 live.onChange(() => { if (tab === 'tableau' || tab === 'seance') renderLive(); });

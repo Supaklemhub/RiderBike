@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { buildOf, courseFactor, credit, FRAMES, levelOf, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { KITS, PATTERN_IDS } from '../src/app/kits';
+
+describe('progression', () => {
+  it('niveaux croissants, barre cohérente', () => {
+    expect(levelOf(0)).toEqual({ level: 1, into: 0, need: 300, pct: 0 });
+    for (let n = 2; n <= MAX_LEVEL; n++) expect(xpForLevel(n) - xpForLevel(n - 1)).toBeGreaterThan(xpForLevel(n - 1) - xpForLevel(Math.max(1, n - 2)) - 1);
+    const l = levelOf(xpForLevel(10) + 50);
+    expect(l.level).toBe(10);
+    expect(l.into).toBe(50);
+    expect(levelOf(1e9).level).toBe(MAX_LEVEL);
+    expect(levelOf(1e9).pct).toBe(1);
+  });
+
+  it('XP : effort, difficulté du parcours, bonus de course', () => {
+    expect(xpOfRide(612).total).toBe(612);
+    expect(courseFactor(10, 0)).toBe(1);
+    expect(courseFactor(21, 1600)).toBe(1.5);
+    const hill = xpOfRide(600, courseFactor(10, 200));
+    expect(hill.total).toBe(900);
+    const win = xpOfRide(600, 1, { rank: 1, field: 12, green: true, kom: false });
+    expect(win.total).toBe(600 + 60 + 500 + 150);
+    expect(xpOfRide(600, 1, { rank: 7, field: 12, green: false, kom: false }).total).toBe(660);
+  });
+
+  it('chaque sortie ne compte qu’une fois', () => {
+    const p0 = { xp: 0, credited: [], frame: 'polyvalent', wheels: 'alu30' };
+    const a = credit(p0, [{ id: 'a', xp: 300 }, { id: 'b', xp: 200 }]);
+    expect(a.gained).toBe(500);
+    const b = credit(a.next, [{ id: 'a', xp: 300 }, { id: 'c', xp: 10 }]);
+    expect(b.gained).toBe(10);
+    expect(b.next.xp).toBe(510);
+  });
+
+  it('vélo d’origine = ancien vélo de route ; le matériel change les watts', () => {
+    const base = buildOf('polyvalent', 'alu30');
+    expect(base.kg).toBeCloseTo(8.2, 5);
+    expect(base.cda).toBeCloseTo(0.32, 5);
+    const chrono = wattGains(buildOf('chrono', 'disque'), base, 75);
+    expect(chrono.flat).toBeGreaterThan(40);
+    expect(chrono.climb).toBeLessThan(0);
+    const plume = wattGains(buildOf('plume', 'plume25'), base, 75);
+    expect(plume.climb).toBeGreaterThan(3);
+  });
+
+  it('déblocages : quelques objets gratuits, le reste par niveau', () => {
+    expect(FRAMES.filter((f) => f.level === 1)).toHaveLength(1);
+    expect(WHEELS.filter((w) => w.level === 1)).toHaveLength(1);
+    expect(KITS.filter((k) => unlockLevel(`kit:${k.id}`) === 1).length).toBeGreaterThanOrEqual(2);
+    for (const k of KITS) expect(unlockLevel(`kit:${k.id}`)).toBeLessThanOrEqual(MAX_LEVEL);
+    for (const key of Object.keys(UNLOCKS)) if (key.startsWith('motif:')) expect(PATTERN_IDS).toContain(key.slice(6));
+    for (const key of Object.keys(UNLOCKS)) if (key.startsWith('kit:')) expect(KITS.some((k) => `kit:${k.id}` === key)).toBe(true);
+    expect(unlockedBetween(3, 4)).toEqual(expect.arrayContaining(['kit:epaules', 'motif:epaules', 'roues:carbone45']));
+  });
+});

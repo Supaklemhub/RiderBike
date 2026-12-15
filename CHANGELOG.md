@@ -1,5 +1,16 @@
 # Journal des versions — RiderBike
 
+## 0.8.8 — 2026-12-15
+
+Progression : XP, niveaux et matériel à débloquer.
+
+- Chaque sortie enregistrée rapporte de l'XP : 1 point par kJ produit (plus on roule longtemps et fort, plus on gagne), jusqu'à +50 % sur les parcours difficiles (dénivelé au km). En course : +10 %, et 500 / 300 / 200 XP pour le podium, 150 par maillot vert ou à pois gardé. Vos sorties déjà enregistrées sont comptées une fois au lancement. La Démo ne rapporte rien.
+- Niveaux 1 à 30, de plus en plus longs (niveau 10 ≈ 22 h de vélo). Barre d'XP sur l'Accueil, dans Mon cycliste et sur la page « Bravo » (détail des gains, niveau atteint, ce qui vient d'être débloqué).
+- Tout le catalogue est visible : ce qui n'est pas encore débloqué est grisé avec son niveau (tenues, motifs, casque aéro, lunettes, cadres, roues). Quelques éléments sont libres dès le départ.
+- Mon cycliste › Vélo : cadres (Polyvalent, Plume, Aéro, Chrono, Aéro Pro) et roues (Alu 30, Carbone 45, Plume 25, Aéro 60, Profondes 85, Disque) séparés, avec un vrai effet : poids, aérodynamisme et inertie des roues comptent dans la vitesse virtuelle et dans la résistance du home trainer. Chaque fiche donne les watts gagnés ou perdus à 35 km/h sur le plat et dans un col à 7 %. Touchez une fiche pour essayer les roues sur l'aperçu ; la hauteur des jantes et la roue pleine se voient aussi dans le monde 3D.
+- Le casque compte aussi : le casque aéro fait gagner quelques watts, rouler sans casque en coûte.
+- Le vélo n'est plus choisi dans Réglages (le réglage renvoie vers Mon cycliste).
+
 ## 0.8.7 — 2026-12-15
 
 Mon cycliste : catalogue de tenues.

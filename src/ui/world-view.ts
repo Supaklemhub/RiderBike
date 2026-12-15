@@ -2,6 +2,7 @@
 // profil d'altitude coloré selon la pente, mini-carte.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { pending } from '../app/garage';
 import { live } from '../app/live';
 import { gearLabel, motion } from '../app/motion';
 import { profile, updateProfile } from '../app/profile';
@@ -663,6 +664,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       const final = rc.finalRanking();
       const pos = final.findIndex((e) => e.id === 'user') + 1;
       log(`Course : arrivée ${pos}e sur ${final.length}`);
+      pending.race = { rank: pos, field: final.length, green: !rc.clm && rc.leaderOf('sprint') === 'user', kom: !rc.clm && rc.leaderOf('kom') === 'user' };
       if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level, mode: rc.clm ? 'clm' : undefined, green: rc.leaderOf('sprint') === 'user', kom: rc.leaderOf('kom') === 'user' });
       ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
       resultUntil = performance.now() + 25000;

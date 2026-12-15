@@ -4,7 +4,8 @@
 
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
-import { airDensity, BIKES, crrFor, equivalentGrade, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
+import { currentBuild } from './garage';
+import { airDensity, crrFor, equivalentGrade, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
@@ -52,7 +53,7 @@ class Motion {
 
   /** Masse cycliste + vélo. */
   get massKg(): number {
-    return profile.weightKg + BIKES[profile.bike].kg;
+    return profile.weightKg + currentBuild().kg;
   }
 
   /** Paramètres physiques du moment (aspiration comprise). */
@@ -60,7 +61,8 @@ class Motion {
     const c = course();
     return {
       mass: this.massKg,
-      cda: BIKES[profile.bike].cda * (1 - DRAFT_SAVING * this.draft),
+      cda: currentBuild().cda * (1 - DRAFT_SAVING * this.draft),
+      inertia: currentBuild().inertia,
       crr: crrFor(this.road, this.wet),
       rho: airDensity(c.alt(this.distance)),
       grade: this.grade,

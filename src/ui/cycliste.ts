@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
-import { BIKES, steadySpeed, type BikeType } from '../app/physics';
+import { buildOf, currentBuild, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { xpBar } from './xp';
 import { ico } from './icons';
 import { Rider } from '../scene/rider';
 import { h } from './dom';
@@ -123,7 +124,7 @@ const LENSES: [string, string][] = [
   ['#8fb6c9', 'Clair'],
 ];
 const HELMETS = ['#f2f2f2', '#16171b', '#b3121b', '#1d4fa3', '#f3d37a', '#ffa477', '#9fdcb0'];
-const FRAMES: [string, string, string][] = [
+const FRAMES_C: [string, string, string][] = [
   ['#1a1c21', '#d33a26', 'Carbone rouge'],
   ['#e8e8e8', '#16171b', 'Blanc'],
   ['#b3121b', '#f2f2f2', 'Rouge course'],
@@ -226,7 +227,7 @@ const CATS: [Cat, string, string][] = [
 let cat: Cat = 'tenues';
 let family: KitFamily | 'toutes' = 'toutes';
 
-/** Note de 1 à 10 en pastilles (aéro, poids), façon fiche d'équipement. */
+/** Note de 1 à 10 en pastilles (aéro, poids) : vert = mieux que le vélo monté, rouge = moins bien. */
 function dots(label: string, icon: string, score: number, ref: number): HTMLElement {
   const n = Math.max(1, Math.min(10, Math.round(score)));
   const r = Math.max(1, Math.min(10, Math.round(ref)));
@@ -239,18 +240,24 @@ function dots(label: string, icon: string, score: number, ref: number): HTMLElem
   );
 }
 
-const aeroScore = (cda: number) => 1 + ((0.345 - cda) / (0.345 - 0.245)) * 9;
-const weightScore = (kg: number) => 1 + ((9.4 - kg) / (9.4 - 6.6)) * 9;
+const aeroScore = (cda: number) => 1 + ((0.335 - cda) / (0.335 - 0.24)) * 9;
+const weightScore = (kg: number) => 1 + ((9.4 - kg) / (9.4 - 6.7)) * 9;
+const watts = (w: number) => (Math.abs(w) < 0.5 ? '=' : `${w > 0 ? '−' : '+'}${Math.abs(w).toFixed(0)} W`);
 
-/** Vitesses à 75 % de la FTP : plat et 7 %, pour comparer les vélos. */
-function bikeSpeeds(b: BikeType): [number, number] {
-  const spec = BIKES[b];
-  const base = { mass: profile.weightKg + spec.kg, cda: spec.cda, crr: 0.004, rho: 1.2, headwind: 0 };
-  const w = profile.ftp * 0.75;
-  return [steadySpeed(w, { ...base, grade: 0 }) * 3.6, steadySpeed(w, { ...base, grade: 7 }) * 3.6];
+/** Pastille « Niveau N » sur un élément verrouillé. */
+function lockTag(lv: number): HTMLElement {
+  return h('span', { class: 'lock-tag' }, ico('lock', 12), `Niveau ${lv}`);
 }
 
-const kmh = (v: number) => v.toFixed(1).replace('.', ',');
+/** Élément verrouillé (niveau insuffisant) : rend le niveau requis, sinon 0. */
+function lockedLv(key: string): number {
+  return unlocked(key) ? 0 : unlockLevel(key);
+}
+
+type Part = 'frame' | 'wheels';
+let bikePart: Part = 'frame';
+/** Élément du garage montré sur l'aperçu (essai), sinon celui qui est monté. */
+let focus: { part: Part; id: string } | null = null;
 
 export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const set = (c: Partial<Profile>) => {
@@ -267,15 +274,28 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     loop(canvas);
   }
   const p = profile;
+  const pg = progress();
   const worn = matchKit(p);
+  const cur = currentBuild();
+  // Essai de roues sur l'aperçu : seulement dans la catégorie Vélo.
+  const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
+  if (garagePreview.wheels !== wantWheels) {
+    garagePreview.wheels = wantWheels;
+    rebuild();
+  }
 
-  // Fiche de ce qui est porté, sur l'aperçu (nom et description).
+  // Fiche de ce qui est montré (nom et description sur l'aperçu).
   let title: string;
   let desc: string;
   if (cat === 'velo') {
-    const [flat, climb] = bikeSpeeds(p.bike);
-    title = BIKES[p.bike].label;
-    desc = `${String(BIKES[p.bike].kg).replace('.', ',')} kg · à ${Math.round(p.ftp * 0.75)} W : ${kmh(flat)} km/h sur le plat, ${kmh(climb)} km/h à 7 %.`;
+    const part = focus?.part ?? bikePart;
+    const id = focus?.id ?? (part === 'frame' ? pg.frame : pg.wheels);
+    const it = part === 'frame' ? frameOf(id) : wheelOf(id);
+    const next = part === 'frame' ? buildOf(id, pg.wheels) : buildOf(pg.frame, id);
+    const g = wattGains(next, cur, p.weightKg);
+    title = `${part === 'frame' ? 'Cadre' : 'Roues'} ${it.name}`;
+    const same = (part === 'frame' ? pg.frame : pg.wheels) === id;
+    desc = `${it.desc} ${same ? 'Monté sur votre vélo.' : `Par rapport à votre vélo : ${watts(g.flat)} à 35 km/h sur le plat, ${watts(g.climb)} à 14 km/h dans un col à 7 %.`}`;
   } else if (worn) {
     title = `${worn.kit.name} · ${worn.kit.ways[worn.way].name}`;
     desc = worn.kit.desc;
@@ -288,7 +308,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     'div',
     { class: 'cy-rail' },
     ...CATS.map(([id, label, icon]) =>
-      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
+      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; focus = null; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
     ),
   );
 
@@ -304,10 +324,11 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
           const on = worn?.kit === kit;
           const way = on ? worn!.way : 0;
           const w = kit.ways[way];
+          const lock = lockedLv(`kit:${kit.id}`);
           return h(
             'div',
-            { class: `kit ${on ? 'on' : ''}`, role: 'button', onclick: () => set(wear(kit, way)) },
-            on ? h('span', { class: 'kit-on' }, '✓ Choisie') : null,
+            { class: `kit ${on ? 'on' : ''} ${lock ? 'locked' : ''}`, role: 'button', onclick: () => { if (!lock) set(wear(kit, way)); } },
+            on ? h('span', { class: 'kit-on' }, '✓ Choisie') : lock ? lockTag(lock) : null,
             patternIcon(kit.pattern, w.c1, w.c2, 120),
             h('div', { class: 'kit-name' }, kit.name),
             h(
@@ -317,22 +338,30 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
                 h('button', {
                   class: `kit-way ${on && i === way ? 'on' : ''}`,
                   title: cw.name,
+                  disabled: !!lock,
                   'aria-label': `${kit.name} ${cw.name}`,
                   style: `background:linear-gradient(135deg, ${cw.c1} 0 55%, ${cw.c2} 55% 100%)`,
-                  onclick: (e: Event) => { e.stopPropagation(); set(wear(kit, i)); },
+                  onclick: (e: Event) => { e.stopPropagation(); if (!lock) set(wear(kit, i)); },
                 }),
               ),
             ),
           );
         }),
       ),
-      h('div', { class: 'hint' }, 'Touchez une pastille pour changer de coloris. « Sur mesure » permet ensuite de retoucher chaque couleur.'),
+      h('div', { class: 'hint' }, 'Touchez une pastille pour changer de coloris. Les tenues grisées se débloquent en montant de niveau.'),
     ];
   } else if (cat === 'maillot') {
     body = [
       section(
         'Maillot',
-        h('div', { class: 'patterns' }, ...PATTERNS.map(([id, label]) => h('button', { class: `pat ${p.jerseyPattern === id ? 'on' : ''}`, onclick: () => set({ jerseyPattern: id }) }, patternIcon(id, p.jerseyColor, p.jerseyColor2), h('span', {}, label)))),
+        h(
+          'div',
+          { class: 'patterns' },
+          ...PATTERNS.map(([id, label]) => {
+            const lock = lockedLv(`motif:${id}`);
+            return h('button', { class: `pat ${p.jerseyPattern === id ? 'on' : ''} ${lock ? 'locked' : ''}`, disabled: !!lock, onclick: () => set({ jerseyPattern: id }) }, patternIcon(id, p.jerseyColor, p.jerseyColor2), h('span', {}, label), lock ? lockTag(lock) : null);
+          }),
+        ),
         h('div', { class: 'cy-lbl' }, 'Couleur principale'),
         swatches(JERSEYS, p.jerseyColor, (v) => set({ jerseyColor: v })),
         p.jerseyPattern !== 'uni' ? h('div', { class: 'cy-lbl' }, 'Couleur du motif') : null,
@@ -344,10 +373,18 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       ),
     ];
   } else if (cat === 'casque') {
+    const chipL = (on: boolean, key: string, label: string, act: () => void) => {
+      const lock = lockedLv(key);
+      return h('button', { class: `chip ${on ? 'on' : ''} ${lock ? 'locked' : ''}`, disabled: !!lock, onclick: act }, lock ? ico('lock', 12) : null, label, lock ? h('small', {}, ` niv. ${lock}`) : null);
+    };
     body = [
       section(
         'Casque',
-        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => h('button', { class: `chip ${p.helmet === v ? 'on' : ''}`, onclick: () => set({ helmet: v }) }, l))),
+        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => chipL(p.helmet === v, `casque:${v}`, l, () => set({ helmet: v })))),
+        h('div', { class: 'hint' }, (() => {
+          const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (HELMET_CDA[p.helmet] ?? 0) + (HELMET_CDA[k] ?? 0) }, cur, p.weightKg).flat;
+          return `Le casque compte dans l’aérodynamisme. À 35 km/h sur le plat, par rapport au vôtre : route ${watts(g('route'))}, aéro ${watts(g('aero'))}, sans casque ${watts(g('aucun'))}.`;
+        })()),
         p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
       ),
       section(
@@ -355,9 +392,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         h(
           'div',
           { class: 'row' },
-          ...([['ecran', 'Écran'], ['cerclees', 'Cerclées'], ['masque', 'Masque']] as const).map(([v, l]) =>
-            h('button', { class: `chip ${p.glasses && p.glassesModel === v ? 'on' : ''}`, onclick: () => set({ glasses: true, glassesModel: v }) }, l),
-          ),
+          ...([['ecran', 'Écran'], ['cerclees', 'Cerclées'], ['masque', 'Masque']] as const).map(([v, l]) => chipL(p.glasses && p.glassesModel === v, `lunettes:${v}`, l, () => set({ glasses: true, glassesModel: v }))),
           h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes'),
         ),
         p.glasses ? h('div', { class: 'cy-lbl' }, 'Verres') : null,
@@ -375,34 +410,40 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       ),
     ];
   } else {
-    const cur = BIKES[p.bike];
+    const items = bikePart === 'frame' ? FRAMES : WHEELS;
     body = [
-      section(
-        'Type de vélo',
-        h(
-          'div',
-          { class: 'bikes' },
-          ...(Object.keys(BIKES) as BikeType[]).map((b) => {
-            const spec = BIKES[b];
-            const [flat, climb] = bikeSpeeds(b);
-            const [f0, c0] = bikeSpeeds(p.bike);
-            const diff = (v: number, v0: number) => (Math.abs(v - v0) < 0.05 ? '' : ` (${v > v0 ? '+' : '−'}${kmh(Math.abs(v - v0))})`);
-            return h(
-              'button',
-              { class: `bike-card ${p.bike === b ? 'on' : ''}`, onclick: () => set({ bike: b }) },
-              p.bike === b ? h('span', { class: 'kit-on' }, '✓ Choisi') : null,
-              h('div', { class: 'kit-name' }, spec.label),
-              dots('Aéro', 'speed', aeroScore(spec.cda), aeroScore(cur.cda)),
-              dots('Poids', 'scale', weightScore(spec.kg), weightScore(cur.kg)),
-              h('div', { class: 'bk-sp' }, `Plat ${kmh(flat)} km/h${diff(flat, f0)} · 7 % ${kmh(climb)} km/h${diff(climb, c0)}`),
-            );
-          }),
-        ),
-        h('div', { class: 'hint' }, `Pastilles vertes : mieux que votre vélo actuel, rouges : moins bien. Vitesses à 75 % de votre FTP (${Math.round(p.ftp * 0.75)} W) pour ${p.weightKg} kg. Le vélo change la physique de la sortie, pas encore son dessin.`),
+      h(
+        'div',
+        { class: 'row kit-fams' },
+        h('button', { class: `chip ${bikePart === 'frame' ? 'on' : ''}`, onclick: () => { bikePart = 'frame'; focus = null; ctx.render(true); } }, ico('bike', 16), ' Cadres'),
+        h('button', { class: `chip ${bikePart === 'wheels' ? 'on' : ''}`, onclick: () => { bikePart = 'wheels'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Roues'),
       ),
+      h(
+        'div',
+        { class: 'bikes' },
+        ...items.map((it) => {
+          const key = `${bikePart === 'frame' ? 'cadre' : 'roues'}:${it.id}`;
+          const lock = lockedLv(key);
+          const mounted = (bikePart === 'frame' ? pg.frame : pg.wheels) === it.id;
+          const next = bikePart === 'frame' ? buildOf(it.id, pg.wheels) : buildOf(pg.frame, it.id);
+          const g = wattGains(next, cur, p.weightKg);
+          const seen = focus?.id === it.id;
+          return h(
+            'div',
+            { class: `bike-card ${mounted ? 'on' : ''} ${lock ? 'locked' : ''} ${seen ? 'seen' : ''}`, role: 'button', onclick: () => { focus = { part: bikePart, id: it.id }; ctx.render(true); } },
+            mounted ? h('span', { class: 'kit-on' }, '✓ Monté') : lock ? lockTag(lock) : null,
+            h('div', { class: 'kit-name' }, it.name),
+            dots('Aéro', 'speed', aeroScore(next.cda), aeroScore(cur.cda)),
+            dots('Poids', 'scale', weightScore(next.kg), weightScore(cur.kg)),
+            h('div', { class: 'bk-sp' }, mounted ? `${next.kg.toFixed(2).replace('.', ',')} kg · CdA ${next.cda.toFixed(3).replace('.', ',')}` : `Plat 35 km/h : ${watts(g.flat)} · Col 7 % : ${watts(g.climb)}`),
+            !mounted && !lock ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); equip(bikePart, it.id); focus = null; rebuild(); ctx.render(true); } }, 'Monter') : null,
+          );
+        }),
+      ),
+      h('div', { class: 'hint' }, 'Le matériel change vraiment la sortie : poids et aérodynamisme comptent dans la vitesse virtuelle et dans la résistance du home trainer. « −12 W » = 12 watts de moins pour la même vitesse. Touchez une fiche pour la voir sur l’aperçu.'),
       section(
         'Couleurs du cadre',
-        h('div', { class: 'frames' }, ...FRAMES.map(([f, a, l]) => h('button', { class: `frame-btn ${p.frameColor === f && p.frameAccent === a ? 'on' : ''}`, onclick: () => set({ frameColor: f, frameAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${f} 0 62%, ${a} 62% 100%)` }), h('span', {}, l)))),
+        h('div', { class: 'frames' }, ...FRAMES_C.map(([f, a, l]) => h('button', { class: `frame-btn ${p.frameColor === f && p.frameAccent === a ? 'on' : ''}`, onclick: () => set({ frameColor: f, frameAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${f} 0 62%, ${a} 62% 100%)` }), h('span', {}, l)))),
         h('div', { class: 'cy-lbl' }, 'Couleurs libres : cadre et rappel'),
         h('div', { class: 'swatches' }, anyColor([], p.frameColor, (v) => set({ frameColor: v })), anyColor([], p.frameAccent, (v) => set({ frameAccent: v }))),
       ),
@@ -419,6 +460,6 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
       h('div', { class: 'hint cy-tip' }, 'Glissez pour tourner. Vos choix s’appliquent au monde 3D.'),
     ),
-    h('div', { class: 'cy-side' }, rail, h('div', { class: 'cy-cat' }, ...body)),
+    h('div', { class: 'cy-side' }, xpBar(), rail, h('div', { class: 'cy-cat' }, ...body)),
   );
 }

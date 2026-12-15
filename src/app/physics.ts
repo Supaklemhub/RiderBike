@@ -49,6 +49,8 @@ export interface RideParams {
   grade: number;
   /** Vent dans l'axe de la route (m/s), positif de face. */
   headwind: number;
+  /** Inertie des roues en kg équivalents (0.8.8 : selon les roues montées ; défaut WHEEL_INERTIA). */
+  inertia?: number;
 }
 
 /** Résistance totale à l'avancement (N) à la vitesse v (m/s). */
@@ -64,7 +66,7 @@ export function resistance(v: number, p: RideParams): number {
  */
 export function stepSpeed(v: number, powerW: number, dt: number, p: RideParams): number {
   const push = (DRIVETRAIN * Math.max(0, powerW)) / Math.max(2, v);
-  const acc = (push - resistance(v, p)) / (p.mass + WHEEL_INERTIA);
+  const acc = (push - resistance(v, p)) / (p.mass + (p.inertia ?? WHEEL_INERTIA));
   return Math.max(0, v + acc * dt);
 }
 

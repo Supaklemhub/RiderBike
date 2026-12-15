@@ -4,7 +4,6 @@ import { clearQuality, saveQuality, savedQuality, type QualityName } from '../sc
 
 import { live } from '../app/live';
 import { profile, updateProfile } from '../app/profile';
-import { BIKES, type BikeType } from '../app/physics';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
@@ -31,6 +30,8 @@ import { voiceCard } from './voice-card';
 import { FTP_TEST_LABEL, ftpFromTest, testOf } from '../app/ftp-test';
 import { monthStart, totals, weekStart, type RideBrief } from '../app/history';
 import { idbDelete } from '../platform/storage';
+import { creditFinished } from './xp';
+import { pending as xpPending, currentBuild, frameOf, progress, wheelOf } from '../app/garage';
 
 export interface SeanceCtx {
   render: (now?: boolean) => void;
@@ -122,7 +123,11 @@ export async function finishRide(ctx: SeanceCtx, save: boolean, extra: HTMLEleme
   ridesList = null;
   ctx.render(true);
   // Page « Bravo » : envoi vers Intervals.icu proposé, Oui par défaut (Cycling Coach la récupère ensuite).
-  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true), ftpOffer(ctx, rec) ?? extra);
+  // XP de la sortie (effort, difficulté du parcours, bonus de course) et déblocages (0.8.8).
+  const gain = rec ? creditFinished(rec) : null;
+  const more = rec ? (ftpOffer(ctx, rec) ?? extra) : null;
+  if (!rec) xpPending.race = null;
+  if (rec) showCongrats(rec, recordStats(rec), intervalsReady(), (r) => send(ctx, r, true), () => ctx.render(true), gain || more ? h('div', {}, gain, more) : null);
 }
 
 let lastRide: RideRecord | null = null;
@@ -688,16 +693,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
       numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', {}, 'Vélo (poids et aérodynamisme pour la vitesse virtuelle)'),
-        h(
-          'select',
-          { onchange: (e: Event) => updateProfile({ bike: (e.target as HTMLSelectElement).value as BikeType }) },
-          ...(Object.keys(BIKES) as BikeType[]).map((k) => h('option', { value: k, selected: profile.bike === k }, `${BIKES[k].label} · ${String(BIKES[k].kg).replace('.', ',')} kg`)),
-        ),
-      ),
+      h('div', { class: 'field' }, h('span', {}, 'Vélo (poids et aérodynamisme pour la vitesse virtuelle)'), h('div', { class: 'hint' }, `${frameOf(progress().frame).name} + roues ${wheelOf(progress().wheels).name} · ${currentBuild().kg.toFixed(1).replace('.', ',')} kg. À changer dans Mon cycliste › Vélo.`)),
       h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.coach, onchange: (e: Event) => updateProfile({ coach: (e.target as HTMLInputElement).checked }) }), ' Coach vocal (séances et sorties libres) : cadence, encouragements, félicitations'),
