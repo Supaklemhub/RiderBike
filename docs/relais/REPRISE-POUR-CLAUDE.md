@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.7.4
+# Reprise après le relais — RiderBike 0.7.5
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.7.4, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.7.5, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.4 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.7.5 sont dans CLAUDE.md (lot 2).
 6. Demandes du 15/12 en attente : simulation de course avec des coureurs fictifs (classement en
    direct, podium) et coach vocal désactivable (cadence, encouragements, motivation, félicitations
    en cas de réussite, soutien en cas d'échec), en séance et en sortie libre. Voir « Pas fini ».
@@ -30,9 +30,10 @@ fais `git pull` avant toute chose.
   - 0.7.1 : corrections des allers simples et du terrain, sol PBR, étalonnage ;
   - 0.7.2 : feuillus en rameaux découpés, arbres lointains en masses, herbe sans taches orange ;
   - 0.7.3 : scintillement des toits plats corrigé, murets en pierre sèche, herbe haute et fleurs ;
-  - 0.7.4 : brume, route mouillée (flaques, ronds de pluie, bords trempés), reflet de ciel couvert corrigé.
+  - 0.7.4 : brume, route mouillée (flaques, ronds de pluie, bords trempés), reflet de ciel couvert corrigé ;
+  - 0.7.5 : motifs du maillot nets (calcul au pixel), couleur libre partout dans « Mon cycliste ».
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.7.4** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.7.5** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (25 fichiers, 116 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 
@@ -98,6 +99,11 @@ Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis véri
   - Densité : densité constante quelle que soit la longueur, lisières denses.
   - Coût : masquage à distance.
 - **Correction** : sans HDRI (si le téléchargement au déploiement échoue), le ciel devenait noir au-delà de 6,5 km du centre. Il suit maintenant la caméra.
+
+### 0.7.5 : maillot
+
+- Capture téléphone du 15/12 : motif « baveux » (calculé aux sommets). Motif au pixel (`aJer`, `jerseyShader`), vérifié en rendu sur rayures et épaules.
+- `input type=color` (pastille arc-en-ciel) partout dans « Mon cycliste » : à vérifier dans Bluefy (sélecteur iOS).
 
 ### 0.7.4 : route mouillée et brume
 

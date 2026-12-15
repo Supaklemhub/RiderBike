@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.7.5 — 2026-12-15
+
+Maillot net et couleurs libres.
+
+- Maillot : les motifs (bande, rayures, épaules, côtés, dégradé) ont des bords nets ; ils étaient calculés d'un point du corps à l'autre et bavaient.
+- Mon cycliste : pastille arc-en-ciel pour choisir n'importe quelle couleur (maillot, motif, cuissard, casque, verres, peau, cheveux, cadre et rappel du vélo).
+
 ## 0.7.4 — 2026-12-15
 
 Route mouillée et brume.

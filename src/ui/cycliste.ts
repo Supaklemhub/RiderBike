@@ -163,7 +163,22 @@ function mix(a: string, b: string, k: number): string {
 }
 
 function swatches(values: string[], current: string, set: (v: string) => void): HTMLElement {
-  return h('div', { class: 'swatches' }, ...values.map((v) => h('button', { class: `swatch-btn ${v.toLowerCase() === current.toLowerCase() ? 'on' : ''}`, style: `background:${v}`, 'aria-label': v, onclick: () => set(v) })));
+  return h(
+    'div',
+    { class: 'swatches' },
+    ...values.map((v) => h('button', { class: `swatch-btn ${v.toLowerCase() === current.toLowerCase() ? 'on' : ''}`, style: `background:${v}`, 'aria-label': v, onclick: () => set(v) })),
+    anyColor(values, current, set),
+  );
+}
+
+/**
+ * Couleur libre (toute la palette RVB) : pastille arc-en-ciel qui ouvre le sélecteur du système.
+ * Entourée et remplie de la couleur choisie quand elle n'est pas dans les pastilles proposées.
+ */
+function anyColor(values: string[], current: string, set: (v: string) => void): HTMLElement {
+  const custom = !values.some((v) => v.toLowerCase() === current.toLowerCase());
+  const input = h('input', { type: 'color', value: current, class: 'any-color-in', 'aria-label': 'Autre couleur', onchange: () => set(input.value) }) as HTMLInputElement;
+  return h('label', { class: `swatch-btn any-color ${custom ? 'on' : ''}`, title: 'Autre couleur', style: custom ? `--any:${current}` : '' }, input);
 }
 
 function section(title: string, ...body: (HTMLElement | null)[]): HTMLElement {
@@ -206,7 +221,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       ),
       section(
         'Cuissard',
-        h('div', { class: 'row' }, ...BIBS.map(([v, l]) => h('button', { class: `chip ${p.bibColor === v ? 'on' : ''}`, onclick: () => set({ bibColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))),
+        h('div', { class: 'row' }, ...BIBS.map(([v, l]) => h('button', { class: `chip ${p.bibColor === v ? 'on' : ''}`, onclick: () => set({ bibColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(BIBS.map(([v]) => v), p.bibColor, (v) => set({ bibColor: v }))),
       ),
       section(
         'Casque et lunettes',
@@ -221,18 +236,20 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
           h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes'),
         ),
         p.glasses ? h('div', { class: 'cy-lbl' }, 'Verres') : null,
-        p.glasses ? h('div', { class: 'row' }, ...LENSES.map(([v, l]) => h('button', { class: `chip ${p.lensColor === v ? 'on' : ''}`, onclick: () => set({ lensColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))) : null,
+        p.glasses ? h('div', { class: 'row' }, ...LENSES.map(([v, l]) => h('button', { class: `chip ${p.lensColor === v ? 'on' : ''}`, onclick: () => set({ lensColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(LENSES.map(([v]) => v), p.lensColor, (v) => set({ lensColor: v }))) : null,
       ),
       section(
         'Peau et cheveux',
         h('div', { class: 'cy-lbl' }, 'Teint'),
         swatches(SKINS, p.skin, (v) => set({ skin: v })),
         h('div', { class: 'cy-lbl' }, 'Cheveux'),
-        h('div', { class: 'row' }, ...HAIRS.map(([v, l]) => h('button', { class: `chip ${p.hair === v ? 'on' : ''}`, onclick: () => set({ hair: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l))),
+        h('div', { class: 'row' }, ...HAIRS.map(([v, l]) => h('button', { class: `chip ${p.hair === v ? 'on' : ''}`, onclick: () => set({ hair: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(HAIRS.map(([v]) => v), p.hair, (v) => set({ hair: v }))),
       ),
       section(
         'Vélo',
         h('div', { class: 'frames' }, ...FRAMES.map(([f, a, l]) => h('button', { class: `frame-btn ${p.frameColor === f && p.frameAccent === a ? 'on' : ''}`, onclick: () => set({ frameColor: f, frameAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${f} 0 62%, ${a} 62% 100%)` }), h('span', {}, l)))),
+        h('div', { class: 'cy-lbl' }, 'Couleurs libres : cadre et rappel'),
+        h('div', { class: 'swatches' }, anyColor([], p.frameColor, (v) => set({ frameColor: v })), anyColor([], p.frameAccent, (v) => set({ frameAccent: v }))),
       ),
     ),
   );

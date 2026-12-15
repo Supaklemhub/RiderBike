@@ -315,9 +315,15 @@ export class Avatar {
   private headCenter = V();
   private header!: Header;
 
+  /** Couleurs et motif du maillot, lus au pixel par le shader du corps (`jerseyShader`). */
+  private jersey = { uJ1: { value: new THREE.Color() }, uJ2: { value: new THREE.Color() }, uPat: { value: 0 } };
+  private jerseyReady = false;
+
   /**
-   * Couleur du maillot (sommets peints avec la couleur d'origine du maillot), avec un motif
-   * facultatif dans une 2e couleur : bande pectorale, rayures, épaules, côtés, dégradé.
+   * Couleur du maillot avec un motif facultatif dans une 2e couleur : bande pectorale, rayures,
+   * épaules, côtés, dégradé. Depuis 0.7.5 le motif est calculé au pixel d'après la hauteur et la
+   * largeur interpolées (attribut `aJer`) : bords nets au lieu de dégradés « baveux » d'un sommet
+   * à l'autre. Les sommets gardent la couleur principale (repli).
    */
   setJersey(hex: string, pattern: string = 'uni', hex2 = '#f2f2f2'): void {
     const g = this.mesh.geometry;
@@ -325,35 +331,39 @@ export class Avatar {
     const pos = g.attributes.position as THREE.BufferAttribute;
     const [r, gg, b] = this.header.kit.jersey;
     const c1 = new THREE.Color(hex);
-    const c2 = new THREE.Color(hex2);
     const col = g.attributes.color as THREE.BufferAttribute;
-    const ids: number[] = [];
-    let y0 = Infinity;
-    let y1 = -Infinity;
-    let xm = 0;
-    for (let i = 0; i < col.count; i++) {
-      if (src[i * 3] === r && src[i * 3 + 1] === gg && src[i * 3 + 2] === b) {
-        ids.push(i);
-        y0 = Math.min(y0, pos.getY(i));
-        y1 = Math.max(y1, pos.getY(i));
+    if (!g.attributes.aJer) {
+      const ids: number[] = [];
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      let xm = 0;
+      for (let i = 0; i < col.count; i++) {
+        if (src[i * 3] === r && src[i * 3 + 1] === gg && src[i * 3 + 2] === b) {
+          ids.push(i);
+          y0 = Math.min(y0, pos.getY(i));
+          y1 = Math.max(y1, pos.getY(i));
+        }
       }
+      // Largeur du buste (sans les manches) : |x| au niveau de la poitrine.
+      for (const i of ids) if (pos.getY(i) > y0 + (y1 - y0) * 0.4 && pos.getY(i) < y0 + (y1 - y0) * 0.7) xm = Math.max(xm, Math.min(Math.abs(pos.getX(i)), 0.2));
+      const jer = new Float32Array(col.count * 3);
+      for (const i of ids) {
+        jer[i * 3] = 1;
+        jer[i * 3 + 1] = (pos.getY(i) - y0) / (y1 - y0 || 1);
+        jer[i * 3 + 2] = pos.getX(i) / (xm || 1); // signé : |x| pris au pixel (pas de pli au milieu)
+      }
+      g.setAttribute('aJer', new THREE.BufferAttribute(jer, 3));
+      g.userData.jerseyIds = ids;
     }
-    // Largeur du buste (sans les manches) : quantile des |x| au niveau de la poitrine.
-    for (const i of ids) if (pos.getY(i) > y0 + (y1 - y0) * 0.4 && pos.getY(i) < y0 + (y1 - y0) * 0.7) xm = Math.max(xm, Math.min(Math.abs(pos.getX(i)), 0.2));
-    const tmp = new THREE.Color();
-    for (const i of ids) {
-      const t = (pos.getY(i) - y0) / (y1 - y0 || 1);
-      const ax = Math.abs(pos.getX(i)) / (xm || 1);
-      let k = 0;
-      if (pattern === 'bande') k = t > 0.5 && t < 0.66 ? 1 : 0;
-      else if (pattern === 'rayures') k = Math.floor(t * 10) % 2;
-      else if (pattern === 'epaules') k = t > 0.74 || ax > 1.05 ? 1 : 0;
-      else if (pattern === 'cotes') k = ax > 0.62 ? 1 : 0;
-      else if (pattern === 'degrade') k = Math.min(1, Math.max(0, (t - 0.15) / 0.75));
-      tmp.copy(c1).lerp(c2, k);
-      col.setXYZ(i, tmp.r, tmp.g, tmp.b);
-    }
+    for (const i of g.userData.jerseyIds as number[]) col.setXYZ(i, c1.r, c1.g, c1.b);
     col.needsUpdate = true;
+    this.jersey.uJ1.value.set(hex);
+    this.jersey.uJ2.value.set(hex2);
+    this.jersey.uPat.value = Math.max(0, ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade'].indexOf(pattern));
+    if (!this.jerseyReady) {
+      this.jerseyReady = true;
+      jerseyShader(this.mesh.material as THREE.MeshStandardMaterial, this.jersey);
+    }
   }
 
   /** Couleur du cuissard (sommets peints en noir de cuissard). */
@@ -1089,4 +1099,46 @@ export function loadAvatarData(): Promise<{ header: Header; geometry: THREE.Buff
       .then(parseAvatar);
   }
   return cache;
+}
+
+/** Motif du maillot au pixel, bords anticrénelés (`fwidth`). */
+function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value: unknown }>): void {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aJer;\nvarying vec3 vJer;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJer = aJer;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vJer;
+        uniform vec3 uJ1;
+        uniform vec3 uJ2;
+        uniform int uPat;
+        float jAa(float e, float x) { float w = fwidth(x) * 0.7 + 1e-5; return smoothstep(e - w, e + w, x); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (vJer.x > 0.5) {
+          float t = vJer.y, ax = abs(vJer.z), k = 0.0;
+          if (uPat == 1) k = jAa(0.5, t) - jAa(0.66, t);
+          else if (uPat == 2) {
+            float f = fract(t * 5.0);
+            float w = fwidth(t * 5.0) * 0.7 + 1e-5;
+            k = smoothstep(0.5 - w, 0.5 + w, f) - smoothstep(1.0 - w, 1.0 + w, f) + 1.0 - smoothstep(-w, w, f);
+          }
+          else if (uPat == 3) k = max(jAa(0.74, t), jAa(1.05, ax));
+          else if (uPat == 4) k = jAa(0.62, ax);
+          else if (uPat == 5) k = clamp((t - 0.15) / 0.75, 0.0, 1.0);
+          diffuseColor.rgb = mix(uJ1, uJ2, clamp(k, 0.0, 1.0));
+        }`,
+      );
+  };
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => key() + '|jersey1';
+  mat.needsUpdate = true;
 }
