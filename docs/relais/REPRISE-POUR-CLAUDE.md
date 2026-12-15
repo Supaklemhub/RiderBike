@@ -58,19 +58,19 @@ fais `git pull` avant toute chose.
 
 Il y a 11 nouveaux parcours, soit 21 au total. Tous ont été tracés puis vérifiés sur la photo aérienne, avec un rendu 3D.
 
-| id | nom | km | D+ | type |
+| id | nom | km | D+ (roulé, 0.8.3) | type |
 |---|---|---|---|---|
-| arcachon | Arcachon | 10,8 | 100 | aller simple, plat |
-| saint-emilion | Saint-Émilion | 17,3 | 145 | boucle, vignes |
-| lacanau | Lacanau | 40,5 | 90 | aller simple, pins |
-| medoc | Médoc | 58,6 | 235 | boucle, vignes |
-| loire | Loire | 28,3 | 280 | boucle |
-| alsace | Alsace | 17,6 | 260 | aller simple, vignes |
-| luberon | Luberon | 24,1 | 465 | boucle, col modéré |
-| cote-basque | Côte basque | 12,8 | 235 | aller simple |
-| camargue | Camargue, des Saintes-Maries aux étangs | 16,2 | 16 | aller simple, plat |
-| dordogne | Vallée de la Dordogne | 18,4 | 180 | boucle |
-| piste-arcachon | Piste cyclable de Saint-Selve à Arcachon | 88,9 | 250 | aller simple, voie verte, sans voitures |
+| arcachon | Arcachon | 10,8 | 85 | aller simple, plat |
+| saint-emilion | Saint-Émilion | 17,3 | 135 | boucle, vignes |
+| lacanau | Lacanau | 40,5 | 70 | aller simple, pins |
+| medoc | Médoc | 58,6 | 205 | boucle, vignes |
+| loire | Loire | 28,3 | 265 | boucle |
+| alsace | Alsace | 17,6 | 240 | aller simple, vignes |
+| luberon | Luberon | 24,1 | 445 | boucle, col modéré |
+| cote-basque | Côte basque | 12,8 | 205 | aller simple |
+| camargue | Camargue, des Saintes-Maries aux étangs | 16,2 | 5 | aller simple, plat |
+| dordogne | Vallée de la Dordogne | 18,4 | 165 | boucle |
+| piste-arcachon | Piste cyclable de Saint-Selve à Arcachon | 88,9 | 195 | aller simple, voie verte, sans voitures |
 
 - **Piste** : demandée par l'utilisateur, « de Saint-Selve à Arcachon ».
   - Départ au centre de Saint-Selve (géocodage IGN), 5,1 km de routes (itinéraire IGN, `completer_depart`) jusqu'à la Scandibérique à La Brède.
