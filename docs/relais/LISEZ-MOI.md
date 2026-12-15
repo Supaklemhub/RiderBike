@@ -11,11 +11,12 @@
 ## Reconstituer le dépôt
 
 ```bash
-git clone riderbike.bundle RiderBike
-cd RiderBike
+# Depuis le dossier RiderBike-relais/ extrait du zip :
+git clone riderbike.bundle depot
+cd depot
 git checkout -b relais
 # Recopier le cache des parcours (non versionné, accélère les reconstructions) :
-cp -r ../RiderBike-src/outils/parcours/.cache outils/parcours/   # adapter le chemin selon l'extraction
+cp -r ../RiderBike/outils/parcours/.cache outils/parcours/
 npm ci
 npm test && npm run build
 ```
