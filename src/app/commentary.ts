@@ -99,7 +99,8 @@ export class Speaker {
   private pick(key: Key, vars: Record<string, string | number> = {}): string {
     const list = SPEAKER[key];
     const s = list[Math.floor(this.rand() * list.length) % list.length];
-    return s.replace(/\{(\w)\}/g, (_, v: string) => String(vars[v] ?? ''));
+    // Espace insécable devant « ! » et « ? » : jamais de ponctuation seule en début de ligne.
+    return s.replace(/\{(\w)\}/g, (_, v: string) => String(vars[v] ?? '')).replace(/ ([!?])/g, '\u00a0$1');
   }
 
   private can(key: Key, t: number): boolean {

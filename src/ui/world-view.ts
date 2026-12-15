@@ -401,6 +401,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   function refreshDemo(): void {
     const on = simulator.running;
     demoBar.style.display = on ? '' : 'none';
+    root?.querySelector('.w-hud')?.classList.toggle('demo-on', on);
     if (!on) return;
     const L = course().length;
     if (!demoDrag) demoSlider.value = String(Math.round((motion.distance / L) * 1000));

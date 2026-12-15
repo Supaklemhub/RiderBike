@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.8.1 — 2026-12-15
+
+Course : commentaire déplacé (capture téléphone : il cachait le cycliste).
+
+- Le bandeau « EN DIRECT » passe en haut de l'écran, au centre, au lieu du bas (il recouvrait le cycliste).
+- Téléphone en paysage : le classement remplace la mini-carte en haut à droite et se réduit à trois lignes (celui de devant, vous, celui de derrière) ; il ne recouvre plus la puissance. Le commentaire se place entre les chiffres et le classement.
+- Plus de « ! » seul en début de ligne.
+
 ## 0.8.0 — 2026-12-15
 
 Course simulée.

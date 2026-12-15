@@ -170,8 +170,12 @@ export class RaceHud {
   /** Classement en direct : le premier, puis les places autour de l'utilisateur (7 lignes au plus). */
   update(rank: RankEntry[], toGo: number, lap: number, laps: number): void {
     const me = rank.findIndex((e) => e.id === 'user');
-    const show = new Set<number>([0, 1, 2]);
-    for (let k = me - 2; k <= me + 2; k++) if (k >= 0 && k < rank.length) show.add(k);
+    // Écran bas (téléphone en paysage) : seulement celui de devant, vous et celui de derrière,
+    // pour ne pas recouvrir les chiffres en dessous.
+    const compact = window.innerHeight < 520;
+    const show = new Set<number>(compact ? [] : [0, 1, 2]);
+    const around = compact ? 1 : 2;
+    for (let k = me - around; k <= me + around; k++) if (k >= 0 && k < rank.length) show.add(k);
     const rows: HTMLElement[] = [];
     let prev = -1;
     for (const k of [...show].sort((a, b) => a - b).slice(0, 8)) {
@@ -191,6 +195,7 @@ export class RaceHud {
       );
     }
     const flamme = toGo <= 1000 && toGo > 0;
+    this.board.classList.toggle('compact', compact);
     this.board.replaceChildren(
       h(
         'div',
