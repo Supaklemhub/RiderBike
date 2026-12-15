@@ -134,7 +134,7 @@ export const STOP_LEAN = 0.16;
 /** Apparence d'un autre cycliste (sinon : profil de l'utilisateur). */
 export interface RiderLook {
   jersey: string;
-  helmet: 'route' | 'aero' | 'aucun';
+  helmet: 'route' | 'aero' | 'clm' | 'aucun';
   helmetColor: string;
   jerseyPattern?: string;
   jersey2?: string;
@@ -502,7 +502,7 @@ export class Rider {
     if (look.bib) av.setBib(look.bib);
     if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
-      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm));
+      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm, look.lensColor ?? '#2a3a55'));
     }
     void helmetGeo;
     void hs;
@@ -512,7 +512,8 @@ export class Rider {
     av.headGroup.add(av.eyeballs());
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
     const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
-    if (look.glasses !== false) av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
+    // Sous la visière du casque CLM, pas de lunettes.
+    if (look.glasses !== false && look.helmet !== 'clm') av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;

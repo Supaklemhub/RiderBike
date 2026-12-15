@@ -517,7 +517,7 @@ export class Avatar {
    * des oreilles sur les côtés, sur la nuque derrière. Version aéro allongée vers l'arrière.
    * Repère : headGroup.
    */
-  helmet(style: 'route' | 'aero', hex: string, material: THREE.MeshStandardMaterial): THREE.Mesh {
+  helmet(style: 'route' | 'aero' | 'clm', hex: string, material: THREE.MeshStandardMaterial, visorHex = '#2a3a55'): THREE.Mesh {
     const g = this.mesh.geometry;
     const pos = g.attributes.position as THREE.BufferAttribute;
     const si = g.attributes.skinIndex as THREE.BufferAttribute;
@@ -539,7 +539,8 @@ export class Avatar {
     const dir = (th: number, v: number, out: THREE.Vector3) => out.set(Math.sin(v) * Math.sin(th), Math.cos(v), Math.sin(v) * Math.cos(th));
     const T = 96; // azimuts (θ = 0 : face)
     const NV = 30; // rangées du sommet au bord
-    const thick = style === 'aero' ? 0.022 : 0.026;
+    const clm = style === 'clm';
+    const thick = style === 'route' ? 0.026 : clm ? 0.02 : 0.022;
     const d = V();
     // Bord : hauteur visée selon l'azimut (devant → derrière), puis angle polaire correspondant.
     const vEdge: number[] = [];
@@ -547,7 +548,8 @@ export class Avatar {
       const th = (t / T) * Math.PI * 2;
       const back = (1 - Math.cos(th)) / 2;
       const side = Math.abs(Math.sin(th));
-      const yE = eye.y + 0.028 + side * 0.012 - Math.pow(back, 1.4) * 0.11;
+      // CLM (0.8.13) : coque qui descend sur les oreilles, visière devant.
+      const yE = eye.y + 0.028 + side * (clm ? -0.012 : 0.012) - Math.pow(back, 1.4) * (clm ? 0.1 : 0.11);
       let lo = 0.2;
       let hi = 2.6;
       for (let it = 0; it < 22; it++) {
@@ -582,6 +584,12 @@ export class Avatar {
           const k = Math.pow(behind, 2) * Math.sin(v);
           p.z -= k * 0.11;
           p.y -= k * 0.025;
+        } else if (clm) {
+          // Goutte d'eau : longue queue qui s'effile vers le dos, plus étroite à mesure qu'elle recule.
+          const k = Math.pow(behind, 2.2) * Math.pow(Math.sin(v), 1.3);
+          p.z -= k * 0.21;
+          p.y -= k * 0.075;
+          p.x -= (p.x - c.x) * 0.55 * Math.pow(behind, 2.5) * Math.sin(v);
         }
         // 0.7.0 : aérations creusées (route : 7 fentes longitudinales + 2 frontales ; aéro : 2),
         // calotte en polystyrène noir visible sous la coque (2 dernières rangées, en retrait).
@@ -604,6 +612,12 @@ export class Avatar {
           for (const x of [0.17, -0.17]) {
             const along = smoothstep((vRel - 0.62) / 0.05) * (1 - smoothstep((vRel - 0.82) / 0.05));
             vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.07) / 0.04)) * along);
+          }
+        } else if (clm) {
+          // Deux petites prises d'air au-dessus du front, coque lisse ailleurs.
+          for (const x of [0.16, -0.16]) {
+            const along = smoothstep((vRel - 0.74) / 0.04) * (1 - smoothstep((vRel - 0.86) / 0.04));
+            vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.035) / 0.025)) * along);
           }
         } else {
           for (const x of [0.22, -0.22]) {
@@ -637,6 +651,44 @@ export class Avatar {
     hg.computeVertexNormals();
     const m = new THREE.Mesh(hg, material);
     m.castShadow = true;
+    if (clm) {
+      // Visière : écran fumé fixé sous le bord avant, d'une tempe à l'autre, qui descend sous les yeux.
+      const VT = 48;
+      const VR = 8;
+      const span = 1.2;
+      const VP: number[] = [];
+      const VI: number[] = [];
+      const h = V(0, 0, 0);
+      for (let t = 0; t <= VT; t++) {
+        const th = -span + (2 * span * t) / VT;
+        const tt = Math.round((((th / (Math.PI * 2)) % 1) + 1) % 1 * T) % T;
+        dir((tt / T) * Math.PI * 2, vs[tt] * 0.97, d);
+        const top = c.clone().addScaledVector(d, reach(d) + thick + 0.002);
+        h.set(Math.sin(th), 0, Math.cos(th));
+        const by = eye.y - 0.042 + 0.03 * Math.pow(Math.abs(th) / span, 2.2);
+        const bot = V(c.x, by, c.z).addScaledVector(h, reach(h) + 0.024 + 0.006 * Math.cos(th));
+        for (let r = 0; r <= VR; r++) {
+          const u = r / VR;
+          const q = top.clone().lerp(bot, u).addScaledVector(h, Math.sin(u * Math.PI) * 0.007).add(off);
+          VP.push(q.x, q.y, q.z);
+        }
+      }
+      for (let t = 0; t < VT; t++) {
+        for (let r = 0; r < VR; r++) {
+          const a = t * (VR + 1) + r;
+          const b = a + VR + 1;
+          VI.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+      const vg = new THREE.BufferGeometry();
+      vg.setAttribute('position', new THREE.Float32BufferAttribute(VP, 3));
+      vg.setIndex(VI);
+      vg.computeVertexNormals();
+      const visorMat = new THREE.MeshPhysicalMaterial({ color: visorHex, metalness: 0.55, roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.62, side: THREE.DoubleSide, envMapIntensity: 2, depthWrite: false });
+      const visor = new THREE.Mesh(vg, visorMat);
+      visor.renderOrder = 2;
+      m.add(visor);
+    }
     // Sangles : de l'avant et de l'arrière de l'oreille vers un passant sous l'oreille, puis sous le menton.
     const strapMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.8 });
     const rimAt = (th: number) => {
@@ -673,80 +725,132 @@ export class Avatar {
   }
 
   /**
-   * Lunettes enveloppantes ajustées au visage : pour chaque hauteur et chaque direction
-   * horizontale, l'écran passe 1,1 cm devant le point du visage le plus avancé (nez compris),
-   * d'une tempe à l'autre. Repère : headGroup.
+   * Lunettes ajustées au visage (refaites en 0.8.13 : bords nets, surface lisse). Un seul profil
+   * horizontal du visage à hauteur des yeux (lissé, jamais en dessous du visage), puis des verres
+   * dont les sommets suivent exactement leur contour : bande unique (écran, masque) ou deux
+   * ellipses (cerclées). La monture est une bande de sommets dédoublés (bord net). Repère : headGroup.
    */
   glasses(material: THREE.Material, model: GlassesModel = 'ecran', lensHex = '#4a6f96'): THREE.Mesh {
     const eye = V(...this.header.eyes);
     const pts = this.headPoints(eye.y - 0.06);
     const c = V(0, eye.y, eye.z - 0.075);
-    // 0.7.0 : trois modèles. Grille (hauteur × azimut) posée 1,5 cm devant le visage ; chaque face
-    // est classée verre, monture ou vide selon le modèle.
-    const span = model === 'masque' ? 1.0 : model === 'cerclees' ? 0.78 : 0.92;
-    const lo = model === 'masque' ? -0.03 : model === 'cerclees' ? -0.021 : -0.018;
-    const hi = model === 'masque' ? 0.026 : model === 'cerclees' ? 0.017 : 0.016;
-    const NR = 10;
-    const rows = Array.from({ length: NR + 1 }, (_, k) => lo + ((hi - lo) * k) / NR);
-    const T = 48;
+    const off = V(...this.headCenter.toArray()).negate();
+    // Profil : distance du visage dans chaque direction horizontale, sur la bande des yeux.
+    const NT = 96;
+    const TH = 1.25;
+    const raw: number[] = [];
+    for (let t = 0; t <= NT; t++) {
+      const th = -TH + (2 * TH * t) / NT;
+      const dx = Math.sin(th);
+      const dz = Math.cos(th);
+      let r = 0;
+      for (let i = 0; i < pts.length; i += 3) {
+        const dy = pts[i + 1] - eye.y;
+        if (dy < -0.014 || dy > 0.02) continue;
+        r = Math.max(r, (pts[i] - c.x) * dx + (pts[i + 2] - c.z) * dz);
+      }
+      raw.push(r);
+    }
+    let prof = raw.slice();
+    for (let pass = 0; pass < 10; pass++) {
+      prof = prof.map((v, k) => (prof[Math.max(0, k - 1)] + 2 * v + prof[Math.min(NT, k + 1)]) / 4);
+      if (pass % 3 === 2) prof = prof.map((v, k) => Math.max(v, raw[k]));
+    }
+    const radius = (th: number) => {
+      const u = Math.min(NT, Math.max(0, ((th + TH) / (2 * TH)) * NT));
+      const k = Math.min(NT - 1, Math.floor(u));
+      return prof[k] + (prof[k + 1] - prof[k]) * (u - k);
+    };
+    const gap = model === 'masque' ? 0.017 : 0.013;
+    /** Point de la surface des verres (azimut, hauteur relative aux yeux) ; le bas s'écarte un peu. */
+    const at = (th: number, dy: number, lift = 0) => {
+      const r = radius(th) + gap - dy * 0.22 + lift;
+      return V(c.x + Math.sin(th) * r, eye.y + dy, c.z + Math.cos(th) * r).add(off);
+    };
     const P: number[] = [];
     const C: number[] = [];
+    const I: number[] = [];
     const lens = new THREE.Color(lensHex);
     const frame = new THREE.Color(0x121417);
-    const off = V(...this.headCenter.toArray()).negate();
-    const p = V();
-    rows.forEach((dy) => {
-      for (let t = 0; t <= T; t++) {
-        const th = -span + (2 * span * t) / T;
-        const y = eye.y + 0.002 + dy;
-        const dx = Math.sin(th);
-        const dz = Math.cos(th);
-        let r = 0;
-        for (let i = 0; i < pts.length; i += 3) {
-          if (Math.abs(pts[i + 1] - y) > 0.012) continue;
-          r = Math.max(r, (pts[i] - c.x) * dx + (pts[i + 2] - c.z) * dz);
-        }
-        p.set(c.x + dx * (r + 0.015), y, c.z + dz * (r + 0.015)).add(off);
-        P.push(p.x, p.y, p.z);
-        C.push(0, 0, 0);
-      }
-    });
-    for (let pass = 0; pass < 4; pass++) {
-      for (let j = 0; j < rows.length; j++) {
-        for (let t = 1; t < T; t++) {
-          const k = (j * (T + 1) + t) * 3;
-          for (const a of [0, 2]) P[k + a] = (P[k + a - 3] + 2 * P[k + a] + P[k + a + 3]) / 4;
-        }
-      }
-    }
-    // Classe d'un point (azimut, hauteur relative) : 0 vide, 1 verre, 2 monture.
-    const kind = (th: number, dy: number): number => {
-      const a = Math.abs(th);
-      if (model === 'cerclees') {
-        const e = Math.hypot((a - 0.42) / 0.3, (dy + 0.002) / 0.0165);
-        if (e < 0.86) return 1;
-        if (e < 1.06) return 2;
-        if (a < 0.16 && dy > 0.004 && dy < 0.009) return 2; // pont
-        return 0;
-      }
-      // Écran / masque : verre d'un seul tenant, plus étroit au pont du nez et vers les tempes.
-      const f = a < 0.4 ? 0.62 + (a / 0.4) * 0.38 : 1 - ((a - 0.4) / (span - 0.4)) * 0.4;
-      const top = hi * f;
-      const bot = lo * f * (a < 0.14 ? 0.35 : 1);
-      if (dy > top || dy < bot) return 0;
-      return dy > top - 0.0035 ? 2 : 1;
+    const push = (q: THREE.Vector3, col: THREE.Color) => {
+      P.push(q.x, q.y, q.z);
+      C.push(col.r, col.g, col.b);
+      return P.length / 3 - 1;
     };
-    const I: number[] = [];
-    for (let j = 0; j < rows.length - 1; j++) {
-      for (let t = 0; t < T; t++) {
-        const th = -span + (2 * span * (t + 0.5)) / T;
-        const k = kind(th, (rows[j] + rows[j + 1]) / 2);
-        if (!k) continue;
-        const a = j * (T + 1) + t;
-        const b = a + T + 1;
-        const col = k === 1 ? lens : frame;
-        for (const v of [a, a + 1, b, b + 1]) C.splice(v * 3, 3, col.r, col.g, col.b);
-        I.push(a, a + 1, b, a + 1, b + 1, b);
+    /** Grille (colonnes × rangées) dont les sommets sont donnés par `f(u, v)`, couleur par rangée. */
+    const sheet = (cols: number, rowsV: number[], f: (u: number, v: number) => THREE.Vector3, colOf: (v: number, k: number) => THREE.Color) => {
+      const base = P.length / 3;
+      rowsV.forEach((v, k) => {
+        for (let t = 0; t <= cols; t++) push(f(t / cols, v), colOf(v, k));
+      });
+      for (let k = 0; k < rowsV.length - 1; k++) {
+        if (rowsV[k] === rowsV[k + 1]) continue;
+        for (let t = 0; t < cols; t++) {
+          const a = base + k * (cols + 1) + t;
+          const b = a + cols + 1;
+          I.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+    };
+    let temple: THREE.Vector3[] = [];
+    if (model === 'cerclees') {
+      // Deux verres ovales cerclés et un pont.
+      const ring = [0, 0.2, 0.4, 0.6, 0.8, 0.86, 0.86, 1.0, 1.06];
+      for (const sx of [-1, 1]) {
+        sheet(
+          40,
+          ring,
+          (u, rho) => {
+            const ph = u * Math.PI * 2;
+            return at(sx * 0.42 + Math.cos(ph) * 0.3 * rho, -0.002 + Math.sin(ph) * 0.0165 * rho, rho > 0.9 ? 0.0012 : 0);
+          },
+          (_v, k) => (k <= 5 ? lens : frame),
+        );
+        temple.push(at(sx * 0.72, 0.006, 0.001));
+      }
+      sheet(8, [0.0045, 0.009], (u, dy) => at(-0.13 + u * 0.26, dy, 0.0015), () => frame);
+    } else {
+      // Écran ou masque : une bande d'une tempe à l'autre, plus étroite au nez et vers les tempes.
+      const span = model === 'masque' ? 1.02 : 0.94;
+      const hi = model === 'masque' ? 0.026 : 0.017;
+      const lo = model === 'masque' ? -0.03 : -0.019;
+      const thOf = (u: number) => -span + 2 * span * u;
+      const shape = (th: number) => {
+        const a = Math.abs(th);
+        return a < 0.4 ? 0.7 + (a / 0.4) * 0.3 : 1 - ((a - 0.4) / (span - 0.4)) * 0.38;
+      };
+      // Bas du verre : échancrure du nez (courbe douce).
+      const bottom = (th: number) => lo * shape(th) * (1 - 0.62 * Math.exp(-Math.pow(th / 0.12, 2)));
+      const rim = model === 'masque' ? 0.0045 : 0.0035;
+      const rowsV = [0, 0.25, 0.5, 0.75, 1, 1, 1.0001];
+      sheet(
+        72,
+        [...rowsV.slice(0, 5), 1, 1.0001],
+        (u, v) => {
+          const th = thOf(u);
+          const top = hi * shape(th);
+          const bot = bottom(th);
+          const lensTop = top - rim;
+          const dy = v <= 1 ? bot + (lensTop - bot) * v : top;
+          return at(th, dy);
+        },
+        (_v, k) => (k <= 4 ? lens : frame),
+      );
+      // Monture : bande au-dessus du verre, sommets dédoublés (bord net), légèrement en avant.
+      sheet(
+        72,
+        [0, 1],
+        (u, v) => {
+          const th = thOf(u);
+          const top = hi * shape(th);
+          return at(th, top - rim + rim * v, 0.0008);
+        },
+        () => frame,
+      );
+      temple = [at(-span, hi * shape(span) * 0.4, 0.001), at(span, hi * shape(span) * 0.4, 0.001)];
+      if (model === 'masque') {
+        // Bord inférieur fin aussi (masque cerclé).
+        sheet(72, [0, 1], (u, v) => { const th = thOf(u); const b = bottom(th); return at(th, b - 0.0015 + 0.0015 * v, 0.0008); }, () => frame);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -757,10 +861,8 @@ export class Avatar {
     const m = new THREE.Mesh(g, material);
     // Branches fines jusqu'aux oreilles.
     const armMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4 });
-    const mid = Math.floor(rows.length * 0.6) * (T + 1);
-    for (const t of [0, T]) {
-      const a = V(P[(mid + t) * 3], P[(mid + t) * 3 + 1], P[(mid + t) * 3 + 2]);
-      const ear = V(Math.sign(a.x) * (Math.abs(a.x) + 0.004), a.y + 0.004, eye.z - 0.1 + off.z);
+    for (const a of temple) {
+      const ear = V(Math.sign(a.x) * (Math.abs(a.x) + 0.004), a.y + 0.003, eye.z - 0.1 + off.z);
       const len = a.distanceTo(ear);
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, len, 6), armMat);
       arm.position.copy(a).add(ear).multiplyScalar(0.5);

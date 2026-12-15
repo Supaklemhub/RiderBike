@@ -170,6 +170,7 @@ export const UNLOCKS: Record<string, number> = {
   'motif:cotes': 2, 'motif:epaules': 4, 'motif:degrade': 6, 'motif:chevrons': 8, 'motif:damier': 10,
   'motif:manches': 12, 'motif:echarpe': 14, 'motif:pois': 16,
   'casque:aero': 9,
+  'casque:clm': 15,
   'lunettes:cerclees': 5, 'lunettes:masque': 12,
   ...Object.fromEntries(FRAMES.map((f) => [`cadre:${f.id}`, f.level])),
   ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
@@ -247,7 +248,7 @@ export function equip(part: 'frame' | 'wheels', id: string): void {
 }
 
 /** Écart de CdA selon le casque (aéro : coque lisse et longue ; sans casque : cheveux au vent). */
-export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, aucun: 0.003 };
+export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, clm: -0.013, aucun: 0.003 };
 
 /** Vélo monté (pour la physique de la sortie), casque compris. */
 export function currentBuild(): BikeBuild {

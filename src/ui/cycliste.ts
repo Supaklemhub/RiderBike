@@ -380,10 +380,10 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     body = [
       section(
         'Casque',
-        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['aucun', 'Sans']] as const).map(([v, l]) => chipL(p.helmet === v, `casque:${v}`, l, () => set({ helmet: v })))),
+        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['clm', 'CLM à visière'], ['aucun', 'Sans']] as const).map(([v, l]) => chipL(p.helmet === v, `casque:${v}`, l, () => set({ helmet: v })))),
         h('div', { class: 'hint' }, (() => {
           const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (HELMET_CDA[p.helmet] ?? 0) + (HELMET_CDA[k] ?? 0) }, cur, p.weightKg).flat;
-          return `Le casque compte dans l’aérodynamisme. À 35 km/h sur le plat, par rapport au vôtre : route ${watts(g('route'))}, aéro ${watts(g('aero'))}, sans casque ${watts(g('aucun'))}.`;
+          return `Le casque compte dans l’aérodynamisme. À 35 km/h sur le plat, par rapport au vôtre : route ${watts(g('route'))}, aéro ${watts(g('aero'))}, CLM à visière ${watts(g('clm'))}, sans casque ${watts(g('aucun'))}.`;
         })()),
         p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
       ),

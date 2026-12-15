@@ -110,6 +110,31 @@ function cutoutTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size:
  * Mipmaps calculés sur le CPU en gardant la part de pixels au-dessus du seuil d'alphaTest
  * (sinon un feuillage ajouré s'amincit puis disparaît au loin).
  */
+/** Carte d'ombre grossière (n × n, alpha moyen renforcé, sans mipmaps) tirée d'une carte de feuillage. */
+function shadowBlobs(t: THREE.Texture, n = 8): THREE.Texture {
+  const img = t.image as { data?: Uint8Array; width: number; height: number };
+  if (!img?.data) return t;
+  const S = img.width;
+  const k = Math.floor(S / n);
+  const out = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      let a = 0;
+      for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) a += img.data[((y * k + j) * S + x * k + i) * 4 + 3];
+      const o = (y * n + x) * 4;
+      out.set([255, 255, 255, Math.min(255, Math.round((a / (k * k)) * 1.5))], o);
+    }
+  }
+  const d = new THREE.DataTexture(out, n, n);
+  d.magFilter = THREE.LinearFilter;
+  d.minFilter = THREE.LinearFilter;
+  d.generateMipmaps = false;
+  d.wrapS = t.wrapS;
+  d.wrapT = t.wrapT;
+  d.needsUpdate = true;
+  return d;
+}
+
 function coverageMips(t: THREE.Texture, cut: number): void {
   const img = t.image as { data: Uint8Array; width: number; height: number };
   const cover = (d: Uint8Array, sc: number) => {
@@ -302,8 +327,14 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         vec3 gBase = vColor.rgb;
         ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
         ${pbr ? `// Plaques plus sèches (paille) à grande échelle, hors sous-bois.
-        float gDry = smoothstep(0.5, 0.85, rkN(vRkP.xz * 0.011)) * (1.0 - gLit) * 0.45;
+        float gDry = smoothstep(0.45, 0.85, rkN(vRkP.xz * 0.011)) * (1.0 - gLit) * 0.6;
         gBase = mix(gBase, gBase * vec3(1.2, 1.02, 0.62), gDry);
+        // Nuances (0.8.13) : vert froid plus sombre ↔ vert jaune, à deux échelles, un peu moins saturé.
+        float gV1 = rkN(vRkP.xz * 0.043 + vec2(3.1, 7.7));
+        float gV2 = rkN(vRkP.xz * 0.19 + vec2(9.4, 1.3));
+        vec3 gVar = mix(vec3(0.8, 0.9, 0.84), vec3(1.12, 1.05, 0.78), gV1) * (0.86 + 0.28 * gV2);
+        gBase *= mix(gVar, vec3(1.0), gLit);
+        gBase = mix(vec3(dot(gBase, vec3(0.3, 0.59, 0.11))), gBase, 0.86);
         vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
         vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
         vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
@@ -1323,6 +1354,8 @@ function treeTone(mt: THREE.Matrix4, out: THREE.Color): THREE.Color {
   return out.setRGB(br * (0.96 + h2 * 0.1), br, br * (1.04 - h2 * 0.12));
 }
 
+const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
 function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.BufferGeometry {
   const rnd = mulberry32(conifer ? 99 : 98);
   if (low) {
@@ -1334,7 +1367,7 @@ function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.Buffer
       return noBark(g);
     }
     const pin = conifer === 'pinmar';
-    const g = crown(pin ? 2.4 : 2.7, 0, 0, pin ? 11.6 : 6.2, 0, pin ? 0.45 : 0.9, new THREE.Color(pin ? 0x2f4a24 : 0x3b5e2a), rnd);
+    const g = soft(crown(pin ? 2.4 : 2.7, 0, 0, pin ? 11.6 : 6.2, 0, pin ? 0.45 : 0.9, new THREE.Color(pin ? 0x3a5a2c : 0x4a6e34), rnd), V3(0, pin ? 11.2 : 5.6, 0), 0.5);
     const t = new THREE.CylinderGeometry(0.2, 0.3, pin ? 11 : 4.5, 3, 1, true).translate(0, pin ? 5.5 : 2.25, 0).toNonIndexed();
     paint(t, new THREE.Color(0x4f4436), 0.2, rnd);
     t.computeVertexNormals();
@@ -1346,8 +1379,8 @@ function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.Buffer
     paint(t, new THREE.Color(0x5a3d2c), 0.2, rnd);
     t.computeVertexNormals();
     // Parasol en 3 lobes aplatis décalés (silhouette irrégulière), sombre dessous.
-    const green = new THREE.Color(0x2f4a24);
-    const lobes = [crown(2.2, 0, 0, 12, 0, 0.42, green, rnd), crown(1.8, 0, 1.6, 11.6, 0.8, 0.45, green, rnd), crown(1.7, 0, -1.3, 11.8, -1.1, 0.45, green, rnd)];
+    const green = new THREE.Color(0x3a5a2c);
+    const lobes = [crown(2.2, 0, 0, 12, 0, 0.42, green, rnd), crown(1.8, 0, 1.6, 11.6, 0.8, 0.45, green, rnd), crown(1.7, 0, -1.3, 11.8, -1.1, 0.45, green, rnd)].map((g, k) => soft(g, V3([0, 1.6, -1.3][k], 11.6, [0, 0.8, -1.1][k]), 0.5));
     return noBark(mergeGeometries([t, ...lobes])!);
   }
   if (conifer) {
@@ -1362,8 +1395,8 @@ function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.Buffer
   const t = new THREE.CylinderGeometry(0.14, 0.3, 4.5, 5, 1).translate(0, 2.25, 0).toNonIndexed();
   paint(t, new THREE.Color(0x4f4436), 0.2, rnd);
   t.computeVertexNormals();
-  const green = new THREE.Color(0x3b5e2a);
-  const lobes = [crown(2.4, 0, 0, 6.9, 0, 0.85, green, rnd), crown(1.9, 0, 1.7, 5.8, 0.6, 0.85, green, rnd), crown(1.8, 0, -1.4, 6.0, 1.2, 0.85, green, rnd), crown(1.7, 0, 0.2, 5.6, -1.7, 0.85, green, rnd)];
+  const green = new THREE.Color(0x4a6e34);
+  const lobes = [crown(2.4, 0, 0, 6.9, 0, 0.85, green, rnd), crown(1.9, 0, 1.7, 5.8, 0.6, 0.85, green, rnd), crown(1.8, 0, -1.4, 6.0, 1.2, 0.85, green, rnd), crown(1.7, 0, 0.2, 5.6, -1.7, 0.85, green, rnd)].map((g, k) => soft(g, V3([0, 1.7, -1.4, 0.2][k], [6.9, 5.8, 6, 5.6][k] - 0.6, [0, 0.6, 1.2, -1.7][k]), 0.5));
   return mergeGeometries([noBark(t), ...lobes.map(leafyUv)])!;
 }
 
@@ -1628,7 +1661,10 @@ export class World {
   }
 
   get maxPixelRatio(): number {
-    return Math.min(window.devicePixelRatio || 1, this.quality.maxPixelRatio);
+    // Tablettes et téléphones (0.8.13, iPad 9 à 20 i/s en ×2) : la qualité haute garde ses ombres,
+    // son herbe et sa distance de vue, mais l'image est calculée à ×1,5 au plus.
+    const touch = (navigator.maxTouchPoints || 0) > 1;
+    return Math.min(window.devicePixelRatio || 1, touch ? Math.min(1.5, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
   }
 
   /** Taille de l'image (px) déjà allouée : toute réallocation efface le canevas (flash sur iPad). */
@@ -2846,6 +2882,11 @@ export class World {
           '#include <color_fragment>',
           `#include <color_fragment>
           ${barkTex ? 'if (vBarkUv.x > -0.5) diffuseColor.rgb *= texture2D(uBark, vBarkUv).rgb * 2.0;' : ''}
+          // Écorce plus ou moins grise, rousse ou sombre d'un arbre à l'autre (0.8.13).
+          if (vBarkUv.x > -0.5) {
+            float bH = fract(vTreeH * 7.31);
+            diffuseColor.rgb *= mix(vec3(0.78, 0.8, 0.84), vec3(1.18, 0.98, 0.82), bH) * (0.8 + 0.4 * fract(vTreeH * 3.17));
+          }
           if (vBarkUv.x < -1.5) {
             diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -2914,9 +2955,11 @@ export class World {
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
     windSway(needleMat, this.wind, 0.008, 2);
     // Ombres découpées (sinon chaque carte projette un carré).
-    const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMat.map, alphaTest: 0.45 });
+    // Ombres des feuilles en taches (0.8.13) : une version 8 × 8 de la carte, sinon chaque brin fait
+    // un grain de 4 cm qui scintille sur les façades et la route en roulant.
+    const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(leafMat.map!), alphaTest: 0.4 });
     this.leafMats.push(leafDepth);
-    const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleTex, alphaTest: 0.4, side: THREE.DoubleSide });
+    const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2'];
     const tone = new THREE.Color();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
@@ -2943,22 +2986,35 @@ export class World {
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
     const simpleGeo = [farTreeGeometry(false), farTreeGeometry(true), farTreeGeometry('pinmar')];
     const simpleLow = [farTreeGeometry(false, true), farTreeGeometry(true, true), farTreeGeometry('pinmar', true)];
-    const lodMat = vegMat.clone();
     const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 230 : 300 };
     this.lodNear = lodNear.value;
-    lodMat.onBeforeCompile = (sh, r) => {
-      vegMat.onBeforeCompile(sh, r);
-      sh.uniforms.uLodNear = lodNear;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLodNear;').replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
-        #ifdef USE_INSTANCING
-          if (distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition) < uLodNear) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-        #endif`,
-      );
+    // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
+    // `lodNear`, les silhouettes en deçà (avant, les deux se superposaient entre 200 et 300 m).
+    const lodCull = (mat: THREE.Material, keepNear: boolean, base: THREE.Material = mat) => {
+      const prev = base.onBeforeCompile.bind(base);
+      const key = base.customProgramCacheKey.bind(base);
+      mat.onBeforeCompile = (sh, r) => {
+        prev(sh, r);
+        sh.uniforms.uLodNear = lodNear;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLodNear;').replace(
+          /}\s*$/,
+          `#ifdef USE_INSTANCING
+            if (distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition) ${keepNear ? '>' : '<'} uLodNear) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+          #endif
+          }`,
+        );
+      };
+      mat.customProgramCacheKey = () => `${key()}-lod${keepNear ? 'n' : 'f'}`;
     };
-    lodMat.customProgramCacheKey = () => `${vegMat.customProgramCacheKey()}-lod`;
+    const lodMat = vegMat.clone();
+    lodCull(lodMat, false, vegMat);
+    const vegNear = vegMat.clone();
+    lodCull(vegNear, true, vegMat);
+    lodCull(leafMat, true);
+    lodCull(needleMat, true);
     const rnd = mulberry32(42);
+    const tilt = new THREE.Quaternion();
+    const axis = new THREE.Vector3();
     const chunkLen = 300; // échantillons (≈ 600 m)
     const m = new THREE.Matrix4();
     const quat = new THREE.Quaternion();
@@ -3012,8 +3068,23 @@ export class World {
         for (const [ox, oz] of [[fr, 0], [-fr, 0], [0, fr], [0, -fr]]) y = Math.min(y, groundAt(x + ox, z + oz));
         y -= kind === 'buisson' ? 0.3 : 0.25;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
-        lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(s, s * (0.85 + rnd() * 0.3), s)).clone());
+        const tree = kind !== 'buisson' && kind !== 'rocher';
+        if (tree) {
+          // Variété (0.8.13) : port un peu penché, hauteur et largeur tirées à part (forêt moins « en peigne »).
+          const a = rnd() * Math.PI * 2;
+          quat.premultiply(tilt.setFromAxisAngle(axis.set(Math.cos(a), 0, Math.sin(a)), (rnd() - 0.5) * 0.12));
+          const wd = s * (0.82 + rnd() * 0.36);
+          lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(wd, s * (0.78 + rnd() * 0.5), wd)).clone());
+        } else lists[kind].push(m.compose(p.set(x, y, z), quat, scl.set(s, s * (0.85 + rnd() * 0.3), s)).clone());
         placed++;
+        // Sous-bois : un buisson bas près d'un arbre de forêt sur cinq.
+        if (inForest && tree && rnd() < 0.2) {
+          const bx = x + (rnd() - 0.5) * 6;
+          const bz = z + (rnd() - 0.5) * 6;
+          const bs = 0.45 + rnd() * 0.45;
+          quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+          lists.buisson.push(m.compose(p.set(bx, groundAt(bx, bz) - 0.3, bz), quat, scl.set(bs, bs * (0.7 + rnd() * 0.3), bs)).clone());
+        }
       }
       // Lisières : le long de la route, là où commence la forêt, une rangée serrée d'arbres
       // (sapins et feuillus), quelques buissons devant, puis un sous-bois plus clairsemé.
@@ -3084,7 +3155,7 @@ export class World {
           cells.get(key)!.push(mt);
         }
         for (const cell of cells.values()) {
-        for (const [geo, mat, depth] of [[geos[k].solid, vegMat, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
+        for (const [geo, mat, depth] of [[geos[k].solid, vegNear, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
           if (depth) mesh.customDepthMaterial = depth;
@@ -4617,11 +4688,13 @@ export class World {
     if (fps < 45) {
       this.fastSince = 0;
       if (!this.slowSince) this.slowSince = now;
-      if (now - this.slowSince > 8000 && this.scale > 0.5 && this.drops < 2) {
+      // Plancher (0.8.13) : jamais sous ×1,2 réel, en dessous l'image devient floue (« baveuse »).
+      const floor = Math.min(1, 1.2 / this.maxPixelRatio);
+      if (now - this.slowSince > 8000 && this.scale > floor + 0.01 && this.drops < 2) {
         // Un seul changement, directement au niveau qui devrait tenir (le coût suit le nombre de
         // pixels, donc le carré de l'échelle) : chaque changement fait clignoter l'image.
         const want = Math.floor(this.scale * Math.sqrt(Math.max(0.25, fps / 55)) * 10) / 10;
-        this.scale = Math.max(0.5, Math.min(this.scale - 0.1, want));
+        this.scale = Math.max(floor, Math.min(this.scale - 0.1, want));
         this.ceiling = this.scale;
         this.slowSince = now;
         this.raisedAt = 0;

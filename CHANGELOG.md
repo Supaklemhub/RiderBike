@@ -1,5 +1,19 @@
 # Journal des versions — RiderBike
 
+## 0.8.13 — 2026-12-15
+
+D'après les captures de l'iPad (qualité haute, Camargue et villes).
+- **Netteté :** en qualité haute, l'image est calculée à ×1,5 au plus sur tablette au lieu de ×2. La baisse automatique de résolution ne descend plus sous ×1,2 : c'est elle qui rendait le décor « baveux » (×1,0).
+- **Arbres doublés :** ils ne le sont plus entre 200 et 300 m (blocs sombres facettés qui flottaient). Chaque arbre n'a qu'une version à la fois, et les silhouettes lointaines sont arrondies et un peu plus claires.
+- **Façades :** les fenêtres, portes et volets ne clignotent plus au loin. Ils se fondent dans le mur quand ils deviennent plus fins qu'un pixel, et les lames des volets ne scintillent plus.
+- **Couleurs :**
+  - herbe nuancée (verts plus froids ou plus jaunes, plaques sèches), un peu moins saturée ;
+  - écorces plus ou moins grises, rousses ou sombres ;
+  - arbres de port, de hauteur et de largeur différents ;
+  - buissons bas en sous-bois.
+- **Lunettes refaites :** surface lisse, bords nets, ajustées au visage. Avant, les verres étaient en escalier et décollés.
+- **Nouveau casque CLM à visière** (niveau 15) : longue queue en goutte d'eau et visière fumée qui remplace les lunettes. Gain : −0,013 m² de CdA, soit environ 7 W gagnés à 35 km/h, contre 4 W pour le casque aéro (−0,007 m²).
+
 ## 0.8.12 — 2026-12-15
 
 Fluidité, d'après les captures de l'iPad (Camargue : de 19 à 38 images par seconde, jusqu'à 4,5 millions de triangles).

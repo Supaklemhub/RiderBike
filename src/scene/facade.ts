@@ -92,6 +92,9 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(fcH(i), fcH(i + vec2(1.0, 0.0)), f.x), mix(fcH(i + vec2(0.0, 1.0)), fcH(i + 1.0), f.x), f.y);
         }
+        // Lames (volets, garages) sans scintillement au loin : le contraste s'efface quand une lame
+        // devient plus fine qu'un pixel (0.8.13).
+        float slat(float x, float w, float t) { return mix(step(t, fract(x)), 1.0 - t, smoothstep(0.3, 0.7, w)); }
         float box(vec2 p, vec2 lo, vec2 hi) { return step(lo.x, p.x) * step(p.x, hi.x) * step(lo.y, p.y) * step(p.y, hi.y); }
         vec3 shutCol(float k) {
           ${shut.map((c, i) => `if (k < ${i}.5) return ${c};`).join(' ')}
@@ -108,6 +111,9 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           vec2 f = fract(vFUv);
           float bay = vG.x; float flo = vG.y;
           vec2 mw = vec2(vFUv.x * bay, vFUv.y * flo);
+          // Taille d'un pixel sur le mur (m) : au-delà de quelques cm, les détails se fondent (0.8.13).
+          vec2 fcW = fwidth(mw);
+          float fcFar = smoothstep(0.035, 0.11, max(fcW.x, fcW.y));
           // Mur : photo CC0 ramenée à sa moyenne (la teinte vient de la couleur du bâtiment).
           vec3 wall = vec3(1.0);
           ${
@@ -125,6 +131,8 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           fcCol = wall;
           float lx = (f.x - 0.5) * bay;
           float ly = f.y * flo;
+          float lyW = fwidth(mw.y);
+          float pW = max(fwidth(mw.x), lyW); // taille d'un pixel sur le mur (m)
           float h = fcH(cell + vF.x * 17.0);
           float h2 = fcH(cell.yx + vF.x * 5.0 + 3.1);
           float topV = vStyle.y;
@@ -145,7 +153,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           } else if (garage > 0.5) {
             float hw = min(1.25, bay * 0.42);
             float in_ = box(vec2(lx, ly), vec2(-hw, 0.0), vec2(hw, 2.2));
-            if (in_ > 0.5) { fcCol = (h2 < 0.5 ? vec3(0.62, 0.62, 0.6) : shutCol(vG.w) * 0.9) * (0.88 + 0.12 * step(0.5, fract(ly * 4.0))); fcPaint = 1.0; }
+            if (in_ > 0.5) { fcCol = (h2 < 0.5 ? vec3(0.62, 0.62, 0.6) : shutCol(vG.w) * 0.9) * (0.88 + 0.12 * slat(ly * 4.0, lyW * 4.0, 0.5)); fcPaint = 1.0; }
           } else if (win > 0.5) {
             vec2 lo = vec2(-ww, sill); vec2 hi = vec2(ww, sill + wh);
             float frame = box(vec2(lx, ly), lo - 0.1, hi + vec2(0.1, 0.1));
@@ -168,18 +176,27 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
               // Volet roulant : coffre et lames à moitié baissées.
               if (vF.w > 1.5 && vF.w < 2.5) {
                 float down = 0.15 + 0.6 * h2 * h2;
-                if (gy > 1.0 - down) { fcCol = vec3(0.78, 0.77, 0.74) * (0.9 + 0.1 * step(0.5, fract(ly * 14.0))); fcGlass = 0.0; }
+                if (gy > 1.0 - down) { fcCol = vec3(0.78, 0.77, 0.74) * (0.9 + 0.1 * slat(ly * 14.0, lyW * 14.0, 0.5)); fcGlass = 0.0; }
               }
-              if (closed > 0.5) { fcCol = shutCol(vG.w) * (0.85 + 0.15 * step(0.5, fract(ly * 9.0))); fcGlass = 0.0; }
+              if (closed > 0.5) { fcCol = shutCol(vG.w) * (0.85 + 0.15 * slat(ly * 9.0, lyW * 9.0, 0.5)); fcGlass = 0.0; }
             }
             // Volets battants ouverts de part et d'autre.
             if (vF.w > 0.5 && vF.w < 1.5 && closed < 0.5) {
               float sh = box(vec2(abs(lx), ly), vec2(ww + 0.1, sill), vec2(2.0 * ww + 0.1, sill + wh));
-              if (sh > 0.5) { fcCol = shutCol(vG.w) * (0.82 + 0.18 * step(0.3, fract(ly * 7.0))); fcPaint = 1.0; }
+              if (sh > 0.5) { fcCol = shutCol(vG.w) * (0.82 + 0.18 * slat(ly * 7.0, lyW * 7.0, 0.3)); fcPaint = 1.0; }
             }
           }
           // Descente d'eau pluviale à un bout de façade (une travée sur six).
           if (mod(cell.x, 6.0) < 0.5 && f.x * bay < 0.1 && vFUv.y < topV - 0.05) { fcCol = vec3(0.45, 0.45, 0.46); fcPaint = 1.0; }
+          // Au loin : couleur moyenne de la travée (mur assombri par la part de fenêtre), sans
+          // détails plus fins qu'un pixel qui clignotent d'une image à l'autre.
+          if (fcFar > 0.0) {
+            float cov = clamp((2.0 * ww + 0.2) * (wh + 0.2) / max(0.5, bay * flo), 0.0, 0.55) * fits;
+            vec3 farCol = wall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
+            fcCol = mix(fcCol, farCol, fcFar);
+            fcPaint *= 1.0 - fcFar;
+            fcGlass *= 1.0 - fcFar;
+          }
           // Soubassement plus sombre, filet d'ombre sous la corniche, corniche claire.
           float vv = vFUv.y;
           float tp = topV - vv;
@@ -202,6 +219,6 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v2t' : 'facade-v2');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v3t' : 'facade-v3');
   return mat;
 }

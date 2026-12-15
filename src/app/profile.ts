@@ -12,7 +12,7 @@ export interface Profile {
   /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
   difficulty: number;
   /** Cycliste du monde 3D : casque (ou aucun), couleurs du casque et du maillot. */
-  helmet: 'route' | 'aero' | 'aucun';
+  helmet: 'route' | 'aero' | 'clm' | 'aucun';
   helmetColor: string;
   jerseyColor: string;
   /** Page « Mon cycliste » (0.5.5) : motif et 2e couleur du maillot, cuissard, peau, cheveux, lunettes, vélo. */
