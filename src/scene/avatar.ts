@@ -144,6 +144,7 @@ export interface BikeContacts {
 }
 
 const rotY = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
+const rotZ = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a);
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
 /** Cycliste MakeHuman animé par ses os. */
@@ -949,10 +950,12 @@ export class Avatar {
   }
 
   /** Buste : bassin basculé, dos arrondi, cou relevé pour regarder la route. */
-  private solveTorso(sway: number, extraLean = 0): void {
+  private solveTorso(sway: number, extraLean = 0, roll = 0, twist = 0): void {
     const tilt = this.pelvisTilt;
     const root = this.n('root');
-    this.wq[root].copy(rotX(tilt)).premultiply(new THREE.Quaternion().setFromAxisAngle(Z, sway));
+    // 0.8.17 : `roll` = roulis du vélo (danseuse). Le bassin en suit une partie, la colonne le
+    // compense de plus en plus en montant : épaules presque droites, tête à l'horizon.
+    this.wq[root].copy(rotX(tilt)).premultiply(new THREE.Quaternion().setFromAxisAngle(Z, sway - roll * 0.3));
     this.wp[root].set(0, 0, 0);
     // Place la racine pour que les hanches tombent au-dessus de la selle.
     const hipL = this.restHead[this.n('upperleg01.L')];
@@ -960,15 +963,21 @@ export class Avatar {
     const mid = hipL.clone().add(hipR).multiplyScalar(0.5).sub(this.restHead[root]).applyQuaternion(this.wq[root]);
     // Danseuse : bassin au-dessus du pédalier, un peu plus haut ; il balance à l'opposé du vélo.
     const st = smoothstep(Math.min(1, this.act.stand));
-    this.wp[root].copy(this.bike.hip).sub(mid).add(V(-sway * 0.25 * st, this.standLift * st, STAND_FWD * st));
+    // Le bassin glisse vers la pédale qui pousse (le vélo part de l'autre côté).
+    this.wp[root].copy(this.bike.hip).sub(mid).add(V(-sway * 0.25 * st + roll * 0.22, this.standLift * st, STAND_FWD * st));
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
     const lean = this.lean + extraLean;
-    spine.forEach((s, k) => this.setWorld(this.n(s), rotX(tilt + ((lean - tilt) * (k + 1)) / spine.length)));
+    spine.forEach((s, k) => {
+      const f = (k + 1) / spine.length;
+      this.setWorld(this.n(s), rotX(tilt + (lean - tilt) * f).premultiply(rotY(twist * f)).premultiply(rotZ(-roll * (0.3 + 0.55 * f))));
+    });
     // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
     const headA = 0.35 + this.act.pitch;
     const yaw = this.act.yaw;
-    ['neck01', 'neck02', 'neck03'].forEach((s, k) => this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY((yaw * (k + 1)) / 5))));
-    this.setWorld(this.n('head'), rotX(headA).premultiply(rotY(yaw)));
+    ['neck01', 'neck02', 'neck03'].forEach((s, k) =>
+      this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY(twist * (1 - (k + 1) / 4) + (yaw * (k + 1)) / 5)).premultiply(rotZ(-roll * (0.88 + 0.03 * k)))),
+    );
+    this.setWorld(this.n('head'), rotX(headA).premultiply(rotY(yaw)).premultiply(rotZ(-roll * 0.97)));
     for (const side of ['L', 'R']) {
       this.follow(this.n(`pelvis.${side}`));
       this.follow(this.n(`clavicle.${side}`));
@@ -1054,7 +1063,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   readonly mouth = V();
@@ -1077,12 +1086,15 @@ export class Avatar {
     const dp = this.drinkPhase(this.act.drink);
     // En danseuse, le buste compense le roulis du vélo (il reste presque vertical).
     const stand = smoothstep(Math.min(1, this.act.stand));
-    if (stand > 0) this.standLift = this.liftFor(angle);
-    // Le vélo balance de ≈ 9° (rider.rock) ; le buste en compense ≈ 7° : il reste presque droit et
-    // le bassin passe au-dessus de la pédale qui pousse (solveTorso).
+    // Le bassin suit la poussée avec un léger retard (il est porté par la jambe qui descend).
+    if (stand > 0) this.standLift = this.liftFor(angle - 0.25);
+    // 0.8.17 : le vélo balance (rider.rock) ; la colonne le compense en montant (solveTorso), les
+    // épaules tournent un peu vers la jambe qui pousse : la main de ce côté tire sur la cocotte.
     this.solveTorso(
-      Math.sin(angle) * 0.008 - Math.cos(angle) * 0.125 * stand - dp.reach * 0.1,
+      Math.sin(angle) * 0.008 * (1 - stand) - dp.reach * 0.1,
       dp.reach * 0.16 + (this.standLean - this.lean) * stand,
+      this.act.rock,
+      -Math.cos(angle - 0.2) * 0.06 * stand,
     );
     const head = this.n('head');
     this.eyeMid

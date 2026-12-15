@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.17 — 2026-12-15
+
+La danseuse était trop robotique. En cause : le vélo balançait et le dos suivait d'un bloc. Ce qui change :
+- **Le dos compense le balancement**, de plus en plus en montant : les épaules restent presque droites et la tête stable, à l'horizon. Les bras plient chacun à leur tour, car les mains restent sur les cocottes.
+- **Le bassin glisse** vers la pédale qui pousse, et les épaules tournent légèrement.
+- **Le balancement suit la manivelle avec un léger retard.** Il est plus ample à basse cadence et varie un peu d'un coup de pédale à l'autre (plus de métronome).
+
 ## 0.8.16 — 2026-12-15
 
 D'après les captures de la course à Biarritz : en course simulée, les coureurs se chevauchaient, emboîtés les uns dans les autres.

@@ -174,9 +174,15 @@ export class Rider {
   }
 
   get rock(): number {
-    // 0.7.8 : balancement ample (≈ 9°) : le vélo s'écarte de la jambe qui pousse.
-    return Math.cos(this.angle) * 0.155 * smooth01(this.stand);
+    // 0.8.17 : le vélo s'écarte de la jambe qui pousse avec un léger retard sur la manivelle
+    // (≈ 17°), plus ample à basse cadence (6° à 8,5°) et un peu différent à chaque coup de pédale.
+    const k = Math.min(1, Math.max(0, (88 - this.cad) / 35));
+    return Math.cos(this.angle - 0.3) * (0.105 + 0.045 * k) * this.rockVar * smooth01(this.stand);
   }
+  /** Ampleur du coup de pédale en cours (≈ 0,85 à 1,15), tirée à chaque demi-tour, lissée. */
+  private rockVar = 1;
+  private rockWant = 1;
+  private rockHalf = 0;
   private bottle!: THREE.Mesh;
   private handBottle!: THREE.Mesh;
   private bottleTop = new THREE.Vector3();
@@ -636,6 +642,12 @@ export class Rider {
     this.cad += (cadenceRpm - this.cad) * Math.min(1, dt * 1.2);
     if (cadenceRpm < 3 && this.cad < 15) this.cad = Math.max(0, this.cad - dt * 30);
     this.angle = (this.angle + (this.cad / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+    const half = Math.floor(this.angle / Math.PI);
+    if (half !== this.rockHalf) {
+      this.rockHalf = half;
+      this.rockWant = 0.85 + Math.random() * 0.3;
+    }
+    this.rockVar += (this.rockWant - this.rockVar) * Math.min(1, dt * 4);
     // Arrêt (ni pédalage ni vitesse) : pied gauche à terre, vélo penché à gauche ; il repart
     // dès que la cadence revient. Manivelle droite ramenée en avant-haut, prête à pousser.
     const want = cadenceRpm < 3 && speedKmh < 2.5 ? 1 : 0;
@@ -697,6 +709,7 @@ export class Rider {
     }
     if (this.avatar) {
       this.avatar.act.stand = this.stand;
+      this.avatar.act.rock = this.rock;
       this.gestures(dt, cadenceRpm);
       this.avatar.act.stop = this.stop;
       this.avatar.act.lean = STOP_LEAN * this.stop;
