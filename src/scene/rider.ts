@@ -185,6 +185,7 @@ export class Rider {
   private avatar: Avatar | null = null;
   private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
+  private blurs: THREE.Mesh[] = [];
 
   /**
    * colors : couleurs du corps simplifié et du vélo ; look : apparence d'un autre cycliste (sinon
@@ -300,6 +301,14 @@ export class Rider {
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
       const sp = new THREE.Mesh(mergeGeometries(spokes)!, alu);
       g.add(rim, tire, sp);
+      // Flou des rayons (0.8.9) : disque voilé dont l'opacité suit la vitesse.
+      if (!(withCassette && wheelSpec.disc)) {
+        const blur = new THREE.Mesh(new THREE.CircleGeometry(rin + 0.001, 40).rotateY(Math.PI / 2), spokeBlurMat());
+        blur.renderOrder = 3;
+        blur.visible = false;
+        this.blurs.push(blur);
+        g.add(blur);
+      }
     };
     makeWheel(this.rear, true);
     makeWheel(this.front, false);
@@ -640,6 +649,12 @@ export class Rider {
     this.wheelAngle = (this.wheelAngle + (speedKmh / 3.6 / WHEEL_R) * dt) % (Math.PI * 2);
     this.rear.rotation.x = this.wheelAngle;
     this.front.rotation.x = this.wheelAngle;
+    // Rayons flous : apparaît vers 15 km/h, presque plein à 40 km/h.
+    const blurK = Math.min(1, Math.max(0, (speedKmh - 14) / 26));
+    for (const b of this.blurs) {
+      b.visible = blurK > 0.02;
+      (b.material as THREE.MeshBasicMaterial).opacity = blurK * 0.55;
+    }
     this.crank.rotation.x = this.angle;
     const knee = new THREE.Vector3();
     const ankle = new THREE.Vector3();
@@ -771,4 +786,28 @@ function shoeGeometry(len: number, width: number, sole: number, height: number, 
 function smooth01(x: number): number {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
+}
+
+/** Texture du flou des rayons : voile radial plus dense vers le moyeu, stries concentriques. */
+let blurTex: THREE.CanvasTexture | null = null;
+function spokeBlurMat(): THREE.MeshBasicMaterial {
+  if (!blurTex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const g = cv.getContext('2d')!;
+    const img = g.createImageData(128, 128);
+    for (let y = 0; y < 128; y++)
+      for (let x = 0; x < 128; x++) {
+        const r = Math.hypot(x - 63.5, y - 63.5) / 63.5;
+        const o = (y * 128 + x) * 4;
+        const ring = 0.75 + 0.25 * Math.sin(r * 60);
+        const a = r > 1 ? 0 : (0.35 + 0.65 * (1 - r)) * ring * (r < 0.08 ? 0.3 : 1);
+        img.data[o] = img.data[o + 1] = img.data[o + 2] = 105;
+        img.data[o + 3] = Math.round(a * 255);
+      }
+    g.putImageData(img, 0, 0);
+    blurTex = new THREE.CanvasTexture(cv);
+    blurTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: true });
 }

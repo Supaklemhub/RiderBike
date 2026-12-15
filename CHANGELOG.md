@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.8.9 — 2026-12-15
+
+Sensation de vitesse par temps sec.
+
+- Les rayons se fondent en un disque voilé à partir de 15 km/h, comme quand une roue tourne vite.
+- Filets d'air sur les bords de l'image à partir de 30 km/h, plus marqués en descente (moins sous la pluie, où les gouttes font déjà l'effet). Le centre de l'image reste dégagé.
+- Légère vibration de la caméra qui augmente avec la vitesse, un peu plus forte sur les petites routes.
+- Poussière soulevée par la roue arrière plus visible sur les petites routes gravillonnées, discrète sur l'enrobé.
+
 ## 0.8.8 — 2026-12-15
 
 Progression : XP, niveaux et matériel à débloquer.

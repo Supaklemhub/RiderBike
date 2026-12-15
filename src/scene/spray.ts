@@ -18,6 +18,8 @@ export class Spray {
   private debt = 0;
   private mat: THREE.ShaderMaterial;
   kind: SprayKind = 'none';
+  /** Intensité de la poussière (0.8.9) : 1 sur une petite route gravillonnée, moins sur l'enrobé. */
+  private dust = 1;
 
   constructor() {
     const g = new THREE.BufferGeometry();
@@ -64,8 +66,14 @@ export class Spray {
       this.mat.uniforms.uAlpha.value = 0.22;
     } else {
       this.mat.uniforms.uColor.value.setHex(0xc9bba3);
-      this.mat.uniforms.uAlpha.value = 0.1;
+      this.mat.uniforms.uAlpha.value = 0.07 + 0.11 * this.dust;
     }
+  }
+
+  setDust(gain: number): void {
+    if (Math.abs(gain - this.dust) < 1e-3) return;
+    this.dust = gain;
+    if (this.kind === 'dust') this.mat.uniforms.uAlpha.value = 0.07 + 0.11 * gain;
   }
 
   /**
@@ -75,7 +83,7 @@ export class Spray {
   update(dt: number, speedKmh: number, at: THREE.Vector3, back: THREE.Vector3): void {
     const v = speedKmh / 3.6;
     // Particules émises par seconde : rien sous 8 km/h.
-    const rate = this.kind === 'none' ? 0 : Math.max(0, v - 2.2) * (this.kind === 'water' ? 9 : 2.5);
+    const rate = this.kind === 'none' ? 0 : Math.max(0, v - 2.2) * (this.kind === 'water' ? 9 : 2.5 + 2.5 * this.dust);
     this.debt += rate * dt;
     while (this.debt >= 1) {
       this.debt -= 1;

@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
+import { SpeedFx } from './speedfx';
 import { Sounds } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
@@ -3612,7 +3613,7 @@ export class World {
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
     this.scene.add(this.contact);
-    this.scene.add(this.spray.points);
+    this.scene.add(this.spray.points, this.speedFx.lines);
     // Cyclistes IA sur la route.
     const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
     const race = this.race;
@@ -3921,6 +3922,7 @@ export class World {
   }
 
   private spray = new Spray();
+  private speedFx = new SpeedFx();
   /** Sons d'ambiance (créés par la vue, réveillés au premier geste). */
   sound: Sounds | null = null;
   private isCity = false;
@@ -3932,6 +3934,8 @@ export class World {
     this.sprayAt.set(0, 0, -0.5).applyMatrix4(g.matrixWorld);
     this.sprayBack.set(0, 0, -1).applyQuaternion(g.quaternion).setY(0).normalize();
     const st = this.state();
+    // Par temps sec : poussière nette sur les petites routes gravillonnées, à peine visible sur l'enrobé.
+    if (this.spray.kind === 'dust') this.spray.setDust(this.roadKindAt(this.shown) === 'petite' ? 1 : 0.35);
     this.spray.update(dt, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.sprayAt, this.sprayBack);
   }
   private moveRain(dt: number): void {
@@ -4423,6 +4427,12 @@ export class World {
       if (this.debugCam) {
         this.camera.position.copy(this.debugCam.pos);
         this.camera.lookAt(this.debugCam.look);
+      }
+      // Effets de vitesse (0.8.9) : vibration de la caméra et filets d'air.
+      {
+        const st = this.state();
+        const kind = this.roadKindAt(this.shown);
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000);
       }
       this.stepWeather(dt);
       if (this.bots) {
