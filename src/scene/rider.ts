@@ -6,7 +6,7 @@
 
 import { dancePose, danceIntensity } from './dance';
 import * as THREE from 'three';
-import { preview as garagePreview, progress, wheelOf } from '../app/garage';
+import { preview as garagePreview, progress, tuckNext, wheelOf } from '../app/garage';
 
 /**
  * Dessin du cadre selon le modèle monté (0.8.22) : r = rayon des tubes, sx = largeur latérale
@@ -501,11 +501,18 @@ export interface RiderLook {
   glasses?: boolean;
   glassesModel?: 'ecran' | 'cerclees' | 'masque';
   lensColor?: string;
+  /** Accessoires (0.8.31) ; absents = gants noirs mitaines, chaussettes blanches, chaussures blanches. */
+  gloveColor?: string;
+  gloveStyle?: string;
+  sockColor?: string;
+  sockHeight?: string;
+  shoeColor?: string;
+  shoeAccent?: string;
 }
 
 /** Apparence choisie dans « Mon cycliste ». */
 export function profileLook(): RiderLook {
-  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut };
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut, gloveColor: profile.gloveColor, gloveStyle: profile.gloveStyle, sockColor: profile.sockColor, sockHeight: profile.sockHeight, shoeColor: profile.shoeColor, shoeAccent: profile.shoeAccent };
 }
 
 export class Rider {
@@ -558,6 +565,11 @@ export class Rider {
   private avatar: Avatar | null = null;
   private legacy: THREE.Object3D[] = [];
   private wheelAngle = 0;
+  /** Prolongateurs sur ce vélo ; position couchée (0–1) ; aspiration donnée par le monde. */
+  aerobars = false;
+  tuck = 0;
+  private tucked = false;
+  draft = 0;
   private blurs: THREE.Mesh[] = [];
 
   /**
@@ -645,8 +657,16 @@ export class Rider {
       fl.stem ? ft(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0175, 0.0175, 10, 0.55) : tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
     ];
     if (!fl.stem) cockpitParts.push(tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016));
-    // Prolongateurs de CLM : repose-coudes et barres qui avancent au-dessus de la roue.
-    if (fl.tt) for (const s of [-1, 1]) {
+    // Prolongateurs : intégrés au Chrono, ou à pinces sur le cintre de n'importe quel cadre
+    // (accessoire 0.8.31, seulement pour le vélo de l'utilisateur).
+    const clip = !look && !fl.tt && ((own && garagePreview.aerobars !== null) ? garagePreview.aerobars : !!progress().aerobars);
+    this.aerobars = !look && (fl.tt || clip);
+    if (clip) for (const s of [-1, 1]) {
+      // Pinces autour du cintre, montants sous les repose-coudes.
+      cockpitParts.push(tube(P(0.07 * s, 0.85, 0.465), P(0.07 * s, 0.85, 0.495), 0.016, 0.016, 10));
+      cockpitParts.push(tube(P(0.075 * s, 0.85, 0.49), P(0.085 * s, 0.866, 0.5), 0.01, 0.01, 8));
+    }
+    if (this.aerobars) for (const s of [-1, 1]) {
       cockpitParts.push(tube(P(0.055 * s, 0.862, 0.49), P(0.06 * s, 0.875, 0.74), 0.011));
       cockpitParts.push(tube(P(0.06 * s, 0.875, 0.74), P(0.06 * s, 0.905, 0.775), 0.011));
       cockpitParts.push(new THREE.BoxGeometry(0.07, 0.022, 0.1).translate(0.085 * s, 0.875, 0.5));
@@ -979,7 +999,7 @@ export class Rider {
 
   private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 });
-    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
+    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), pad: P(0.085, 0.886, 0.5), grip: P(0.06, 0.9, 0.765), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
     const look = this.look ?? profileLook();
     av.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
@@ -995,6 +1015,8 @@ export class Rider {
     void helmetGeo;
     void hs;
     av.setSkin(look.skin ?? '#8f5b3f');
+    av.setGloves(look.gloveColor ?? '#141414', look.gloveStyle ?? 'mitaines', look.skin ?? '#8f5b3f');
+    av.setSocks(look.sockColor ?? '#f2f2f2', look.sockHeight ?? 'moyennes');
     av.hair(look.hair);
     // Yeux, puis lunettes enveloppantes ajustées au visage.
     av.headGroup.add(av.eyeballs());
@@ -1010,7 +1032,7 @@ export class Rider {
     const w = hi.x - lo.x + 0.006;
     const sole = lo.y - 0.006;
     const z0 = lo.z - 0.012;
-    const shoeGeo = shoeGeometry(len + 0.025, w + 0.008, sole, hi.y - sole, z0 - 0.004);
+    const shoeGeo = shoeGeometry(len + 0.025, w + 0.008, sole, hi.y - sole, z0 - 0.004, look.shoeColor ?? '#f4f4f2', look.shoeAccent ?? '#2a2f36');
     const cx = (lo.x + hi.x) / 2;
     av.feet.forEach((g, k) => {
       const shoe = new THREE.Mesh(shoeGeo, shiny);
@@ -1236,8 +1258,12 @@ export class Rider {
       this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 2);
       this.danceI += (danceIntensity(this.grade, this.cad) - this.danceI) * Math.min(1, dt * 0.5);
     }
+    // Position couchée sur les prolongateurs (0.8.31) : même règle que la physique (motion.ts).
+    this.tucked = this.aerobars && this.stand === 0 && this.stop === 0 && tuckNext(this.tucked, this.grade, speedKmh, this.draft);
+    this.tuck += Math.sign(+this.tucked - this.tuck) * Math.min(Math.abs(+this.tucked - this.tuck), dt * 1.2);
     this.placePedals(this.avatar ? ankling : (a) => -0.25 + Math.sin(a + 0.6) * 0.18);
     if (this.avatar) {
+      this.avatar.act.aero = this.tuck;
       this.avatar.act.stand = this.stand;
       this.avatar.act.rock = this.rock;
       this.avatar.act.dance = this.danceI;
@@ -1258,15 +1284,16 @@ export class Rider {
  * Chaussure de vélo par sections (repère du pied : z vers l'avant, y vers le haut) : bout effilé,
  * semelle plate et rigide, tige plus haute au talon, cale sous l'avant-pied.
  */
-function shoeGeometry(len: number, width: number, sole: number, height: number, z0: number): THREE.BufferGeometry {
+function shoeGeometry(len: number, width: number, sole: number, height: number, z0: number, main = '#f4f4f2', trim = '#2a2f36'): THREE.BufferGeometry {
   const NS = 22; // sections du talon au bout
   const NR = 18; // points par section
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const white = new THREE.Color(0xf4f4f2);
-  const black = new THREE.Color(0x141414);
-  const accent = new THREE.Color(0x2a2f36);
+  const white = new THREE.Color(main);
+  // Semelle : noire, ou blanc cassé sous une chaussure sombre.
+  const black = new THREE.Color(white.getHSL({ h: 0, s: 0, l: 0 }).l < 0.12 ? 0xdedcd6 : 0x141414);
+  const accent = new THREE.Color(trim);
   for (let i = 0; i <= NS; i++) {
     const t = i / NS;
     // Largeur : talon étroit, plus large à l'avant-pied, bout pointu.

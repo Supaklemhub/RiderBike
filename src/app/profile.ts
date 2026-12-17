@@ -31,6 +31,13 @@ export interface Profile {
   glassesModel: 'ecran' | 'cerclees' | 'masque';
   /** Teinte des verres (0.7.0). */
   lensColor: string;
+  /** Accessoires (0.8.31). */
+  gloveColor: string;
+  gloveStyle: 'mitaines' | 'longs';
+  sockColor: string;
+  sockHeight: 'courtes' | 'moyennes' | 'hautes';
+  shoeColor: string;
+  shoeAccent: string;
   frameColor: string;
   frameAccent: string;
   /** Vélo du monde 3D (masse et CdA, 0.6.14). */
@@ -47,7 +54,7 @@ export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 
 import type { BikeType } from './physics';
 
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, coach: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', helmetPattern: 'uni', helmetColor2: '#16171b', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, kitCut: 'course', glassesModel: 'ecran', lensColor: '#4a6f96', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, coach: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', helmetPattern: 'uni', helmetColor2: '#16171b', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, kitCut: 'course', glassesModel: 'ecran', lensColor: '#4a6f96', gloveColor: '#141414', gloveStyle: 'mitaines', sockColor: '#f2f2f2', sockHeight: 'moyennes', shoeColor: '#f4f4f2', shoeAccent: '#2a2f36', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
 
 export function loadProfile(): Profile {
   try {

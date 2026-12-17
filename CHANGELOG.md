@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.8.31 — 2026-12-17
+
+- **Prolongateurs aéro** (Mon cycliste › Vélo › Accessoires, débloqués au niveau 9) :
+  - ils se montent sur le cintre de n'importe quel cadre (350 g) et se retirent ;
+  - sur le plat, au-delà de 24 km/h et hors des roues d'un autre coureur, le cycliste se couche dessus : coudes dans les repose-coudes, mains au bout des barres, dos plat ;
+  - il se relève dans les côtes (plus de 4,5 %), sous 19 km/h et dans le peloton ;
+  - gain réel : CdA −0,035 couché, environ 20 W à 35 km/h. Le cadre Chrono a ses prolongateurs intégrés et se couche aussi : assis sur les cocottes, il perd ce gain.
+- **Accessoires du cycliste** (Mon cycliste › Sur mesure › Accessoires) :
+  - gants : mitaines (doigts nus) ou doigts longs, au choix de couleur ;
+  - chaussettes : courtes, moyennes ou hautes, au choix de couleur. Les hautes font gagner un peu (CdA −0,0015), les courtes perdent un peu ;
+  - chaussures : 6 coloris (chaussure et rappel) ou couleurs libres.
+
 ## 0.8.30 — 2026-12-17
 
 - **Cadres redessinés** : le cadre est maintenant d'une seule pièce. Les tubes se rejoignent par des jonctions arrondies, au lieu de bouts coupés à plat qui se chevauchaient, et la fourche a une vraie tête de fourche.

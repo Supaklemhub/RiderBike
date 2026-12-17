@@ -4597,6 +4597,7 @@ export class World {
         const want = this.bots.userLane(me, LANE, 0.15);
         this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
         this.draft = this.bots.draftFor(me);
+        this.rider.draft = this.draft;
       }
       if (this.traffic) {
         const st = this.state();

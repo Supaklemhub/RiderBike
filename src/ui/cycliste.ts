@@ -8,7 +8,7 @@ import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
-import { buildOf, currentBuild, CUT_CDA, GLASSES_CDA, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { AEROBAR_KG, buildFor, CUT_CDA, gearCda, GLASSES_CDA, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { xpBar } from './xp';
 import { ico } from './icons';
 import { Rider } from '../scene/rider';
@@ -277,7 +277,7 @@ function loop(canvas: HTMLCanvasElement): void {
     camera.lookAt(aim);
     turntable.rotation.y = yaw;
     if (decor) decor.rotation.y = yaw + DECOR_YAW;
-    rider?.update(dt, 70, 0);
+    rider?.update(dt, 70, (window as unknown as { rbRiding?: boolean }).rbRiding ? 35 : 0);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
@@ -302,6 +302,9 @@ function stopPreview(): void {
 
 const JERSEYS = ['#1d4fa3', '#0f2a52', '#b3121b', '#e84a2a', '#ffa477', '#f3d37a', '#1f8a4c', '#9fdcb0', '#6a3fb5', '#f2a3b3', '#f2f2f2', '#16171b'];
 const ACCENTS = ['#f2f2f2', '#16171b', '#f3d37a', '#ffa477', '#b3121b', '#1d4fa3', '#9fdcb0', '#f2a3b3'];
+const GLOVES = ['#141414', '#f2f2f2', '#1d4fa3', '#b3121b', '#ffa477', '#f3d37a', '#9fdcb0'];
+const SOCKS = ['#f2f2f2', '#141414', '#1d4fa3', '#b3121b', '#ffa477', '#f3d37a', '#9fdcb0', '#f2a3b3'];
+const SHOES: [string, string, string][] = [['#f4f4f2', '#2a2f36', 'Blanc'], ['#16171b', '#f4f4f2', 'Noir'], ['#f4f4f2', '#d33a26', 'Blanc rouge'], ['#1d3f8f', '#f4f4f2', 'Bleu'], ['#ffa477', '#16171b', 'Pêche'], ['#9fdcb0', '#16171b', 'Menthe']];
 const BIBS: [string, string][] = [['#141518', 'Noir'], ['#16223d', 'Marine'], ['#3a3d44', 'Anthracite'], ['#f2f2f2', 'Blanc']];
 const SKINS = ['#f1c7a8', '#e0ac88', '#c68e68', '#a8704c', '#8f5b3f', '#5e3a26'];
 const HAIRS: [string, string][] = [['#1c1612', 'Noir'], ['#4a3424', 'Châtain'], ['#7a5232', 'Châtain clair'], ['#c9a46a', 'Blond'], ['#8a3b1e', 'Roux'], ['#b8b4ae', 'Gris']];
@@ -448,7 +451,7 @@ function lockedLv(key: string): number {
   return unlocked(key) ? 0 : unlockLevel(key);
 }
 
-type Part = 'frame' | 'wheels';
+type Part = 'frame' | 'wheels' | 'acc';
 let bikePart: Part = 'frame';
 /** Élément du garage montré sur l'aperçu (essai), sinon celui qui est monté. */
 let focus: { part: Part; id: string } | null = null;
@@ -471,24 +474,33 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const p = profile;
   const pg = progress();
   const worn = matchKit(p);
-  const cur = currentBuild();
-  // Essai de roues ou de cadre sur l'aperçu : seulement dans la catégorie Vélo.
+  // Comparaisons à 35 km/h sur le plat : couché sur les prolongateurs s'il y en a (0.8.31).
+  const gear = gearCda(p);
+  const cur = buildFor(pg.frame, pg.wheels, pg.aerobars, true, gear);
+  // Essai de roues, de cadre ou de prolongateurs sur l'aperçu : seulement dans la catégorie Vélo.
   const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
   const wantFrame = cat === 'velo' && focus?.part === 'frame' ? focus.id : null;
-  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame) {
+  const wantBars = cat === 'velo' && focus?.part === 'acc' ? true : null;
+  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame || garagePreview.aerobars !== wantBars) {
     garagePreview.wheels = wantWheels;
     garagePreview.frame = wantFrame;
+    garagePreview.aerobars = wantBars;
     rebuild();
   }
 
   // Fiche de ce qui est montré (nom et description sur l'aperçu).
   let title: string;
   let desc: string;
-  if (cat === 'velo') {
-    const part = focus?.part ?? bikePart;
+  if (cat === 'velo' && (focus?.part ?? bikePart) === 'acc') {
+    title = 'Prolongateurs aéro';
+    desc = pg.frame === 'chrono'
+      ? 'Intégrés au cadre Chrono : rien à ajouter.'
+      : `Se fixent sur le cintre de n’importe quel cadre (${(AEROBAR_KG * 1000).toFixed(0)} g). Sur le plat, au-delà de 24 km/h et hors des roues, vous vous couchez dessus : ${watts(wattGains(buildFor(pg.frame, pg.wheels, true, true, gear), buildFor(pg.frame, pg.wheels, false, false, gear), p.weightKg).flat)} à 35 km/h. Vous vous relevez dans les côtes et dans le peloton.`;
+  } else if (cat === 'velo') {
+    const part = (focus?.part ?? bikePart) as 'frame' | 'wheels';
     const id = focus?.id ?? (part === 'frame' ? pg.frame : pg.wheels);
     const it = part === 'frame' ? frameOf(id) : wheelOf(id);
-    const next = part === 'frame' ? buildOf(id, pg.wheels) : buildOf(pg.frame, id);
+    const next = part === 'frame' ? buildFor(id, pg.wheels, pg.aerobars, true, gear) : buildFor(pg.frame, id, pg.aerobars, true, gear);
     const g = wattGains(next, cur, p.weightKg);
     title = `${part === 'frame' ? 'Cadre' : 'Roues'} ${it.name}`;
     const same = (part === 'frame' ? pg.frame : pg.wheels) === id;
@@ -508,6 +520,32 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; focus = null; sideScroll = 0; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
     ),
   );
+
+  // Prolongateurs aéro (0.8.31) : accessoire du vélo, à monter sur n'importe quel cadre.
+  const aerobarCard = (): HTMLElement => {
+    const lock = lockedLv('accessoire:prolongateurs');
+    const integrated = pg.frame === 'chrono';
+    const mounted = integrated || !!pg.aerobars;
+    const off = buildFor(pg.frame, pg.wheels, false, false, gear);
+    const on = buildFor(pg.frame, pg.wheels, true, true, gear);
+    const g = wattGains(on, off, p.weightKg);
+    return h(
+      'div',
+      { class: 'bikes' },
+      h(
+        'div',
+        { class: `bike-card ${mounted ? 'on' : ''} ${lock ? 'locked' : ''} seen`, role: 'button', onclick: () => { focus = { part: 'acc', id: 'prolongateurs' }; ctx.render(true); } },
+        mounted ? h('span', { class: 'kit-on' }, integrated ? '✓ Intégrés' : '✓ Montés') : lock ? lockTag(lock) : null,
+        h('div', { class: 'kit-name' }, 'Prolongateurs aéro'),
+        dots('Aéro', 'speed', aeroScore(on.cda), aeroScore(cur.cda)),
+        dots('Poids', 'scale', weightScore(on.kg), weightScore(cur.kg)),
+        h('div', { class: 'bk-sp' }, integrated ? 'Intégrés au cadre Chrono' : `Couché, plat 35 km/h : ${watts(g.flat)} · +${(AEROBAR_KG * 1000).toFixed(0)} g`),
+        !integrated && !lock
+          ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); setAerobars(!pg.aerobars); rebuild(); ctx.render(true); } }, pg.aerobars ? 'Retirer' : 'Monter')
+          : null,
+      ),
+    );
+  };
 
   let body: (HTMLElement | null)[];
   if (cat === 'tenues') {
@@ -579,6 +617,28 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         'Cuissard',
         h('div', { class: 'row' }, ...BIBS.map(([v, l]) => h('button', { class: `chip ${p.bibColor === v ? 'on' : ''}`, onclick: () => set({ bibColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(BIBS.map(([v]) => v), p.bibColor, (v) => set({ bibColor: v }))),
       ),
+      // Accessoires (0.8.31) : gants, chaussettes, chaussures.
+      section(
+        'Accessoires',
+        h('div', { class: 'cy-lbl' }, 'Gants'),
+        h('div', { class: 'row' }, ...([['mitaines', 'Mitaines'], ['longs', 'Doigts longs']] as const).map(([v, l]) => h('button', { class: `chip ${p.gloveStyle === v ? 'on' : ''}`, onclick: () => set({ gloveStyle: v }) }, l))),
+        swatches(GLOVES, p.gloveColor, (v) => set({ gloveColor: v })),
+        h('div', { class: 'cy-lbl' }, 'Chaussettes'),
+        h('div', { class: 'row' }, ...([['courtes', 'Courtes'], ['moyennes', 'Moyennes'], ['hautes', 'Hautes']] as const).map(([v, l]) => h('button', { class: `chip ${p.sockHeight === v ? 'on' : ''}`, onclick: () => set({ sockHeight: v }) }, l))),
+        swatches(SOCKS, p.sockColor, (v) => set({ sockColor: v })),
+        h('div', { class: 'hint' }, (() => {
+          const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (SOCK_CDA[p.sockHeight] ?? 0) + (SOCK_CDA[k] ?? 0) }, cur, p.weightKg).flat;
+          return `Petit effet aéro : à 35 km/h, par rapport aux vôtres : courtes ${watts(g('courtes'))}, moyennes ${watts(g('moyennes'))}, hautes ${watts(g('hautes'))}.`;
+        })()),
+        h('div', { class: 'cy-lbl' }, 'Chaussures'),
+        h(
+          'div',
+          { class: 'frames' },
+          ...SHOES.map(([c, a, l]) => h('button', { class: `frame-btn ${p.shoeColor === c && p.shoeAccent === a ? 'on' : ''}`, onclick: () => set({ shoeColor: c, shoeAccent: a }) }, h('span', { class: 'fr', style: `background:linear-gradient(135deg, ${c} 0 62%, ${a} 62% 100%)` }), h('span', {}, l))),
+        ),
+        h('div', { class: 'cy-lbl' }, 'Couleurs libres : chaussure et rappel'),
+        h('div', { class: 'swatches' }, anyColor([], p.shoeColor, (v) => set({ shoeColor: v })), anyColor([], p.shoeAccent, (v) => set({ shoeAccent: v }))),
+      ),
     ];
   } else if (cat === 'casque') {
     const chipL = (on: boolean, key: string, label: string, act: () => void) => {
@@ -628,33 +688,36 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       ),
     ];
   } else {
-    const items = bikePart === 'frame' ? FRAMES : WHEELS;
+    const items = bikePart === 'frame' ? FRAMES : bikePart === 'wheels' ? WHEELS : [];
+    const part = bikePart === 'acc' ? 'frame' : bikePart;
     body = [
       h(
         'div',
         { class: 'row kit-fams' },
         h('button', { class: `chip ${bikePart === 'frame' ? 'on' : ''}`, onclick: () => { bikePart = 'frame'; focus = null; ctx.render(true); } }, ico('bike', 16), ' Cadres'),
         h('button', { class: `chip ${bikePart === 'wheels' ? 'on' : ''}`, onclick: () => { bikePart = 'wheels'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Roues'),
+        h('button', { class: `chip ${bikePart === 'acc' ? 'on' : ''}`, onclick: () => { bikePart = 'acc'; focus = { part: 'acc', id: 'prolongateurs' }; ctx.render(true); } }, ico('speed', 16), ' Accessoires'),
       ),
+      bikePart === 'acc' ? aerobarCard() : null,
       h(
         'div',
         { class: 'bikes' },
         ...items.map((it) => {
-          const key = `${bikePart === 'frame' ? 'cadre' : 'roues'}:${it.id}`;
+          const key = `${part === 'frame' ? 'cadre' : 'roues'}:${it.id}`;
           const lock = lockedLv(key);
-          const mounted = (bikePart === 'frame' ? pg.frame : pg.wheels) === it.id;
-          const next = bikePart === 'frame' ? buildOf(it.id, pg.wheels) : buildOf(pg.frame, it.id);
+          const mounted = (part === 'frame' ? pg.frame : pg.wheels) === it.id;
+          const next = part === 'frame' ? buildFor(it.id, pg.wheels, pg.aerobars, true, gear) : buildFor(pg.frame, it.id, pg.aerobars, true, gear);
           const g = wattGains(next, cur, p.weightKg);
           const seen = focus?.id === it.id;
           return h(
             'div',
-            { class: `bike-card ${mounted ? 'on' : ''} ${lock ? 'locked' : ''} ${seen ? 'seen' : ''}`, role: 'button', onclick: () => { focus = { part: bikePart, id: it.id }; ctx.render(true); } },
+            { class: `bike-card ${mounted ? 'on' : ''} ${lock ? 'locked' : ''} ${seen ? 'seen' : ''}`, role: 'button', onclick: () => { focus = { part, id: it.id }; ctx.render(true); } },
             mounted ? h('span', { class: 'kit-on' }, '✓ Monté') : lock ? lockTag(lock) : null,
             h('div', { class: 'kit-name' }, it.name),
             dots('Aéro', 'speed', aeroScore(next.cda), aeroScore(cur.cda)),
             dots('Poids', 'scale', weightScore(next.kg), weightScore(cur.kg)),
             h('div', { class: 'bk-sp' }, mounted ? `${next.kg.toFixed(2).replace('.', ',')} kg · CdA ${next.cda.toFixed(3).replace('.', ',')}` : `Plat 35 km/h : ${watts(g.flat)} · Col 7 % : ${watts(g.climb)}`),
-            !mounted && !lock ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); equip(bikePart, it.id); focus = null; rebuild(); ctx.render(true); } }, 'Monter') : null,
+            !mounted && !lock ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); equip(part, it.id); focus = null; rebuild(); ctx.render(true); } }, 'Monter') : null,
           );
         }),
       ),

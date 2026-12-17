@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOf, courseFactor, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { AEROBAR_KG, buildFor, buildOf, courseFactor, TUCK_CDA, tuckCda, tuckNext, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
 import { KITS, PATTERN_IDS } from '../src/app/kits';
 
 describe('progression', () => {
@@ -73,5 +73,29 @@ describe('équipement du cycliste (0.8.29)', () => {
     expect(gearCda({ ...base, glasses: false })).toBe(0);
     expect(gearCda({ helmet: 'clm', kitCut: 'combi', glasses: true, glassesModel: 'masque' })).toBeCloseTo(-0.028, 6);
     expect(unlockLevel('coupe:combi')).toBeGreaterThan(unlockLevel('coupe:aero'));
+  });
+});
+
+describe('prolongateurs aéro (0.8.31)', () => {
+  it('position couchée avec hystérésis', () => {
+    expect(tuckNext(false, 0, 30, 0)).toBe(true);
+    expect(tuckNext(false, 4, 30, 0)).toBe(false); // côte
+    expect(tuckNext(false, 0, 20, 0)).toBe(false); // trop lent
+    expect(tuckNext(false, 0, 30, 0.5)).toBe(false); // dans les roues
+    expect(tuckNext(true, 4, 21, 0.2)).toBe(true); // reste couché
+    expect(tuckNext(true, 5, 30, 0)).toBe(false);
+    expect(tuckNext(true, 0, 18, 0)).toBe(false);
+  });
+  it('gain seulement couché ; Chrono intégré', () => {
+    expect(tuckCda('polyvalent', true, true)).toBe(TUCK_CDA);
+    expect(tuckCda('polyvalent', true, false)).toBe(0);
+    expect(tuckCda('polyvalent', false, true)).toBe(0);
+    expect(tuckCda('chrono', false, true)).toBe(0);
+    expect(tuckCda('chrono', false, false)).toBe(-TUCK_CDA);
+    const off = buildFor('polyvalent', 'alu30', false, false, 0);
+    const on = buildFor('polyvalent', 'alu30', true, true, 0);
+    expect(on.kg - off.kg).toBeCloseTo(AEROBAR_KG, 6);
+    expect(on.cda).toBeLessThan(off.cda);
+    expect(buildFor('chrono', 'alu30', true, true, 0).kg).toBeCloseTo(buildOf('chrono', 'alu30').kg, 6);
   });
 });

@@ -176,6 +176,7 @@ export const UNLOCKS: Record<string, number> = {
   'casque:clm': 15,
   'lunettes:cerclees': 5, 'lunettes:masque': 12,
   'coupe:aero': 7, 'coupe:combi': 17,
+  'accessoire:prolongateurs': 9,
   ...Object.fromEntries(FRAMES.map((f) => [`cadre:${f.id}`, f.level])),
   ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
 };
@@ -195,6 +196,8 @@ export interface Progress {
   credited: string[];
   frame: string;
   wheels: string;
+  /** Prolongateurs aéro montés sur le cintre (0.8.31, accessoire : sur n'importe quel cadre). */
+  aerobars?: boolean;
 }
 
 const KEY = 'riderbike.progression';
@@ -251,6 +254,46 @@ export function equip(part: 'frame' | 'wheels', id: string): void {
   save();
 }
 
+/** Monte ou retire les prolongateurs aéro. */
+export function setAerobars(on: boolean): void {
+  progress().aerobars = on;
+  save();
+}
+
+// ------------------------------------------------------------------ prolongateurs (0.8.31)
+
+/** Masse des prolongateurs à pinces (kg). */
+export const AEROBAR_KG = 0.35;
+/**
+ * Position couchée sur les prolongateurs : CdA −0,035 (≈ −11 %, ordre de grandeur des essais en
+ * soufflerie entre les cocottes et les prolongateurs). Le cadre Chrono a ses prolongateurs
+ * intégrés et son CdA (0,258) est donné couché : assis sur les cocottes il perd ce gain.
+ */
+export const TUCK_CDA = -0.035;
+/** Niveau qui débloque les prolongateurs. */
+export const AEROBAR_LEVEL = 9;
+
+/** Le vélo a-t-il des prolongateurs (intégrés au Chrono ou montés) ? */
+export function hasAerobars(frame: string, mounted: boolean | undefined): boolean {
+  return frame === 'chrono' || !!mounted;
+}
+
+/** Écart de CdA lié à la position sur les prolongateurs. */
+export function tuckCda(frame: string, mounted: boolean | undefined, tucked: boolean): number {
+  if (frame === 'chrono') return tucked ? 0 : -TUCK_CDA;
+  return mounted && tucked ? TUCK_CDA : 0;
+}
+
+/**
+ * Pure : position couchée ou non. On se couche sur le plat et en descente rapide (pente < 3 %,
+ * plus de 24 km/h, hors abri d'un autre coureur), on se relève dans les côtes (> 4,5 %), sous
+ * 19 km/h ou dans les roues (aspiration > 0,3). Hystérésis : pas d'allers-retours.
+ */
+export function tuckNext(prev: boolean, grade: number, kmh: number, draft: number): boolean {
+  if (prev) return grade <= 4.5 && kmh >= 19 && draft <= 0.3;
+  return grade < 3 && kmh > 24 && draft < 0.15;
+}
+
 /** Écart de CdA selon le casque (aéro : coque lisse et longue ; sans casque : cheveux au vent). */
 export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, clm: -0.013, aucun: 0.003 };
 
@@ -262,17 +305,30 @@ export const CUT_CDA: Record<string, number> = { club: 0.006, course: 0, aero: -
 /** Écart de CdA selon les lunettes (0.8.29) : faible ; le masque lisse l'air devant le visage. */
 export const GLASSES_CDA: Record<string, number> = { sans: 0, ecran: -0.001, cerclees: 0, masque: -0.003 };
 
-/** Écart de CdA de l'équipement du cycliste : casque, coupe de la tenue, lunettes. */
-export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; glassesModel: string }): number {
-  return (HELMET_CDA[p.helmet] ?? 0) + (CUT_CDA[p.kitCut ?? 'course'] ?? 0) + (GLASSES_CDA[p.glasses ? p.glassesModel : 'sans'] ?? 0);
+/**
+ * Écart de CdA selon la hauteur des chaussettes (0.8.31) : les chaussettes hautes en tissu texturé
+ * lissent l'air autour des mollets (petit gain mesuré en soufflerie), les courtes laissent la peau.
+ */
+export const SOCK_CDA: Record<string, number> = { courtes: 0.0005, moyennes: 0, hautes: -0.0015 };
+
+/** Écart de CdA de l'équipement du cycliste : casque, coupe de la tenue, lunettes, chaussettes. */
+export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; glassesModel: string; sockHeight?: string }): number {
+  return (HELMET_CDA[p.helmet] ?? 0) + (CUT_CDA[p.kitCut ?? 'course'] ?? 0) + (GLASSES_CDA[p.glasses ? p.glassesModel : 'sans'] ?? 0) + (SOCK_CDA[p.sockHeight ?? 'moyennes'] ?? 0);
 }
 
 /** Vélo monté (pour la physique de la sortie), équipement du cycliste compris. */
-export function currentBuild(): BikeBuild {
-  const b = buildOf(progress().frame, progress().wheels);
-  return { ...b, cda: b.cda + gearCda(profile) };
+/** Vélo complet avec prolongateurs éventuels, position et équipement du cycliste (écart de CdA `gear`). */
+export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number): BikeBuild {
+  const b = buildOf(frame, wheels);
+  const clip = bars && frame !== 'chrono' ? AEROBAR_KG : 0;
+  return { ...b, kg: b.kg + clip, cda: b.cda + gear + tuckCda(frame, bars, tucked) };
+}
+
+export function currentBuild(tucked = false): BikeBuild {
+  const p = progress();
+  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile));
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */
-export const preview: { wheels: string | null; frame: string | null } = { wheels: null, frame: null };
+export const preview: { wheels: string | null; frame: string | null; aerobars: boolean | null } = { wheels: null, frame: null, aerobars: null };
 

@@ -142,6 +142,9 @@ export interface BikeContacts {
   pedalX: number;
   /** Haut du bidon dans son porte-bidon (pour aller le prendre). */
   bottle: THREE.Vector3;
+  /** Prolongateurs (côté gauche) : creux du repose-coude et prise des mains. */
+  pad?: THREE.Vector3;
+  grip?: THREE.Vector3;
 }
 
 const rotY = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
@@ -336,7 +339,14 @@ export class Avatar {
     uCuff: { value: 1 },
     uLoose: { value: 0 },
     uRib: { value: 0 },
+    // Chaussettes (0.8.31) : haut de la chaussette (hauteur de repos, m ; < 0 = sommets d'origine),
+    // couleurs de la chaussette et de la peau (la jambe nue au-dessus).
+    uSockTop: { value: -1 },
+    uSockC: { value: new THREE.Color(0xf2f2f2) },
+    uSkinC: { value: new THREE.Color(0x8f5b3f) },
   };
+  /** Haut des chaussettes du modèle (m, hauteur de repos), calculé avec `aSock`. */
+  private sockTop0 = 0.3;
 
   /** Coupe de la tenue (0.8.30) : manches, bord, ampleur, tissu. À appeler après `setJersey`. */
   setCut(cut: string = 'course'): void {
@@ -424,8 +434,28 @@ export class Avatar {
         } else jer[i * 4 + 3] = sk >= 0 ? Math.max(sk, 1.3) : -1; // bras : au-delà des manches
       }
       g.setAttribute('aJer', new THREE.BufferAttribute(jer, 4));
+      // 0.8.31 : jambes (peau ou chaussette) → (1, hauteur de repos) pour la hauteur des
+      // chaussettes, calculée au pixel ; (0, 0) ailleurs.
+      const legBones = new Set<number>();
+      this.info.forEach((b, k) => { if (/^(upperleg|lowerleg|foot|toe)/.test(b.name)) legBones.add(k); });
+      const sock = new Float32Array(col.count * 2);
+      let top = 0;
+      for (let i = 0; i < col.count; i++) {
+        let best = 0;
+        let bone = -1;
+        for (let c = 0; c < 4; c++) if (sw.getComponent(i, c) > best) { best = sw.getComponent(i, c); bone = si.getComponent(i, c); }
+        if (!legBones.has(bone)) continue;
+        const white = src[i * 3] === 239 && src[i * 3 + 1] === 239;
+        if (!white && !(src[i * 3] === 198 && src[i * 3 + 1] === 142)) continue;
+        sock[i * 2] = 1;
+        sock[i * 2 + 1] = pos.getY(i);
+        if (white) top = Math.max(top, pos.getY(i));
+      }
+      g.setAttribute('aSock', new THREE.BufferAttribute(sock, 2));
+      g.userData.sockTop = top;
       g.userData.jerseyIds = ids;
     }
+    this.sockTop0 = (g.userData.sockTop as number) || this.sockTop0;
     for (const i of g.userData.jerseyIds as number[]) col.setXYZ(i, c1.r, c1.g, c1.b);
     col.needsUpdate = true;
     this.jersey.uJ1.value.set(hex);
@@ -570,6 +600,43 @@ export class Avatar {
     const col = g.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < col.count; i++) {
       if (src[i * 3] === 198 && src[i * 3 + 1] === 142 && src[i * 3 + 2] === 109) col.setXYZ(i, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+    this.jersey.uSkinC.value.copy(c);
+  }
+
+  /**
+   * Chaussettes (0.8.31) : couleur et hauteur (courtes : 5 cm plus bas que le modèle ; hautes :
+   * 7 cm plus haut, à mi-mollet). Dessinées au pixel par `jerseyShader` (bord net). Après `setSkin`.
+   */
+  setSocks(hex: string, height: string = 'moyennes'): void {
+    const dy = height === 'courtes' ? -0.05 : height === 'hautes' ? 0.07 : 0;
+    this.jersey.uSockTop.value = this.sockTop0 + dy;
+    this.jersey.uSockC.value.set(hex);
+  }
+
+  /**
+   * Gants (0.8.31) : couleur des sommets peints en gant ; mitaines = phalanges du milieu et du
+   * bout à la couleur de la peau `skinHex`. Après `setSkin`.
+   */
+  setGloves(hex: string, style: string, skinHex: string): void {
+    const g = this.mesh.geometry;
+    const src = g.userData.srgb as Uint8Array;
+    const col = g.attributes.color as THREE.BufferAttribute;
+    const si = g.attributes.skinIndex as THREE.BufferAttribute;
+    const sw = g.attributes.skinWeight as THREE.BufferAttribute;
+    const c = new THREE.Color(hex);
+    const sk = new THREE.Color(skinHex);
+    const tips = new Set<number>();
+    this.info.forEach((b, k) => { if (/^finger\d-[23]\./.test(b.name)) tips.add(k); });
+    for (let i = 0; i < col.count; i++) {
+      if (!(src[i * 3] === 17 && src[i * 3 + 1] === 17 && src[i * 3 + 2] === 20)) continue;
+      let best = 0;
+      let bone = -1;
+      for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > best) { best = sw.getComponent(i, k); bone = si.getComponent(i, k); }
+      const bare = style === 'mitaines' && tips.has(bone);
+      const cc = bare ? sk : c;
+      col.setXYZ(i, cc.r, cc.g, cc.b);
     }
     col.needsUpdate = true;
   }
@@ -996,9 +1063,45 @@ export class Avatar {
     this.lean = best;
   }
 
-  private wristTarget(side: number): THREE.Vector3 {
+  private wristTarget(side: number, aero = 0): THREE.Vector3 {
     const h = this.bike.hood;
-    return V(h.x * side, h.y + 0.035, h.z - 0.085);
+    const w = V(h.x * side, h.y + 0.035, h.z - 0.085);
+    if (aero > 0) w.lerp(this.aeroWrist(side), aero);
+    return w;
+  }
+
+  /**
+   * Couché sur les prolongateurs (0.8.31) : coude dans le repose-coude, avant-bras vers la prise,
+   * poignet à une longueur d'avant-bras du coude.
+   */
+  private aeroWrist(side: number): THREE.Vector3 {
+    const b = this.bike;
+    const pad = b.pad ?? V(0.085, 0.886, 0.5);
+    const grip = b.grip ?? V(0.06, 0.9, 0.765);
+    const elbow = V(pad.x * side, pad.y + 0.045, pad.z - 0.01);
+    const g = V(grip.x * side, grip.y + 0.03, grip.z);
+    return elbow.addScaledVector(g.sub(elbow).normalize(), this.foreArm * 0.98);
+  }
+
+  /** Buste couché : épaule à une longueur de bras au-dessus du coude (calculé une fois). */
+  private aeroLean = NaN;
+  private fitAeroLean(): void {
+    const b = this.bike;
+    const pad = b.pad ?? V(0.085, 0.886, 0.5);
+    const elbow = V(pad.x, pad.y + 0.045, pad.z - 0.01);
+    let best = this.lean;
+    let err = Infinity;
+    for (let a = this.lean; a <= 1.75; a += 0.01) {
+      this.solveTorso(0, a - this.lean, 0, 0, 0, 0, 1);
+      const sh = this.wp[this.n('upperarm01.L')];
+      // Bras presque vertical, un peu en avant du coude.
+      const e = Math.abs(sh.distanceTo(elbow) - this.upperArm * 0.97) + Math.max(0, elbow.z - 0.03 - sh.z) * 0.5;
+      if (e < err) {
+        err = e;
+        best = a;
+      }
+    }
+    this.aeroLean = best;
   }
 
   /** Propagation des positions (cinématique directe) à partir des rotations mondiales. */
@@ -1025,7 +1128,7 @@ export class Avatar {
   }
 
   /** Buste : bassin basculé, dos arrondi, cou relevé pour regarder la route. */
-  private solveTorso(sway: number, extraLean = 0, roll = 0, twist = 0, hipX = 0, shoulderRoll = 0): void {
+  private solveTorso(sway: number, extraLean = 0, roll = 0, twist = 0, hipX = 0, shoulderRoll = 0, aero = this.act.aero): void {
     const tilt = this.pelvisTilt;
     const root = this.n('root');
     // 0.8.28 : `roll` = roulis du vélo (danseuse), qui pivote au sol sous le cycliste. Le corps est
@@ -1040,7 +1143,7 @@ export class Avatar {
     // Danseuse : bassin au-dessus du pédalier, un peu plus haut ; il balance à l'opposé du vélo.
     const st = smoothstep(Math.min(1, this.act.stand));
     // Le bassin glisse un peu au-dessus de la pédale qui pousse (`hipX`, repère du sol).
-    const hip = this.bike.hip.clone().add(V(-sway * 0.25 * st + hipX, this.standLift * st, STAND_FWD * st));
+    const hip = this.bike.hip.clone().add(V(-sway * 0.25 * st + hipX, this.standLift * st - 0.005 * aero, STAND_FWD * st + 0.025 * aero));
     const hb = groundToBike(hip.x, hip.y, roll);
     this.wp[root].set(hb.x, hb.y, hip.z).sub(mid);
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
@@ -1051,7 +1154,7 @@ export class Avatar {
       this.setWorld(this.n(s), rotX(tilt + (lean - tilt) * f).premultiply(rotY(twist * f)).premultiply(rotZ(world - roll)));
     });
     // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
-    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand));
+    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand)) + 0.12 * aero;
     const yaw = this.act.yaw;
     ['neck01', 'neck02', 'neck03'].forEach((s, k) =>
       this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY(twist * (1 - (k + 1) / 4) + (yaw * (k + 1)) / 5)).premultiply(rotZ(shoulderRoll * (1 - (k + 1) / 4) - roll))),
@@ -1144,7 +1247,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   readonly mouth = V();
@@ -1172,11 +1275,13 @@ export class Avatar {
     // l'horizontale, décalé au-dessus de la pédale qui pousse, épaules presque horizontales.
     const dn = dancePose(angle, this.act.dance, stand);
     if (stand > 0) this.standLift = this.liftFor(angle) + dancePose(angle, this.act.dance, 1).hipBob;
+    const aero = smoothstep(Math.min(1, this.act.aero));
+    if (aero > 0 && Number.isNaN(this.aeroLean)) this.fitAeroLean();
     // 0.8.17 : le vélo balance (rider.rock) ; la colonne le compense en montant (solveTorso), les
     // épaules tournent un peu vers la jambe qui pousse : la main de ce côté tire sur la cocotte.
     this.solveTorso(
       Math.sin(angle) * 0.008 * (1 - stand) - dp.reach * 0.1,
-      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand,
+      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand + (aero > 0 ? (this.aeroLean - this.lean) * aero * (1 - dp.reach) : 0),
       this.act.rock,
       -Math.cos(angle - 0.2) * 0.06 * stand,
       dn.hipX,
@@ -1224,8 +1329,8 @@ export class Avatar {
       // Bras : épaule → coude → poignet, mains sur les cocottes.
       const ua = this.n(`upperarm01.${side}`);
       const sh = this.wp[ua];
-      const wrist = this.wristTarget(s);
       const drinking = s < 0 && this.act.drink > 0;
+      const wrist = this.wristTarget(s, drinking ? aero * (1 - dp.reach) * (1 - dp.sip) : aero);
       if (drinking) {
         // Main droite : cintre → bidon → bouche → bidon → cintre.
         const cage = this.bike.bottle.clone().add(V(-0.035, 0.05, -0.03));
@@ -1233,7 +1338,10 @@ export class Avatar {
         const lowPt = wrist.clone().lerp(cage, dp.reach);
         wrist.copy(lowPt).lerp(atMouth, dp.sip);
       }
-      const wr = this.solveArm(side, sh, wrist, V(0.45 * s, -0.55, -0.35), drinking ? null : this.bike.hood.clone().setX(this.bike.hood.x * s), V(0, -0.02, 0));
+      // Couché : coude vers le bas (dans le repose-coude), main tournée vers le bout des barres.
+      const grip = this.bike.grip ?? V(0.06, 0.9, 0.765);
+      const aim = this.bike.hood.clone().setX(this.bike.hood.x * s).lerp(V(grip.x * s, grip.y + 0.01, grip.z + 0.12), aero);
+      const wr = this.solveArm(side, sh, wrist, V(0.45 * s * (1 - aero * 0.7), -0.55 - aero * 0.4, -0.35 + aero * 0.2), drinking ? null : aim, V(0, -0.02, 0));
       if (s < 0) this.handR.copy(this.wp[wr]);
     }
     this.commit();
@@ -1397,14 +1505,18 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
     prev.call(mat, sh, r);
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aJer;\nvarying vec4 vJer;\nuniform float uLoose;\nuniform float uSleeve;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aJer;\nvarying vec4 vJer;\nattribute vec2 aSock;\nvarying vec2 vSock;\nuniform float uLoose;\nuniform float uSleeve;')
       // Coupe ample (club) : le tissu flotte de quelques millimètres au-dessus du corps.
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJer = aJer;\nif (aJer.x > 0.25 && aJer.w < uSleeve + 0.06) transformed += objectNormal * uLoose * (aJer.w < 0.0 ? 1.0 : 0.8);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJer = aJer;\nvSock = aSock;\nif (aJer.x > 0.25 && aJer.w < uSleeve + 0.06) transformed += objectNormal * uLoose * (aJer.w < 0.0 ? 1.0 : 0.8);');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec4 vJer;
+        varying vec2 vSock;
+        uniform float uSockTop;
+        uniform vec3 uSockC;
+        uniform vec3 uSkinC;
         uniform vec3 uJ1;
         uniform vec3 uJ2;
         uniform int uPat;
@@ -1477,10 +1589,15 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
           diffuseColor.rgb = mix(diffuseColor.rgb, jc, kj);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94), kc);
           }
+        }
+        // Chaussettes (0.8.31) : sous uSockTop la chaussette, au-dessus la peau de la jambe.
+        if (vSock.x > 0.999 && uSockTop > 0.0) {
+          float ks = 1.0 - jAa(uSockTop, vSock.y);
+          diffuseColor.rgb = mix(uSkinC, uSockC, ks);
         }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|jersey5';
+  mat.customProgramCacheKey = () => key() + '|jersey6';
   mat.needsUpdate = true;
 }

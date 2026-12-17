@@ -4,7 +4,7 @@
 
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
-import { currentBuild } from './garage';
+import { currentBuild, hasAerobars, progress, tuckNext } from './garage';
 import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
@@ -26,6 +26,8 @@ class Motion {
   laps = 0;
   /** Aspiration (0–1) derrière un autre cycliste, donnée par le monde 3D. */
   draft = 0;
+  /** Couché sur les prolongateurs (0.8.31) : décidé ici, montré par le monde 3D. */
+  tuck = false;
   private last = performance.now();
   private listeners = new Set<Listener>();
 
@@ -61,7 +63,7 @@ class Motion {
     const c = course();
     return {
       mass: this.massKg,
-      cda: currentBuild().cda * (1 - DRAFT_SAVING * this.draft),
+      cda: currentBuild(this.tuck).cda * (1 - DRAFT_SAVING * this.draft),
       inertia: currentBuild().inertia,
       crr: crrFor(this.road, this.wet),
       rho: airDensity(c.alt(this.distance)),
@@ -85,6 +87,8 @@ class Motion {
     const c = course();
     const pt = c.at(this.distance);
     this.grade = pt.grade;
+    const pg = progress();
+    this.tuck = hasAerobars(pg.frame, pg.aerobars) && tuckNext(this.tuck, this.grade, this.speedKmh, this.draft);
     this.clock += dt;
     this.wind = windAt(this.clock, this.seed, this.wet);
     this.headwind = headwindOf(this.wind, pt.dx, pt.dz);
