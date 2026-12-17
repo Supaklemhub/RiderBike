@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import type { Fence } from './course';
+import { valueNoise } from './noise';
 
 const CELL = 300; // m : un maillage par case
 const PIECE = 3; // m : longueur max d'un élément (il suit le sol)
@@ -85,19 +86,26 @@ function grilleTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Feuillage de haie : moucheture au pixel d'après la position monde (pas de texture). */
+/**
+ * Feuillage de haie (0.8.48) : petites feuilles calculées au pixel d'après la position monde,
+ * touffes claires et sombres à grande échelle (pas de texture : elle se fondait en vert uni dès 5 m).
+ */
 function hedgeMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHw;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvHw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHw;\nvarying vec3 vHn;')
+      .replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvHw = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHn = normalize(mat3(modelMatrix) * objectNormal);',
+      );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec3 vHw;
-        float hgH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        varying vec3 vHn;
+                float hgH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float hgN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(hgH(i), hgH(i + vec3(1,0,0)), f.x), mix(hgH(i + vec3(0,1,0)), hgH(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(hgH(i + vec3(0,0,1)), hgH(i + vec3(1,0,1)), f.x), mix(hgH(i + vec3(0,1,1)), hgH(i + vec3(1,1,1)), f.x), f.y), f.z); }`,
@@ -105,34 +113,195 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Feuilles : taches claires et creux sombres à deux échelles.
-        float hg = hgN(vHw * 7.0) * 0.55 + hgN(vHw * 1.9) * 0.45;
-        diffuseColor.rgb *= 0.45 + 1.1 * hg * hg;`,
+        float hgC = hgN(vHw * 1.7) * 0.6 + hgN(vHw * 4.3) * 0.4;
+        diffuseColor.rgb *= 0.8 + 0.45 * hgC;
+        // Feuilles : cellules de ~9 cm sur le plan le plus en face (clarté tirée par cellule, bord
+        // sombre entre deux feuilles), fondues vers leur moyenne quand une cellule devient plus petite qu'un pixel.
+        vec3 ha = abs(vHn);
+        vec2 hp = ha.y > 0.6 ? vHw.xz : (ha.x > ha.z ? vHw.zy : vHw.xy);
+        hp *= 13.0;
+        vec2 hi = floor(hp), hf = fract(hp);
+        float d1 = 9.0, d2 = 9.0, hv = 0.0; vec2 hd = vec2(0.0);
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+          vec2 o = vec2(float(i), float(j));
+          vec2 c = hi + o;
+          float r1 = hgH(vec3(c, 3.7)), r2 = hgH(vec3(c, 9.1));
+          vec2 dd = o + vec2(r1, r2) - hf;
+          float dl = dot(dd, dd);
+          if (dl < d1) { d2 = d1; d1 = dl; hv = hgH(vec3(c, 5.3)); hd = dd; } else if (dl < d2) d2 = dl;
+        }
+        float edge = smoothstep(0.0, 0.18, sqrt(d2) - sqrt(d1));
+        // Feuille bombée : plus claire du côté du ciel, creux sombre au bord ; touffes à 30 cm.
+        float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
+        float leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * hgN(vHw * 3.3));
+        float fade = clamp(length(fwidth(hp)) * 1.6 - 0.4, 0.0, 1.0);
+        diffuseColor.rgb *= mix(leafL, 0.8, fade);`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge2';
+  m.customProgramCacheKey = () => 'hedge6';
   return m;
+}
+
+/** Profil d'une haie taillée (décalage latéral en demi-épaisseurs, hauteur en part de la hauteur). */
+const HEDGE_PROF: [number, number][] = [
+  [1, 0], [1.02, 0.3], [0.99, 0.62], [0.93, 0.86], [0.7, 0.97], [0.3, 1.01], [-0.3, 1.01], [-0.7, 0.97], [-0.93, 0.86], [-0.99, 0.62], [-1.02, 0.3], [-1, 0],
+];
+
+/** Haie : profil extrudé le long du côté, bosselé (bruit continu en coordonnées monde), bouts fermés. */
+class HedgeBuilder {
+  pos: number[] = [];
+  col: number[] = [];
+  idx: number[] = [];
+  /** Cartes de feuilles qui dépassent : position, normale, couleur, uv. */
+  cp: number[] = [];
+  cn: number[] = [];
+  cc: number[] = [];
+  cu: number[] = [];
+  private c = new THREE.Color();
+  add(f: Fence, ux: number, uz: number, L: number, H: number, ground: (x: number, z: number) => number, cards: boolean, step: number): void {
+    const vx = -uz, vz = ux;
+    const b = 0.42 + hash01(f.seed, 21) * 0.12;
+    const st = Math.max(1, Math.ceil(L / step));
+    const base = new THREE.Color(0x52793a).multiplyScalar(0.88 + hash01(f.seed, 22) * 0.22);
+    const P = HEDGE_PROF.length;
+    // Normales approchées du profil (pour bosseler le long de la normale).
+    const pn = HEDGE_PROF.map(([v, t], i) => {
+      const a = HEDGE_PROF[Math.max(0, i - 1)], c = HEDGE_PROF[Math.min(P - 1, i + 1)];
+      const dv = (c[0] - a[0]) * b, dy = (c[1] - a[1]) * H;
+      const l = Math.hypot(dv, dy) || 1;
+      return [dy / l, -dv / l] as [number, number]; // (latéral, vertical), vers l'extérieur
+    });
+    const ring0 = this.pos.length / 3;
+    for (let k = 0; k <= st; k++) {
+      const a = Math.min(L, (k / st) * L + (k > 0 && k < st ? (hash01(f.seed, k + 40) - 0.5) * step * 0.4 : 0));
+      const ex = k === 0 ? -0.06 : k === st ? 0.06 : 0; // les bouts débordent un peu, arrondis par la suite
+      const x = f.x1 + ux * (a + ex), z = f.z1 + uz * (a + ex);
+      const g = ground(x, z);
+      const y0 = g - 0.15;
+      const hh = H + 0.15;
+      for (let p = 0; p < P; p++) {
+        const [v, t] = HEDGE_PROF[p];
+        const [nv, ny] = pn[p];
+        let px = x + vx * v * b, pz = z + vz * v * b, py = y0 + t * hh;
+        const bump = t < 0.05 ? 0 : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
+        px += vx * nv * bump;
+        pz += vz * nv * bump;
+        py += ny * bump;
+        this.pos.push(px, py, pz);
+        const sh = (0.68 + 0.42 * Math.min(1, t * 1.15)) * (0.92 + bump * 0.9);
+        this.c.copy(base).multiplyScalar(sh);
+        if (t > 0.9) this.c.offsetHSL(0.015, 0.03, 0.025);
+        this.col.push(this.c.r, this.c.g, this.c.b);
+        // Touffes qui dépassent du flanc et du dessus.
+        if (cards && t > 0.2 && k < st && hash01(f.seed * 31 + k, p) < 0.55) {
+          this.card(px, py, pz, vx * nv, ny, vz * nv, ux, uz, this.c, hash01(k * 7 + p, f.seed));
+        }
+      }
+    }
+    for (let k = 0; k < st; k++) {
+      for (let p = 0; p < P - 1; p++) {
+        const a = ring0 + k * P + p, c = a + P;
+        this.idx.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+    }
+    // Bouts : éventail fermé.
+    for (const k of [0, st]) {
+      const r = ring0 + k * P;
+      for (let p = 1; p < P - 2; p++) {
+        if (k === 0) this.idx.push(r, r + p + 1, r + p);
+        else this.idx.push(r, r + p, r + p + 1);
+      }
+    }
+  }
+  private card(x: number, y: number, z: number, nx: number, ny: number, nz: number, ux: number, uz: number, col: THREE.Color, r: number): void {
+    const s = 0.32 + r * 0.22;
+    // Plan presque tangent, incliné vers l'extérieur.
+    const tx = ux, tz = uz;
+    const bx = ny * tz - 0, by = nz * tx - nx * tz, bz = -ny * tx; // b = n × t
+    const lift = 0.35 + r * 0.4;
+    const ox = x + nx * 0.05, oy = y + ny * 0.05, oz = z + nz * 0.05;
+    const ang = (r - 0.5) * 2.4;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const ax = (tx * ca + bx * sa) * s, ay = (by * sa) * s, az = (tz * ca + bz * sa) * s;
+    const dx = (-tx * sa + bx * ca) * s + nx * lift * s, dy = by * ca * s + ny * lift * s, dz = (-tz * sa + bz * ca) * s + nz * lift * s;
+    const q = Math.floor(r * 4) % 4;
+    const u0 = (q % 2) * 0.5, v0 = Math.floor(q / 2) * 0.5;
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+    for (const [i, j] of pts) {
+      this.cp.push(ox + ax * i + dx * (j + 1) * 0.5, oy + ay * i + dy * (j + 1) * 0.5, oz + az * i + dz * (j + 1) * 0.5);
+      this.cn.push(nx, ny, nz);
+      this.cc.push(col.r * 1.6, col.g * 1.6, col.b * 1.6);
+      this.cu.push(u0 + (i + 1) * 0.25, v0 + (j + 1) * 0.25);
+    }
+  }
+  meshes(body: THREE.Material, cards: THREE.Material | null): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    if (!this.pos.length) return out;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, body);
+    m.name = 'haies';
+    out.push(m);
+    if (cards && this.cp.length) {
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', new THREE.Float32BufferAttribute(this.cp, 3));
+      cg.setAttribute('normal', new THREE.Float32BufferAttribute(this.cn, 3));
+      cg.setAttribute('color', new THREE.Float32BufferAttribute(this.cc, 3));
+      cg.setAttribute('uv', new THREE.Float32BufferAttribute(this.cu, 2));
+      cg.computeBoundingSphere();
+      const cm = new THREE.Mesh(cg, cards);
+      cm.name = 'haies-feuilles';
+      out.push(cm);
+    }
+    return out;
+  }
 }
 
 /**
  * Clôtures : un maillage par case de 300 m et par matériau (enduits et portails, haies, grilles).
  * `ground` : sol tel qu'il est dessiné.
  */
-export function buildFences(fences: Fence[], ground: (x: number, z: number) => number): THREE.Mesh[] {
+export function buildFences(
+  fences: Fence[],
+  ground: (x: number, z: number) => number,
+  opts: { leaf?: THREE.Texture | null; detail?: boolean } = {},
+): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const leaf = opts.leaf ?? null;
+  const detail = !!opts.detail && !!leaf;
   const hedge = hedgeMaterial();
+  const cardMat = detail ? new THREE.MeshLambertMaterial({ vertexColors: true, map: leaf, alphaTest: 0.45, side: THREE.DoubleSide }) : null;
+  if (cardMat) {
+    // Touffes vues de dos : garder la normale tournée vers l'extérieur (pas de feuilles noires).
+    cardMat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+      );
+    };
+    cardMat.customProgramCacheKey = () => 'hedge-card1';
+  }
   const grille = new THREE.MeshLambertMaterial({ map: grilleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-  const cells = new Map<string, { s: Builder; h: Builder; g: Builder }>();
+  const cells = new Map<string, { s: Builder; h: HedgeBuilder; g: Builder }>();
   for (const f of fences) {
     const L = Math.hypot(f.x2 - f.x1, f.z2 - f.z1);
     if (L < 0.3) continue;
     const ux = (f.x2 - f.x1) / L, uz = (f.z2 - f.z1) / L;
     const key = `${Math.floor(f.x1 / CELL)}:${Math.floor(f.z1 / CELL)}`;
     let c = cells.get(key);
-    if (!c) cells.set(key, (c = { s: new Builder(), h: new Builder(), g: new Builder() }));
+    if (!c) cells.set(key, (c = { s: new Builder(), h: new HedgeBuilder(), g: new Builder() }));
     const H = fenceHeight(f.kind, f.seed);
     const wall = WALLS[Math.floor(hash01(f.seed, 1) * WALLS.length)];
     const cap = CAPS[Math.floor(hash01(f.seed, 2) * CAPS.length)];
+    if (f.kind === 1) {
+      // Haie taillée : profil bosselé extrudé (0.8.48 ; c'était une boîte verte unie).
+      c.h.add(f, ux, uz, L, H, ground, detail, detail ? 0.6 : 1.2);
+      continue;
+    }
     const n = Math.max(1, Math.ceil(L / PIECE));
     const pl = L / n;
     for (let k = 0; k < n; k++) {
@@ -143,12 +312,7 @@ export function buildFences(fences: Fence[], ground: (x: number, z: number) => n
       const top = Math.max(ga, gb) + H;
       const h = top - y0;
       const first = k === 0;
-      if (f.kind === 1) {
-        // Haie taillée : un peu plus large en bas, teinte par tronçon.
-        const sh = 0.85 + hash01(f.seed, k + 11) * 0.3;
-        c.h.box(x, y0, z, ux, uz, pl + 0.25, h, 0.95, 0x557a3a, sh);
-        c.h.box(x, top - 0.25, z, ux, uz, pl + 0.2, 0.22, 0.8, 0x628a42, sh);
-      } else if (f.kind === 2) {
+      if (f.kind === 2) {
         // Plaques béton entre poteaux (tous les 2 m environ) : rangées de plaques légèrement différentes.
         const rows = 3;
         const ph = (h - 0.05) / rows;
@@ -200,9 +364,8 @@ export function buildFences(fences: Fence[], ground: (x: number, z: number) => n
   const out: THREE.Mesh[] = [];
   for (const c of cells.values()) {
     const s = c.s.mesh(solid, 'clotures');
-    const h = c.h.mesh(hedge, 'haies');
     if (s) out.push(s);
-    if (h) out.push(h);
+    out.push(...c.h.meshes(hedge, cardMat));
     if (c.g.pos.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(c.g.pos, 3));

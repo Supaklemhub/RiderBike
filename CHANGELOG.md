@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.48 — 2026-12-17
+
+- **Haies** (signalé : « un aplat vert ») : elles ne sont plus des boîtes vertes. Chaque haie a un volume bosselé et un sommet arrondi, plus sombre au pied et plus clair au sommet. Sa surface est couverte de petites feuilles calculées au pixel, en touffes claires et sombres. Des rameaux dépassent des flancs et du dessus (qualités moyenne et haute).
+
 ## 0.8.47 — 2026-12-17
 
 - **Les Graves : rues de lotissement et de bourg** (d'après les photos de l'utilisateur, qui ne sont pas conservées). Les rues étroites (5,5 m ou moins d'après la BD TOPO) n'ont plus de ligne au milieu. Elles ont une bordure basse en béton et un accotement en herbe, sans trottoir. Les rues plus larges gardent leur ligne médiane.

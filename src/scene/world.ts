@@ -2869,8 +2869,8 @@ export class World {
       }
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
-        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z))) {
-          m.castShadow = q.shadows > 0;
+        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
+          m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
           this.scene.add(m);
           this.fenceMeshes.push(m);
