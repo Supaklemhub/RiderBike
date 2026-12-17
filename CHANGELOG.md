@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.8.40 — 2026-12-17
+
+- **Arbres en hiver** (capture iPad : « design très bizarre »). En décembre, l'appli passe toute seule en hiver, et les feuillus perdaient presque toutes leurs feuilles : il ne restait que des branches, quelques points et le cœur du feuillage, qui faisait un cube sombre flottant. Maintenant :
+  - les chênes gardent leurs feuilles sèches rousses, comme dans la réalité (chênes des Landes et de Gironde) ;
+  - les autres feuillus forment une ramure fine gris-brun, sans cube ;
+  - cyprès et buissons restent verts toute l'année ;
+  - la saison se change toujours dans le menu ☰ › Saison.
+- **Pins maritimes** : le houppier est fait de plus nombreuses touffes, plus courtes et serrées, avec une masse sombre dessous. Avant, il y avait 13 grandes étoiles d'aiguilles au bout de longues branches, ce qui donnait un air de palmier ou d'araucaria.
+
 ## 0.8.39 — 2026-12-17
 
 - **Les Graves : départ allée des Postieyres** (demandé). La boucle part maintenant de l'allée des Postieyres à Castres-Gironde, à environ 230 m de l'ancien départ, et y revient pour l'arrivée. Le parcours a été reconstruit depuis les données IGN : tracé, relief, vignes, bâtiments, noms des lieux. Il fait 24,07 km pour 130 m de dénivelé positif. Les sorties déjà faites sur ce parcours restent dans l'historique ; leur tracé peut être légèrement décalé sur la carte du détail.

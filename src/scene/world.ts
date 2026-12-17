@@ -1196,7 +1196,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
     const green = new THREE.Color(0x3d6236);
     parts.push(crown(0.8, 1, 0, 5.2, 0, 4.4, dark(green), rnd));
-    leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd));
+    leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd, 3));
   } else if (kind === 'feuillu') {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
     parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd), 2.2));
@@ -1249,24 +1249,25 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       parts.push(limb(from, to, 0.09, 0.035, rnd, barkP));
       tips.push(to);
     }
-    // Touffes : au bout des branches et réparties dans le dôme (plus serrées au centre).
-    const clumps: THREE.Vector3[] = [...tips, top.clone().setY(crownY + 0.5)];
-    for (let i = 0; i < 5; i++) {
+    // Touffes (0.8.40) : nombreuses, plus courtes et serrées, réparties dans un dôme aplati et
+    // irrégulier ; avant, 13 grandes étoiles au bout de longues branches faisaient « araucaria ».
+    const clumps: THREE.Vector3[] = [...tips.map((t) => t.clone().lerp(top, 0.15)), top.clone().setY(crownY + 0.6)];
+    for (let i = 0; i < 14; i++) {
       const a = rnd() * Math.PI * 2;
-      const rr = crownR * Math.sqrt(rnd()) * 0.9;
-      const hY = (1 - (rr / crownR) ** 2) * 1.3;
-      clumps.push(new THREE.Vector3(top.x + Math.cos(a) * rr, crownY - 0.5 + hY + rnd() * 0.6, top.z + Math.sin(a) * rr));
+      const rr = crownR * Math.sqrt(rnd()) * 0.95;
+      const hY = (1 - (rr / crownR) ** 2) * 1.2;
+      clumps.push(new THREE.Vector3(top.x + Math.cos(a) * rr, crownY - 0.4 + hY + rnd() * 0.5, top.z + Math.sin(a) * rr));
     }
-    // Cœurs sombres, petits et aplatis, sous les touffes (bouchent les trous sans dessiner un disque).
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + rnd();
-      const rr = crownR * 0.3;
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.35, rnd).scale(crownR * 0.42, 0.6, crownR * 0.42).translate(top.x + Math.cos(a) * rr, crownY + 0.3, top.z + Math.sin(a) * rr);
-      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.36), 0.3, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
+    // Masse sombre sous les touffes : bouche les trous du dôme (pas de disque visible).
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + rnd();
+      const rr = crownR * 0.38;
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.3, rnd).scale(crownR * 0.5, 0.75, crownR * 0.5).translate(top.x + Math.cos(a) * rr, crownY + 0.35, top.z + Math.sin(a) * rr);
+      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.34), 0.3, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
     }
     for (const cl of clumps) {
-      const r = 1.05 + rnd() * 0.45;
-      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.25, 9, green, rnd));
+      const r = 0.85 + rnd() * 0.35;
+      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.15, 6, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
   } else if (kind === 'chene') {
@@ -1329,7 +1330,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const z = (rnd() - 0.5) * 1.4;
       // Cœur aplati qui descend jusqu'au sol (pas de vide sous le buisson).
       parts.push(leafyUv(crown(r * 0.8, 0, x, y, z, 0.7, dark(green), rnd)));
-      leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd, 3));
     }
   } else {
     const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.35, rnd).scale(1.2, 0.7, 1).translate(0, 0.2, 0);
@@ -2872,6 +2873,7 @@ export class World {
       sh.uniforms.uBark = { value: barkTex };
       sh.uniforms.uLeafTint = this.leafTint;
       sh.uniforms.uBloom = this.bloom;
+      sh.uniforms.uBare = this.bare;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vBarkUv;\nvarying float vTreeH;')
         .replace(
@@ -2885,7 +2887,7 @@ export class World {
           #endif`,
         );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uBark;\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying vec2 vBarkUv;\nvarying float vTreeH;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uBark;\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying vec2 vBarkUv;\nvarying float vTreeH;')
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -2899,10 +2901,12 @@ export class World {
             diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), uBloom * step(0.875, vTreeH) * 0.8);
+            // Hiver : le cœur du houppier devient une masse de ramure sombre gris-brun.
+            if (uBare > 0.5) diffuseColor.rgb = mix(vec3(0.17, 0.14, 0.12), vec3(0.24, 0.18, 0.13), vTreeH) * clamp(lu * 5.0, 0.6, 1.2);
           }`,
         );
     };
-    vegMat.customProgramCacheKey = () => `veg-season-${barkTex ? 1 : 0}`;
+    vegMat.customProgramCacheKey = () => `veg-season2-${barkTex ? 1 : 0}`;
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     this.leafMats.push(leafMat);
     windSway(leafMat, this.wind, 0.012, 1.5);
@@ -2913,6 +2917,7 @@ export class World {
         sway(sh, r);
         sh.uniforms.uLeafTint = this.leafTint;
         sh.uniforms.uBloom = this.bloom;
+        sh.uniforms.uBare = this.bare;
         sh.vertexShader = sh.vertexShader
           .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;')
           .replace(
@@ -2926,20 +2931,29 @@ export class World {
             #endif`,
           );
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nvarying float vTreeH;\nvarying float vSp;')
+          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying float vTreeH;\nvarying float vSp;')
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
             // Automne (uLeafTint.r > 1,5) : chaque essence a ses couleurs (chêne roux, peuplier or).
             float autumn = step(1.5, uLeafTint.r);
             vec3 tint = uLeafTint;
-            if (vSp > 1.5) tint = mix(uLeafTint, vec3(1.8, 1.5, 0.38), autumn);
+            if (vSp > 2.5) tint = vec3(1.0); // persistants (cyprès, buissons) : verts toute l'année
+            else if (vSp > 1.5) tint = mix(uLeafTint, vec3(1.8, 1.5, 0.38), autumn);
             else if (vSp > 0.5) tint = mix(uLeafTint, mix(vec3(1.55, 0.92, 0.4), vec3(1.25, 1.05, 0.55), vTreeH), autumn);
             diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), tint, 0.5 + 0.8 * vTreeH));
             // Printemps : un arbre sur huit en fleurs (blanc rosé), ombré d'après le feuillage.
             float bl = uBloom * step(0.875, vTreeH);
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), bl * 0.8);`,
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), bl * 0.8);
+            // Hiver : chênes aux feuilles sèches rousses (marcescentes) ; autres feuillus réduits à
+            // une ramure fine gris-brun (seuil plus haut : seules les tiges et le cœur des rameaux).
+            if (uBare > 0.5 && vSp < 2.5) {
+              float lw = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 3.4, 0.4, 1.15);
+              bool oak = vSp > 0.5 && vSp < 1.5;
+              diffuseColor.rgb = (oak ? mix(vec3(0.34, 0.21, 0.11), vec3(0.42, 0.28, 0.16), vTreeH) : mix(vec3(0.33, 0.28, 0.24), vec3(0.4, 0.35, 0.3), vTreeH)) * lw;
+              if (!oak && diffuseColor.a < 0.66) discard;
+            }`,
           )
           // Translucidité (0.7.1) : à contre-jour, le soleil traverse les feuilles (vert-jaune), plus
           // fort au bord des houppiers ; atténuée dans l'ombre portée (lumière directe reçue).
@@ -2957,7 +2971,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season3';
+      leafMat.customProgramCacheKey = () => 'leaf-season4';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
@@ -4225,6 +4239,8 @@ export class World {
   private grassMats: THREE.MeshLambertMaterial[] = [];
   private leafTint = { value: new THREE.Vector3(1, 1, 1) };
   private bloom = { value: 0 };
+  /** Hiver (0.8.40) : feuillus dénudés (ramure gris-brun), chênes aux feuilles sèches. */
+  private bare = { value: 0 };
   setSeason(s: Season): void {
     this.season = s;
     const L = SEASON_LOOK[s];
@@ -4234,6 +4250,7 @@ export class World {
     for (const m of this.grassMats) m.color.setRGB(...L.grass);
     this.leafTint.value.set(...L.leaf);
     this.bloom.value = L.bloom > 0.5 ? 1 : 0;
+    this.bare.value = s === 'hiver' ? 1 : 0;
     SEASON_U.uSeaTint.value.set(...L.ground);
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
