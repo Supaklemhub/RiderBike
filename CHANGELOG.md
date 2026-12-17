@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.47 — 2026-12-17
+
+- **Les Graves : rues de lotissement et de bourg** (d'après les photos de l'utilisateur, qui ne sont pas conservées). Les rues étroites (5,5 m ou moins d'après la BD TOPO) n'ont plus de ligne au milieu. Elles ont une bordure basse en béton et un accotement en herbe, sans trottoir. Les rues plus larges gardent leur ligne médiane.
+- **Clôtures tirées du cadastre** : les limites réelles des parcelles bâties qui donnent sur la rue portent un mur enduit à piliers, une haie taillée, des plaques de béton ou un muret surmonté d'une grille, avec un portail. Rien n'est posé devant une façade qui donne directement sur la rue. Seule la forme des parcelles est utilisée, sans aucun identifiant.
+- Poteaux en bois avec fils le long des rues de lotissement, lampadaires LED sur mât gris, panneaux STOP et « cédez le passage » aux carrefours (dos gris quand on les voit de l'arrière), potelets en bois sur l'accotement des rues plus larges.
+- Les Graves : un peu de pins maritimes mêlés aux chênes, comme dans les bois du secteur.
+
 ## 0.8.46 — 2026-12-17
 
 - **Rapport de vitesse** (signalé) : à chaque changement, le bloc du rapport descendait puis remontait. L'animation remplaçait son centrage ; elle ne fait plus que grossir légèrement le bloc.

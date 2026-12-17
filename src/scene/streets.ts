@@ -131,3 +131,153 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
   }
   return meshes;
 }
+
+/** Plaques « STOP » (octogone) et « Cédez le passage » (triangle pointe en bas), côte à côte. */
+function junctionTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const g = cv.getContext('2d')!;
+  // Gris du poteau (coin lu par les faces du poteau).
+  g.fillStyle = '#9a9ea2';
+  g.fillRect(124, 0, 8, 8);
+  // STOP
+  g.save();
+  g.translate(64, 64);
+  const oct = (r: number) => {
+    g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = Math.PI / 8 + (k * Math.PI) / 4;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.closePath();
+  };
+  oct(60);
+  g.fillStyle = '#f4f4f0';
+  g.fill();
+  oct(54);
+  g.fillStyle = '#c2252b';
+  g.fill();
+  g.fillStyle = '#f4f4f0';
+  g.font = 'bold 34px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('STOP', 0, 2);
+  g.restore();
+  // Cédez le passage
+  g.save();
+  g.translate(192, 64);
+  const tri = (r: number) => {
+    g.beginPath();
+    g.moveTo(-r, -r * 0.82);
+    g.lineTo(r, -r * 0.82);
+    g.lineTo(0, r * 0.9);
+    g.closePath();
+  };
+  tri(62);
+  g.fillStyle = '#c2252b';
+  g.fill();
+  tri(44);
+  g.fillStyle = '#f4f4f0';
+  g.fill();
+  g.restore();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Plaques : face peinte ; dos (u ≥ 1) gris, découpé par le même dessin. */
+function signMaterial(): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ map: junctionTexture(), alphaTest: 0.5 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      `float sgBack = step(1.0, vMapUv.x);
+      vec4 sampledDiffuseColor = texture2D(map, vec2(vMapUv.x - sgBack, vMapUv.y));
+      diffuseColor *= sampledDiffuseColor;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.44), sgBack);`,
+    );
+  };
+  m.customProgramCacheKey = () => 'jsign1';
+  return m;
+}
+
+/**
+ * Panneaux au débouché des rues voisines sur le parcours : poteau gris et plaque tournée vers la
+ * rue qui arrive, à droite de celle-ci, juste avant la chaussée du parcours. Stop ou « Cédez le
+ * passage » selon un tirage par rue (fixe d'une ouverture à l'autre).
+ */
+export function junctionSigns(
+  streets: Street[],
+  course: (x: number, z: number) => { d: number; half: number },
+  ground: (x: number, z: number) => number,
+): THREE.Mesh | null {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const nrm: number[] = [];
+  const quad = (p: number[][], u: number[][], nx: number, nz: number) => {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      pos.push(...p[i]);
+      uv.push(...u[i]);
+      nrm.push(nx, 0, nz);
+    }
+  };
+  for (const [si, s] of streets.entries()) {
+    if (s.kind !== 0) continue;
+    const L = s.pts.length / 2;
+    for (const end of [0, L - 1]) {
+      const ex = s.pts[end * 2], ez = s.pts[end * 2 + 1];
+      const cr = course(ex, ez);
+      if (cr.d > 1.6) continue;
+      // Direction de la rue en s'éloignant du parcours.
+      const o = end === 0 ? 1 : L - 2;
+      let dx = s.pts[o * 2] - ex, dz = s.pts[o * 2 + 1] - ez;
+      const dl = Math.hypot(dx, dz) || 1;
+      dx /= dl;
+      dz /= dl;
+      const back = cr.half + 2.2;
+      // Droite de l'usager qui arrive (il roule en −d) : côté −(−dz, dx) = (dz, −dx)… soit à gauche de d.
+      const side = s.w / 2 + 0.7;
+      const x = ex + dx * back + dz * side;
+      const z = ez + dz * back - dx * side;
+      if (course(x, z).d < cr.half + 1) continue;
+      const y0 = ground(x, z) - 0.1;
+      const stop = ((si * 2654435761) >>> 0) % 100 < 45;
+      // Poteau (deux faces en croix, texture : coin gris de la plaque inutilisé → couleur unie).
+      const ph = 2.1;
+      const G = [[0.5, 0.98], [0.5, 0.98], [0.5, 0.98], [0.5, 0.98]];
+      for (const [ax, az] of [[0.04, 0], [0, 0.04]]) {
+        quad([[x - ax, y0, z - az], [x + ax, y0, z + az], [x + ax, y0 + ph, z + az], [x - ax, y0 + ph, z - az]], G, az ? 1 : 0, ax ? 1 : 0);
+        quad([[x + ax, y0, z + az], [x - ax, y0, z - az], [x - ax, y0 + ph, z - az], [x + ax, y0 + ph, z + az]], G, az ? -1 : 0, ax ? -1 : 0);
+      }
+      // Plaque : face vers l'usager (normale +d), 0,7 m, au sommet.
+      const r = 0.36;
+      const cx = x + dx * 0.05, cz = z + dz * 0.05;
+      const yc = y0 + ph + 0.05;
+      const tx = -dz, tz = dx; // horizontale de la plaque
+      const u0 = stop ? 0 : 0.5;
+      // Vue depuis +d, la droite de l'usager est −t.
+      quad(
+        [[cx + tx * r, yc - r, cz + tz * r], [cx - tx * r, yc - r, cz - tz * r], [cx - tx * r, yc + r, cz - tz * r], [cx + tx * r, yc + r, cz + tz * r]],
+        [[u0, 0], [u0 + 0.5, 0], [u0 + 0.5, 1], [u0, 1]],
+        dx, dz,
+      );
+      // Dos de la plaque : gris uni, même découpe (le dessin sert de masque).
+      const bx = cx - dx * 0.01, bz = cz - dz * 0.01;
+      quad(
+        [[bx - tx * r, yc - r, bz - tz * r], [bx + tx * r, yc - r, bz + tz * r], [bx + tx * r, yc + r, bz + tz * r], [bx - tx * r, yc + r, bz - tz * r]],
+        [[u0 + 1.5, 0], [u0 + 1, 0], [u0 + 1, 1], [u0 + 1.5, 1]],
+        -dx, -dz,
+      );
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, signMaterial());
+  m.name = 'panneaux-carrefours';
+  return m;
+}

@@ -59,6 +59,42 @@ def simplify(pts, tol=0.25):
     return simplify(pts[:k + 1], tol)[:-1] + simplify(pts[k:], tol)
 
 
+def etroit(data, feats, proj):
+    """Plages de points du parcours sur une rue de desserte étroite (0.8.47) : chaussée ≤ 5,5 m,
+    importance 5 ou 6 (rues de lotissement : sans marquage). [[début, fin], …] en indices de route."""
+    pts, info = [], []
+    for f in feats:
+        p = f['properties']
+        g = f['geometry']
+        if not g or g['type'] != 'LineString' or str(p.get('position_par_rapport_au_sol', '0')) != '0':
+            continue
+        w = p.get('largeur_de_chaussee')
+        small = str(p.get('importance')) in ('5', '6') and (w is None or float(w) <= 5.5)
+        for q in densify([proj.xz(c[0], c[1]) for c in g['coordinates']]):
+            pts.append(q)
+            info.append(small)
+    if not pts:
+        return
+    kd = cKDTree(np.array(pts))
+    flags = []
+    for x, z in zip(data['route']['x'], data['route']['z']):
+        dd, k = kd.query((x, z))
+        flags.append(bool(dd < 4 and info[k]))
+    out, i = [], 0
+    while i < len(flags):
+        if flags[i]:
+            j = i
+            while j + 1 < len(flags) and flags[j + 1]:
+                j += 1
+            if j - i >= 3:
+                out.append([i, j])
+            i = j + 1
+        else:
+            i += 1
+    data['etroit'] = out
+    print(f'  rues étroites du parcours : {len(out)} plages, {sum(b - a + 1 for a, b in out)} points')
+
+
 def main():
     d = sys.argv[1]
     pj = os.path.join(d, 'parcours.json')
@@ -68,7 +104,8 @@ def main():
     route = densify(list(zip(rx, rz)))
     kd = cKDTree(np.array(route))
     feats = wfs('troncon_de_route', data['emprise'],
-                ['nature', 'largeur_de_chaussee', 'position_par_rapport_au_sol', 'etat_de_l_objet'], 0.03)
+                ['nature', 'largeur_de_chaussee', 'position_par_rapport_au_sol', 'etat_de_l_objet', 'importance'], 0.03)
+    etroit(data, feats, proj)
     runs = []
     for f in feats:
         p = f['properties']

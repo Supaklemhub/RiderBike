@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { buildLandmarks } from './landmarks';
-import { buildStreets, streetMask } from './streets';
+import { buildStreets, junctionSigns, streetMask } from './streets';
+import { buildFences, hash01 } from './fences';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
@@ -749,8 +750,9 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
       `#include <map_fragment>
       {
         // Petite route : pas de marquage (la ligne est remplacée par l'asphalte d'un quart plus loin).
-        if (vNarrow > 0.5 && sampledDiffuseColor.g > 0.45) {
-          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.25 : -0.25, 0.0));
+        float onL = step(0.026, vMapUv.x) * step(vMapUv.x, 0.064) + step(0.936, vMapUv.x) * step(vMapUv.x, 0.974) + step(0.484, vMapUv.x) * step(vMapUv.x, 0.516);
+        if (vNarrow > 0.5 && (sampledDiffuseColor.g > 0.45 || onL > 0.5)) {
+          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.2 : -0.2, 0.0));
           diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
           sampledDiffuseColor = alt;
         }
@@ -771,7 +773,7 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road3';
+  mat.customProgramCacheKey = () => 'road4';
 }
 
 /**
@@ -1828,6 +1830,17 @@ export class World {
       }
     }
     this.town = town;
+    /** Lotissement (0.8.47, clôtures du cadastre) : rues étroites sans marquage, bordure basse et
+     *  accotement d'herbe au lieu du trottoir pavé, clôtures, poteaux et fils (photos de l'utilisateur). */
+    const lot = !!c.real?.fences?.length;
+    /** Rues de desserte étroites du parcours (BD TOPO, 0.8.47) : la rue principale d'un bourg garde
+     *  son marquage et son trottoir. Indices de la route source (même pas que c.ds). */
+    const lotRow = new Uint8Array(n);
+    if (lot && c.real?.etroit) {
+      const k = c.real.route.pas / c.ds;
+      for (const [a, b] of c.real.etroit) for (let i = Math.round(a * k); i <= Math.round(b * k) && i < n; i++) lotRow[i] = 1;
+    }
+    const isLot = (i: number) => lotRow[((i % n) + n) % n] === 1 && town[((i % n) + n) % n] >= 0.5;
     const halfW = new Float32Array(n).fill(ROAD_WIDTH / 2);
     if (!c.real?.ville) {
       const raw = new Float32Array(n);
@@ -1837,7 +1850,7 @@ export class World {
       for (let i = 0; i < n; i++) {
         const v = valueNoise((i * c.ds) / 900, 51.3);
         // Voie verte : étroite partout, sans marquage (enduit gravillonné), sauf en bourg.
-        raw[i] = c.real?.piste ? (town[i] > 0.5 ? 0 : 1) : nearBr[i] || town[i] > 0.05 ? 0 : 1 - THREE.MathUtils.smoothstep(v, 0.36, 0.44);
+        raw[i] = c.real?.piste ? (town[i] > 0.5 ? 0 : 1) : nearBr[i] ? 0 : town[i] > 0.05 ? (lotRow[i] ? 1 : 0) : 1 - THREE.MathUtils.smoothstep(v, 0.36, 0.44);
       }
       const half = Math.max(1, Math.round(30 / c.ds));
       let acc = 0;
@@ -2191,7 +2204,7 @@ export class World {
       const idx: number[] = [];
       const offE: boolean[] = [];
       const step = q.name === 'basse' ? 3 : 2;
-      const want = (i: number) => city || (town[i] >= 0.5) === paved;
+      const want = (i: number) => city || (paved ? town[i] >= 0.5 && !isLot(i) : town[i] < 0.5);
       for (const sg of [-1, 1]) {
         const base0 = pos.length / 3;
         let rowsDone = 0;
@@ -2248,6 +2261,79 @@ export class World {
     const edgeSand = city || this.quality.name === 'basse' ? null : (await loadPbrs(['sable'], 4))?.sable ?? null;
     buildEdge(city);
     if (!city && town.some((t) => t >= 0.5)) buildEdge(true);
+    if (lot) {
+      // Bordure basse en béton au bord de la chaussée des rues de lotissement (coupée aux carrefours).
+      const pos: number[] = [];
+      const col: number[] = [];
+      const cc = new THREE.Color(0x7d786f);
+      for (const sg of [-1, 1]) {
+        let prev: number[] | null = null;
+        for (let k = 0; k <= n; k += 2) {
+          const i = Math.min(k, n) % n;
+          c.at(i * c.ds, this.pt);
+          const rx = -this.pt.dz * sg;
+          const rz = this.pt.dx * sg;
+          const hw = halfW[i];
+          const y = c.y[i];
+          const ok = isLot(i) && !c.bridge[i] && !onStreet(c.x[i] + rx * (hw + 1.2), c.z[i] + rz * (hw + 1.2)) && (closed || k < n);
+          // Profil : pied côté route, dessus (14 cm), dos.
+          const prof = [[hw - 0.02, -0.01], [hw - 0.02, 0.12], [hw + 0.14, 0.13], [hw + 0.16, 0.03]].map(([d, h]) => [c.x[i] + rx * d, y + h, c.z[i] + rz * d]);
+          const cur = prof.flat();
+          if (ok && prev) {
+            for (let j = 0; j < 3; j++) {
+              const a0 = prev.slice(j * 3, j * 3 + 3), a1 = prev.slice(j * 3 + 3, j * 3 + 6);
+              const b0 = cur.slice(j * 3, j * 3 + 3), b1 = cur.slice(j * 3 + 3, j * 3 + 6);
+              const tri = sg > 0 ? [a0, b0, a1, a1, b0, b1] : [a0, a1, b0, a1, b1, b0];
+              const sh = j === 1 ? 1.08 : 0.92;
+              for (const v of tri) {
+                pos.push(...v);
+                col.push(cc.r * sh, cc.g * sh, cc.b * sh);
+              }
+            }
+          }
+          prev = ok ? cur : null;
+        }
+      }
+      if (pos.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals();
+        const curb = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+        curb.name = 'bordures';
+        curb.receiveShadow = true;
+        this.scene.add(curb);
+      }
+    }
+    if (lot) {
+      // 0.8.47 : potelets en bois sur l'accotement en herbe des rues de bourg plus larges (photo de
+      // l'utilisateur à La Brède), par séries tirées le long du tracé, tous les 3,5 m environ.
+      const step = Math.max(1, Math.round(3.5 / c.ds));
+      const list: THREE.Matrix4[] = [];
+      const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pp = new THREE.Vector3(), ps = new THREE.Vector3();
+      for (const sg of [-1, 1]) {
+        for (let i = 0; i < n; i += step) {
+          if (city || town[i] < 0.5 || isLot(i) || c.bridge[i]) continue;
+          if (valueNoise(i * c.ds / 120, 17.3 + sg) < 0.58) continue;
+          c.at(i * c.ds, this.pt);
+          const off = halfW[i] + 1.3;
+          const x = c.x[i] - this.pt.dz * off * sg, z = c.z[i] + this.pt.dx * off * sg;
+          if (onStreet(x, z)) continue;
+          const h = 0.85 + 0.25 * hash01(i * 7 + (sg > 0 ? 3 : 0));
+          pq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (hash01(i * 13) - 0.5) * 0.08);
+          list.push(pm.compose(pp.set(x, c.y[i] - 0.02, z), pq, ps.set(1, h, 1)).clone());
+        }
+      }
+      if (list.length) {
+        const g = new THREE.CylinderGeometry(0.06, 0.065, 1, 7).translate(0, 0.5, 0);
+        const im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0x7a6e60 }), list.length);
+        list.forEach((mt, j) => im.setMatrixAt(j, mt));
+        im.computeBoundingSphere();
+        im.name = 'potelets';
+        im.castShadow = q.shadows > 0;
+        this.scene.add(im);
+      }
+    }
 
     /** Géométries des accotements et décalage latéral de chaque sommet (normales raccordées plus loin). */
     const stripGeos: [THREE.BufferGeometry, number[]][] = [];
@@ -2372,7 +2458,7 @@ export class World {
             const bk = cut ? 0 : bankAt(i, w0);
             if (bk > 0) col.lerp(bankCol, Math.min(0.45, bk * 0.3));
             // Bourg : sol de cour et de jardin (terre battue, gravier) entre le trottoir et les maisons.
-            if (town[i] > 0 && Math.abs(w0) < 16) col.lerp(townGround, town[i] * 0.7 * (1 - smooth(Math.abs(w0), 9, 16)));
+            if (town[i] > 0 && Math.abs(w0) < 16) col.lerp(townGround, town[i] * (lotRow[i] ? 0.2 : 0.7) * (1 - smooth(Math.abs(w0), 9, 16)));
             sc.push(col.r, col.g, col.b);
             sb.push(smooth(Math.abs(w), 15, 24));
             sw.push(Math.abs(w));
@@ -2781,6 +2867,15 @@ export class World {
         this.windowGlow = set.glow;
         this.buildingCount = set.count;
       }
+      if (c.real.fences?.length) {
+        // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
+        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z))) {
+          m.castShadow = q.shadows > 0;
+          m.receiveShadow = true;
+          this.scene.add(m);
+          this.fenceMeshes.push(m);
+        }
+      }
       if (c.real.reperes?.length) {
         // Clochers, mairies, châteaux d'eau (0.8.44) : vus de loin, reconnaissables.
         for (const o of buildLandmarks(c.real.reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
@@ -2802,6 +2897,17 @@ export class World {
           sets: sets ? { asphalte: sets.asphalte, gravillon: sets.gravillon } : null,
         });
         for (const m of st) this.scene.add(m);
+        if (lot) {
+          // Stop et « Cédez le passage » au débouché des rues voisines sur le parcours (0.8.47).
+          const js = junctionSigns(c.real.streets, (x, z) => {
+            const nr = road(x, z);
+            return { d: nr.d, half: nr.i >= 0 ? this.halfW[nr.i] : ROAD_WIDTH / 2 };
+          }, (x, z) => groundAt(x, z));
+          if (js) {
+            js.castShadow = q.shadows > 0;
+            this.scene.add(js);
+          }
+        }
       }
     }
 
@@ -3022,15 +3128,16 @@ export class World {
     const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
     // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
-    // 0.8.46 : Graves, Saint-Émilion et Médoc ne sont pas la forêt landaise (bois de chênes et feuillus,
-    // photo IGN) : seuls les parcours du bassin et du littoral gardent les pins maritimes.
-    const region = c.real?.style === 'gironde' && !['graves', 'saint-emilion', 'medoc'].includes(c.real.id) ? 'landes' : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
+    // 0.8.47 : Graves, Saint-Émilion et Médoc : bois de chênes mêlés de grands pins maritimes (photos de
+    // l'utilisateur) ; la forêt landaise (surtout des pins) reste aux parcours du bassin et du littoral.
+    const region = c.real?.style === 'gironde' ? (['graves', 'saint-emilion', 'medoc'].includes(c.real.id) ? 'graves' : 'landes') : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
     const mountain = (c.maxY - c.minY) / c.vis > 450;
     const alpine = (y: number) => (mountain ? Math.min(1, Math.max(0, (y - c.minY) / Math.max(1, c.maxY - c.minY) - 0.15) * 1.6) : 0);
     const forestKind = (y: number, r: number): Kind => {
       if (r < alpine(y) * 0.9) return 'pin';
       const t = rnd();
       if (region === 'landes') return t < 0.62 ? 'pinmar' : t < 0.86 ? 'chene' : t < 0.94 ? 'feuillu2' : 'buisson';
+      if (region === 'graves') return t < 0.38 ? 'chene' : t < 0.6 ? 'pinmar' : t < 0.78 ? 'feuillu2' : t < 0.9 ? 'feuillu' : 'buisson';
       if (region === 'med') return t < 0.45 ? 'pinmar' : t < 0.75 ? 'chene' : t < 0.85 ? 'cypres' : 'buisson';
       if (region === 'basque') return t < 0.45 ? 'chene' : t < 0.8 ? 'feuillu2' : t < 0.92 ? 'feuillu' : 'buisson';
       return t < 0.35 ? 'chene' : t < 0.65 ? 'feuillu2' : t < 0.85 ? 'feuillu' : t < 0.92 ? 'pinmar' : 'buisson';
@@ -3038,6 +3145,7 @@ export class World {
     const lonelyKind = (): Kind => {
       const t = rnd();
       if (region === 'landes') return t < 0.4 ? 'chene' : t < 0.65 ? 'pinmar' : t < 0.85 ? 'peuplier' : 'feuillu';
+      if (region === 'graves') return t < 0.45 ? 'chene' : t < 0.6 ? 'pinmar' : t < 0.8 ? 'feuillu' : 'feuillu2';
       if (region === 'med') return t < 0.4 ? 'pinmar' : t < 0.7 ? 'cypres' : 'chene';
       return t < 0.4 ? 'chene' : t < 0.65 ? 'feuillu' : t < 0.85 ? 'peuplier' : 'feuillu2';
     };
@@ -3137,7 +3245,7 @@ export class World {
           let kind: Kind;
           if (h < 3.2) kind = 'buisson';
           else if (isForest(x, z)) {
-            kind = region === 'landes' && h > 14 && rnd() < 0.8 ? 'pinmar' : forestKind(g0, rnd());
+            kind = (region === 'landes' && h > 14 && rnd() < 0.8) || (region === 'graves' && h > 16 && rnd() < 0.35) ? 'pinmar' : forestKind(g0, rnd());
             if (kind === 'buisson') kind = 'chene';
           } else kind = h > 11 && cr < h * 0.2 ? (region === 'med' ? 'cypres' : 'peuplier') : lonelyKind();
           const dm = dims[kind];
@@ -3349,10 +3457,10 @@ export class World {
         const gk = Math.floor(x / 600) * 8192 + Math.floor(z / 600);
         if (!groups.has(gk)) groups.set(gk, [[], []]);
         const g = groups.get(gk)!;
-        g[rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : 0.55) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        g[rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : region === 'graves' ? 0.25 : 0.55) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
         placedFar++;
       }
-      const conKind = (region === 'landes' || region === 'med') && !mountain ? 'pinmar' : true;
+      const conKind = (region === 'landes' || region === 'med' || region === 'graves') && !mountain ? 'pinmar' : true;
       const farGeo = [farTreeGeometry(conKind), farTreeGeometry(false)];
       const lowGeo = [farTreeGeometry(conKind, true), farTreeGeometry(false, true)];
       for (const g of groups.values()) {
@@ -3448,7 +3556,7 @@ export class World {
           list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
         }
       }
-      const lamps = new THREE.InstancedMesh(lampGeometry(), this.lampMat, list.length);
+      const lamps = new THREE.InstancedMesh(lampGeometry(lot), this.lampMat, list.length);
       list.forEach((mt, j) => lamps.setMatrixAt(j, mt));
       lamps.computeBoundingSphere();
       lamps.castShadow = q.shadows > 0;
@@ -3463,7 +3571,7 @@ export class World {
       this.nightGlow.push(pools);
       const hp = new Float32Array(list.length * 3);
       const v = new THREE.Vector3();
-      list.forEach((mt, j) => v.set(0.85, 4.75, 0).applyMatrix4(mt).toArray(hp, j * 3));
+      list.forEach((mt, j) => v.set(0.85, lot ? 5.8 : 4.75, 0).applyMatrix4(mt).toArray(hp, j * 3));
       const hg = new THREE.BufferGeometry();
       hg.setAttribute('position', new THREE.BufferAttribute(hp, 3));
       const halos = new THREE.Points(hg, this.haloMat);
@@ -3504,10 +3612,12 @@ export class World {
       const step = Math.max(1, Math.round(45 / c.ds));
       for (let i = 0; i < n; i += step) {
         const side = valueNoise((i * c.ds) / 1500, 7.7) < 0.5 ? -1 : 1;
-        const off = halfW[i] + 4.6;
+        // Lotissement (0.8.47) : poteaux sur l'accotement, devant les clôtures.
+        const inLot = isLot(i);
+        const off = halfW[i] + (inLot ? 1.15 : 4.6);
         const [x, z] = right(i, off, side);
-        const bad = town[i] >= 0.5 || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati' || onStreet(x, z);
-        if (bad || valueNoise((i * c.ds) / 2600, 3.1) < 0.3) {
+        const bad = (town[i] >= 0.5 && !inLot) || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || (!inLot && c.surface(x, z) === 'bati') || onStreet(x, z);
+        if (bad || (!inLot && valueNoise((i * c.ds) / 2600, 3.1) < 0.3)) {
           prev = null;
           continue;
         }
@@ -4474,6 +4584,8 @@ export class World {
   private vegMeshes: THREE.InstancedMesh[] = [];
   private farMeshes: THREE.InstancedMesh[] = [];
   private grassMeshes: THREE.InstancedMesh[] = [];
+  /** Clôtures (0.8.47) : cachées au-delà de 260 m. */
+  private fenceMeshes: THREE.Mesh[] = [];
   private lodNear = 300;
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
@@ -4939,6 +5051,10 @@ export class World {
     for (const m of this.grassMeshes) {
       const bs = m.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 90;
+    }
+    for (const m of this.fenceMeshes) {
+      const bs = m.geometry.boundingSphere!;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < 260;
     }
     // Silhouettes jusqu'à `FAR_LOW` (bord de la sphère du groupe), masses uniques au-delà.
     for (const m of this.farMeshes) {

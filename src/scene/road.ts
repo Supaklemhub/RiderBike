@@ -77,6 +77,16 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         float rdWear = clamp(rdN(vec2(rdM.y / 260.0, 3.7)) * 1.3 - 0.25 + vNarrow * 0.45, 0.0, 1.0) * mix(0.35, 1.0, rdRural);
         // Marquage usé : effacé par plaques sur les tronçons usés (remplacé par l'asphalte voisin).
         float rdLine = step(0.45, sampledDiffuseColor.g) * step(0.6, sampledDiffuseColor.r);
+        // Petite route et rue de lotissement (0.8.47) : pas de marquage du tout.
+        // Par position (lignes à 0,035–0,055, 0,945–0,965 et 0,4925–0,5075 de la largeur) : les
+        // pixels anticrénelés du bord des lignes restaient sinon en pointillé.
+        float rdLx = vMapUv.x;
+        float rdOnL = step(0.026, rdLx) * step(rdLx, 0.064) + step(0.936, rdLx) * step(rdLx, 0.974) + step(0.484, rdLx) * step(rdLx, 0.516);
+        if (vNarrow > 0.5 && rdOnL > 0.5) {
+          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.2 : -0.2, 0.0));
+          diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
+          rdLine = 0.0;
+        }
         if (rdLine > 0.5 && rdN(rdM * vec2(1.7, 0.35)) < rdWear * 0.75 - 0.05) {
           vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.06 : -0.06, 0.0));
           diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
@@ -88,7 +98,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         vec3 rdAs = mix(texture2D(uAsC, rdM / ${TILE_ASPH.toFixed(2)}).rgb, texture2D(uAsC, rdM.yx / 4.7 + vec2(0.37, 0.61)).rgb, rdMix) / uAsM;
         rdAs = mix(vec3(1.0), rdAs, 0.85);
         vec3 rdGr = texture2D(uGrC, rdM / ${TILE_GRAV.toFixed(2)}).rgb / uGrM;
-        vec3 rdPh = mix(rdAs, rdGr, clamp(vNarrow * 1.2, 0.0, 1.0));
+        vec3 rdPh = mix(rdAs, rdGr, clamp(vNarrow * 1.2, 0.0, 1.0) * rdRural);
         diffuseColor.rgb *= mix(rdPh, vec3(1.0), rdLine * 0.75) * mix(vec3(1.05, 1.0, 0.92), vec3(1.0), rdLine);
         // Joints de goudron (pontage des fissures) : traits noirs sinueux, par endroits.
         float rdTar = (1.0 - smoothstep(0.0, 0.014, abs(rdN(rdM * vec2(0.55, 0.3) + 7.0) - 0.5))) * smoothstep(0.45, 0.7, rdN(rdM * 0.05 + 2.0)) * (1.0 - rdLine);
@@ -180,7 +190,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         {
           float ra = texture2D(roughnessMap, vRoughnessMapUv).g;
           float rg = texture2D(uGrR, rdM / ${TILE_GRAV.toFixed(2)}).g;
-          roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0));
+          roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown));
           roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
           roughnessFactor = mix(roughnessFactor, 0.26, rdWet);
           roughnessFactor = mix(roughnessFactor, 0.03, rdPuddle);
@@ -196,12 +206,12 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-        `vec3 mapN = mix(texture2D( normalMap, vNormalMapUv ).xyz, texture2D(uGrN, rdM / ${TILE_GRAV.toFixed(2)}).xyz, clamp(vNarrow * 1.2, 0.0, 1.0)) * 2.0 - 1.0;
+        `vec3 mapN = mix(texture2D( normalMap, vNormalMapUv ).xyz, texture2D(uGrN, rdM / ${TILE_GRAV.toFixed(2)}).xyz, clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown)) * 2.0 - 1.0;
         mapN.xy *= 1.0 - rdLine * 0.6 - rdPuddle * 0.9;
         mapN.xy += rdRip * 0.6;
         // Bord du nid-de-poule : pente vers le centre ; fond un peu plus rugueux.
         mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr6';
+  mat.customProgramCacheKey = () => 'road-pbr8';
 }

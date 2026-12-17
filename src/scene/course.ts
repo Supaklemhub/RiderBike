@@ -53,6 +53,10 @@ export interface RealCourseData {
   reperes?: (string | number)[][];
   /** 1 si rues.bin existe (0.8.46, `outils/parcours/rues.py`) : rues voisines BD TOPO. */
   rues?: number;
+  /** 1 si clotures.bin existe (0.8.47, `outils/parcours/clotures.py`) : clôtures d'après le cadastre. */
+  clotures?: number;
+  /** Plages [début, fin] (indices de `route`) sur une rue de desserte étroite (0.8.47, `rues.py`). */
+  etroit?: [number, number][];
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */
@@ -144,6 +148,27 @@ export function parseStreets(buf: ArrayBuffer): Street[] {
   return out;
 }
 
+/** Clôture d'un terrain (cadastre) : segment x1, z1 → x2, z2 ; genre 0 mur, 1 haie, 2 plaques, 3 muret et grille, 4 portail. */
+export interface Fence {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  kind: number;
+  seed: number;
+}
+
+/** Lit clotures.bin (Int16 : version 1, S ; S × [x1, z1, x2, z2 au pas de 0,5 m, genre, graine]). */
+export function parseFences(buf: ArrayBuffer): Fence[] {
+  const a = new Int16Array(buf);
+  if (a.length < 2 || a[0] !== 1) return [];
+  const out: Fence[] = [];
+  for (let k = 0, o = 2; k < a[1] && o + 5 < a.length; k++, o += 6) {
+    out.push({ x1: a[o] / 2, z1: a[o + 1] / 2, x2: a[o + 2] / 2, z2: a[o + 3] / 2, kind: a[o + 4], seed: a[o + 5] });
+  }
+  return out;
+}
+
 export interface RealCourse extends RealCourseData {
   heights: Uint16Array;
   /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
@@ -153,6 +178,8 @@ export interface RealCourse extends RealCourseData {
   trees?: Float32Array;
   /** Rues voisines (0.8.46). */
   streets?: Street[];
+  /** Clôtures des terrains bâtis (0.8.47). */
+  fences?: Fence[];
 }
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
@@ -579,6 +606,14 @@ export function useCourse(id: string): Promise<Course> {
           if (r.ok) real.streets = parseStreets(await r.arrayBuffer());
         } catch {
           /* sans rues voisines */
+        }
+      }
+      if (real.clotures) {
+        try {
+          const r = await fetch(`${base}clotures.bin`);
+          if (r.ok) real.fences = parseFences(await r.arrayBuffer());
+        } catch {
+          /* sans clôtures */
         }
       }
       c = new Course(1, 1750, 7, real);

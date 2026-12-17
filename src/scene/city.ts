@@ -1354,8 +1354,24 @@ function boxAt(w: number, h: number, d: number, x: number, y: number, z: number,
 }
 
 /** Lampadaire de ville (fût vert sombre, crosse, lanterne), tourné vers +x (la route). */
-export function lampGeometry(): THREE.BufferGeometry {
+export function lampGeometry(led = false): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
+  if (led) {
+    // Mât fin gris et tête LED plate (lotissements, 0.8.47 : photos de l'utilisateur).
+    const grey = 0x8e9397;
+    const pole = new THREE.CylinderGeometry(0.045, 0.07, 6, 8).translate(0, 3, 0).toNonIndexed();
+    const c = new THREE.Color(grey);
+    const nn = pole.getAttribute('position').count;
+    const cols = new Float32Array(nn * 3);
+    for (let i = 0; i < nn; i++) cols.set([c.r, c.g, c.b], i * 3);
+    pole.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    pole.deleteAttribute('uv');
+    parts.push(pole);
+    parts.push(boxAt(0.7, 0.05, 0.05, 0.33, 5.95, 0, grey));
+    parts.push(boxAt(0.5, 0.07, 0.2, 0.85, 5.9, 0, 0x6f7478));
+    parts.push(boxAt(0.42, 0.02, 0.14, 0.85, 5.86, 0, 0xfff2cf));
+    return mergeSimple(parts);
+  }
   const dark = 0x1f2a24;
   const pole = new THREE.CylinderGeometry(0.07, 0.11, 5.2, 8).translate(0, 2.6, 0).toNonIndexed();
   const base = new THREE.CylinderGeometry(0.18, 0.2, 0.7, 8).translate(0, 0.35, 0).toNonIndexed();
