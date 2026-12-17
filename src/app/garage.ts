@@ -107,6 +107,8 @@ export interface WheelSpec {
   depth: number;
   /** Roue arrière pleine. */
   disc?: boolean;
+  /** Bande lumineuse sur les jantes (couleur d'accent du vélo). */
+  neon?: boolean;
   level: number;
 }
 
@@ -125,6 +127,7 @@ export const WHEELS: WheelSpec[] = [
   { id: 'aero60', name: 'Aéro 60', kg: 1.6, cda: -0.009, inertia: 1.15, depth: 0.06, level: 13, desc: 'Jantes de 60 mm : le bon compromis pour rouler vite.' },
   { id: 'profondes85', name: 'Profondes 85', kg: 1.85, cda: -0.013, inertia: 1.3, depth: 0.085, level: 17, desc: 'Jantes de 85 mm : elles filent sur le plat, plus lourdes à relancer.' },
   { id: 'disque', name: 'Disque', kg: 2.05, cda: -0.018, inertia: 1.45, depth: 0.09, disc: true, level: 22, desc: 'Roue arrière pleine et avant de 90 mm : l’arme du contre-la-montre.' },
+  { id: 'neon80', name: 'Néon 80', kg: 1.7, cda: -0.014, inertia: 1.25, depth: 0.08, neon: true, level: 26, desc: 'Jantes de 80 mm cerclées de lumière à la couleur de votre vélo : la récompense des plus hauts niveaux.' },
 ];
 
 export const frameOf = (id: string): FrameSpec => FRAMES.find((f) => f.id === id) ?? FRAMES[0];

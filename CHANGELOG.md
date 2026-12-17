@@ -1,5 +1,18 @@
 # Journal des versions — RiderBike
 
+## 0.8.22 — 2026-12-17
+
+- **Cadres** : chaque cadre a maintenant sa forme et son décor.
+  - Plume : tubes fins et ronds.
+  - Aéro et Aéro Pro : tubes profilés, haubans plus bas, potence et tige de selle intégrées.
+  - Chrono : tubes très profilés, prolongateurs et repose-coudes.
+  - Le cadre de départ a un décor plus soigné : douille de direction, bandes et tête de fourche à la couleur d'accent.
+- **Roues** : bande décorée sur les jantes (couleur d'accent au-delà de 80 mm) et anneau sur la roue pleine. Nouvelles roues **Néon 80** au niveau 26 : jantes cerclées de lumière à la couleur du vélo.
+- **Selle** : vraie forme de selle (bec étroit, arrière large et relevé, rails). L'ancienne plaque était en plus posée à l'envers.
+- **Pédalage** : les manivelles étaient inversées, et chaque pied tournait sur la manivelle d'en face. Pieds et manivelles tournent maintenant ensemble.
+- **Étriers de frein** retirés : on les prenait pour des lumières.
+- **Mon cycliste** : le cycliste est debout à côté de son vélo, une main sur la cocotte et l'autre sur la selle. Il regarde autour de lui et inspecte les roues. L'aperçu ne tourne plus tout seul : on le fait tourner au doigt. Le cadre qu'on regarde dans le garage est montré sur l'aperçu, comme les roues.
+
 ## 0.8.21 — 2026-12-15
 
 - **RiderBike Control** : RiderBike envoie maintenant aussi l'identifiant du parcours. Avec RiderBike Control 0.5.0, le téléphone affiche la carte satellite IGN avec les noms des villages, comme ici. Les versions plus anciennes de l'appli ignorent ce message.

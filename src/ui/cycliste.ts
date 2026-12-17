@@ -21,7 +21,9 @@ let camera: THREE.PerspectiveCamera | null = null;
 let rider: Rider | null = null;
 let turntable = new THREE.Group();
 let raf = 0;
-let yaw = 0.9;
+// Vélo vu de côté, le cycliste debout à côté face à l'objectif (0.8.22 : plus de rotation automatique,
+// on tourne au doigt).
+let yaw = -1.35;
 let dragging = false;
 
 function setupPreview(canvas: HTMLCanvasElement): void {
@@ -35,8 +37,8 @@ function setupPreview(canvas: HTMLCanvasElement): void {
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.6;
   camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 1.0, 4.4);
-  camera.lookAt(0, 0.75, 0);
+  camera.position.set(0, 1.1, 4.9);
+  camera.lookAt(0, 0.86, 0);
   const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
   sun.position.set(2, 4, 3);
   sun.castShadow = true;
@@ -66,6 +68,7 @@ function rebuild(): void {
     rider.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
   rider = new Rider(undefined, undefined, true);
+  rider.beside = !(window as unknown as { rbRiding?: boolean }).rbRiding; // essais : ?debug, rbRiding = sur le vélo
   // Centré sur le socle (milieu du vélo au centre du plateau tournant).
   const box = new THREE.Box3().setFromObject(rider.group);
   const c = box.getCenter(new THREE.Vector3());
@@ -90,7 +93,6 @@ function loop(canvas: HTMLCanvasElement): void {
       camera.aspect = w / hgt;
       camera.updateProjectionMatrix();
     }
-    if (!dragging) yaw += dt * 0.35;
     turntable.rotation.y = yaw;
     rider?.update(dt, 70, 0);
     renderer.render(scene, camera);
@@ -277,10 +279,12 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const pg = progress();
   const worn = matchKit(p);
   const cur = currentBuild();
-  // Essai de roues sur l'aperçu : seulement dans la catégorie Vélo.
+  // Essai de roues ou de cadre sur l'aperçu : seulement dans la catégorie Vélo.
   const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
-  if (garagePreview.wheels !== wantWheels) {
+  const wantFrame = cat === 'velo' && focus?.part === 'frame' ? focus.id : null;
+  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame) {
     garagePreview.wheels = wantWheels;
+    garagePreview.frame = wantFrame;
     rebuild();
   }
 

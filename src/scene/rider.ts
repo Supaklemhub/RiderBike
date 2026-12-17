@@ -6,6 +6,20 @@
 
 import * as THREE from 'three';
 import { preview as garagePreview, progress, wheelOf } from '../app/garage';
+
+/**
+ * Dessin du cadre selon le modèle monté (0.8.22) : r = rayon des tubes, sx = largeur latérale
+ * (profil aéro : tube étroit et haut), drop = haubans plus bas sur le tube de selle,
+ * tt = prolongateurs de CLM, stem = potence intégrée.
+ */
+interface FrameLook { r: number; sx: number; drop: number; tt: boolean; stem: boolean; decor: 'bandes' | 'filet' | 'fleche' | 'chrono' | 'biseau' }
+const FRAME_LOOK: Record<string, FrameLook> = {
+  polyvalent: { r: 1, sx: 1, drop: 0, tt: false, stem: false, decor: 'bandes' },
+  plume: { r: 0.78, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet' },
+  aero: { r: 1.45, sx: 0.5, drop: 0.09, tt: false, stem: true, decor: 'fleche' },
+  chrono: { r: 1.6, sx: 0.46, drop: 0.12, tt: true, stem: true, decor: 'chrono' },
+  aeropro: { r: 1.35, sx: 0.5, drop: 0.1, tt: false, stem: true, decor: 'biseau' },
+};
 import { Avatar, loadAvatarData, type Header } from './avatar';
 import { profile } from '../app/profile';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -96,6 +110,74 @@ function tube(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 10,
   const l = a.distanceTo(b);
   const g = new THREE.CylinderGeometry(r1, r0, l, seg, 1).translate(0, l / 2, 0).scale(sx, 1, 1);
   return placed(g, a, b);
+}
+
+/**
+ * Selle vue de dessus : demi-largeur selon z (bec à +0,135, arrière à −0,13 autour de zc), dessus
+ * creusé au milieu, arrière relevé ; sections en super-ellipse (dessus bombé, dessous plat).
+ */
+function saddleGeometry(zc: number, top: number): THREE.BufferGeometry {
+  const NS = 26;
+  const NR = 20;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const sm = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i <= NS; i++) {
+    const u = i / NS; // 0 = arrière, 1 = bec
+    const z = -0.13 + u * 0.265;
+    // Bouts arrondis : la section se referme sur 1,5 cm à l'arrière, 2 cm au bec.
+    const close = Math.sqrt(Math.max(0, Math.min(1, (z + 0.13) / 0.015))) * Math.sqrt(Math.max(0, Math.min(1, (0.135 - z) / 0.02)));
+    const hw = (0.017 + 0.052 * (1 - sm(-0.085, 0.05, z)) - 0.006 * sm(0.09, 0.135, z)) * (0.25 + 0.75 * close);
+    const th = (0.019 + 0.01 * (1 - sm(-0.1, 0.06, z))) * (0.3 + 0.7 * close);
+    const yc = top - 0.004 * Math.exp(-(((z + 0.02) / 0.06) ** 2)) + 0.012 * (1 - sm(-0.13, -0.07, z)) - 0.004 * sm(0.08, 0.135, z);
+    for (let j = 0; j < NR; j++) {
+      const a = (j / NR) * Math.PI * 2;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const n = sn > 0 ? 2.8 : 5;
+      const x = hw * Math.sign(c) * Math.abs(c) ** (2 / n);
+      // Dessus : léger creux central (canal) ; dessous : coque plate.
+      const y = sn > 0 ? yc + th * 0.55 * Math.abs(sn) ** (2 / n) - 0.002 * Math.exp(-((x / 0.008) ** 2)) * close : yc - th * 0.45 * Math.abs(sn) ** (2 / n);
+      pos.push(x, y, zc + z);
+      uv.push(j / NR, u);
+    }
+  }
+  for (let i = 0; i < NS; i++)
+    for (let j = 0; j < NR; j++) {
+      const a = i * NR + j;
+      const b = i * NR + ((j + 1) % NR);
+      const c = a + NR;
+      const d = b + NR;
+      idx.push(a, c, b, b, c, d);
+    }
+  // Bouchons (centre de la première et de la dernière section).
+  const cap = (i: number, flip: boolean) => {
+    let cx = 0;
+    let cy = 0;
+    for (let j = 0; j < NR; j++) cy += pos[(i * NR + j) * 3 + 1] / NR;
+    const k = pos.length / 3;
+    pos.push(cx, cy, pos[i * NR * 3 + 2]);
+    uv.push(0.5, i ? 1 : 0);
+    for (let j = 0; j < NR; j++) {
+      const a = i * NR + j;
+      const b = i * NR + ((j + 1) % NR);
+      if (flip) idx.push(k, b, a);
+      else idx.push(k, a, b);
+    }
+    cx = 0;
+  };
+  cap(0, false);
+  cap(NS, true);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Cinématique inverse à deux segments : position de l'articulation intermédiaire. */
@@ -224,44 +306,74 @@ export class Rider {
     const headBottom = P(0, 0.7, 0.437);
     const rearAxle = P(0, WHEEL_R, -0.46);
     const frontAxle = P(0, WHEEL_R, 0.565);
+    // Modèle de cadre : autres cyclistes = Polyvalent ; aperçu de « Mon cycliste » = cadre essayé.
+    const fl = FRAME_LOOK[look ? 'polyvalent' : (own && garagePreview.frame) || progress().frame] ?? FRAME_LOOK.polyvalent;
+    const R = fl.r;
+    const SX = fl.sx;
+    // Tube de selle : les haubans s'y attachent plus bas sur les cadres aéro.
+    const seatDir = seatCluster.clone().sub(BB).normalize();
+    const stayTop = seatCluster.clone().addScaledVector(seatDir, -fl.drop);
+    const dtR = 0.03 * Math.max(1, R * 0.95);
     const frameParts: THREE.BufferGeometry[] = [
-      tube(seatCluster, headTop, 0.019, 0.021),
-      tube(BB, headBottom, 0.03, 0.026, 12, 0.9),
-      tube(BB, seatCluster, 0.024, 0.019),
-      tube(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026, 0.023, 14),
-      new THREE.SphereGeometry(0.032, 12, 8).translate(BB.x, BB.y, BB.z).scale(1.5, 1, 1),
+      tube(seatCluster, headTop, 0.019 * R, 0.021 * R, 12, SX),
+      tube(BB, headBottom, dtR, dtR * 0.87, 12, SX * 0.9),
+      tube(BB, seatCluster, 0.024 * Math.max(R, 0.85), 0.019 * R, 12, SX),
+      tube(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026 * Math.max(R * 0.9, 0.9), 0.023 * Math.max(R * 0.9, 0.9), 14, SX < 1 ? 0.62 : 1),
+      new THREE.SphereGeometry(0.032 * Math.max(R * 0.85, 0.9), 12, 8).translate(BB.x, BB.y, BB.z).scale(1.5, 1, 1),
     ];
+    if (fl.stem) frameParts.push(tube(headTop.clone().add(P(0, 0.01, 0)), P(0, 0.855, 0.48), 0.021, 0.018, 12, 0.62));
+    const forkR = SX < 1 ? 1.3 : R < 1 ? 0.85 : 1;
     for (const s of [-1, 1]) {
-      frameParts.push(tube(BB.clone().add(P(0.03 * s, 0, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.014, 0.009));
-      frameParts.push(tube(seatCluster.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01, 0.008));
-      frameParts.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017, 0.009));
+      frameParts.push(tube(BB.clone().add(P(0.03 * s, 0, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.014 * Math.min(R, 1.15), 0.009));
+      frameParts.push(tube(stayTop.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, 10, SX < 1 ? 0.7 : 1));
+      frameParts.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, 10, SX < 1 ? 0.6 : 1));
     }
     const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
-    // Bandes de couleur et logo inventé sur le tube oblique.
-    const band = new THREE.Mesh(
-      mergeGeometries([tube(BB.clone().lerp(headBottom, 0.86), BB.clone().lerp(headBottom, 0.93), 0.0272, 0.0268, 12, 0.9), tube(seatCluster.clone().lerp(headTop, 0.82), seatCluster.clone().lerp(headTop, 0.9), 0.0212, 0.0213)])!,
-      accentMat,
-    );
+    // Décor (couleur d'accent) propre à chaque cadre ; bande = manchon un peu plus large que le tube.
+    const sleeve = (a: THREE.Vector3, b: THREE.Vector3, t0: number, t1: number, r0: number, r1: number, sx: number, seg = 12) =>
+      tube(a.clone().lerp(b, t0), a.clone().lerp(b, t1), r0 + (r1 - r0) * t0 + 0.0008, r0 + (r1 - r0) * t1 + 0.0008, seg, sx);
+    const DT = (t0: number, t1: number) => sleeve(BB, headBottom, t0, t1, dtR, dtR * 0.87, SX * 0.9);
+    const TT = (t0: number, t1: number) => sleeve(seatCluster, headTop, t0, t1, 0.019 * R, 0.021 * R, SX);
+    const ST = (t0: number, t1: number) => sleeve(BB, seatCluster, t0, t1, 0.024 * Math.max(R, 0.85), 0.019 * R, SX);
+    const decor: THREE.BufferGeometry[] = [];
+    const htR = 0.026 * Math.max(R * 0.9, 0.9);
+    const HT = (t0: number, t1: number) => sleeve(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), t0, t1, htR, htR * 0.885, SX < 1 ? 0.62 : 1, 14);
+    // Vélo de départ : douille d'accent, double bande sur l'oblique, haut du tube de selle, tête de fourche.
+    if (fl.decor === 'bandes') {
+      decor.push(HT(0, 1), DT(0.83, 0.9), DT(0.92, 0.95), TT(0.86, 0.93), ST(0.9, 1), ST(0.84, 0.865));
+      for (const s of [-1, 1]) decor.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.22).add(P(0.0465 * s, 0, 0.002)), 0.017 * forkR + 0.0008, 0.0151 * forkR + 0.0008));
+    }
+    else if (fl.decor === 'filet') decor.push(DT(0.86, 0.875), DT(0.89, 0.905), TT(0.86, 0.875), TT(0.89, 0.905), ST(0.86, 0.875), ST(0.89, 0.905));
+    else if (fl.decor === 'fleche') decor.push(DT(0, 0.17), ST(0, 0.32), TT(0.7, 1));
+    else if (fl.decor === 'chrono') {
+      decor.push(TT(0, 0.45), ST(0.55, 1));
+      for (const s of [-1, 1]) decor.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.45).add(P(0.0485 * s, 0, 0.0045)), 0.017 * forkR + 0.0008, 0.013 * forkR + 0.0008, 10, 0.6));
+    } else decor.push(TT(0.55, 1), DT(0.82, 1), ST(0, 0.2));
+    const band = new THREE.Mesh(mergeGeometries(decor)!, accentMat);
     const logo = new THREE.Mesh(
-      tube(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), 0.0305, 0.0265, 16, 0.9),
-      new THREE.MeshPhysicalMaterial({ map: textTexture('RIDERBIKE', '#ffffff'), color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: false }),
+      tube(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), dtR * 0.974 + 0.0006, dtR * 0.899 + 0.0006, 16, SX * 0.9),
+      new THREE.MeshPhysicalMaterial({ map: textTexture(fl.decor === 'chrono' ? 'RB CHRONO' : fl.decor === 'filet' ? 'RB PLUME' : 'RIDERBIKE', '#ffffff'), color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: false }),
     );
     (logo.material as THREE.MeshPhysicalMaterial).color.set(0xffffff);
     // Fourche, potence, tige de selle, selle.
     const seatTop = P(0, 0.925, -0.265);
     const cockpitParts: THREE.BufferGeometry[] = [
-      tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
-      tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016),
+      fl.stem ? tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0175, 0.0175, 10, 0.55) : tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
     ];
-    const saddleShape = new THREE.Shape();
-    saddleShape.moveTo(0, 0.14);
-    saddleShape.bezierCurveTo(0.018, 0.14, 0.022, 0.06, 0.03, 0.0);
-    saddleShape.bezierCurveTo(0.05, -0.06, 0.07, -0.1, 0.065, -0.13);
-    saddleShape.lineTo(-0.065, -0.13);
-    saddleShape.bezierCurveTo(-0.07, -0.1, -0.05, -0.06, -0.03, 0.0);
-    saddleShape.bezierCurveTo(-0.022, 0.06, -0.018, 0.14, 0, 0.14);
-    const saddle = new THREE.ExtrudeGeometry(saddleShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 8 });
-    saddle.rotateX(-Math.PI / 2).translate(0, 0.935, -0.255);
+    if (!fl.stem) cockpitParts.push(tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016));
+    // Prolongateurs de CLM : repose-coudes et barres qui avancent au-dessus de la roue.
+    if (fl.tt) for (const s of [-1, 1]) {
+      cockpitParts.push(tube(P(0.055 * s, 0.862, 0.49), P(0.06 * s, 0.875, 0.74), 0.011));
+      cockpitParts.push(tube(P(0.06 * s, 0.875, 0.74), P(0.06 * s, 0.905, 0.775), 0.011));
+      cockpitParts.push(new THREE.BoxGeometry(0.07, 0.022, 0.1).translate(0.085 * s, 0.875, 0.5));
+      cockpitParts.push(tube(P(0.085 * s, 0.85, 0.5), P(0.085 * s, 0.864, 0.5), 0.012));
+    }
+    // Selle (0.8.22) : coque galbée par sections, bec étroit vers l'avant, arrière large et un peu
+    // relevé, rembourrage arrondi ; rails dessous jusqu'au chariot de la tige. L'ancienne plaque
+    // extrudée était à l'envers (bec vers l'arrière).
+    const saddle = saddleGeometry(-0.19, 0.958);
+    cockpitParts.push(tube(P(0, 0.925, -0.265), P(0, 0.935, -0.265), 0.02, 0.02, 10));
+    for (const s of [-1, 1]) cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.012 * s, 0.948, -0.08), P(0.02 * s, 0.936, -0.12), P(0.022 * s, 0.934, -0.26), P(0.03 * s, 0.944, -0.3), P(0.04 * s, 0.952, -0.31)]), 12, 0.0035, 5));
     cockpitParts.push(saddle);
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
     for (const s of [-1, 1]) {
@@ -269,14 +381,12 @@ export class Rider {
       cockpitParts.push(new THREE.TubeGeometry(path, 24, 0.0125, 8));
       // Cocottes (poignées de frein).
       cockpitParts.push(new THREE.BoxGeometry(0.03, 0.05, 0.075).translate(0.212 * s, 0.875, 0.575));
-      // Étrier de frein.
     }
-    cockpitParts.push(new THREE.BoxGeometry(0.05, 0.03, 0.03).translate(0, frontAxle.y + WHEEL_R + 0.01, frontAxle.z - 0.06));
-    cockpitParts.push(new THREE.BoxGeometry(0.05, 0.03, 0.03).translate(0, rearAxle.y + WHEEL_R + 0.005, rearAxle.z + 0.07));
     const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
     // Bidon et porte-bidon.
-    const bottleBase = BB.clone().lerp(headBottom, 0.28).add(P(0, 0.035, -0.01));
-    const bottleTop = BB.clone().lerp(headBottom, 0.7).add(P(0, 0.045, -0.02));
+    const bump = (dtR - 0.03) * 1.1;
+    const bottleBase = BB.clone().lerp(headBottom, 0.28).add(P(0, 0.035 + bump, -0.01));
+    const bottleTop = BB.clone().lerp(headBottom, 0.7).add(P(0, 0.045 + bump, -0.02));
     this.bottleTop.copy(bottleTop);
     const bottle = new THREE.Mesh(
       mergeGeometries([limb(bottleBase.distanceTo(bottleTop), [[0, 0.034], [0.85, 0.035], [0.93, 0.02], [1, 0.012]], 14).applyMatrix4(new THREE.Matrix4().compose(bottleBase, new THREE.Quaternion().setFromUnitVectors(UP, bottleTop.clone().sub(bottleBase).normalize()), P(1, 1, 1)))])!,
@@ -288,6 +398,16 @@ export class Rider {
     const wheelSpec = wheelOf(look ? 'carbone45' : (own && garagePreview.wheels) || progress().wheels);
     const rin = 0.334 - wheelSpec.depth;
     const rimProfile = [P(rin, -0.0105, 0), P((rin + 0.334) / 2, -0.0125, 0), P(0.334, -0.011, 0), P(0.334, 0.011, 0), P((rin + 0.334) / 2, 0.0125, 0), P(rin, 0.0105, 0)].map((v) => new THREE.Vector2(v.x, v.y));
+    const rimDecal = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.4, metalness: 0.1 });
+    // Couleur fluo : accent du vélo poussé en saturation et en lumière, sans éclairage ni tonalité.
+    const neonCol = new THREE.Color(colors.frameAccent);
+    {
+      const hsl = { h: 0, s: 0, l: 0 };
+      neonCol.getHSL(hsl);
+      neonCol.setHSL(hsl.h, 1, Math.min(0.6, Math.max(0.52, hsl.l)));
+    }
+    const neonMat = new THREE.MeshBasicMaterial({ color: neonCol.clone().multiplyScalar(2.2), toneMapped: false, side: THREE.DoubleSide });
+    const neonHalo = new THREE.MeshBasicMaterial({ color: neonCol, transparent: true, opacity: 0.5, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     const makeWheel = (g: THREE.Group, withCassette: boolean) => {
       const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
       const tire = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.0125, 0.0135, 10, 56).rotateY(Math.PI / 2), rubber);
@@ -307,6 +427,52 @@ export class Rider {
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
       const sp = new THREE.Mesh(mergeGeometries(spokes)!, alu);
       g.add(rim, tire, sp);
+      // Décor des jantes (0.8.22) : bande claire, ou couleur d'accent au-delà de 80 mm ;
+      // anneau sur la roue pleine.
+      const disc = withCassette && wheelSpec.disc;
+      {
+        const d = wheelSpec.depth;
+        const deco: THREE.BufferGeometry[] = [];
+        for (const s of [-1, 1]) {
+          deco.push(new THREE.RingGeometry(rin + d * 0.32, rin + d * 0.62, 48).rotateY((s * Math.PI) / 2).translate(0.0131 * s, 0, 0));
+          if (disc) deco.push(new THREE.RingGeometry(rin * 0.6, rin * 0.66, 48).rotateY((s * Math.PI) / 2).translate(0.0168 * s, 0, 0));
+        }
+        g.add(new THREE.Mesh(mergeGeometries(deco)!, wheelSpec.neon ? neonMat : d >= 0.08 ? accentMat : rimDecal));
+      }
+      // Néon (0.8.22) : bande pleine sur la jante, liseré autour du pneu et halo additif.
+      if (wheelSpec.neon) {
+        const d = wheelSpec.depth;
+        const glow: THREE.BufferGeometry[] = [];
+        const halo: THREE.BufferGeometry[] = [];
+        for (const s of [-1, 1]) {
+          glow.push(new THREE.RingGeometry(rin + d * 0.1, rin + d * 0.22, 48).rotateY((s * Math.PI) / 2).translate(0.0121 * s, 0, 0));
+          glow.push(new THREE.RingGeometry(WHEEL_R - 0.006, WHEEL_R + 0.0005, 56).rotateY((s * Math.PI) / 2).translate(0.0105 * s, 0, 0));
+          halo.push(new THREE.RingGeometry(WHEEL_R - 0.03, WHEEL_R + 0.035, 56, 4).rotateY((s * Math.PI) / 2).translate(0.016 * s, 0, 0));
+          halo.push(new THREE.RingGeometry(rin - 0.025, rin + d * 0.45, 48, 4).rotateY((s * Math.PI) / 2).translate(0.016 * s, 0, 0));
+        }
+        g.add(new THREE.Mesh(mergeGeometries(glow)!, neonMat));
+        // Fondu : couleur nulle aux bords des anneaux du halo (mélange additif → rien).
+        for (const hg of halo) {
+          const ps = hg.getAttribute('position');
+          const col = new Float32Array(ps.count * 3);
+          let lo = Infinity;
+          let hi = 0;
+          for (let i = 0; i < ps.count; i++) {
+            const r = Math.hypot(ps.getY(i), ps.getZ(i));
+            lo = Math.min(lo, r);
+            hi = Math.max(hi, r);
+          }
+          for (let i = 0; i < ps.count; i++) {
+            const r = Math.hypot(ps.getY(i), ps.getZ(i));
+            const k = 1 - Math.abs((r - (lo + hi) / 2) / ((hi - lo) / 2));
+            col.fill(k * k, i * 3, i * 3 + 3);
+          }
+          hg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
+        const h = new THREE.Mesh(mergeGeometries(halo)!, neonHalo);
+        h.renderOrder = 4;
+        g.add(h);
+      }
       // Flou des rayons (0.8.9) : disque voilé dont l'opacité suit la vitesse.
       if (!(withCassette && wheelSpec.disc)) {
         const blur = new THREE.Mesh(new THREE.CircleGeometry(rin + 0.001, 40).rotateY(Math.PI / 2), spokeBlurMat());
@@ -335,8 +501,10 @@ export class Rider {
       new THREE.TorusGeometry(0.105, 0.006, 6, 40).rotateY(Math.PI / 2).translate(-0.055, 0, 0),
       new THREE.TorusGeometry(0.075, 0.006, 6, 32).rotateY(Math.PI / 2).translate(-0.047, 0, 0),
       new THREE.CylinderGeometry(0.06, 0.06, 0.008, 5).rotateZ(Math.PI / 2).translate(-0.052, 0, 0),
-      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(-0.088, 0, CRANK / 2),
-      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(0.088, 0, -CRANK / 2),
+      // Manivelle gauche (+x) vers l'avant à l'angle 0, comme le pied gauche de l'avatar (0.8.22 :
+      // elles étaient inversées, chaque pied tournait sur la manivelle d'en face).
+      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(0.088, 0, CRANK / 2),
+      new THREE.BoxGeometry(0.016, 0.03, CRANK + 0.025).translate(-0.088, 0, -CRANK / 2),
       new THREE.CylinderGeometry(0.013, 0.013, 0.19, 8).rotateZ(Math.PI / 2),
     ];
     this.crank.add(new THREE.Mesh(mergeGeometries(crankParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, darkMetal));
@@ -636,8 +804,52 @@ export class Rider {
     this.handBottle.position.copy(av.handR).addScaledVector(dir, -0.07).add(P(0, 0, 0.02));
   }
 
+  /**
+   * Aperçu de « Mon cycliste » (0.8.22) : debout à côté du vélo qu'il tient par la cocotte ; il
+   * regarde autour de lui et inspecte le vélo (roue avant, roue arrière, cadre).
+   */
+  beside = false;
+  private gaze = { t: 0, i: 0, until: 2.5, yaw: 0, pitch: 0, twist: 0 };
+  private static LOOKS: [number, number, number, number][] = [
+    // lacet (> 0 : vers sa gauche, l'arrière du vélo), tangage (> 0 : tête baissée), rotation du buste, durée (s)
+    [0, 0, 0, 3],
+    [-0.9, 0.5, -0.3, 2.4],
+    [-0.5, 0.25, -0.15, 1.6],
+    [1.05, 0.4, 0.3, 2.6],
+    [0.6, 0.55, 0.15, 2],
+    [0.15, -0.05, 0, 2.6],
+    [-0.4, 0.05, 0, 2],
+    [0, 0.1, 0, 2.5],
+  ];
+  private updateBeside(dt: number): void {
+    const L = this.gaze;
+    L.t += dt;
+    if (L.t > L.until) {
+      L.i = (L.i + 1) % Rider.LOOKS.length;
+      L.until = L.t + Rider.LOOKS[L.i][3] * (0.85 + Math.random() * 0.3);
+    }
+    const [y, p, tw] = Rider.LOOKS[L.i];
+    // Mouvement de tête rapide puis lent (ressort amorti simplifié).
+    const k = Math.min(1, dt * 3.2);
+    L.yaw += (y - L.yaw) * k;
+    L.pitch += (p - L.pitch) * k;
+    L.twist += (tw - L.twist) * Math.min(1, dt * 1.6);
+    this.angle = 0.35;
+    this.crank.rotation.x = this.angle;
+    for (const b of this.blurs) b.visible = false;
+    const av = this.avatar!;
+    av.act.yaw = L.yaw + Math.sin(L.t * 0.9) * 0.03;
+    av.act.pitch = L.pitch;
+    av.poseBeside(L.t, L.twist);
+    this.handBottle.visible = false;
+  }
+
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */
   update(dt: number, cadenceRpm: number, speedKmh: number): void {
+    if (this.beside && this.avatar) {
+      this.updateBeside(dt);
+      return;
+    }
     // Cadence lissée (≈ 1 s) : les mesures arrivent par à-coups, le pédalage reste régulier.
     this.cad += (cadenceRpm - this.cad) * Math.min(1, dt * 1.2);
     if (cadenceRpm < 3 && this.cad < 15) this.cad = Math.max(0, this.cad - dt * 30);
@@ -673,7 +885,7 @@ export class Rider {
     const ankle = new THREE.Vector3();
     const hint = P(0, 0.3, 1);
     for (const leg of this.legs) {
-      const a = this.angle + (leg.side < 0 ? 0 : Math.PI);
+      const a = this.angle + (leg.side > 0 ? 0 : Math.PI);
       const pedal = P(0.118 * leg.side, BB.y - Math.sin(a) * CRANK, BB.z + Math.cos(a) * CRANK);
       // Cheville : le talon descend en bas du coup de pédale (cheville souple).
       const pitch = -0.25 + Math.sin(a + 0.6) * 0.18;
