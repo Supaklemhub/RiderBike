@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.9.7 — 2026-12-17
+
+- **Effet de vitesse refait** (signalé : traits pas beaux) : les fins traits blancs sont remplacés par des poussières et des graines en suspension que tu traverses. Elles arrivent du fond de l'image et s'étirent en traînées floues, plus longues quand tu vas vite. Les bords de l'écran s'assombrissent légèrement à grande vitesse. La petite vibration de la caméra est gardée. Rien sous 30 km/h, ni sous la pluie forte, ni en survol.
+
 ## 0.9.6 — 2026-12-17
 
 - **Mains en bas du cintre** (d'après tes photos) : en descente rapide (pente sous −2,5 % et plus de 40 km/h) et pour sprinter ou relancer fort (plus de 1,5 × ta FTP au-dessus de 30 km/h), le cycliste descend les mains en bas du cintre : main par-dessus le tube, doigts repliés dessous, pouce à l'intérieur, dos plus bas, coudes pliés, tête relevée. Il remonte sur les cocottes en fin de descente ou quand l'effort retombe. Pas en danseuse, ni sur les prolongateurs, ni pendant une gorgée.

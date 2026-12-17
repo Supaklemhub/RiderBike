@@ -4809,7 +4809,7 @@ export class World {
     await step(86, 'Préparation du cycliste');
     this.scene.add(this.rider.group);
     this.scene.add(this.contact);
-    this.scene.add(this.spray.points, this.speedFx.lines);
+    this.scene.add(this.spray.points, this.speedFx.group);
     // Cyclistes IA sur la route.
     const traffic = Math.min(this.botCount, q.name === 'basse' ? 3 : 8);
     const race = this.race;
@@ -5683,7 +5683,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000);
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height);
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;
