@@ -1120,7 +1120,7 @@ function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g.userData.bark ? g : noBark(g);
 }
 
-type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2';
+type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane';
 
 /** Branche maîtresse (cylindre écorcé) d'un point à un autre. */
 function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
@@ -1310,6 +1310,42 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const r = 1.55 - Math.abs(i - 1.6) * 0.18;
       leaves.push(leafCloud(r, (rnd() - 0.5) * 0.4, y, (rnd() - 0.5) * 0.4, 1.5, 22, 1.25, leafy, rnd, 2));
     }
+  } else if (kind === 'platane') {
+    // Platane taillé en têtes de chat (0.8.51, bourgs) : fût court et droit à l'écorce marbrée
+    // (plaques gris-vert et crème), 4–5 charpentières courtes, une « tête » noueuse au bout de chacune
+    // d'où partent des rejets fins vers le haut ; petit houppier serré l'été, rejets nus l'hiver.
+    const barkP = new THREE.Color(0x7a7560);
+    const tr = trunk(0.38, 0.3, 3.6, rnd, barkP);
+    const tp = tr.getAttribute('position');
+    const tc = tr.getAttribute('color');
+    for (let i = 0; i < tp.count; i++) {
+      const v = valueNoise(Math.atan2(tp.getZ(i), tp.getX(i)) * 1.6 + seed, tp.getY(i) * 1.7);
+      const k = v > 0.58 ? 1.45 : v < 0.3 ? 0.78 : 1;
+      tc.setXYZ(i, tc.getX(i) * k, tc.getY(i) * k * (v > 0.58 ? 1.02 : 1), tc.getZ(i) * k * (v > 0.58 ? 0.95 : 1));
+    }
+    parts.push(tr);
+    const green = new THREE.Color([0x4f7230, 0x567a36][seed % 2]);
+    const leafy = green.clone().multiplyScalar(1.22);
+    const base = new THREE.Vector3(0, 3.4, 0);
+    const nb = 4 + Math.floor(rnd() * 2);
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + rnd() * 0.5;
+      const d = 1.0 + rnd() * 0.7;
+      const head = new THREE.Vector3(Math.cos(a) * d, 4.6 + rnd() * 1.0, Math.sin(a) * d);
+      parts.push(limb(base, head, 0.2, 0.15, rnd, barkP));
+      // Tête noueuse.
+      const knob = jitter(new THREE.IcosahedronGeometry(0.27, 1), 0.25, rnd).scale(1, 0.8, 1).translate(head.x, head.y + 0.05, head.z);
+      parts.push(barkUv(paint(knob.toNonIndexed(), barkP.clone().multiplyScalar(0.9), 0.15, rnd), 0.5));
+      // Rejets de l'année.
+      for (let k = 0; k < 6; k++) {
+        const b = rnd() * Math.PI * 2;
+        const L = 1.1 + rnd() * 1.0;
+        const tip = head.clone().add(new THREE.Vector3(Math.cos(b) * L * 0.35 + Math.cos(a) * 0.3, L, Math.sin(b) * L * 0.35 + Math.sin(a) * 0.3));
+        parts.push(limb(head, tip, 0.035, 0.012, rnd, barkP.clone().multiplyScalar(0.75)));
+      }
+      leaves.push(leafCloud(1.25 + rnd() * 0.3, head.x * 1.1, head.y + 1.0, head.z * 1.1, 0.85, 20, 1.5, leafy, rnd));
+    }
+    parts.push(leafyUv(crown(1.0, 0, 0, 5.9, 0, 0.6, dark(green), rnd)));
   } else if (kind === 'feuillu2') {
     // Châtaignier / frêne : fût plus haut, houppier ovale ouvert, branches visibles.
     const barkF = new THREE.Color(0x544637);
@@ -1352,7 +1388,7 @@ const LOD_CELL = 200;
 /** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
 const FAR_LOW = 450;
 /** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
-const SIMPLE_OF: Record<Kind, number> = { pin: 1, cypres: 1, pinmar: 2, feuillu: 0, chene: 0, peuplier: 0, feuillu2: 0, buisson: -1, rocher: -1 };
+const SIMPLE_OF: Record<Kind, number> = { pin: 1, cypres: 1, pinmar: 2, feuillu: 0, chene: 0, peuplier: 0, feuillu2: 0, platane: 0, buisson: -1, rocher: -1 };
 
 /** Teinte propre à chaque arbre (même tirage pour tronc, feuilles, aiguilles et silhouette). */
 function treeTone(mt: THREE.Matrix4, out: THREE.Color): THREE.Color {
@@ -3148,7 +3184,7 @@ export class World {
     const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(leafMat.map!), alphaTest: 0.4 });
     this.leafMats.push(leafDepth);
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
-    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2'];
+    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane'];
     const tone = new THREE.Color();
     const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
@@ -3224,6 +3260,7 @@ export class World {
     // rangés par tronçon ; au-delà, plantation tirée au hasard comme avant. Pas de lisières ni de
     // haies inventées là où le relevé existe.
     const LIDAR_R = 165;
+    const churches = (c.real?.reperes ?? []).filter((r) => r[0] === 'eglise').map((r) => [r[2], r[3]] as [number, number]);
     // 0.8.50 : pas d'« arbre » LiDAR sur les châteaux d'eau (le fût, hors bâtiments, était pris pour un arbre).
     const towers = (c.real?.reperes ?? []).filter((r) => r[0] === 'eau') as [string, number, number, number, number][];
     const lt0 = !city && c.real?.trees?.length ? c.real.trees : null;
@@ -3401,6 +3438,31 @@ export class World {
             const s = tree ? 0.8 + rnd() * 0.5 : 0.75 + rnd() * 0.6;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
             lists[tree ? lonelyKind() : 'buisson'].push(m.compose(p.set(x, Math.min(groundAt(x, z), lowest(x, z, 0.8 * s)) - 0.25, z), quat, scl.set(s, s * (0.8 + rnd() * 0.35), s)).clone());
+            placed++;
+          }
+        }
+      }
+      // Platanes taillés en alignement dans les bourgs (0.8.51) : par séries le long du tracé, sur
+      // le trottoir (un côté, parfois les deux), et toujours près des églises ; pas en lotissement.
+      if (!city) {
+        const step = Math.max(1, Math.round(9 / c.ds));
+        const lampEvery = Math.round(28 / c.ds);
+        for (let i = start - (start % step); i < Math.min(n, start + chunkLen); i += step) {
+          if (i < start || town[i] < 0.5 || isLot(i) || c.bridge[i]) continue;
+          const d = i * c.ds;
+          const nearChurch = churches.some(([x, z]) => Math.hypot(c.x[i] - x, c.z[i] - z) < 230);
+          const run = valueNoise(d / 260, 44.1);
+          if (!nearChurch && run < 0.55) continue;
+          if (Math.abs(((i % lampEvery) + lampEvery) % lampEvery) * c.ds < 3) continue;
+          c.at(d, this.pt);
+          for (const sg of run > 0.75 || nearChurch ? [-1, 1] : [valueNoise(d / 900, 7.7) > 0.5 ? 1 : -1]) {
+            const off = (this.halfW[i] + 2.1) * sg;
+            const x = c.x[i] - this.pt.dz * off;
+            const z = c.z[i] + this.pt.dx * off;
+            if (onStreet(x, z) || c.surface(x, z) === 'bati' || c.surface(x, z) === 'eau') continue;
+            const s = 0.9 + rnd() * 0.25;
+            quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+            lists.platane.push(m.compose(p.set(x, groundAt(x, z) - 0.2, z), quat, scl.set(s, s * (0.92 + rnd() * 0.16), s)).clone());
             placed++;
           }
         }

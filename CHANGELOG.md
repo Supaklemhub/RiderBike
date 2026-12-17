@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.51 — 2026-12-17
+
+- **Platanes taillés dans les bourgs** (demandé) : alignements le long du trottoir, d'un côté ou des deux, sur certaines portions des traversées de bourg et toujours aux abords des églises ; jamais dans les lotissements. Chaque platane a un fût court à l'écorce marbrée gris-vert et crème, et des branches courtes qui se terminent par des têtes noueuses d'où partent les rejets. Le houppier est petit et serré l'été ; l'hiver, il ne reste que la ramure. Marche sur tous les parcours réels qui traversent des bourgs.
+
 ## 0.8.50 — 2026-12-17
 
 - **Clocher à dôme** (demandé) : l'église de Castres-Gironde a maintenant un dôme d'ardoise surmonté d'un lanternon ajouré, d'une boule et d'une croix. C'est le relevé LiDAR qui a désigné ce clocher : le haut de la tour s'arrondit vers 24 m, avec une pointe étroite à 27 m. Les autres clochers des Graves gardent leur flèche.
