@@ -41,7 +41,12 @@ import { log } from '../ble/log';
 
 export type Progress = (pct: number, step: string) => void;
 /** Tache lumineuse radiale (halo, flaque de lumière). */
+let glowTextureMemo: THREE.Texture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function glowTexture(): THREE.Texture {
+  return (glowTextureMemo ??= makeGlowTexture());
+}
+function makeGlowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
@@ -119,7 +124,13 @@ function cutoutTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size:
  * (sinon un feuillage ajouré s'amincit puis disparaît au loin).
  */
 /** Carte d'ombre grossière (n × n, alpha moyen renforcé, sans mipmaps) tirée d'une carte de feuillage. */
+const blobMemo = new WeakMap<THREE.Texture, THREE.Texture>();
 function shadowBlobs(t: THREE.Texture, n = 8): THREE.Texture {
+  let b = blobMemo.get(t);
+  if (!b) blobMemo.set(t, (b = makeShadowBlobs(t, n)));
+  return b;
+}
+function makeShadowBlobs(t: THREE.Texture, n = 8): THREE.Texture {
   const img = t.image as { data?: Uint8Array; width: number; height: number };
   if (!img?.data) return t;
   const S = img.width;
@@ -204,7 +215,15 @@ function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size:
  * moyenne grise : chaque canal est divisé par sa moyenne, la teinte vient ensuite des couleurs du
  * relief comme pour la texture calculée. Rend null si le fichier manque (repli sur le calcul).
  */
-async function photoTexture(name: string, size: number, mean: number): Promise<THREE.CanvasTexture | null> {
+const photoMemo = new Map<string, Promise<THREE.CanvasTexture | null>>();
+/** Photo Poly Haven mise en cache entre les mondes (0.9.1). */
+function photoTexture(name: string, size: number, mean: number): Promise<THREE.CanvasTexture | null> {
+  const key = `${name}:${size}:${mean}`;
+  let p = photoMemo.get(key);
+  if (!p) photoMemo.set(key, (p = makePhotoTexture(name, size, mean)));
+  return p;
+}
+async function makePhotoTexture(name: string, size: number, mean: number): Promise<THREE.CanvasTexture | null> {
   try {
     const r = await fetch(`${import.meta.env.BASE_URL}textures/${name}.jpg`);
     if (!r.ok) return null;
@@ -237,7 +256,12 @@ async function photoTexture(name: string, size: number, mean: number): Promise<T
  * brins courts clairs et sombres. La teinte vient des couleurs du relief ; le shader du sol
  * mélange deux échelles pour casser la répétition (voir `detailGround`).
  */
+let groundTextureMemo: THREE.CanvasTexture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function groundTexture(): THREE.CanvasTexture {
+  return (groundTextureMemo ??= makeGroundTexture());
+}
+function makeGroundTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(7);
   return canvasTexture(512, (ctx, s) => {
     const img = ctx.createImageData(s, s);
@@ -428,7 +452,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
+let dirtEdgeTextureMemo: THREE.CanvasTexture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function dirtEdgeTexture(): THREE.CanvasTexture {
+  return (dirtEdgeTextureMemo ??= makeDirtEdgeTexture());
+}
+function makeDirtEdgeTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(19);
   const W = 128;
   const H = 1024;
@@ -501,7 +530,12 @@ function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet): void {
  * sombres, feuilles de devant claires, dessus des grappes éclairé. Teinte donnée par les couleurs
  * des sommets.
  */
+let leafTextureMemo: THREE.Texture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 export function leafTexture(): THREE.Texture {
+  return (leafTextureMemo ??= makeLeafTexture());
+}
+function makeLeafTexture(): THREE.Texture {
   const rnd = mulberry32(29);
   const t = cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
@@ -576,7 +610,12 @@ export function leafTexture(): THREE.Texture {
  * Branche de sapin vue de dessus (découpée) : rameau de la base (u = 0, côté tronc) à la pointe
  * (u = 1), aiguilles courtes de part et d'autre, enveloppe effilée, rameaux secondaires.
  */
+let needleTextureMemo: THREE.Texture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function needleTexture(): THREE.Texture {
+  return (needleTextureMemo ??= makeNeedleTexture());
+}
+function makeNeedleTexture(): THREE.Texture {
   const rnd = mulberry32(53);
   const t = cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
@@ -680,7 +719,12 @@ function needleBranches(levels: number, height: number, base: number, radius: nu
  * lignes de rive et axe discontinu nets. Les reprises de goudron et les variations de teinte
  * à grande échelle sont ajoutées dans le shader (`roadPatches`), pour ne pas se répéter.
  */
+let asphaltTextureMemo: THREE.CanvasTexture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function asphaltTexture(): THREE.CanvasTexture {
+  return (asphaltTextureMemo ??= makeAsphaltTexture());
+}
+function makeAsphaltTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(11);
   return canvasTexture(512, (ctx, s) => {
     const img = ctx.createImageData(s, s);
@@ -784,7 +828,13 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
  * Touffe d'herbe (et fleurs) : brins clairs presque neutres sur fond transparent ; la teinte
  * vient de la couleur du sol au pied de la touffe (couleur d'instance), pour qu'elle s'y fonde.
  */
+const grassMemo = new Map<boolean, THREE.Texture>();
 function grassTexture(flowers: boolean): THREE.Texture {
+  let t = grassMemo.get(flowers);
+  if (!t) grassMemo.set(flowers, (t = makeGrassTexture(flowers)));
+  return t;
+}
+function makeGrassTexture(flowers: boolean): THREE.Texture {
   const rnd = mulberry32(flowers ? 23 : 17);
   return cutoutTexture(256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
@@ -894,7 +944,12 @@ function grassGeometry(): THREE.BufferGeometry {
 
 /** Paille enroulée. */
 /** Pierres sèches : assises irrégulières de moellons calcaires, joints sombres (u : 1,6 m). */
+let stoneTextureMemo: THREE.CanvasTexture | null = null;
+/** Mise en cache entre les mondes (0.9.1). */
 function stoneTexture(): THREE.CanvasTexture {
+  return (stoneTextureMemo ??= makeStoneTexture());
+}
+function makeStoneTexture(): THREE.CanvasTexture {
   const rnd = mulberry32(77);
   return canvasTexture(256, (g, S) => {
     g.fillStyle = '#2e2b26';
@@ -1186,6 +1241,27 @@ function needleTuft(cx: number, cy: number, cz: number, r: number, count: number
 interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry; needles?: THREE.BufferGeometry }
 
 /** Objet du décor : partie pleine (tronc, cœur sombre du feuillage) et cartes de feuilles. */
+/**
+ * Géométries d'arbres gardées entre les mondes (Balade libre : un monde par tronçon ; 0.9.1).
+ * Fonctions pures de (essence, graine) : recalculées seulement la première fois.
+ */
+/** Ciel (PMREM, HDRI) du dernier monde, repris par le suivant s'il partage le moteur de rendu. */
+let skyMemo: { renderer: THREE.WebGLRenderer; env: THREE.Texture; hdr: THREE.Texture | null; source: string } | null = null;
+const objectCache = new Map<string, ObjectGeo>();
+function cachedObject(kind: Kind, seed: number): ObjectGeo {
+  const key = `${kind}:${seed}`;
+  let g = objectCache.get(key);
+  if (!g) objectCache.set(key, (g = objectGeometry(kind, seed)));
+  return g;
+}
+const farCache = new Map<string, THREE.BufferGeometry>();
+function cachedFar(conifer: boolean | 'pinmar', low = false): THREE.BufferGeometry {
+  const key = `${conifer}:${low}`;
+  let g = farCache.get(key);
+  if (!g) farCache.set(key, (g = farTreeGeometry(conifer, low)));
+  return g;
+}
+
 function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   const rnd = mulberry32(seed);
   const parts: THREE.BufferGeometry[] = [];
@@ -1770,6 +1846,7 @@ export class World {
     leg?: Course,
   ) {
     this.course = leg ?? course();
+    this.background = !!from;
     if (from) {
       this.renderer = from.renderer;
       this.allocated = from.allocated;
@@ -1840,6 +1917,32 @@ export class World {
     }
   }
 
+  /** Construit pendant qu'un autre monde roule (Balade libre) : rendre la main souvent. */
+  private readonly background: boolean;
+  private sliceAt = 0;
+  private sliceLabel = '';
+  /** Plus longs calculs d'un seul tenant pendant la construction en arrière-plan (ms, étape). */
+  longestSlices: { ms: number; label: string }[] = [];
+  /** Rend la main au navigateur si le calcul dure depuis plus de 10 ms (arrière-plan seulement). */
+  private async slice(): Promise<void> {
+    if (!this.background) return;
+    const now = performance.now();
+    if (now - this.sliceAt < 10) return;
+    this.noteSlice(now);
+    await new Promise((r) => setTimeout(r, 0));
+    this.sliceAt = performance.now();
+  }
+  private noteSlice(now: number): void {
+    const ms = now - this.sliceAt;
+    if (this.sliceAt <= 0) return;
+    const top = this.longestSlices;
+    if (top.length < 3 || ms > top[2].ms) {
+      top.push({ ms, label: this.sliceLabel });
+      top.sort((a, b) => b.ms - a.ms);
+      top.length = Math.min(3, top.length);
+    }
+  }
+
   async build(progress: Progress): Promise<void> {
     const q = this.quality;
     const c = this.course;
@@ -1847,7 +1950,10 @@ export class World {
     this.wallLanterns = []; // remis à zéro à chaque construction (posés plus loin)
     const step = async (pct: number, label: string) => {
       progress(pct, label);
+      if (this.background) this.noteSlice(performance.now());
+      this.sliceLabel = label;
       await new Promise((r) => setTimeout(r, 0));
+      this.sliceAt = performance.now();
     };
 
     // ---------------- ciel et lumière
@@ -1864,29 +1970,47 @@ export class World {
     u.mieCoefficient.value = 0.004;
     u.mieDirectionalG.value = 0.8;
     u.sunPosition.value.copy(sunDir);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const skyScene = new THREE.Scene();
-    skyScene.add(sky);
-    this.scene.environment = pmrem.fromScene(skyScene, 0, 0.1, 1000).texture;
-    // Le ciel calculé est très lumineux : reflets atténués, sinon tout paraît délavé.
-    this.scene.environmentIntensity = 0.35;
-    sky.material.fog = false;
-    this.scene.add(sky);
-    this.skyMesh = sky;
-    try {
-      const hdr = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}hdri/ciel.hdr`);
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      this.scene.environment = pmrem.fromEquirectangular(hdr).texture;
-      this.scene.background = hdr;
-      this.scene.environmentIntensity = 0.8;
-      this.scene.backgroundIntensity = 0.95;
-      this.scene.remove(sky);
-      this.skyMesh = null;
-      this.envSource = 'HDRI Poly Haven';
-    } catch {
-      this.envSource = 'ciel calculé (HDRI absent)';
+    const memo = skyMemo?.renderer === this.renderer ? skyMemo : null;
+    if (memo) {
+      // Balade libre : même moteur de rendu, ciel déjà calculé par le monde précédent (0.9.1).
+      this.scene.environment = memo.env;
+      this.scene.environmentIntensity = memo.hdr ? 0.8 : 0.35;
+      this.envSource = memo.source;
+      sky.material.fog = false;
+      if (memo.hdr) {
+        this.scene.background = memo.hdr;
+        this.scene.backgroundIntensity = 0.95;
+        this.skyMesh = null;
+      } else {
+        this.scene.add(sky);
+        this.skyMesh = sky;
+      }
+    } else {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const skyScene = new THREE.Scene();
+      skyScene.add(sky);
+      this.scene.environment = pmrem.fromScene(skyScene, 0, 0.1, 1000).texture;
+      // Le ciel calculé est très lumineux : reflets atténués, sinon tout paraît délavé.
+      this.scene.environmentIntensity = 0.35;
+      sky.material.fog = false;
+      this.scene.add(sky);
+      this.skyMesh = sky;
+      try {
+        const hdr = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}hdri/ciel.hdr`);
+        hdr.mapping = THREE.EquirectangularReflectionMapping;
+        this.scene.environment = pmrem.fromEquirectangular(hdr).texture;
+        this.scene.background = hdr;
+        this.scene.environmentIntensity = 0.8;
+        this.scene.backgroundIntensity = 0.95;
+        this.scene.remove(sky);
+        this.skyMesh = null;
+        this.envSource = 'HDRI Poly Haven';
+      } catch {
+        this.envSource = 'ciel calculé (HDRI absent)';
+      }
+      pmrem.dispose();
+      skyMemo = { renderer: this.renderer, env: this.scene.environment as THREE.Texture, hdr: (this.scene.background as THREE.Texture | null) ?? null, source: this.envSource };
     }
-    pmrem.dispose();
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.hemi);
@@ -1930,11 +2054,13 @@ export class World {
     if (c.real?.buildings && !c.real.ville) {
       const raw = new Float32Array(n);
       const reach = Math.ceil(18 / c.ds);
+      await this.slice();
       for (const b of c.real.buildings) {
         const np = b.pts.length / 2;
         if (np < 3) continue;
         let mx = 0;
         let mz = 0;
+        await this.slice();
         for (let k = 0; k < np; k++) {
           mx += b.pts[k * 2];
           mz += b.pts[k * 2 + 1];
@@ -1942,14 +2068,18 @@ export class World {
         mx /= np;
         mz /= np;
         let rad = 0;
+        await this.slice();
         for (let k = 0; k < np; k++) rad = Math.max(rad, Math.hypot(b.pts[k * 2] - mx, b.pts[k * 2 + 1] - mz));
         const nr = this.index.nearest(mx, mz, 3);
         if (nr.i < 0 || nr.d - rad > 15) continue;
+        await this.slice();
         for (let k = -reach; k <= reach; k++) raw[(nr.i + k + n) % n] += 1;
       }
       const half = Math.max(1, Math.round(40 / c.ds));
       let acc = 0;
+      await this.slice();
       for (let k = -half; k <= half; k++) acc += Math.min(1, raw[(k + n) % n] / 2);
+      await this.slice();
       for (let i = 0; i < n; i++) {
         // Au moins ~45 % du voisinage (±40 m) bordé de maisons ; jamais sur un pont.
         town[i] = c.bridge[i] ? 0 : THREE.MathUtils.smoothstep(acc / (2 * half + 1), 0.3, 0.55);
@@ -1965,6 +2095,7 @@ export class World {
     const lotRow = new Uint8Array(n);
     if (lot && c.real?.etroit) {
       const k = c.real.route.pas / c.ds;
+      await this.slice();
       for (const [a, b] of c.real.etroit) for (let i = Math.round(a * k); i <= Math.round(b * k) && i < n; i++) lotRow[i] = 1;
     }
     const isLot = (i: number) => lotRow[((i % n) + n) % n] === 1 && town[((i % n) + n) % n] >= 0.5;
@@ -1975,8 +2106,10 @@ export class World {
     // lanternes murales au lieu des lampadaires.
     const frontS = [new Float32Array(n).fill(99), new Float32Array(n).fill(99)];
     if (c.real?.buildings && !c.real.ville) {
+      await this.slice();
       for (const b of c.real.buildings) {
         const np = b.pts.length / 2;
+        await this.slice();
         for (let k = 0; k < np; k++) {
           const x0 = b.pts[k * 2], z0 = b.pts[k * 2 + 1];
           const x1 = b.pts[((k + 1) % np) * 2], z1 = b.pts[((k + 1) % np) * 2 + 1];
@@ -1998,9 +2131,11 @@ export class World {
     const coreRow = [new Uint8Array(n), new Uint8Array(n)];
     if (churchPts.length && !c.real?.ville) {
       const w = Math.max(1, Math.round(8 / c.ds));
+      await this.slice();
       for (let i = 0; i < n; i++) {
         if (town[i] < 0.5 || c.bridge[i]) continue;
         if (!churchPts.some(([x, z]) => Math.hypot(c.x[i] - x, c.z[i] - z) < 700)) continue;
+        await this.slice();
         for (let s = 0; s < 2; s++) {
           let mn = 99;
           for (let k = -w; k <= w; k++) mn = Math.min(mn, frontS[s][(i + k + n) % n]);
@@ -2012,6 +2147,7 @@ export class World {
     // marquage et trottoirs (la rue principale de Castres était classée « étroite »).
     {
       const w = Math.max(1, Math.round(20 / c.ds));
+      await this.slice();
       for (let i = 0; i < n; i++) if (coreRow[0][i] || coreRow[1][i]) for (let k = -w; k <= w; k++) lotRow[(i + k + n) % n] = 0;
     }
     /** Côté sg (−1 | 1) d'une rangée de cœur de bourg. */
@@ -2028,7 +2164,9 @@ export class World {
       const raw = new Float32Array(n);
       const reach = Math.ceil(40 / c.ds);
       const nearBr = new Uint8Array(n);
+      await this.slice();
       for (let i = 0; i < n; i++) if (c.bridge[i]) for (let k = -reach; k <= reach; k++) nearBr[(i + k + n) % n] = 1;
+      await this.slice();
       for (let i = 0; i < n; i++) {
         const v = valueNoise((i * c.ds) / 900, 51.3);
         // Voie verte : étroite partout, sans marquage (enduit gravillonné), sauf en bourg.
@@ -2036,7 +2174,9 @@ export class World {
       }
       const half = Math.max(1, Math.round(30 / c.ds));
       let acc = 0;
+      await this.slice();
       for (let k = -half; k <= half; k++) acc += raw[(k + n) % n];
+      await this.slice();
       for (let i = 0; i < n; i++) {
         halfW[i] = ROAD_WIDTH / 2 - NARROW * (acc / (2 * half + 1));
         acc += raw[(i + half + 1) % n] - raw[(i - half + n) % n];
@@ -2056,6 +2196,7 @@ export class World {
       const idx: number[] = [];
       const narrow: number[] = [];
       const townA: number[] = [];
+      await this.slice();
       for (let k = 0; k <= n; k++) {
         const i = k % n;
         c.at(i * c.ds, this.pt);
@@ -2097,6 +2238,7 @@ export class World {
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
+    await this.slice();
     for (let i = 0; i < n; i++) {
       minX = Math.min(minX, c.x[i]);
       maxX = Math.max(maxX, c.x[i]);
@@ -2111,6 +2253,7 @@ export class World {
     const smooth = THREE.MathUtils.smoothstep;
     // Distance à la route au-delà de la grille : recherche sur un point sur dix.
     const coarse: number[] = [];
+    await this.slice();
     for (let i = 0; i < n; i += 10) coarse.push(i);
     const road = (x: number, z: number): { d: number; i: number } => {
       const near = this.index.nearest(x, z);
@@ -2326,14 +2469,17 @@ export class World {
     if (!city) {
       const nearBridge = new Uint8Array(n);
       const reach = Math.ceil(25 / c.ds);
+      await this.slice();
       for (let i = 0; i < n; i++) if (c.bridge[i]) for (let k = -reach; k <= reach; k++) nearBridge[(i + k + n) % n] = 1;
       const raw = [new Float32Array(n), new Float32Array(n)];
       const fenceAt = (along: number) => (c.real || valueNoise(along / 260, 9.1) <= 0.58 ? 0 : valueNoise(along / 900, 2.3) > 0.5 ? 1 : -1);
       const probe = Math.max(1, Math.round(4 / c.ds));
       const okPrev = [true, true];
+      await this.slice();
       for (let i = 0; i < n; i++) {
         const along = i * c.ds;
         const fence = fenceAt(along);
+        await this.slice();
         for (let sd = 0; sd < 2; sd++) {
           const sg = sd === 0 ? -1 : 1;
           // Les sondes coûtent (road()) : une tous les ~4 m, valeur reprise entre deux.
@@ -2360,9 +2506,12 @@ export class World {
       }
       // Lissage le long du tracé (montée et descente du talus sur ~25 m), puis hauteur.
       const half = Math.max(1, Math.round(12 / c.ds));
+      await this.slice();
       for (let sd = 0; sd < 2; sd++) {
         let acc = 0;
+        await this.slice();
         for (let k = -half; k <= half; k++) acc += raw[sd][(k + n) % n];
+        await this.slice();
         for (let i = 0; i < n; i++) {
           const h = 1.2 + 0.9 * valueNoise((i * c.ds) / 70, 21.5 + sd);
           bankH[sd][i] = (acc / (2 * half + 1)) * h;
@@ -2454,8 +2603,10 @@ export class World {
       const pos: number[] = [];
       const col: number[] = [];
       const cc = new THREE.Color(0x7d786f);
+      await this.slice();
       for (const sg of [-1, 1]) {
         let prev: number[] | null = null;
+        await this.slice();
         for (let k = 0; k <= n; k += 2) {
           const i = Math.min(k, n) % n;
           c.at(i * c.ds, this.pt);
@@ -2499,7 +2650,9 @@ export class World {
       const step = Math.max(1, Math.round(3.5 / c.ds));
       const list: THREE.Matrix4[] = [];
       const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pp = new THREE.Vector3(), ps = new THREE.Vector3();
+      await this.slice();
       for (const sg of [-1, 1]) {
+        await this.slice();
         for (let i = 0; i < n; i += step) {
           if (city || town[i] < 0.5 || isLot(i) || c.bridge[i]) continue;
           if (valueNoise(i * c.ds / 120, 17.3 + sg) < 0.58) continue;
@@ -2529,6 +2682,7 @@ export class World {
       const bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(1, 1, 1);
       const yA = new THREE.Vector3(0, 1, 0);
       const bars: THREE.Matrix4[] = [];
+      await this.slice();
       for (const sg of [-1, 1]) {
         // Séries d'au moins 3 éléments (un élément isolé faisait « oublié »).
         let run: THREE.Matrix4[] = [];
@@ -2536,6 +2690,7 @@ export class World {
           if (run.length >= 3) bars.push(...run);
           run = [];
         };
+        await this.slice();
         for (let d = 0; d + BARRIER_LEN < c.length; d += BARRIER_LEN + 0.05) {
           const i = Math.round(d / c.ds) % n;
           if (!isCore(i, sg) || !isCore(i + Math.ceil(BARRIER_LEN / c.ds), sg)) { flushRun(); continue; }
@@ -2559,8 +2714,10 @@ export class World {
       }
       // Bordure peinte en jaune (stationnement interdit) au pied du trottoir.
       const pos: number[] = [];
+      await this.slice();
       for (const sg of [-1, 1]) {
         let prev: number[] | null = null;
+        await this.slice();
         for (let k = 0; k <= n; k += 2) {
           const i = Math.min(k, n) % n;
           const ok = isCore(i, sg) && (closed || k < n);
@@ -2588,6 +2745,7 @@ export class World {
       // Lanternes murales sur les façades proches, tous les 24 m en quinconce.
       const every = Math.max(1, Math.round(24 / c.ds));
       const lan: THREE.Matrix4[] = [];
+      await this.slice();
       for (let i = 0, k = 0; i < n; i += every, k++) {
         const sg = k % 2 ? 1 : -1;
         if (!isCore(i, sg)) continue;
@@ -2637,12 +2795,14 @@ export class World {
           prev = cur;
         }
       };
+      await this.slice();
       for (let i = 1; i < n; i++) {
         const into = town[i] >= 0.5 && town[i - 1] < 0.5, out = town[i] < 0.5 && town[i - 1] >= 0.5;
         if (!into && !out) continue;
         // Vraie porte de bourg : au moins 250 m hors bourg du côté de la campagne.
         const span = Math.round(250 / c.ds);
         let rural = true;
+        await this.slice();
         for (let k = 1; k <= span && rural; k++) {
           const j = into ? i - k : i - 1 + k;
           if (!closed && (j < 0 || j >= n)) break;
@@ -2679,6 +2839,7 @@ export class World {
         tu.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
       };
       let runStart = -1;
+      await this.slice();
       for (let i = 0; i <= n; i++) {
         const on = i < n && core(i);
         if (on && runStart < 0) runStart = i;
@@ -2762,6 +2923,7 @@ export class World {
       const cols = W.length * 2;
       const rowsPerChunk = 150;
       const rows: number[] = [];
+      await this.slice();
       for (let i = 0; i < n; i += rowStep) rows.push(i);
       rows.push(n); // fermeture de la boucle
       for (let r0 = 0; r0 < rows.length - 1; r0 += rowsPerChunk) {
@@ -2773,6 +2935,7 @@ export class World {
         const su: number[] = [];
         const si: number[] = [];
         const off: boolean[] = [];
+        await this.slice();
         for (let r = r0; r <= r1; r++) {
           const i = rows[r] % n;
           c.at(i * c.ds, this.pt);
@@ -2884,6 +3047,7 @@ export class World {
       const Cc = new Float32Array(nx * nz * 3);
       const Dd = new Float32Array(nx * nz); // distance à la route (carte de couleurs)
       for (let j = 0; j < nz; j++) {
+        await this.slice();
         for (let i = 0; i < nx; i++) {
           const x = x0 + i * hx;
           const z = z0 + j * hz;
@@ -2910,6 +3074,7 @@ export class World {
       // le terrain (caché par les accotements) reste sous la chaussée.
       {
         const rr = Math.max(hx, hz) * 1.5;
+        await this.slice();
         for (let k = 0; k < n; k++) {
           if (c.bridge[k]) continue;
           const lim = c.y[k] - 1.2;
@@ -2964,6 +3129,7 @@ export class World {
       };
       {
         const nv = new THREE.Vector3();
+        await this.slice();
         for (const [g, sw] of stripGeos) {
           const pos = g.attributes.position;
           const nor = g.attributes.normal;
@@ -2991,6 +3157,7 @@ export class World {
           v = Math.min(1, Math.max(0, v));
           return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255);
         };
+        await this.slice();
         for (let j = 0; j < mh; j++) {
           const z = z0 + ((j + 0.5) / mh) * sizeZ;
           const gz = Math.min(segZ - 1e-6, Math.max(0, (z - z0) / hz));
@@ -3035,7 +3202,9 @@ export class World {
         }
         return false;
       };
+      await this.slice();
       for (let tj = 0; tj < T; tj++) {
+        await this.slice();
         for (let ti = 0; ti < T; ti++) {
           const ia = Math.floor((ti * segX) / T);
           const ib = Math.floor(((ti + 1) * segX) / T);
@@ -3136,6 +3305,7 @@ export class World {
         this.scene.add(mesh);
         wp.length = wc.length = wu.length = wi.length = 0;
       };
+      await this.slice();
       for (let sd = 0; sd < 2; sd++) {
         const sg = sd === 0 ? -1 : 1;
         const run: { pts: number[][]; u: number }[] = [];
@@ -3144,6 +3314,7 @@ export class World {
           if (cur.length >= 3) run.push({ pts: cur, u: 0 });
           cur = [];
         };
+        await this.slice();
         for (let i = 0; i < n; i += every) {
           if (!wallOn[sd][i]) {
             close();
@@ -3168,6 +3339,7 @@ export class World {
           for (const o of [-0.45, -0.42, 0.42, 0.45]) if (wr() < 0.85) wallFeet.push(mx + rx * o + (wr() - 0.5) * 0.4 + this.pt.dx * (wr() - 0.5) * 2, mz + rz * o + (wr() - 0.5) * 0.4 + this.pt.dz * (wr() - 0.5) * 2, g0);
         }
         close();
+        await this.slice();
         for (const { pts } of run) {
           // Une bande par côté du profil, sommets propres (arêtes vives entre faces).
           for (let b = 0; b < prof.length - 1; b++) {
@@ -3224,6 +3396,7 @@ export class World {
         // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
         const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
         const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style ?? '', walls);
+        await this.slice();
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
           mesh.receiveShadow = true;
@@ -3262,6 +3435,7 @@ export class World {
           },
           sets: sets ? { asphalte: sets.asphalte, gravillon: sets.gravillon } : null,
         });
+        await this.slice();
         for (const m of st) this.scene.add(m);
         if (lot) {
           // Stop et « Cédez le passage » au débouché des rues voisines sur le parcours (0.8.47).
@@ -3369,13 +3543,16 @@ export class World {
       if (c.real) {
         let lo = Infinity;
         let hi = -Infinity;
+        await this.slice();
         for (const h of c.real.heights) {
           if (h < lo) lo = h;
           if (h > hi) hi = h;
         }
         flat = (hi - lo) / 10 < 160;
       }
+      await this.slice();
       for (let r = 0; r <= rings; r++) {
+        await this.slice();
         for (let s = 0; s <= segs; s++) {
           const a = (s / segs) * Math.PI * 2;
           const rad = R + r * 650;
@@ -3393,7 +3570,9 @@ export class World {
           mpos.push(cx + ca * rad, hgt, cz + sa * rad);
         }
       }
+      await this.slice();
       for (let r = 0; r < rings; r++) {
+        await this.slice();
         for (let s = 0; s < segs; s++) {
           const a = r * (segs + 1) + s;
           const b = a + segs + 1;
@@ -3408,6 +3587,7 @@ export class World {
       const mcol: number[] = [];
       const sd = this.sunDir.clone().normalize();
       const nv = new THREE.Vector3();
+      await this.slice();
       for (let k = 0; k < hgts.length; k++) {
         const r = Math.floor(k / (segs + 1));
         const hgt = hgts[k];
@@ -3586,11 +3766,11 @@ export class World {
       if (region === 'med') return t < 0.4 ? 'pinmar' : t < 0.7 ? 'cypres' : 'chene';
       return t < 0.4 ? 'chene' : t < 0.65 ? 'feuillu' : t < 0.85 ? 'peuplier' : 'feuillu2';
     };
-    const geos = Object.fromEntries(kinds.map((k, i) => [k, objectGeometry(k, 10 + i)])) as Record<Kind, ObjectGeo>;
+    const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
-    const simpleGeo = [farTreeGeometry(false), farTreeGeometry(true), farTreeGeometry('pinmar')];
-    const simpleLow = [farTreeGeometry(false, true), farTreeGeometry(true, true), farTreeGeometry('pinmar', true)];
+    const simpleGeo = [cachedFar(false), cachedFar(true), cachedFar('pinmar')];
+    const simpleLow = [cachedFar(false, true), cachedFar(true, true), cachedFar('pinmar', true)];
     const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 230 : 300 };
     this.lodNear = lodNear.value;
     // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
@@ -3649,6 +3829,7 @@ export class World {
     const lidarBy = new Map<number, number[]>();
     const lidarD = lt ? new Float32Array(lt.length / 4) : null;
     if (lt && lidarD) {
+      await this.slice();
       for (let k = 0; k < lt.length / 4; k++) {
         const nr = road(lt[k * 4], lt[k * 4 + 1]);
         lidarD[k] = nr.d;
@@ -3670,6 +3851,7 @@ export class World {
         return [k, { h: top, r: Math.max(0.5, Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z)) }];
       }),
     ) as Record<Kind, { h: number; r: number }>;
+    await this.slice();
     for (let start = 0; start < n; start += chunkLen) {
       const lists = Object.fromEntries(kinds.map((k) => [k, [] as THREE.Matrix4[]])) as Record<Kind, THREE.Matrix4[]>;
       let guard = 0;
@@ -3679,6 +3861,7 @@ export class World {
         // Les plus proches de la route d'abord ; au-delà du budget, les plus lointains sont omis.
         ids.sort((a, b) => lidarD[a] - lidarD[b]);
         const cap = Math.min(ids.length, Math.ceil(perChunk * 1.5));
+        await this.slice();
         for (let q = 0; q < cap; q++) {
           const k = ids[q];
           const x = lt[k * 4];
@@ -3715,6 +3898,7 @@ export class World {
         }
       }
       const randomBudget = lt ? placed + Math.ceil(perChunk * 0.35) : perChunk;
+      await this.slice();
       while (placed < randomBudget && guard++ < perChunk * 12) {
         const i = start + Math.floor(rnd() * Math.min(chunkLen, n - start));
         c.at(i * c.ds, this.pt);
@@ -3751,6 +3935,7 @@ export class World {
         // Posé au point le plus bas de son emprise (en pente, rien ne flotte côté aval).
         const fr = kind === 'buisson' || kind === 'rocher' ? 1.1 * s : 0.5;
         let y = groundAt(x, z, near);
+        await this.slice();
         for (const [ox, oz] of [[fr, 0], [-fr, 0], [0, fr], [0, -fr]]) y = Math.min(y, groundAt(x + ox, z + oz));
         y -= kind === 'buisson' ? 0.3 : 0.25;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
@@ -3777,6 +3962,7 @@ export class World {
       if (!city && !lt) {
         let edge = 0;
         const edgeMax = Math.ceil(perChunk * 1.2);
+        await this.slice();
         for (let i = start; i < Math.min(n, start + chunkLen) && edge < edgeMax; i += 2) {
           c.at(i * c.ds, this.pt);
           for (const side of [-1, 1]) {
@@ -3807,6 +3993,7 @@ export class World {
       // Haies plantées sur une partie des talus (bocage) : buissons serrés, un arbre de temps en temps.
       if (!lt) {
         const every = Math.max(1, Math.round(3.2 / c.ds));
+        await this.slice();
         for (let i = start; i < Math.min(n, start + chunkLen); i += every) {
           for (let sd = 0; sd < 2; sd++) {
             if (bankH[sd][i] < 0.9 || valueNoise((i * c.ds) / 160 + sd * 5.1, 31.7) < 0.42 || rnd() > 0.8) continue;
@@ -3829,6 +4016,7 @@ export class World {
       if (!city) {
         const step = Math.max(1, Math.round(9 / c.ds));
         const lampEvery = Math.round(28 / c.ds);
+        await this.slice();
         for (let i = start - (start % step); i < Math.min(n, start + chunkLen); i += step) {
           if (i < start || town[i] < 0.5 || isLot(i) || c.bridge[i]) continue;
           const d = i * c.ds;
@@ -3854,6 +4042,7 @@ export class World {
       // près de la caméra (`vegCells`) ; au-delà, une silhouette simple par arbre pour tout le
       // tronçon (`lodMat` masque dans le shader celles qui sont à moins de `lodNear`).
       const simple: [THREE.Matrix4[], THREE.Matrix4[], THREE.Matrix4[]] = [[], [], []];
+      await this.slice();
       for (const k of kinds) {
         const list = lists[k];
         if (!list.length) continue;
@@ -3863,6 +4052,7 @@ export class World {
         // (lacets, retour de boucle) ne donne plus qu'un lot par essence.
         let cells = vegCells.get(k);
         if (!cells) vegCells.set(k, (cells = new Map()));
+        await this.slice();
         for (const mt of list) {
           const key = Math.floor(mt.elements[12] / LOD_CELL) * 4096 + Math.floor(mt.elements[14] / LOD_CELL);
           if (!cells.has(key)) cells.set(key, []);
@@ -3887,8 +4077,11 @@ export class World {
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
     this.treeCount = placedTotal;
+    await this.slice();
     for (const [k, cells] of vegCells) {
+      await this.slice();
       for (const cell of cells.values()) {
+        await this.slice();
         for (const [geo, mat, depth] of [[geos[k].solid, vegNear, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
@@ -3917,6 +4110,7 @@ export class World {
       const vd = q.viewDistance;
       let placedFar = 0;
       let guard = 0;
+      await this.slice();
       while (placedFar < want && guard++ < want * 30) {
         const i = Math.floor(rnd() * n);
         c.at(i * c.ds, this.pt);
@@ -3938,8 +4132,9 @@ export class World {
         placedFar++;
       }
       const conKind = (region === 'landes' || region === 'med' || region === 'graves') && !mountain ? 'pinmar' : true;
-      const farGeo = [farTreeGeometry(conKind), farTreeGeometry(false)];
-      const lowGeo = [farTreeGeometry(conKind, true), farTreeGeometry(false, true)];
+      const farGeo = [cachedFar(conKind), cachedFar(false)];
+      const lowGeo = [cachedFar(conKind, true), cachedFar(false, true)];
+      await this.slice();
       for (const g of groups.values()) {
         g.forEach((list, k) => {
           if (!list.length) return;
@@ -3967,8 +4162,10 @@ export class World {
       const spots: number[] = [];
       if (c.real) for (let k = 0; k < n * 3 && spots.length < 600; k++) spots.push(Math.floor(rnd() * n));
       const groups = c.real ? [{ frac: 0, count: spots.length }] : [0.05, 0.12, 0.27, 0.43, 0.58, 0.71, 0.82, 0.9].map((frac) => ({ frac, count: 3 + Math.floor(rnd() * 6) }));
+      await this.slice();
       for (const { frac, count } of groups) {
         const base = Math.floor(frac * n);
+        await this.slice();
         for (let h = 0; h < count; h++) {
           const i = c.real ? spots[h] : (base + Math.floor((rnd() - 0.5) * 120) + n) % n;
           c.at(i * c.ds, this.pt);
@@ -4004,6 +4201,7 @@ export class World {
         wm.setColorAt(j, hh.wall);
         rm.setColorAt(j, hh.roof);
       });
+      await this.slice();
       for (const mesh of [wm, rm]) {
         mesh.computeBoundingSphere();
         mesh.castShadow = q.shadows > 0;
@@ -4021,6 +4219,7 @@ export class World {
       // 0.8.53 : en Gironde, lampadaires à crosse bordeaux dans les bourgs (hors lotissements).
       const crosseList: THREE.Matrix4[] = [];
       const gir = c.real?.style === 'gironde';
+      await this.slice();
       for (let i = 0, k = 0; i < n; i += every, k++) {
         if (!city && town[i] < 0.2) continue;
         const hamlet = !city && town[i] < 0.5;
@@ -4098,6 +4297,7 @@ export class World {
     // ---------------- bornes kilométriques (tous les kilomètres, à droite)
     if (!city) {
       const list: THREE.Matrix4[] = [];
+      await this.slice();
       for (let d = 1000; d < c.length - 200; d += 1000) {
         const i = Math.round(d / c.ds) % n;
         if (c.bridge[i]) continue;
@@ -4126,6 +4326,7 @@ export class World {
       const wires: number[] = [];
       let prev: THREE.Vector3[] | null = null;
       const step = Math.max(1, Math.round(45 / c.ds));
+      await this.slice();
       for (let i = 0; i < n; i += step) {
         const side = valueNoise((i * c.ds) / 1500, 7.7) < 0.5 ? -1 : 1;
         // Lotissement (0.8.47) : poteaux sur l'accotement, devant les clôtures.
@@ -4206,9 +4407,11 @@ export class World {
       // Traversées de bourg [début, fin[ ; deux traversées à moins de 300 m n'en font qu'une
       // (sinon sortie puis nouvelle entrée du même village).
       const runs: [number, number][] = [];
+      await this.slice();
       for (let i = 1; i < n; i++) {
         if (!(town[i] >= 0.5 && town[i - 1] < 0.5)) continue;
         let e = -1;
+        await this.slice();
         for (let k = 1; k < n; k++) {
           const j = i + k;
           if (!closed && j >= n) break;
@@ -4221,6 +4424,7 @@ export class World {
       }
       const names = runs.map(([a, e]) => nameOf(a, e >= 0 ? e % n : a));
       const gap = Math.round(300 / c.ds);
+      await this.slice();
       for (let r = runs.length - 1; r > 0; r--) {
         const prev = runs[r - 1];
         if (prev[1] >= 0 && runs[r][0] - prev[1] < gap && names[r] === names[r - 1]) {
@@ -4237,11 +4441,13 @@ export class World {
       });
       const dxs = new Float32Array(n);
       const dzs = new Float32Array(n);
+      await this.slice();
       for (let i = 0; i < n; i++) {
         c.at(i * c.ds, this.pt);
         dxs[i] = this.pt.dx;
         dzs[i] = this.pt.dz;
       }
+      await this.slice();
       for (const b of sharpBends(dxs, dzs, c.ds)) {
         const j = b - Math.round(30 / c.ds);
         if (j < 0 || town[j] >= 0.5 || c.bridge[j]) continue;
@@ -4252,6 +4458,7 @@ export class World {
         signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'virage' });
       }
       const named = townSignAtlas(signs.filter((sg) => sg.kind === 'agglo' && sg.name).map((sg) => sg.name!));
+      await this.slice();
       for (const kind of ['agglo', 'virage'] as const) {
         const list = signs.filter((sg) => sg.kind === kind);
         if (!list.length) continue;
@@ -5685,22 +5892,63 @@ export class World {
     this.zoom = old.zoom;
     this.scale = old.scale;
     old.sound = null;
-    old.dispose(true);
+    old.dispose(true, this);
   }
 
-  dispose(keepRenderer = false): void {
+  /**
+   * Libère le monde. `keep` (relais de la Balade libre) : géométries, matériaux et textures que ce
+   * monde-là utilise aussi (caches du module) sont gardés, sinon le GPU recompile les shaders et
+   * renvoie les textures d'un coup (gros à-coup à chaque relais, 0.9.1).
+   */
+  dispose(keepRenderer = false, keep?: World): void {
     this.stop();
     this.sound?.dispose();
+    const kept = new Set<object>();
+    if (keep) {
+      const keepTex = (v: unknown) => {
+        if (v instanceof THREE.Texture) kept.add(v);
+      };
+      keepTex(keep.scene.environment);
+      keepTex(keep.scene.background);
+      keepTex(keep.skyEnv);
+      keep.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.geometry) kept.add(mesh.geometry);
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        for (const mt of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+          kept.add(mt);
+          for (const v of Object.values(mt)) keepTex(v);
+          const un = (mt as THREE.ShaderMaterial).uniforms;
+          if (un) for (const u of Object.values(un)) keepTex(u?.value);
+        }
+        const dm = (o as THREE.Mesh).customDepthMaterial;
+        if (dm) kept.add(dm);
+      });
+    }
+    const free = (x: { dispose(): void } | null | undefined) => {
+      if (x && !kept.has(x)) x.dispose();
+    };
+    if (keep) {
+      // Éclairages d'ambiance propres à ce monde (PMREM du ciel, nuit, pluie).
+      free(this.skyEnv);
+      if (this.scene.environment instanceof THREE.Texture) free(this.scene.environment);
+      for (const t of Object.values(this.envs)) free(t);
+    }
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      mesh.geometry?.dispose();
+      free(mesh.geometry);
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
       for (const mt of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-        for (const v of Object.values(mt)) if (v instanceof THREE.Texture) v.dispose();
+        if (kept.has(mt)) continue;
+        for (const v of Object.values(mt)) if (v instanceof THREE.Texture) free(v);
+        const un = (mt as THREE.ShaderMaterial).uniforms;
+        if (un) for (const u of Object.values(un)) if (u?.value instanceof THREE.Texture) free(u.value);
         mt.dispose();
       }
+      free(mesh.customDepthMaterial);
     });
     if (keepRenderer) return;
+    if (skyMemo?.renderer === this.renderer) skyMemo = null;
     this.renderer.dispose();
     this.closing = true; // libération voulue : rien à noter au Journal
     this.renderer.forceContextLoss();

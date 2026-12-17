@@ -1028,11 +1028,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       spans.push([lastS, performance.now() - lastT]);
     } catch (e) {
       log(`Balade : construction du tronçon impossible (${(e as Error).message})`);
-      B.dispose(true);
+      B.dispose(true, world ?? undefined);
       return false;
     }
     if (world !== old || !roam) {
-      B.dispose(true);
+      B.dispose(true, world ?? undefined);
       return false;
     }
     // Où est le cycliste sur le nouveau tronçon ? Près de la position attendue, au point le plus proche.
@@ -1053,7 +1053,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
     if (best < 0 || bd > 6) {
       log(`Balade : relais refusé (cycliste à ${Math.round(bd)} m du nouveau tronçon)`);
-      B.dispose(true);
+      B.dispose(true, world ?? undefined);
       return false;
     }
     setCourse(nc);
@@ -1067,7 +1067,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     B.start(onStats);
     minimap = new MiniMap(nc, gradeColor);
     const slow = spans.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, ms]) => `${l} ${fmt(ms / 1000, 1)} s`).join(', ');
-    log(`Balade : tronçon de ${fmt(nc.length / 1000, 1)} km prêt en ${fmt((performance.now() - t0) / 1000, 1)} s (${slow})`);
+    log(`Balade : tronçon de ${fmt(nc.length / 1000, 1)} km prêt en ${fmt((performance.now() - t0) / 1000, 1)} s (${slow} ; blocs ${B.longestSlices.map((b) => `${Math.round(b.ms)} ms ${b.label}`).join(', ')})`);
     return true;
   }
   function roamTick(): void {

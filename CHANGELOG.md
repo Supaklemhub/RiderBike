@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.9.1 — 2026-12-17
+
+- **Balade libre plus fluide** (signalé : gros lags) : au passage d'un tronçon à l'autre, les textures et les shaders communs aux deux tronçons ne sont plus jetés puis recalculés (c'était un gros à-coup à chaque carrefour).
+- La préparation de la route suivante se fait par petits morceaux pendant qu'on roule, au lieu de blocs de plus d'une seconde ; arbres, textures calculées et ciel ne sont plus refaits à chaque tronçon. Sur l'ordinateur d'essai, le plus long blocage passe de 1,8 s à 0,5 s.
+- Journal : la ligne « Balade : tronçon … prêt en … s » donne aussi les trois plus longs blocages (à m'envoyer si ça accroche encore).
+
 ## 0.9.0 — 2026-12-17
 
 - **Balade libre** (nouvel onglet « Balade », essai) : rouler où l'on veut sur toutes les routes et tous les chemins des Graves (618 km, 2 317 carrefours, réseau routier IGN BD TOPO). Départ au choix dans l'une des 7 communes.
