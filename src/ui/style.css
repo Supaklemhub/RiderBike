@@ -923,3 +923,20 @@ body { background: transparent; }
 .tools .card { display: flex; flex-direction: column; gap: 6px; }
 .tool-switch .row { margin: 0; }
 .tool-switch h3 { margin: 0; }
+
+/* Balade libre (0.9.0) : flèches du prochain carrefour, en haut au centre. */
+.w-turn { position: absolute; left: 50%; top: calc(64px + var(--sat)); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px 10px; border-radius: 18px; background: rgba(10,10,14,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 4; }
+.w-turn.show { display: flex; }
+.w-turn svg { display: block; overflow: visible; }
+.w-turn circle { fill: #f4f4f2; }
+.w-turn g { cursor: pointer; }
+.w-turn g path { fill: none; stroke: rgba(244,244,242,.5); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.w-turn g.path path { stroke-dasharray: 5 7; }
+.w-turn g.on path { stroke: #ffa477; stroke-width: 9; }
+.w-turn.locked g.on path { stroke: #9fdcb0; }
+.w-turn.locked g:not(.on) { opacity: .35; }
+.w-turn .wt-d { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+.w-turn .wt-h { font-size: 12px; opacity: .75; }
+.w-turn .wt-note { font-size: 14px; font-weight: 700; color: #f3d37a; }
+@media (max-height: 520px) { .w-turn { top: calc(8px + var(--sat)); padding: 4px 10px 6px; } .w-turn svg { width: 96px; height: 74px; } }
+.balade-map { width: 100%; max-width: 720px; aspect-ratio: 1; border-radius: 14px; margin-top: 12px; display: block; }

@@ -1698,6 +1698,9 @@ export interface RideState {
 }
 
 /** Photo aérienne IGN (BD ORTHO, Licence Ouverte) de l'emprise du parcours, demandée au service WMS. */
+/** Couleurs de la dernière photo aérienne lue (réutilisées d'un tronçon de Balade libre à l'autre). */
+let orthoPix: { key: string; pix: { w: number; h: number; data: Uint8ClampedArray } } | null = null;
+
 async function loadOrtho(r: RealCourse, size: number, anisotropy: number): Promise<THREE.Texture | null> {
   const [lon1, lat1, lon2, lat2] = r.emprise;
   const url =
@@ -1724,7 +1727,7 @@ export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly course: Course = course();
+  readonly course: Course;
   private sun = new THREE.DirectionalLight(0xfff1dd, 2.4);
   private rider = new Rider();
   private running = false;
@@ -1756,14 +1759,27 @@ export class World {
   dynamicResolution = true;
   envSource = 'ciel calculé';
 
+  /**
+   * `from` (Balade libre, 0.9.0) : monde en cours dont on reprend le moteur de rendu (un seul contexte
+   * WebGL) et la taille d'image ; `leg` : parcours de ce monde (sinon le parcours partagé).
+   */
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly quality: Quality,
+    from?: World,
+    leg?: Course,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
-    // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
-    canvas.addEventListener('webglcontextlost', () => { if (!this.closing) log('Monde 3D : contexte WebGL perdu (mémoire ?)'); });
-    canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
+    this.course = leg ?? course();
+    if (from) {
+      this.renderer = from.renderer;
+      this.allocated = from.allocated;
+      this.scale = from.scale;
+    } else {
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+      // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
+      canvas.addEventListener('webglcontextlost', () => { if (!this.closing) log('Monde 3D : contexte WebGL perdu (mémoire ?)'); });
+      canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
+    }
     // Étalonnage maison (grade.ts) puis ACES ; repli sur ACES seul si three change ses morceaux de shader.
     this.renderer.toneMapping = gradeReady() ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
@@ -1798,7 +1814,11 @@ export class World {
     const key = `${Math.floor(w * pr)}x${Math.floor(h * pr)}`;
     // Bluefy envoie des « resize » sans changement de taille (barre d'outils, rotation annulée) :
     // réécrire la taille du canevas l'efface quand même → image noire d'une trame.
-    if (key === this.allocated) return;
+    if (key === this.allocated) {
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const first = !this.allocated;
     this.allocated = key;
     this.renderer.setPixelRatio(pr);
@@ -2176,7 +2196,9 @@ export class World {
     // à ≈ 8 m près) ; le grain vient de la texture de sol habituelle, éclairée normalement.
     // (Plaquée telle quelle, une photo vue d'avion est floue et étirée au ras du sol.)
     let pix: { w: number; h: number; data: Uint8ClampedArray } | null = null;
-    if (c.real) {
+    const pixKey = c.real ? c.real.emprise.join(',') : '';
+    if (c.real && orthoPix?.key === pixKey) pix = orthoPix.pix; // Balade libre : même zone à chaque tronçon
+    else if (c.real) {
       await step(20, 'Photo aérienne IGN');
       const tex = await loadOrtho(c.real, 2048, 1);
       if (tex) {
@@ -2187,6 +2209,7 @@ export class World {
         g.filter = 'blur(1px)';
         g.drawImage(tex.image as CanvasImageSource, 0, 0, n, n);
         pix = { w: n, h: n, data: g.getImageData(0, 0, n, n).data };
+        orthoPix = { key: pixKey, pix };
         tex.dispose();
       }
       this.envSource += pix ? ' · couleurs : photo aérienne IGN' : ' · photo aérienne indisponible';
@@ -4269,7 +4292,11 @@ export class World {
     this.loop = closed;
     this.finishD = closed ? 0 : c.length - 8;
     const name = c.name.toUpperCase();
-    const marks: FinishMark[] = closed
+    // Balade libre (0.9.0) : ni départ ni arrivée, ni public de col (le tronçon change à chaque carrefour).
+    if (c.real?.ouvert) this.climbs = [];
+    const marks: FinishMark[] = c.real?.ouvert
+      ? []
+      : closed
       ? [{ d: 0, front: ['ARRIVÉE', c.name], back: ['DÉPART', c.name] }]
       : [
           { d: 8, front: ['DÉPART', c.name], back: ['DÉPART', c.name] },
@@ -4932,6 +4959,10 @@ export class World {
   setSteer(deg: number): void {
     this.steerDeg = deg;
     this.steerAt = performance.now();
+  }
+  /** Angle du guidon (degrés, positif à droite) s'il est actif, sinon null (Balade libre, 0.9.0). */
+  steerNow(): number | null {
+    return this.steering() ? this.steerDeg : null;
   }
   /** Guidon actif : une valeur reçue récemment (sinon placement automatique dans le peloton). */
   steering(): boolean {
@@ -5636,7 +5667,28 @@ export class World {
     this.running = false;
   }
 
-  dispose(): void {
+  /**
+   * Relais d'un monde à l'autre (Balade libre) : caméra, voie, guidon et vue repris de `old`, qui est
+   * arrêté et libéré sans toucher au moteur de rendu ni au son partagés.
+   */
+  takeOver(old: World): void {
+    this.camera.position.copy(old.camera.position);
+    this.camera.quaternion.copy(old.camera.quaternion);
+    this.camInit = old.camInit;
+    this.uLane = old.uLane;
+    this.steerDeg = old.steerDeg;
+    this.steerAt = old.steerAt;
+    this.latV = old.latV;
+    this.view = old.view;
+    this.orbitYaw = old.orbitYaw;
+    this.orbitPitch = old.orbitPitch;
+    this.zoom = old.zoom;
+    this.scale = old.scale;
+    old.sound = null;
+    old.dispose(true);
+  }
+
+  dispose(keepRenderer = false): void {
     this.stop();
     this.sound?.dispose();
     this.scene.traverse((o) => {
@@ -5648,6 +5700,7 @@ export class World {
         mt.dispose();
       }
     });
+    if (keepRenderer) return;
     this.renderer.dispose();
     this.closing = true; // libération voulue : rien à noter au Journal
     this.renderer.forceContextLoss();

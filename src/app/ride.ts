@@ -265,7 +265,7 @@ class Ride {
           tgt: session.mode === 'erg' ? session.ergTarget : 0,
           d: Math.round(session.distanceM * 10) / 10,
           alt: Math.round(altitudeNow() * 10) / 10,
-          cp: Math.round(motion.distance),
+          cp: course().real?.ouvert ? undefined : Math.round(motion.distance),
         });
       }
     }
@@ -450,7 +450,7 @@ export async function saveRecord(c: CurrentRide, completed: boolean): Promise<Ri
     distanceM: Math.round(c.distanceM),
     workoutName: c.workout?.name,
     courseName: course().name,
-    courseId: course().real?.id ?? 'collines',
+    courseId: course().real?.ouvert ? `balade-${course().real!.id}` : course().real?.id ?? 'collines',
     completed,
     samples: c.samples,
     photos: c.photos?.length ? c.photos : undefined,

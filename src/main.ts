@@ -26,8 +26,9 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, worldOpen, type WorldCtx } from './ui/world-view';
+import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, requestBalade, worldOpen, type WorldCtx } from './ui/world-view';
 import { raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
+import { baladeView, type BaladeCtx } from './ui/balade-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
@@ -178,7 +179,7 @@ async function togglePause(): Promise<void> {
 // ------------------------------------------------------------------ mise en page
 
 const app = document.getElementById('app')!;
-type Tab = 'accueil' | 'parcours' | 'course' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
+type Tab = 'accueil' | 'parcours' | 'balade' | 'course' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
 // 0.8.26 (demandé) : l'appli s'ouvre toujours sur l'Accueil, même après un rechargement
 // (l'onglet reste dans l'adresse pour le bouton Retour, mais n'est plus repris au lancement).
 let tab = 'accueil' as Tab;
@@ -217,6 +218,7 @@ const TABS: [Tab, string][] = [
   ['accueil', 'Accueil'],
   ['parcours', 'Parcours'],
   ['seance', 'Entraînement'],
+  ['balade', 'Balade'],
   ['course', 'Course'],
   ['cycliste', 'Mon cycliste'],
   ['capteurs', '⚙ Réglages'],
@@ -500,6 +502,8 @@ const worldCtx: WorldCtx = {
     const demo = ride.demo;
     const racing = ride.racing;
     await finishRide(seanceCtx, save, extra);
+    // Balade libre : le parcours partagé était un tronçon ; on revient au parcours choisi.
+    if (course().real?.ouvert) await useCourse(savedCourseId()).catch(() => undefined);
     refreshAccueil();
     setTab(racing ? 'course' : demo ? 'accueil' : 'seance');
   },
@@ -591,6 +595,7 @@ function render(now = false): void {
     tab === 'accueil' ? accueilView(accueilCtx)
     : tab === 'parcours' ? parcoursView(seanceCtx)
     : tab === 'course' ? raceView(raceCtx)
+    : tab === 'balade' ? baladeView(baladeCtx)
     : tab === 'cycliste' ? cyclisteView({ render })
     : tab === 'outils' ? tools()
     : tab === 'seance' ? seanceView(seanceCtx)
@@ -614,6 +619,15 @@ const raceCtx: RaceCtx = {
   start: (s) => {
     saveRaceSetup(s);
     requestRace(s);
+    startRide(seanceCtx, null, true);
+  },
+  resume: () => setTab('scene'),
+  rideActive: () => ride.active,
+};
+const baladeCtx: BaladeCtx = {
+  render,
+  start: (zone, at) => {
+    requestBalade(zone, at);
     startRide(seanceCtx, null, true);
   },
   resume: () => setTab('scene'),

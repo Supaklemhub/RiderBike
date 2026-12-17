@@ -11,12 +11,15 @@ import { gearLabel, motion } from '../app/motion';
 import { profile, updateProfile } from '../app/profile';
 import { ride } from '../app/ride';
 import { formatDuration, session } from '../app/session';
-import { log } from '../ble/log';
+import { log, logText } from '../ble/log';
 import type { BleLink } from '../ble/link';
 import { toggleFullscreen } from '../platform/fullscreen';
-import { course, savedCourseId, useCourse } from '../scene/course';
+import { course, savedCourseId, setCourse, useCourse } from '../scene/course';
+import { loadZone, type Leg } from '../scene/zone';
+import { startAt } from '../app/roam';
+import { Roam } from './roam-view';
 import { QUALITIES, savedQuality, saveQuality, type QualityName } from '../scene/quality';
-import type { World } from '../scene/world';
+import type { World, WorldStats } from '../scene/world';
 import { type Ambiance, planWeather, WEATHER_ICON, WEATHER_LABEL } from '../scene/weather';
 import { currentSeason, saveSeason, SEASON_LABEL, SEASONS, seasonOf } from '../scene/season';
 import { ico, iconSvg } from './icons';
@@ -71,6 +74,12 @@ let raceWanted: RaceChoice | null = null;
 let lastRace: RaceChoice | null = null;
 export function requestRace(s: RaceChoice): void {
   raceWanted = s;
+}
+
+/** Balade libre demandée (0.9.0) : zone et point de départ [nom, x, z]. */
+let baladeWanted: { zone: string; at: [string, number, number] } | null = null;
+export function requestBalade(zone: string, at: [string, number, number]): void {
+  baladeWanted = { zone, at };
 }
 
 export function requestFlyover(): void {
@@ -142,11 +151,29 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const token = ++opening;
   const flying = flyWanted;
   flyWanted = false;
-  try {
-    await useCourse(savedCourseId());
-  } catch (e) {
-    log(`Parcours indisponible (${(e as Error).message}) : boucle des Collines`);
-    await useCourse('collines');
+  let roamReady = false;
+  const bal = baladeWanted;
+  baladeWanted = null;
+  let roam: Roam | null = null;
+  if (bal) {
+    try {
+      const zone = await loadZone(bal.zone);
+      roam = new Roam(zone, startAt(zone.net, bal.at[1], bal.at[2]));
+      setCourse(roam.leg.course);
+      motion.reset();
+      motion.distance = 3;
+      log(`Balade libre : ${zone.nom}, départ ${bal.at[0]}`);
+    } catch (e) {
+      log(`Balade libre indisponible (${(e as Error).message})`);
+    }
+  }
+  if (!roam) {
+    try {
+      await useCourse(savedCourseId());
+    } catch (e) {
+      log(`Parcours indisponible (${(e as Error).message}) : boucle des Collines`);
+      await useCourse('collines');
+    }
   }
   // Une autre ouverture a commencé pendant le chargement : elle l'emporte.
   if (token !== opening) return;
@@ -154,7 +181,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (motion.distance >= course().length) motion.reset();
   // Course simulée : ligne de départ au début du parcours (à 30 m sur un aller simple, pour la grille),
   // arrivée après les tours demandés (ou à l'arche d'arrivée).
-  const setup = raceWanted ?? (ride.active && ride.racing ? lastRace : null);
+  const setup = roam ? null : raceWanted ?? (ride.active && ride.racing ? lastRace : null);
   raceWanted = null;
   let rc: Race | null = null;
   let shownLevel = 0;
@@ -269,7 +296,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 110 }) as HTMLCanvasElement;
   const mapCv = h('canvas', { class: 'w-map', width: 360, height: 360 }) as HTMLCanvasElement;
   // Carte (0.8.15) : photo aérienne et villages autour du cycliste ; un toucher montre le parcours entier.
-  const minimap = new MiniMap(course(), gradeColor);
+  let minimap = new MiniMap(course(), gradeColor);
   mapCv.addEventListener('click', (e) => {
     e.stopPropagation();
     minimap.toggle();
@@ -484,6 +511,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.work,
     el.gearBox,
     el.shift,
+    roam ? roam.el : null,
     el.meteo,
     el.coach,
     el.banner,
@@ -521,7 +549,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.finish.style.display = 'none';
   };
   const watchFinish = () => {
-    if (rc) return;
+    if (rc || roam) return;
     const laps = motion.laps;
     const d = motion.distance;
     const crossed = !!world && (laps > lastLaps || (!world.loop && lastD < world.finishD && d >= world.finishD));
@@ -651,6 +679,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   };
 
   function refresh(): void {
+    roamTick();
     watchFinish();
     raceTick();
     if (arrival) {
@@ -823,7 +852,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   timer = window.setInterval(refresh, 250);
 
   const { World } = await import('../scene/world');
-  const wd = new World(canvas, q);
+  let wd = new World(canvas, q);
   {
     const { Sounds } = await import('../scene/sound');
     const snd = new Sounds(soundOn);
@@ -831,7 +860,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session, rbCloud: CLOUD });
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session, rbCloud: CLOUD, rbRoam: roam, rbLog: logText });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();
@@ -884,7 +913,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   world = wd;
   wd.ambiance = amb;
   wd.weather = plan;
-  wd.partners = loadPartners();
+  if (!roam) wd.partners = loadPartners();
   if (rc) {
     const race = rc;
     wd.race = race;
@@ -952,7 +981,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const autoFps: number[] = [];
   // Démo (0.8.43) : le cycliste attend quelques secondes pied à terre avant de partir.
   if (simulator.running) simulator.hold(4);
-  wd.start((s) => {
+  const onStats = (s: WorldStats) => {
     el.stats.textContent = `${fmt(s.fps, 0)} i/s · ${s.calls} appels · ${fmt(s.triangles / 1000, 0)} k tri · ×${fmt(s.pixelRatio, 2)}${s.heapMo ? ` · ${fmt(s.heapMo, 0)} Mo` : ''}`;
     if (autoDone) return;
     const t = performance.now() - startedAt;
@@ -967,7 +996,83 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const chosen: QualityName = fps < limit ? 'basse' : 'moyenne';
     saveQuality(chosen);
     log(`Qualité automatique : ${chosen} (${fmt(fps, 0)} i/s en moyenne de 15 à 30 s), appliquée à la prochaine sortie`);
-  });
+  };
+  wd.start(onStats);
+  roamReady = true;
+
+  /**
+   * Balade libre : le tronçon suivant est construit dans un second monde (même moteur de rendu)
+   * pendant que le premier continue de tourner, puis il prend le relais au même endroit.
+   */
+  async function swapLeg(next: Leg, from: number): Promise<boolean> {
+    const { World } = await import('../scene/world');
+    const old = wd;
+    const t0 = performance.now();
+    const B = new World(canvas, q, old, next.course);
+    B.ambiance = old.ambiance;
+    B.weather = old.weather;
+    B.onWeather = old.onWeather;
+    B.onPhoto = old.onPhoto;
+    B.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+    // Étapes les plus longues notées au Journal (réglage de la Balade sur l'iPad).
+    const spans: [string, number][] = [];
+    let lastT = performance.now();
+    let lastS = 'début';
+    try {
+      await B.build((_, label) => {
+        const t = performance.now();
+        spans.push([lastS, t - lastT]);
+        lastT = t;
+        lastS = label;
+      });
+      spans.push([lastS, performance.now() - lastT]);
+    } catch (e) {
+      log(`Balade : construction du tronçon impossible (${(e as Error).message})`);
+      B.dispose(true);
+      return false;
+    }
+    if (world !== old || !roam) {
+      B.dispose(true);
+      return false;
+    }
+    // Où est le cycliste sur le nouveau tronçon ? Près de la position attendue, au point le plus proche.
+    const p = course().at(motion.distance);
+    const gi = roam.edgeAt(motion.distance);
+    const into = motion.distance - roam.edgeStart(gi);
+    const li = gi - from;
+    const nc = next.course;
+    const guess = (li > 0 ? next.ends[li - 1] : 0) + into;
+    let best = -1;
+    let bd = Infinity;
+    for (let i = Math.max(0, Math.floor((guess - 120) / nc.ds)); i <= Math.min(nc.n - 1, Math.ceil((guess + 120) / nc.ds)); i++) {
+      const dd = Math.hypot(nc.x[i] - p.x, nc.z[i] - p.z);
+      if (dd < bd) {
+        bd = dd;
+        best = i;
+      }
+    }
+    if (best < 0 || bd > 6) {
+      log(`Balade : relais refusé (cycliste à ${Math.round(bd)} m du nouveau tronçon)`);
+      B.dispose(true);
+      return false;
+    }
+    setCourse(nc);
+    motion.distance = Math.min(nc.length - 1, best * nc.ds);
+    const snd = old.sound;
+    B.takeOver(old);
+    B.sound = snd;
+    wd = B;
+    world = B;
+    if (location.search.includes('debug')) (window as unknown as Record<string, unknown>).rbWorld = B;
+    B.start(onStats);
+    minimap = new MiniMap(nc, gradeColor);
+    const slow = spans.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, ms]) => `${l} ${fmt(ms / 1000, 1)} s`).join(', ');
+    log(`Balade : tronçon de ${fmt(nc.length / 1000, 1)} km prêt en ${fmt((performance.now() - t0) / 1000, 1)} s (${slow})`);
+    return true;
+  }
+  function roamTick(): void {
+    if (roam && roamReady && world === wd && !world.fly) roam.tick(motion.distance, wd.steerNow(), swapLeg);
+  }
 }
 
 function onResize(): void {

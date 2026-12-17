@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.9.0 — 2026-12-17
+
+- **Balade libre** (nouvel onglet « Balade », essai) : rouler où l'on veut sur toutes les routes et tous les chemins des Graves (618 km, 2 317 carrefours, réseau routier IGN BD TOPO). Départ au choix dans l'une des 7 communes.
+- À l'approche d'un carrefour, des flèches montrent les directions possibles : tourner le guidon (RiderBike Control, téléphone fixé au cintre) ou toucher une flèche. Sans choix, on continue tout droit. Le choix est validé à environ 120 m du carrefour, le temps de préparer la route suivante en arrière-plan ; si elle n'est pas prête à temps, on continue tout droit (message « Trop tard pour tourner »).
+- Bâtiments de toute la zone (près de 20 000), plus seulement le long du parcours des Graves.
+- Limites connues : pas encore de demi-tour volontaire ; les ponts au-dessus des routes ne sont pas encore reconnus (le relief peut y faire une bosse) ; les vrais arbres et toits LiDAR ne sont pas repris en balade.
+
 ## 0.8.59 — 2026-12-17
 
 - **Guidon** (niveau 1, demandé) : avec RiderBike Control 0.6.0 et le téléphone fixé au guidon, tourner le guidon déplace le cycliste sur toute la largeur de la chaussée, pour doubler, se mettre dans une roue ou serrer à droite. Le vélo s'oriente dans le sens du déplacement.

@@ -58,6 +58,8 @@ export interface RealCourseData {
   clotures?: number;
   /** Plages [début, fin] (indices de `route`) sur une rue de desserte étroite (0.8.47, `rues.py`). */
   etroit?: [number, number][];
+  /** Tronçon de Balade libre (0.9.0) : toujours un aller simple, même s'il revient près de son départ. */
+  ouvert?: boolean;
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */
@@ -237,7 +239,7 @@ export class Course {
       pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r * 0.8));
     }
     }
-    this.closed = !real || pts[0].distanceTo(pts[pts.length - 1]) < 3 * (real.route.pas || 10);
+    this.closed = !real || (!real.ouvert && pts[0].distanceTo(pts[pts.length - 1]) < 3 * (real.route.pas || 10));
     const curve = new THREE.CatmullRomCurve3(pts, this.closed, 'centripetal');
     // Mesure fine de la longueur : par défaut three.js n'utilise que 200 cordes, ce qui coupait les
     // lacets et raccourcissait les longs parcours (Ventoux 48,8 km au lieu de 54, pentes surestimées).
@@ -559,12 +561,17 @@ export function savedCourseId(): string {
   return COURSES.some((c) => c.id === id) ? id! : 'collines';
 }
 
+/** Remplace le parcours partagé (Balade libre, 0.9.0 : un tronçon à la fois). */
+export function setCourse(c: Course): void {
+  shared = c;
+}
+
 let loading: Promise<Course> | null = null;
 let loadingId = '';
 
 /** Charge et active un parcours (réel : fichiers dans public/parcours/<id>/). */
 export function useCourse(id: string): Promise<Course> {
-  if (shared && (shared.real?.id ?? 'collines') === id) return Promise.resolve(shared);
+  if (shared && !shared.real?.ouvert && (shared.real?.id ?? 'collines') === id) return Promise.resolve(shared);
   if (loading && loadingId === id) return loading;
   loadingId = id;
   loading = (async () => {
