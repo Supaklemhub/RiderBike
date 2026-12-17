@@ -309,6 +309,7 @@ export class Avatar {
       const b = H(`finger5-1.${side}`).clone().sub(w);
       const palm = V().crossVectors(a, b).normalize();
       if (palm.x * sgn > 0) palm.negate(); // paume vers le corps
+      this.restPalm[side] = palm.clone();
       for (let f = 1; f <= 5; f++) {
         for (let k = 1; k <= 3; k++) {
           const i = this.id.get(`finger${f}-${k}.${side}`);
@@ -324,6 +325,8 @@ export class Avatar {
   }
 
   private curl = new Map<number, THREE.Quaternion>();
+  /** Normale de la paume au repos (vers la paume), par côté : orientation de la main (0.9.2). */
+  private restPalm: Record<string, THREE.Vector3> = {};
   private headCenter = V();
   private header!: Header;
 
@@ -1122,7 +1125,7 @@ export class Avatar {
 
   private wristTarget(side: number, aero = 0): THREE.Vector3 {
     const h = this.bike.hood;
-    const w = V(h.x * side, h.y + 0.035, h.z - 0.085);
+    const w = V((h.x + 0.012) * side, h.y + 0.024, h.z - 0.06);
     if (aero > 0) w.lerp(this.aeroWrist(side), aero);
     return w;
   }
@@ -1437,7 +1440,10 @@ export class Avatar {
         const tip = V(fit.wrist.x * s, fit.wrist.y + this.aeroBob, fit.wrist.z).addScaledVector(V(fit.wrist.x * s, fit.wrist.y, fit.wrist.z).sub(V(fit.elbow.x * s, fit.elbow.y, fit.elbow.z)).normalize(), 0.15);
         aim.lerp(tip, aero);
       }
-      const wr = this.solveArm(side, sh, wrist, hint, drinking ? null : aim, V(0, -0.02 * (1 - aero), 0));
+      // Paume : vers l'intérieur sur les cocottes (photos de l'utilisateur : dos de la main vers
+      // l'extérieur, doigts autour du levier, pouce dessus), vers le bas et l'intérieur couché.
+      const palm = V(-0.45 * s, -0.9, 0.05).normalize().lerp(V(-0.7 * s, -1, 0).normalize(), aero);
+      const wr = this.solveArm(side, sh, wrist, hint, drinking ? null : aim, V(0, -0.02 * (1 - aero), 0), palm);
       if (s < 0) this.handR.copy(this.wp[wr]);
     }
     this.commit();
@@ -1471,7 +1477,7 @@ export class Avatar {
    * Bras : épaule → coude (IK, `hint` = sens du coude) → poignet ; main tournée vers `aim`
    * (+ `aimOff`), ou dans l'axe de l'avant-bras si null. Rend l'indice de l'os du poignet.
    */
-  private solveArm(side: string, sh: THREE.Vector3, wrist: THREE.Vector3, hint: THREE.Vector3, aim: THREE.Vector3 | null, aimOff: THREE.Vector3): number {
+  private solveArm(side: string, sh: THREE.Vector3, wrist: THREE.Vector3, hint: THREE.Vector3, aim: THREE.Vector3 | null, aimOff: THREE.Vector3, palm?: THREE.Vector3): number {
     const elbow = ik2(sh, wrist, this.upperArm, this.foreArm, hint, V());
     const upDir = V().subVectors(elbow, sh);
     const foreDir = V().subVectors(wrist, elbow);
@@ -1490,8 +1496,11 @@ export class Avatar {
     const wr = this.n(`wrist.${side}`);
     this.fk(wr);
     const handDir = aim ? V().subVectors(aim, this.wp[wr]).add(aimOff) : foreDir.clone();
-    const restW = V().crossVectors(this.restDir[wr], Z);
-    this.setWorld(wr, frameQuat(this.restDir[wr], restW, handDir, bend, this.q));
+    // Paume imposée (0.9.2) : sur les cocottes, paume vers le bas, les doigts repliés passent
+    // autour de la cocotte (avant : main roulée selon le plan du coude, doigts à plat dessus).
+    const rp = this.restPalm[side];
+    if (palm && aim && rp) this.setWorld(wr, frameQuat(this.restDir[wr], rp, handDir, palm, this.q));
+    else this.setWorld(wr, frameQuat(this.restDir[wr], V().crossVectors(this.restDir[wr], Z), handDir, bend, this.q));
     return wr;
   }
 

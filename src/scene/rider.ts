@@ -686,6 +686,8 @@ export class Rider {
       cockpitParts.push(new THREE.TubeGeometry(path, 24, 0.0125, 8));
       // Cocottes (poignées de frein).
       cockpitParts.push(new THREE.BoxGeometry(0.03, 0.05, 0.075).translate(0.212 * s, 0.875, 0.575));
+      // Levier de frein (0.9.2) : lame qui descend devant la cocotte, les doigts s'y posent.
+      cockpitParts.push(new THREE.BoxGeometry(0.014, 0.12, 0.016).translate(0, -0.06, 0).rotateX(-0.22).translate(0.212 * s, 0.875, 0.61));
     }
     const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
     // Bidon et porte-bidon.

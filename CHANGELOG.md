@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.9.2 — 2026-12-17
+
+- **Parcours de Gironde enrichis comme Les Graves** : Saint-Émilion, Médoc, Arcachon, Lacanau et piste d'Arcachon ont maintenant les rues voisines avec stops et cédez-le-passage, les clôtures, haies, murs et portails d'après le cadastre, les vrais toits et les vrais arbres (LiDAR HD de l'IGN), les églises, mairies et châteaux d'eau, les cœurs de bourg (trottoirs, barrières, lanternes, « ZONE 20 »), les rues étroites de lotissement et les ralentisseurs.
+- **Vue à la première personne** (signalé : mains posées par-dessus le guidon) : les mains tiennent maintenant les cocottes, paume dessus et doigts repliés autour ; levier de frein ajouté sous chaque cocotte. Les gants suivent la couleur et le modèle choisis dans « Mon cycliste ».
+
 ## 0.9.1 — 2026-12-17
 
 - **Balade libre plus fluide** (signalé : gros lags) : au passage d'un tronçon à l'autre, les textures et les shaders communs aux deux tronçons ne sont plus jetés puis recalculés (c'était un gros à-coup à chaque carrefour).
