@@ -424,7 +424,7 @@ export interface CourseInfo {
 
 export const COURSES: CourseInfo[] = [
   { id: 'collines', nom: 'Boucle des Collines', lieu: 'parcours inventé', meta: 'parcours inventé · 11,4 km', km: 11.4, dplus: 130 },
-  { id: 'graves', nom: 'Les Graves : Castres, La Brède, Saint-Morillon', lieu: 'Gironde', meta: 'Gironde · vignes et pins · 24 km · 135 m D+', km: 24, dplus: 135 },
+  { id: 'graves', nom: 'Les Graves : Castres, La Brède, Saint-Morillon', lieu: 'Gironde', meta: 'Gironde · vignes et pins · 24 km · 130 m D+', km: 24, dplus: 130 },
   { id: 'bordeaux', nom: 'Bordeaux, les quais et les ponts', lieu: 'Gironde', meta: 'Gironde · ville · 6,8 km · plat', km: 6.8, dplus: 25 },
   { id: 'aiguebelette', nom: "Tour du lac d'Aiguebelette", lieu: 'Savoie', meta: 'Savoie · 16,8 km · 95 m D+', km: 16.8, dplus: 95 },
   { id: 'annecy', nom: "Tour du lac d'Annecy", lieu: 'Haute-Savoie', meta: 'Haute-Savoie · 37,4 km · 245 m D+', km: 37.4, dplus: 245 },

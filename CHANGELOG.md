@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.39 — 2026-12-17
+
+- **Les Graves : départ allée des Postieyres** (demandé). La boucle part maintenant de l'allée des Postieyres à Castres-Gironde, à environ 230 m de l'ancien départ, et y revient pour l'arrivée. Le parcours a été reconstruit depuis les données IGN : tracé, relief, vignes, bâtiments, noms des lieux. Il fait 24,07 km pour 130 m de dénivelé positif. Les sorties déjà faites sur ce parcours restent dans l'historique ; leur tracé peut être légèrement décalé sur la carte du détail.
+
 ## 0.8.38 — 2026-12-17
 
 - **Image plus nette dès le départ sur iPad** (demandé) : en Moyenne et en Haute, l'image est calculée directement en ×1,2 sur écran tactile. Avant, elle partait en ×1,5 puis baissait d'elle-même après une vingtaine de secondes, et on voyait ce saut de netteté.

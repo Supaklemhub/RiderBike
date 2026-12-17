@@ -2,11 +2,11 @@
   "id": "graves",
   "nom": "Les Graves : Castres, La Brède, Saint-Morillon",
   "lieu": "Gironde",
-  "description": "Boucle entre vignes et pins des Graves : Castres-Gironde, Beautiran, La Brède (château de Montesquieu) et Saint-Morillon.",
+  "description": "Boucle entre vignes et pins des Graves, au départ de l'allée des Postieyres à Castres-Gironde : Beautiran, La Brède (château de Montesquieu) et Saint-Morillon.",
   "waypoints": [
     [
-      -0.453383,
-      44.687177
+      -0.45062,
+      44.68831
     ],
     [
       -0.455519,
