@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import type { PbrSet } from './pbr';
 import type { Fence } from './course';
 import { valueNoise } from './noise';
 
@@ -35,6 +36,8 @@ class Builder {
   pos: number[] = [];
   nrm: number[] = [];
   col: number[] = [];
+  /** Uv en mètres / 1,6 (murs de moellons, 0.8.53). */
+  uv: number[] = [];
   private c = new THREE.Color();
   /** Pavé orienté : centre (x, z), base y0, axe (ux, uz), longueur, hauteur, épaisseur. */
   box(x: number, y0: number, z: number, ux: number, uz: number, len: number, h: number, th: number, color: number, shade = 1): void {
@@ -44,10 +47,14 @@ class Builder {
     const P = (s: number, t: number, y: number) => [x + ux * a * s + vx * b * t, y, z + uz * a * s + vz * b * t];
     const y1 = y0 + h;
     const quad = (p: number[][], n: number[], k = 1) => {
+      // u : le long de la face (horizontal), v : hauteur ; dessus : u le long du mur, v en travers.
+      const top = n[1] > 0.5;
+      const tx = top ? ux : -n[2], tz = top ? uz : n[0];
       for (const i of [0, 1, 2, 0, 2, 3]) {
         this.pos.push(...p[i]);
         this.nrm.push(...n);
         this.col.push(this.c.r * k, this.c.g * k, this.c.b * k);
+        this.uv.push((p[i][0] * tx + p[i][2] * tz) / 1.6, (top ? p[i][0] * vx + p[i][2] * vz : p[i][1]) / 1.6);
       }
     };
     // Côtés (vers +v, −v), bouts (+u, −u), dessus.
@@ -63,6 +70,7 @@ class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.name = name;
@@ -268,9 +276,28 @@ class HedgeBuilder {
 export function buildFences(
   fences: Fence[],
   ground: (x: number, z: number) => number,
-  opts: { leaf?: THREE.Texture | null; detail?: boolean } = {},
+  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null } = {},
 ): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Murs de moellons (0.8.53, photos de Beautiran et Castres) : pierre brute photo ramenée à la
+  // teinte des sommets (gris-brun), relief par la normal map.
+  const rubble = new THREE.MeshLambertMaterial({ vertexColors: true, map: opts.stone?.c ?? null });
+  if (opts.stone) {
+    rubble.normalMap = opts.stone.n;
+    const mean = opts.stone.mean;
+    const meanL = (mean.x + mean.y + mean.z) / 3;
+    rubble.onBeforeCompile = (sh) => {
+      sh.uniforms.uRbL = { value: meanL };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uRbL;')
+        .replace(
+          '#include <map_fragment>',
+          `vec3 rbT = texture2D(map, vMapUv).rgb;
+          diffuseColor.rgb *= mix(vec3(dot(rbT, vec3(0.333))), rbT, 0.45) / uRbL;`,
+        );
+    };
+    rubble.customProgramCacheKey = () => 'rubble1';
+  }
   const leaf = opts.leaf ?? null;
   const detail = !!opts.detail && !!leaf;
   const hedge = hedgeMaterial();
@@ -286,20 +313,37 @@ export function buildFences(
     cardMat.customProgramCacheKey = () => 'hedge-card1';
   }
   const grille = new THREE.MeshLambertMaterial({ map: grilleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-  const cells = new Map<string, { s: Builder; h: HedgeBuilder; g: Builder }>();
+  const cells = new Map<string, { s: Builder; h: HedgeBuilder; g: Builder; r: Builder }>();
   for (const f of fences) {
     const L = Math.hypot(f.x2 - f.x1, f.z2 - f.z1);
     if (L < 0.3) continue;
     const ux = (f.x2 - f.x1) / L, uz = (f.z2 - f.z1) / L;
     const key = `${Math.floor(f.x1 / CELL)}:${Math.floor(f.z1 / CELL)}`;
     let c = cells.get(key);
-    if (!c) cells.set(key, (c = { s: new Builder(), h: new HedgeBuilder(), g: new Builder() }));
+    if (!c) cells.set(key, (c = { s: new Builder(), h: new HedgeBuilder(), g: new Builder(), r: new Builder() }));
     const H = fenceHeight(f.kind, f.seed);
     const wall = WALLS[Math.floor(hash01(f.seed, 1) * WALLS.length)];
     const cap = CAPS[Math.floor(hash01(f.seed, 2) * CAPS.length)];
     if (f.kind === 1) {
       // Haie taillée : profil bosselé extrudé (0.8.48 ; c'était une boîte verte unie).
       c.h.add(f, ux, uz, L, H, ground, detail, detail ? 0.6 : 1.2);
+      continue;
+    }
+    if (f.kind === 0 && hash01(f.seed, 9) < 0.42) {
+      // Mur de moellons : plus haut (1,5–2,3 m), épais, sans piliers, faîte de mortier arrondi.
+      const Hr = 1.5 + hash01(f.seed, 10) * 0.8;
+      const tone = 0.88 + hash01(f.seed, 11) * 0.2;
+      const nr = Math.max(1, Math.ceil(L / PIECE));
+      const pr = L / nr;
+      for (let k = 0; k < nr; k++) {
+        const x0 = f.x1 + ux * pr * k, z0 = f.z1 + uz * pr * k;
+        const ga = ground(x0, z0), gb = ground(x0 + ux * pr, z0 + uz * pr);
+        const y0 = Math.min(ga, gb) - 0.15;
+        const h = Math.max(ga, gb) + Hr * (0.96 + 0.08 * hash01(f.seed, k + 40)) - y0;
+        const x = x0 + ux * pr * 0.5, z = z0 + uz * pr * 0.5;
+        c.r.box(x, y0, z, ux, uz, pr + 0.01, h, 0.45, 0xb9ab92, tone);
+        c.r.box(x, y0 + h, z, ux, uz, pr + 0.01, 0.08, 0.36, 0xa39784, tone);
+      }
       continue;
     }
     const n = Math.max(1, Math.ceil(L / PIECE));
@@ -365,6 +409,8 @@ export function buildFences(
   for (const c of cells.values()) {
     const s = c.s.mesh(solid, 'clotures');
     if (s) out.push(s);
+    const r = c.r.mesh(rubble, 'murs-moellons');
+    if (r) out.push(r);
     out.push(...c.h.meshes(hedge, cardMat));
     if (c.g.pos.length) {
       const geo = new THREE.BufferGeometry();

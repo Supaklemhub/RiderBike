@@ -1,5 +1,16 @@
 # Journal des versions — RiderBike
 
+## 0.8.53 — 2026-12-17
+
+D'après les photos de l'utilisateur, de Beautiran à Castres-Gironde (photos non versionnées).
+
+- **Cœur des bourgs** : là où les façades bordent la route près de l'église, le trottoir va jusqu'aux murs. Il est bordé de barrières bleues à croisillons et d'une bordure peinte en jaune. Des lanternes murales remplacent les lampadaires. La rue principale de Castres retrouve sa pleine largeur et son marquage (elle était traitée comme une rue de lotissement). « ZONE 20 » est peint à l'entrée du cœur, dans chaque sens.
+- **Murs en moellons** : une partie des murs de clôture est en pierre brute grise, plus haute et plus épaisse.
+- **Marquage** : un îlot central hachuré en chevrons est peint aux portes des bourgs.
+- **Lampadaires** : à crosse et de couleur bordeaux dans les traversées de bourg des parcours de Gironde (hors lotissements).
+- **Arbres** : pins parasols (ombrelle large et plate) et cèdres (étages de rameaux) dans les jardins et les bourgs de Gironde.
+- **Ronds-points** : ils sont repérés dans les rues de la BD TOPO. On y voit un îlot central avec une bordure, de l'herbe et une butte de gravier. Les panneaux sont posés dans les deux sens : cédez le passage, sens giratoire et annonce 110 m avant.
+
 ## 0.8.52 — 2026-12-17
 
 - **Château d'eau de Castres-Gironde** (photos de l'utilisateur) : c'est maintenant une haute colonne lisse couleur crème, avec un joint sombre aux trois quarts et une file de petites baies carrées. En haut, une haute baie, un garde-corps, une couronne d'antennes relais et un mât. La forme se déduit du relevé : une tour élancée (au moins 5 fois plus haute que large) devient une colonne, les autres gardent la tulipe.

@@ -1354,6 +1354,40 @@ function boxAt(w: number, h: number, d: number, x: number, y: number, z: number,
 }
 
 /** Lampadaire de ville (fût vert sombre, crosse, lanterne), tourné vers +x (la route). */
+/** Hauteur de la lanterne selon le modèle (halos de nuit). */
+export const LAMP_HEAD = { classic: 4.75, led: 5.8, crosse: 7.05 };
+
+/**
+ * Lampadaire « crosse » (0.8.53, traversée de Beautiran) : mât conique bordeaux de 7,5 m, crosse
+ * cintrée vers la route (+x), lanterne plate. `color` : teinte du mât.
+ */
+export function crosseLampGeometry(color = 0x5c1f29): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, hex: number) => {
+    const n = g.toNonIndexed();
+    const c = new THREE.Color(hex);
+    const cnt = n.getAttribute('position').count;
+    const cols = new Float32Array(cnt * 3);
+    for (let i = 0; i < cnt; i++) cols.set([c.r, c.g, c.b], i * 3);
+    n.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    n.deleteAttribute('uv');
+    parts.push(n);
+  };
+  paint(new THREE.CylinderGeometry(0.06, 0.1, 6.6, 8).translate(0, 3.3, 0), color);
+  paint(new THREE.CylinderGeometry(0.13, 0.14, 0.5, 8).translate(0, 0.25, 0), color);
+  // Crosse : quart de cercle de rayon 0,7 m du haut du mât vers +x, puis bras presque horizontal.
+  const pts: THREE.Vector3[] = [];
+  for (let k = 0; k <= 8; k++) {
+    const a = (k / 8) * (Math.PI / 2);
+    pts.push(new THREE.Vector3(0.7 - 0.7 * Math.cos(a), 6.6 + 0.7 * Math.sin(a), 0));
+  }
+  pts.push(new THREE.Vector3(1.4, 7.3, 0), new THREE.Vector3(1.75, 7.25, 0));
+  paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.045, 6), color);
+  parts.push(boxAt(0.62, 0.09, 0.24, 1.95, 7.2, 0, 0x3a3d40));
+  parts.push(boxAt(0.5, 0.02, 0.18, 1.95, 7.15, 0, 0xfff2cf));
+  return mergeSimple(parts);
+}
+
 export function lampGeometry(led = false): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   if (led) {

@@ -6,6 +6,8 @@ import { buildLandmarks } from './landmarks';
 import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
 import { buildBumps, placeBumps } from './bumps';
+import { buildRoundabouts, findRoundabouts, type SignSpot } from './roundabout';
+import { BARRIER_BLUE, BARRIER_LEN, barrierGeometry, groundTextTexture, hatchTexture, wallLanternGeometry } from './bourg';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
@@ -21,7 +23,7 @@ import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
-import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
+import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN, type RiderLook } from './rider';
 import type { Race } from '../app/race';
@@ -1120,7 +1122,7 @@ function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g.userData.bark ? g : noBark(g);
 }
 
-type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane';
+type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane' | 'parasol' | 'cedre';
 
 /** Branche maîtresse (cylindre écorcé) d'un point à un autre. */
 function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
@@ -1276,6 +1278,71 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.15, 6, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
+  } else if (kind === 'parasol') {
+    // Pin parasol (0.8.53, photos de Beautiran) : fût nu qui se divise vers les 2/3 en charpentières
+    // obliques, houppier en ombrelle large et plate, vert sombre dense.
+    const barkP = new THREE.Color(0x5a4232);
+    const H = 11 + rnd() * 2.5;
+    const lean = new THREE.Vector3((rnd() - 0.5) * 1.2, 0, (rnd() - 0.5) * 1.2);
+    const fork = new THREE.Vector3(lean.x * 0.5, H * 0.62, lean.z * 0.5);
+    parts.push(limb(new THREE.Vector3(0, 0, 0), fork, 0.34, 0.24, rnd, barkP));
+    const green = new THREE.Color([0x2e4822, 0x334d25, 0x2b4420][seed % 3]);
+    const R = 4.6 + rnd() * 1.2;
+    const cy = H - 0.4;
+    const tips: THREE.Vector3[] = [];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rnd() * 0.7;
+      const reach = R * (0.45 + rnd() * 0.3);
+      const to = new THREE.Vector3(lean.x + Math.cos(a) * reach, cy - 0.5 + rnd() * 0.6, lean.z + Math.sin(a) * reach);
+      parts.push(limb(fork, to, 0.16, 0.06, rnd, barkP));
+      tips.push(to);
+    }
+    // Dessous sombre et plat de l'ombrelle, puis touffes serrées sur le dessus.
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rnd();
+      const rr = R * (i ? 0.55 : 0);
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.25, rnd).scale(R * 0.48, 0.9, R * 0.48).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
+      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.36), 0.25, rnd), new THREE.Vector3(lean.x, cy - 1, lean.z), 0.8));
+    }
+    const needleParts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 30; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = R * Math.sqrt(rnd());
+      const hY = (1 - (rr / R) ** 2) * 0.9;
+      needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy + 0.3 + hY + rnd() * 0.3, lean.z + Math.sin(a) * rr, 0.95 + rnd() * 0.35, 6, green, rnd));
+    }
+    needles = mergeGeometries(needleParts)!;
+  } else if (kind === 'cedre') {
+    // Cèdre (0.8.53) : fût massif, étages horizontaux de rameaux en plateaux, plus étroits vers le
+    // haut, flèche un peu penchée ; vert bleuté sombre.
+    const barkC = new THREE.Color(0x4a4038);
+    const H = 15 + rnd() * 4;
+    parts.push(trunk(0.55, 0.15, H * 0.92, rnd, barkC));
+    const green = new THREE.Color([0x34483a, 0x2f463a, 0x3a4c3c][seed % 3]);
+    const needleParts: THREE.BufferGeometry[] = [];
+    const tiers = 6;
+    for (let t = 0; t < tiers; t++) {
+      const f = t / (tiers - 1);
+      const y = H * (0.22 + 0.72 * f);
+      const R = 5.2 * (1 - f) ** 0.8 + 1.1;
+      const nb = Math.max(2, Math.round(6 - f * 3));
+      for (let k = 0; k < nb; k++) {
+        const a = (k / nb) * Math.PI * 2 + rnd() * 0.9 + t;
+        const d = R * (0.5 + rnd() * 0.25);
+        const px = Math.cos(a) * d, pz = Math.sin(a) * d;
+        if (f < 0.85) parts.push(limb(new THREE.Vector3(0, y - 0.6, 0), new THREE.Vector3(px * 0.8, y, pz * 0.8), 0.14 * (1 - f) + 0.04, 0.04, rnd, barkC));
+        // Plateau : masse aplatie sombre + touffes sur le dessus et le bord.
+        const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.25, rnd).scale(R * 0.42, 0.5, R * 0.42).translate(px * 0.75, y, pz * 0.75);
+        parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.38), 0.25, rnd), new THREE.Vector3(0, y - 1, 0), 0.7));
+        for (let j = 0; j < 3; j++) {
+          const b = a + (rnd() - 0.5) * 0.9;
+          const e = d * (0.45 + rnd() * 0.6);
+          needleParts.push(needleTuft(Math.cos(b) * e, y + 0.15 + rnd() * 0.2, Math.sin(b) * e, 0.85 + rnd() * 0.3, 6, green, rnd));
+        }
+      }
+    }
+    needleParts.push(needleTuft(0.3, H + 0.2, 0.1, 0.7, 6, green, rnd));
+    needles = mergeGeometries(needleParts)!;
   } else if (kind === 'chene') {
     // Chêne : fût court et épais, branches maîtresses étalées, houppier large et bosselé, vert sombre.
     const barkC = new THREE.Color(0x4f4436);
@@ -1388,7 +1455,7 @@ const LOD_CELL = 200;
 /** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
 const FAR_LOW = 450;
 /** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
-const SIMPLE_OF: Record<Kind, number> = { pin: 1, cypres: 1, pinmar: 2, feuillu: 0, chene: 0, peuplier: 0, feuillu2: 0, platane: 0, buisson: -1, rocher: -1 };
+const SIMPLE_OF: Record<Kind, number> = { pin: 1, cypres: 1, pinmar: 2, feuillu: 0, chene: 0, peuplier: 0, feuillu2: 0, platane: 0, parasol: 2, cedre: 1, buisson: -1, rocher: -1 };
 
 /** Teinte propre à chaque arbre (même tirage pour tronc, feuilles, aiguilles et silhouette). */
 function treeTone(mt: THREE.Matrix4, out: THREE.Color): THREE.Color {
@@ -1755,7 +1822,8 @@ export class World {
   async build(progress: Progress): Promise<void> {
     const q = this.quality;
     const c = this.course;
-    c.bumps = []; // remis à zéro à chaque construction (posés plus loin)
+    c.bumps = [];
+    this.wallLanterns = []; // remis à zéro à chaque construction (posés plus loin)
     const step = async (pct: number, label: string) => {
       progress(pct, label);
       await new Promise((r) => setTimeout(r, 0));
@@ -1879,6 +1947,61 @@ export class World {
       for (const [a, b] of c.real.etroit) for (let i = Math.round(a * k); i <= Math.round(b * k) && i < n; i++) lotRow[i] = 1;
     }
     const isLot = (i: number) => lotRow[((i % n) + n) % n] === 1 && town[((i % n) + n) % n] >= 0.5;
+    // ---- Cœur de bourg (0.8.53, photos de Castres-Gironde) : distance de la façade la plus proche
+    // de chaque côté (frontL côté −1, frontR côté +1), d'après les contours BD TOPO échantillonnés
+    // tous les mètres. Rangées « cœur » : bourg, façades à moins de hw + 7,5 m (minimum sur ±8 m),
+    // à moins de 700 m d'une église : trottoir jusqu'aux murs, barrières bleues, bordure jaune,
+    // lanternes murales au lieu des lampadaires.
+    const frontS = [new Float32Array(n).fill(99), new Float32Array(n).fill(99)];
+    if (c.real?.buildings && !c.real.ville) {
+      for (const b of c.real.buildings) {
+        const np = b.pts.length / 2;
+        for (let k = 0; k < np; k++) {
+          const x0 = b.pts[k * 2], z0 = b.pts[k * 2 + 1];
+          const x1 = b.pts[((k + 1) % np) * 2], z1 = b.pts[((k + 1) % np) * 2 + 1];
+          const L = Math.hypot(x1 - x0, z1 - z0);
+          const m = Math.max(1, Math.ceil(L));
+          for (let t = 0; t < m; t++) {
+            const x = x0 + ((x1 - x0) * t) / m, z = z0 + ((z1 - z0) * t) / m;
+            const nr = this.index.nearest(x, z, 2);
+            if (nr.i < 0 || nr.d > 16) continue;
+            const i = nr.i;
+            const dx = c.x[(i + 1) % n] - c.x[(i - 1 + n) % n], dz = c.z[(i + 1) % n] - c.z[(i - 1 + n) % n];
+            const side = (x - c.x[i]) * -dz + (z - c.z[i]) * dx > 0 ? 1 : 0;
+            if (nr.d < frontS[side][i]) frontS[side][i] = nr.d;
+          }
+        }
+      }
+    }
+    const churchPts = (c.real?.reperes ?? []).filter((r) => r[0] === 'eglise').map((r) => [r[2], r[3]] as [number, number]);
+    const coreRow = [new Uint8Array(n), new Uint8Array(n)];
+    if (churchPts.length && !c.real?.ville) {
+      const w = Math.max(1, Math.round(8 / c.ds));
+      for (let i = 0; i < n; i++) {
+        if (town[i] < 0.5 || c.bridge[i]) continue;
+        if (!churchPts.some(([x, z]) => Math.hypot(c.x[i] - x, c.z[i] - z) < 700)) continue;
+        for (let s = 0; s < 2; s++) {
+          let mn = 99;
+          for (let k = -w; k <= w; k++) mn = Math.min(mn, frontS[s][(i + k + n) % n]);
+          if (mn < ROAD_WIDTH / 2 + 7.5) coreRow[s][i] = 1;
+        }
+      }
+    }
+    // Une rue de bourg à façades alignées n'est pas une desserte de lotissement : pleine largeur,
+    // marquage et trottoirs (la rue principale de Castres était classée « étroite »).
+    {
+      const w = Math.max(1, Math.round(20 / c.ds));
+      for (let i = 0; i < n; i++) if (coreRow[0][i] || coreRow[1][i]) for (let k = -w; k <= w; k++) lotRow[(i + k + n) % n] = 0;
+    }
+    /** Côté sg (−1 | 1) d'une rangée de cœur de bourg. */
+    const isCore = (i: number, sg: number) => coreRow[sg > 0 ? 1 : 0][((i % n) + n) % n] === 1;
+    /** Façade de ce côté, lissée (min sur ±3 m) ; 99 si aucune. */
+    const frontAt = (i: number, sg: number) => {
+      const f = frontS[sg > 0 ? 1 : 0];
+      let mn = 99;
+      for (let k = -3; k <= 3; k++) mn = Math.min(mn, f[(i + k + n) % n]);
+      return mn;
+    };
     const halfW = new Float32Array(n).fill(ROAD_WIDTH / 2);
     if (!c.real?.ville) {
       const raw = new Float32Array(n);
@@ -2256,7 +2379,10 @@ export class World {
           const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
           // Carrefour (0.8.46) : pas de trottoir en travers d'une rue voisine.
           const ok = want(i) && !(paved && !city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
-          D.forEach((d, j) => {
+          // 0.8.53 : au cœur du bourg, le trottoir va jusqu'aux façades (au plus 9 m de l'axe).
+          const fr = paved && !city && isCore(i, sg) ? frontAt(i, sg) : 99;
+          D.forEach((d0, j) => {
+            const d = j === D.length - 1 && fr < 9.4 ? Math.max(d0, fr - (halfW[i] - ROAD_WIDTH / 2) + 0.4) : d0;
             const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditchAt(i, d)) + lift[j];
             const da = edgeShift(i, d);
             pos.push(c.x[i] + rx * da * sg, y, c.z[i] + rz * da * sg);
@@ -2370,6 +2496,184 @@ export class World {
         im.name = 'potelets';
         im.castShadow = q.shadows > 0;
         this.scene.add(im);
+      }
+    }
+
+    if (coreRow[0].some((v) => v) || coreRow[1].some((v) => v)) {
+      // 0.8.53 : cœur de bourg (photos de Castres-Gironde). Barrières bleues à croisillons à 0,4 m
+      // de la bordure, par séries interrompues aux rues et de loin en loin (portes, passages).
+      const bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(1, 1, 1);
+      const yA = new THREE.Vector3(0, 1, 0);
+      const bars: THREE.Matrix4[] = [];
+      for (const sg of [-1, 1]) {
+        // Séries d'au moins 3 éléments (un élément isolé faisait « oublié »).
+        let run: THREE.Matrix4[] = [];
+        const flushRun = () => {
+          if (run.length >= 3) bars.push(...run);
+          run = [];
+        };
+        for (let d = 0; d + BARRIER_LEN < c.length; d += BARRIER_LEN + 0.05) {
+          const i = Math.round(d / c.ds) % n;
+          if (!isCore(i, sg) || !isCore(i + Math.ceil(BARRIER_LEN / c.ds), sg)) { flushRun(); continue; }
+          if (hash01(Math.floor(d / 13) * 7 + (sg > 0 ? 5 : 0)) < 0.17) { flushRun(); continue; }
+          c.at(d, this.pt);
+          const off = edgeShift(i, 3.65);
+          const x = c.x[i] - this.pt.dz * off * sg, z = c.z[i] + this.pt.dx * off * sg;
+          if (onStreet(x, z) || onStreet(x + this.pt.dx * BARRIER_LEN, z + this.pt.dz * BARRIER_LEN) || frontAt(i, sg) < off + 0.7) { flushRun(); continue; }
+          bq.setFromAxisAngle(yA, Math.atan2(this.pt.dx, this.pt.dz));
+          run.push(bm.compose(bp.set(this.pt.x - this.pt.dz * off * sg, c.y[i] + 0.19, this.pt.z + this.pt.dx * off * sg), bq, bs).clone());
+        }
+        flushRun();
+      }
+      if (bars.length) {
+        const im = new THREE.InstancedMesh(barrierGeometry(), new THREE.MeshLambertMaterial({ color: BARRIER_BLUE }), bars.length);
+        bars.forEach((mt, j) => im.setMatrixAt(j, mt));
+        im.computeBoundingSphere();
+        im.name = 'barrieres';
+        im.castShadow = q.shadows > 0;
+        this.scene.add(im);
+      }
+      // Bordure peinte en jaune (stationnement interdit) au pied du trottoir.
+      const pos: number[] = [];
+      for (const sg of [-1, 1]) {
+        let prev: number[] | null = null;
+        for (let k = 0; k <= n; k += 2) {
+          const i = Math.min(k, n) % n;
+          const ok = isCore(i, sg) && (closed || k < n);
+          c.at(i * c.ds, this.pt);
+          const cur = [3.06, 3.18].flatMap((a) => {
+            const da = edgeShift(i, a) * sg;
+            return [c.x[i] - this.pt.dz * da, c.y[i] + 0.035, c.z[i] + this.pt.dx * da];
+          });
+          if (ok && prev) {
+            const [a0, a1, b0, b1] = [prev.slice(0, 3), prev.slice(3, 6), cur.slice(0, 3), cur.slice(3, 6)];
+            pos.push(...(sg > 0 ? [...a0, ...a1, ...b0, ...a1, ...b1, ...b0] : [...a0, ...b0, ...a1, ...a1, ...b0, ...b1]));
+          }
+          prev = ok ? cur : null;
+        }
+      }
+      if (pos.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.computeVertexNormals();
+        const yl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xc9a83c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+        yl.name = 'bordure-jaune';
+        yl.receiveShadow = true;
+        this.scene.add(yl);
+      }
+      // Lanternes murales sur les façades proches, tous les 24 m en quinconce.
+      const every = Math.max(1, Math.round(24 / c.ds));
+      const lan: THREE.Matrix4[] = [];
+      for (let i = 0, k = 0; i < n; i += every, k++) {
+        const sg = k % 2 ? 1 : -1;
+        if (!isCore(i, sg)) continue;
+        const f = frontAt(i, sg);
+        if (f > halfW[i] + 6) continue;
+        c.at(i * c.ds, this.pt);
+        const off = f - 0.02;
+        bq.setFromAxisAngle(yA, Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2));
+        lan.push(bm.compose(bp.set(c.x[i] - this.pt.dz * off * sg, c.y[i] + 3.7, c.z[i] + this.pt.dx * off * sg), bq, bs).clone());
+      }
+      if (lan.length) {
+        const im = new THREE.InstancedMesh(wallLanternGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), lan.length);
+        lan.forEach((mt, j) => im.setMatrixAt(j, mt));
+        im.computeBoundingSphere();
+        im.name = 'lanternes';
+        this.scene.add(im);
+        this.wallLanterns = lan;
+      }
+    }
+
+    if (!city && c.real && town.some((t) => t >= 0.5)) {
+      // 0.8.53 : marquage aux portes des bourgs (photos de Beautiran) : îlot central hachuré en
+      // chevrons de 45 m avant l'entrée et après la sortie ; « ZONE 20 » à l'entrée du cœur de bourg.
+      const hp: number[] = [], hu: number[] = [];
+      let lastD = -1e9;
+      const island = (d0: number, L: number) => {
+        for (let k = 0; k < L; k++) {
+          const i0 = Math.round((d0 + k) / c.ds), i1 = Math.round((d0 + k + 1) / c.ds);
+          if (i0 < 0 || i1 >= n && !closed) return;
+          const ia = ((i0 % n) + n) % n, ib = ((i1 % n) + n) % n;
+          if (c.bridge[ia] || isLot(ia) || halfW[ia] < 3.05) return;
+        }
+        const P = new THREE.Vector3();
+        const row = (t: number, d: number) => {
+          c.at(d, this.pt);
+          const w = 0.85 * Math.pow(Math.sin(Math.PI * t), 0.6);
+          const y = this.pt.y + 0.03;
+          P.set(this.pt.x, y, this.pt.z);
+          return [P.x - this.pt.dz * w, y, P.z + this.pt.dx * w, P.x + this.pt.dz * w, y, P.z - this.pt.dx * w];
+        };
+        let prev = row(0, d0);
+        for (let k = 1; k <= L; k++) {
+          const cur = row(k / L, d0 + k);
+          const v0 = (k - 1) / 2.4, v1 = k / 2.4;
+          hp.push(...prev.slice(0, 3), ...cur.slice(0, 3), ...prev.slice(3), ...prev.slice(3), ...cur.slice(0, 3), ...cur.slice(3));
+          hu.push(0, v0, 0, v1, 1, v0, 1, v0, 0, v1, 1, v1);
+          prev = cur;
+        }
+      };
+      for (let i = 1; i < n; i++) {
+        const into = town[i] >= 0.5 && town[i - 1] < 0.5, out = town[i] < 0.5 && town[i - 1] >= 0.5;
+        if (!into && !out) continue;
+        // Vraie porte de bourg : au moins 250 m hors bourg du côté de la campagne.
+        const span = Math.round(250 / c.ds);
+        let rural = true;
+        for (let k = 1; k <= span && rural; k++) {
+          const j = into ? i - k : i - 1 + k;
+          if (!closed && (j < 0 || j >= n)) break;
+          if (town[((j % n) + n) % n] >= 0.5) rural = false;
+        }
+        if (!rural) continue;
+        const d = i * c.ds;
+        if (d - lastD < 150) continue;
+        lastD = d;
+        if (onStreet(c.x[i], c.z[i])) continue;
+        island(into ? d - 95 : d + 50, 45);
+      }
+      if (hp.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(hu, 2));
+        g.computeVertexNormals();
+        const mk = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: hatchTexture(), alphaTest: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+        mk.name = 'ilots-hachures';
+        mk.receiveShadow = true;
+        this.scene.add(mk);
+      }
+      // ZONE 20 : sur la voie de droite en entrant dans le cœur, dans chaque sens.
+      const tp: number[] = [], tu: number[] = [];
+      const core = (i: number) => isCore(i, 1) || isCore(i, -1);
+      const write = (d: number, dir: number) => {
+        c.at(d, this.pt);
+        const fx = this.pt.dx * dir, fz = this.pt.dz * dir;
+        const rx = fz, rz = -fx; // droite du sens de marche
+        const cx = this.pt.x + rx * 1.6, cz = this.pt.z + rz * 1.6, y = this.pt.y + 0.032;
+        const C = (a: number, f: number) => [cx + rx * a + fx * f, y, cz + rz * a + fz * f];
+        const [bl, br, tl, tr] = [C(-1.35, -0.9), C(1.35, -0.9), C(-1.35, 0.9), C(1.35, 0.9)];
+        tp.push(...bl, ...br, ...tr, ...bl, ...tr, ...tl);
+        tu.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      };
+      let runStart = -1;
+      for (let i = 0; i <= n; i++) {
+        const on = i < n && core(i);
+        if (on && runStart < 0) runStart = i;
+        if (!on && runStart >= 0) {
+          if ((i - runStart) * c.ds > 120) {
+            write(runStart * c.ds + 6, 1);
+            write((i - 1) * c.ds - 6, -1);
+          }
+          runStart = -1;
+        }
+      }
+      if (tp.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2));
+        g.computeVertexNormals();
+        const mk = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: groundTextTexture('ZONE 20'), alphaTest: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+        mk.name = 'zone-20';
+        this.scene.add(mk);
       }
     }
 
@@ -2907,7 +3211,7 @@ export class World {
       }
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
-        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
+        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
           this.scene.add(m);
@@ -2945,6 +3249,54 @@ export class World {
             js.castShadow = q.shadows > 0;
             this.scene.add(js);
           }
+        }
+        {
+          // Ronds-points (0.8.53) : îlot central et panneaux, d'après les anneaux de rues BD TOPO.
+          const items: { rb: { x: number; z: number; r: number }; inner: number }[] = [];
+          const spots: SignSpot[] = [];
+          const P0 = new THREE.Vector3();
+          for (const rb of findRoundabouts(c.real.streets)) {
+            const nr = road(rb.x, rb.z);
+            if (nr.i < 0 || nr.d > rb.r + 6) continue;
+            items.push({ rb, inner: Math.min(rb.r - 4.2, nr.d - this.halfW[nr.i] - 0.6) });
+            const win = Math.round(120 / c.ds);
+            let ie = -1, il = -1;
+            for (let k = -win; k <= win; k++) {
+              const i = nr.i + k;
+              if (!closed && (i < 0 || i >= n)) continue;
+              const j = ((i % n) + n) % n;
+              if (Math.hypot(c.x[j] - rb.x, c.z[j] - rb.z) < rb.r + 2) {
+                if (ie < 0) ie = i;
+                il = i;
+              }
+            }
+            if (ie < 0) ie = il = nr.i;
+            // dir = +1 : arrivée dans le sens du parcours (avant ie) ; −1 : à contresens (après il).
+            for (const [at, dir] of [[ie, 1], [il, -1]] as [number, number][]) {
+              for (const [back, slot] of [[4, 0], [110, 2]] as [number, number][]) {
+                const d = at * c.ds - dir * back;
+                if (!closed && (d < 0 || d > c.length)) continue;
+                c.at(d, this.pt);
+                const fx = this.pt.dx * dir, fz = this.pt.dz * dir;
+                const j = ((Math.round(d / c.ds) % n) + n) % n;
+                const off = this.halfW[j] + 1.0;
+                const x = this.pt.x + fz * off, z = this.pt.z - fx * off;
+                if (onStreet(x, z)) continue;
+                spots.push({ x, z, fx: -fx, fz: -fz, slot, h: slot === 2 ? 2.1 : 1.9 });
+              }
+              const inner = items[items.length - 1].inner;
+              if (inner >= 1.2) {
+                c.at((at - dir * Math.round(6 / c.ds)) * c.ds, this.pt);
+                P0.set(this.pt.x - rb.x, 0, this.pt.z - rb.z).normalize();
+                spots.push({ x: rb.x + P0.x * (inner - 0.45), z: rb.z + P0.z * (inner - 0.45), fx: P0.x, fz: P0.z, slot: 1, h: 1.25 });
+              }
+            }
+          }
+          for (const o of buildRoundabouts(items, spots, (x, z) => groundAt(x, z))) {
+            o.castShadow = q.shadows > 0;
+            this.scene.add(o);
+          }
+          this.roundabouts = items.map((it) => it.rb);
         }
         if (lot) {
           // Ralentisseurs (0.8.49) : dos d'âne et panneau bleu, dans les bourgs, loin des carrefours,
@@ -3184,7 +3536,7 @@ export class World {
     const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(leafMat.map!), alphaTest: 0.4 });
     this.leafMats.push(leafDepth);
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
-    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane'];
+    const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane', 'parasol', 'cedre'];
     const tone = new THREE.Color();
     const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
@@ -3318,6 +3670,12 @@ export class World {
             kind = (region === 'landes' && h > 14 && rnd() < 0.8) || (region === 'graves' && h > 16 && rnd() < 0.35) ? 'pinmar' : forestKind(g0, rnd());
             if (kind === 'buisson') kind = 'chene';
           } else kind = h > 11 && cr < h * 0.2 ? (region === 'med' ? 'cypres' : 'peuplier') : lonelyKind();
+          // 0.8.53 : jardins et bourgs de Gironde : pins parasols (houppier large pour leur hauteur)
+          // et cèdres (grands, houppier moyen), d'après les photos de l'utilisateur.
+          if (!isForest(x, z) && (region === 'graves' || region === 'landes' || region === 'med') && h > 8) {
+            if (cr > h * 0.34 && rnd() < 0.3) kind = 'parasol';
+            else if (h > 13 && cr > h * 0.18 && cr < h * 0.32 && rnd() < 0.35) kind = 'cedre';
+          }
           const dm = dims[kind];
           const sy = Math.max(0.3, Math.min(2.4, h / dm.h));
           const sxz = Math.max(0.4, Math.min(2.2, sy * 1.8, cr / dm.r));
@@ -3636,6 +3994,9 @@ export class World {
       // (un seul côté, en quinconce, tous les 34 m). Allumés le soir, à l'aube et la nuit.
       const every = Math.round(28 / c.ds);
       const list: THREE.Matrix4[] = [];
+      // 0.8.53 : en Gironde, lampadaires à crosse bordeaux dans les bourgs (hors lotissements).
+      const crosseList: THREE.Matrix4[] = [];
+      const gir = c.real?.style === 'gironde';
       for (let i = 0, k = 0; i < n; i += every, k++) {
         if (!city && town[i] < 0.2) continue;
         const hamlet = !city && town[i] < 0.5;
@@ -3646,10 +4007,27 @@ export class World {
         for (const s of hamlet ? [k % 4 ? 1 : -1] : city ? [-1, 1] : [k % 2 ? 1 : -1]) {
           const off = halfW[i] + (c.bridge[i] ? 1.5 : 1.1);
           if (onStreet(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s)) continue;
+          // 0.8.53 : au cœur du bourg, lanternes murales au lieu des lampadaires.
+          if (isCore(i, s) || isCore(i, -s)) continue;
           // Lanterne tournée vers la route.
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
-          list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
+          const mt = m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone();
+          (gir && !hamlet && !isLot(i) ? crosseList : list).push(mt);
         }
+      }
+      if (crosseList.length) {
+        const cl = new THREE.InstancedMesh(crosseLampGeometry(), this.lampMat, crosseList.length);
+        crosseList.forEach((mt, j) => cl.setMatrixAt(j, mt));
+        cl.computeBoundingSphere();
+        cl.castShadow = q.shadows > 0;
+        cl.name = 'lampadaires-crosse';
+        this.scene.add(cl);
+        const pl = new THREE.InstancedMesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2).translate(2.2, 0.06, 0), this.poolMat, crosseList.length);
+        crosseList.forEach((mt, j) => pl.setMatrixAt(j, mt));
+        pl.computeBoundingSphere();
+        pl.renderOrder = 2;
+        this.scene.add(pl);
+        this.nightGlow.push(pl);
       }
       const lamps = new THREE.InstancedMesh(lampGeometry(lot), this.lampMat, list.length);
       list.forEach((mt, j) => lamps.setMatrixAt(j, mt));
@@ -3664,9 +4042,28 @@ export class World {
       pools.renderOrder = 2;
       this.scene.add(pools);
       this.nightGlow.push(pools);
-      const hp = new Float32Array(list.length * 3);
+      let hp = new Float32Array(list.length * 3);
       const v = new THREE.Vector3();
       list.forEach((mt, j) => v.set(0.85, lot ? 5.8 : 4.75, 0).applyMatrix4(mt).toArray(hp, j * 3));
+      if (crosseList.length) {
+        const hp2 = new Float32Array(hp.length + crosseList.length * 3);
+        hp2.set(hp);
+        crosseList.forEach((mt, j) => v.set(1.95, LAMP_HEAD.crosse, 0).applyMatrix4(mt).toArray(hp2, hp.length + j * 3));
+        hp = hp2;
+      }
+      if (this.wallLanterns.length) {
+        // Lanternes murales : halo et flaque de lumière aussi.
+        const hp2 = new Float32Array(hp.length + this.wallLanterns.length * 3);
+        hp2.set(hp);
+        this.wallLanterns.forEach((mt, j) => v.set(0.45, -0.22, 0).applyMatrix4(mt).toArray(hp2, hp.length + j * 3));
+        hp = hp2;
+        const pools2 = new THREE.InstancedMesh(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2).translate(1.4, -3.6, 0), this.poolMat, this.wallLanterns.length);
+        this.wallLanterns.forEach((mt, j) => pools2.setMatrixAt(j, mt));
+        pools2.computeBoundingSphere();
+        pools2.renderOrder = 2;
+        this.scene.add(pools2);
+        this.nightGlow.push(pools2);
+      }
       const hg = new THREE.BufferGeometry();
       hg.setAttribute('position', new THREE.BufferAttribute(hp, 3));
       const halos = new THREE.Points(hg, this.haloMat);
@@ -4237,6 +4634,10 @@ export class World {
   private poolMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
   private haloMat = new THREE.PointsMaterial({ map: glowTexture(), color: 0x000000, size: 2.6, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   private nightGlow: THREE.Object3D[] = [];
+  /** Lanternes murales du cœur de bourg (0.8.53), pour les halos de nuit. */
+  private wallLanterns: THREE.Matrix4[] = [];
+  /** Ronds-points du parcours (0.8.53, essais). */
+  roundabouts: { x: number; z: number; r: number }[] = [];
   private stars: THREE.Points | null = null;
   private rain: THREE.LineSegments | null = null;
   private headlight: THREE.SpotLight | null = null;
