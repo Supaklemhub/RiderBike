@@ -2,6 +2,7 @@
 // hameaux, balises, montagnes à l'horizon, cycliste et caméra de poursuite.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
@@ -1650,7 +1651,7 @@ export class World {
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
     // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
-    canvas.addEventListener('webglcontextlost', () => log('Monde 3D : contexte WebGL perdu (mémoire ?)'));
+    canvas.addEventListener('webglcontextlost', () => { if (!this.closing) log('Monde 3D : contexte WebGL perdu (mémoire ?)'); });
     canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
     // Étalonnage maison (grade.ts) puis ACES ; repli sur ACES seul si three change ses morceaux de shader.
     this.renderer.toneMapping = gradeReady() ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping;
@@ -1675,6 +1676,8 @@ export class World {
   private allocated = '';
   /** Réallocations de l'image pendant la sortie (diagnostic des flashes, noté au Journal). */
   private reallocs = 0;
+  /** Fermeture en cours (`dispose`) : la perte du contexte est voulue. */
+  private closing = false;
 
   resize(reason = 'taille'): void {
     const w = this.canvas.clientWidth || window.innerWidth;
@@ -4737,7 +4740,10 @@ export class World {
     // Mise en route (chargement des textures, premières compilations) : les i/s ne veulent rien dire.
     // Les baisses de résolution de ces secondes-là faisaient les flashes du lancement (iPad 0.5.11).
     if (now - this.startedAt < 12000) return;
-    if (fps < 45) {
+    // Écran plafonné (économie d'énergie : 30 i/s, 0.8.36) : seuils relatifs à ce plafond, sinon
+    // la résolution baissait pour rien (iPad, qualité haute à 28 i/s sur un écran à 30).
+    const top = Number.isFinite(screenRate) ? Math.min(60, Math.max(20, screenRate)) : 60;
+    if (fps < top * 0.75) {
       this.fastSince = 0;
       if (!this.slowSince) this.slowSince = now;
       // Plancher (0.8.13) : jamais sous ×1,2 réel, en dessous l'image devient floue (« baveuse »).
@@ -4745,7 +4751,7 @@ export class World {
       if (now - this.slowSince > 8000 && this.scale > floor + 0.01 && this.drops < 2) {
         // Un seul changement, directement au niveau qui devrait tenir (le coût suit le nombre de
         // pixels, donc le carré de l'échelle) : chaque changement fait clignoter l'image.
-        const want = Math.floor(this.scale * Math.sqrt(Math.max(0.25, fps / 55)) * 10) / 10;
+        const want = Math.floor(this.scale * Math.sqrt(Math.max(0.25, fps / (top * 0.92))) * 10) / 10;
         this.scale = Math.max(floor, Math.min(this.scale - 0.1, want));
         this.ceiling = this.scale;
         this.slowSince = now;
@@ -4754,7 +4760,7 @@ export class World {
         this.resize('i/s');
         log(`Monde 3D : résolution ${Math.round(this.scale * 100)} % (${Math.round(fps)} i/s)`);
       }
-    } else if (fps > 58) {
+    } else if (fps > top * 0.97) {
       this.slowSince = 0;
       if (!this.fastSince) this.fastSince = now;
       // Plus de remontée : chaque changement de résolution fait clignoter l'image.
@@ -4787,6 +4793,7 @@ export class World {
       }
     });
     this.renderer.dispose();
+    this.closing = true; // libération voulue : rien à noter au Journal
     this.renderer.forceContextLoss();
   }
 }

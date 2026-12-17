@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.36 — 2026-12-17
+
+- **Cadence de l'écran mesurée** (Journal iPad : Haute et Basse toutes deux à 28–30 i/s, très peu de calcul par image). Au lancement, l'appli mesure combien d'images par seconde l'écran affiche quand rien n'est dessiné. Elle le note au Journal (« Affichage : écran à N i/s ») et l'affiche dans Réglages › Outils › Tests iPad (bouton « Mesurer »). 30 au lieu de 60 signifie que l'iPad limite toutes les animations, par exemple en mode économie d'énergie : le monde 3D ne peut alors pas dépasser 30 i/s.
+- Avec un écran limité à 30 i/s, la qualité automatique ne descend plus en Basse pour rien, et la résolution ne baisse plus (elle était passée à 80 % en Haute).
+- Le Journal ne note plus « contexte WebGL perdu (mémoire ?) » quand on quitte le monde 3D : c'est l'appli qui libère la mémoire, ce n'était pas un manque.
+
 ## 0.8.35 — 2026-12-17
 
 - **Journal : filtre « Performance »** (demandé). Dans Réglages › Outils › Journal, deux boutons « Tout » et « Performance ». Le second ne garde que les lignes du monde 3D : qualité choisie, relevés « Perf 30 s » (qui indiquent maintenant la qualité, par exemple « (haute) »), images figées. Une seule photo suffit, et « Copier » ne copie que ces lignes.

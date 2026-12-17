@@ -15,6 +15,7 @@ import { CadenceSensor, HeartRateMonitor, Trainer } from './ble/trainer';
 import { detectBrowser } from './platform/browser';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './platform/fullscreen';
 import { recordVisit, requestPersist } from './platform/storage';
+import { capped30, measureScreenRate, screenRate } from './platform/display';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
@@ -439,6 +440,14 @@ function ipad(): HTMLElement {
     h(
       'div',
       { class: 'card' },
+      h('h3', {}, 'Cadence de l’écran'),
+      h('div', { class: 'hint' }, Number.isFinite(screenRate) ? `Mesurée : ${Math.round(screenRate)} images/s${capped30(screenRate) ? ' — limitée à 30 : le mode économie d’énergie de l’iPad est sans doute actif (Réglages › Batterie). Le monde 3D ne pourra pas dépasser 30 i/s.' : ''}` : 'Pas encore mesurée.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { await measureScreenRate(2000, 'test'); render(true); } }, 'Mesurer')),
+      h('p', { class: 'hint' }, 'Sans rien dessiner : 60 attendu sur l’iPad 9. 30 = l’iPad limite toutes les animations (économie d’énergie, chaleur).'),
+    ),
+    h(
+      'div',
+      { class: 'card' },
       h('h3', {}, 'Anti-veille'),
       h('div', { class: 'hint' }, `Wake Lock API : ${wakeLockSupported() ? 'disponible' : 'absente (vidéo de secours)'}`),
       h('div', { class: 'hint' }, `État : ${wakeLockActive() ? `actif (${wakeMethod})` : 'inactif'}`),
@@ -502,7 +511,7 @@ window.setInterval(() => {
 
 /** Filtre du Journal (0.8.35) : tout, ou seulement la performance du monde 3D (une photo suffit). */
 let logFilter: 'tout' | 'perf' = 'tout';
-const PERF_LINE = /Perf 30 s|Monde 3D :|Qualité automatique/;
+const PERF_LINE = /Perf 30 s|Monde 3D :|Qualité automatique|Affichage :/;
 
 function journal(): HTMLElement {
   const all = logLines();
@@ -732,6 +741,8 @@ void (async () => {
     setTimeout(() => sp.remove(), 500);
   });
   document.body.append(sp);
+  // Cadence de l'écran (0.8.36), mesurée une fois le logo passé, quand la page est calme.
+  setTimeout(() => { if (document.visibilityState === 'visible') void measureScreenRate(1500, 'au lancement'); }, 4000);
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

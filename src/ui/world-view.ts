@@ -2,6 +2,7 @@
 // profil d'altitude coloré selon la pente, mini-carte.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { screenRate } from '../platform/display';
 import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, unlockedBetween } from '../app/garage';
 import { unlockLabel } from './xp';
 import { live } from '../app/live';
@@ -942,7 +943,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.stats.textContent = `${fmt(s.fps, 0)} i/s · ${s.calls} appels · ${fmt(s.triangles / 1000, 0)} k tri · ×${fmt(s.pixelRatio, 2)}${s.heapMo ? ` · ${fmt(s.heapMo, 0)} Mo` : ''}`;
     if (!autoDone && performance.now() - startedAt > 6000) {
       autoDone = true;
-      const chosen: QualityName = s.fps < 40 ? 'basse' : 'moyenne';
+      // Écran plafonné à 30 i/s (économie d'énergie, 0.8.36) : 29 i/s ne veut alors pas dire
+      // que l'iPad peine ; on ne descend en basse que sous 80 % du plafond mesuré.
+      const limit = Math.min(40, Number.isFinite(screenRate) ? screenRate * 0.8 : 40);
+      const chosen: QualityName = s.fps < limit ? 'basse' : 'moyenne';
       saveQuality(chosen);
       log(`Qualité automatique : ${chosen} (${fmt(s.fps, 0)} i/s mesurés)`);
       if (chosen !== q.name) void openWorld(ctx, chosen);
