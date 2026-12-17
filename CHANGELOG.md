@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.9.8 — 2026-12-17
+
+- **Effet de vitesse centré sur ton cycliste** (capture téléphone) : les poussières convergent vers lui au lieu du centre de l'écran (vue cockpit : vers l'axe du regard). Traînées plus courtes et plus discrètes.
+- **Zoom de vitesse**, comme dans les jeux de voiture : le champ de vision s'ouvre avec la vitesse (58° à l'arrêt, 76° vers 65 km/h). Quand tu accélères fort, il s'ouvre encore un peu et la caméra prend un léger retard, puis revient en douceur. En vue cockpit, l'effet est plus léger.
+
 ## 0.9.7 — 2026-12-17
 
 - **Effet de vitesse refait** (signalé : traits pas beaux) : les fins traits blancs sont remplacés par des poussières et des graines en suspension que tu traverses. Elles arrivent du fond de l'image et s'étirent en traînées floues, plus longues quand tu vas vite. Les bords de l'écran s'assombrissent légèrement à grande vitesse. La petite vibration de la caméra est gardée. Rien sous 30 km/h, ni sous la pluie forte, ni en survol.

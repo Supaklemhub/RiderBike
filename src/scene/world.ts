@@ -5125,6 +5125,10 @@ export class World {
 
   private spray = new Spray();
   private speedFx = new SpeedFx();
+  /** Zoom d'accélération (0–1) et vitesse de l'image précédente. */
+  private speedKick = 0;
+  private lastKmh = 0;
+  private fxFocus = new THREE.Vector3();
   /** Sons d'ambiance (créés par la vue, réveillés au premier geste). */
   sound: Sounds | null = null;
   private isCity = false;
@@ -5567,7 +5571,8 @@ export class World {
       // route derrière : en montée la route se dresse devant, en descente elle plonge.
       // Plus on va vite, plus la caméra se rapproche et s'abaisse (effet de vitesse).
       const fast = Math.min(1, Math.max(0, (st.speedKmh - 25) / 35));
-      const b2 = c.at(dist - 5.5 + fast * 1.2);
+      // Coup d'accélérateur (0.9.8) : la caméra prend un peu de retard (jusqu'à 0,9 m).
+      const b2 = c.at(dist - 5.5 + fast * 1.2 - this.speedKick * 0.9);
       wantPos = new THREE.Vector3(b2.x + rx * (this.uLane - 0.3), Math.max(b2.y, this.pt.y - 1.2) + 2.0 - fast * 0.45, b2.z + rz * (this.uLane - 0.3));
       wantLook = new THREE.Vector3(ahead.x + rx * this.uLane, this.pt.y + (ahead.y - this.pt.y) * 0.1 + 1.0, ahead.z + rz * this.uLane);
       // Épingles : le tracé derrière et devant part de côté ; la caméra se remet dans l'axe du vélo.
@@ -5630,12 +5635,24 @@ export class World {
     }
     this.camera.position.copy(this.camPos).add(rp);
     this.camera.lookAt(wantLook.copy(this.camLook).add(rp));
-    // Champ de vision : 58° à l'arrêt, jusqu'à 70° vers 60 km/h (le décor défile plus vite sur les côtés).
+    // Champ de vision : s'ouvre avec la vitesse (le décor défile plus vite sur les côtés).
     {
       const cockpit = this.view === 4 && !this.orbiting;
       this.rider.setFirstPerson(cockpit);
-      const fov = cockpit ? 82 : 58 + 12 * Math.min(1, Math.max(0, (st.speedKmh - 15) / 45));
-      const f = this.camera.fov + (fov - this.camera.fov) * Math.min(1, dt * 1.5);
+      // Zoom de vitesse (0.9.8, comme dans les jeux de voiture) : le champ s'ouvre avec la vitesse
+      // (58° → 76° de 15 à 65 km/h ; cockpit 82° → 87°, au-delà on voit l'avant du vélo) et un peu plus quand on accélère fort.
+      if (dt > 0) {
+        // Vitesse lissée (≈ 0,5 s) : les vitesses reçues par à-coups ne déclenchent rien.
+        const sm = this.lastKmh + (st.speedKmh - this.lastKmh) * Math.min(1, dt * 2);
+        const acc = (sm - this.lastKmh) / dt;
+        this.lastKmh = sm;
+        const want = Math.min(1, Math.max(0, (acc - 1.5) / 6)) * Math.min(1, st.speedKmh / 25);
+        // Monte vite (0,25 s), redescend lentement (≈ 1,5 s).
+        this.speedKick += (want - this.speedKick) * Math.min(1, dt * (want > this.speedKick ? 4 : 0.7));
+      }
+      const fastF = THREE.MathUtils.smoothstep(st.speedKmh, 15, 65);
+      const fov = (cockpit ? 82 + 5 * fastF : 58 + 18 * fastF) + (cockpit ? 3 : 7) * this.speedKick;
+      const f = this.camera.fov + (fov - this.camera.fov) * Math.min(1, dt * 2.5);
       // Plan proche à 12 cm en cockpit (les mains sont à ~50 cm), 40 cm sinon (précision au loin).
       const near = cockpit ? 0.12 : 0.4;
       if (Math.abs(f - this.camera.fov) > 0.01 || this.camera.near !== near) {
@@ -5683,7 +5700,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height);
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.view === 4 && !this.orbiting ? null : this.fxFocus.copy(this.rider.group.position).setY(this.rider.group.position.y + 0.9));
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;
