@@ -74,7 +74,7 @@ export const HELMETS: HelmetModel[] = [
   },
   {
     id: 'clm', name: 'CLM à visière', desc: 'Casque de contre-la-montre : large coque fermée sur les oreilles, bec au-dessus de la visière, arrière tronqué. Le plus rapide, lourd et chaud en côte.',
-    cda: -0.013, kg: 0.15, level: 15, shape: { ...ROUTE, thick: 0.022, bulk: 0.01, tail: 0.18, drop: 0.095, tailBack: 1.8, tailLow: 3, taper: 0.35, kamm: 0.26, ears: true, earDrop: 0.068, nape: 0.035, earHole: true, beak: 0.04, vents: 'clm', visor: true },
+    cda: -0.013, kg: 0.15, level: 15, shape: { ...ROUTE, thick: 0.022, bulk: 0.01, tail: 0.18, drop: 0.095, tailBack: 1.8, tailLow: 3, taper: 0.35, kamm: 0.26, ears: true, earDrop: 0.048, nape: 0.035, beak: 0.04, vents: 'clm', visor: true },
   },
   { id: 'aucun', name: 'Sans casque', desc: 'Cheveux au vent : plus léger, mais l’air accroche davantage. Sur la route, toujours un casque !', cda: 0.003, kg: -0.27, level: 1, shape: null },
 ];

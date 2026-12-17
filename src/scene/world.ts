@@ -7,6 +7,7 @@ import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
 import { buildBumps, placeBumps } from './bumps';
 import { buildRoundabouts, findRoundabouts, type SignSpot } from './roundabout';
+import { STEER_TIMEOUT, stepLane } from '../app/steer';
 import { BARRIER_BLUE, BARRIER_LEN, barrierGeometry, groundTextTexture, hatchTexture, wallLanternGeometry } from './bourg';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
@@ -4923,6 +4924,19 @@ export class World {
   }
   /** Voie du cycliste (m à droite de l'axe) et aspiration (0–1) derrière un cycliste IA. */
   private uLane = LANE;
+  /** Guidon (0.8.59) : angle reçu de RiderBike Control (degrés, positif à droite), heure de réception. */
+  private steerDeg = 0;
+  private steerAt = -1e9;
+  /** Vitesse latérale du cycliste (m/s), pour orienter le vélo dans le sens du déplacement. */
+  private latV = 0;
+  setSteer(deg: number): void {
+    this.steerDeg = deg;
+    this.steerAt = performance.now();
+  }
+  /** Guidon actif : une valeur reçue récemment (sinon placement automatique dans le peloton). */
+  steering(): boolean {
+    return performance.now() - this.steerAt < STEER_TIMEOUT;
+  }
   /** Demi-largeur de la chaussée par échantillon (m). */
   halfW = new Float32Array(0);
   /** Traversée de bourg (0 à 1) : maisons au bord de la route, trottoir pavé. */
@@ -5250,7 +5264,8 @@ export class World {
     const r = this.rider.group;
     r.position.set(this.pt.x + rx * this.uLane, this.pt.y + 0.02, this.pt.z + rz * this.uLane);
     r.rotation.order = 'YXZ';
-    r.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);
+    // Cap suivi par le déplacement latéral (guidon, dépassements) : vers +lane = vers la droite.
+    r.rotation.y = Math.atan2(this.pt.dx, this.pt.dz) - Math.atan2(this.latV, Math.max(2, st.speedKmh / 3.6));
     r.rotation.x = -Math.atan((this.pt.grade * this.course.vis) / 100);
     // Inclinaison dans les virages : tan(angle) = v² / (g · R), courbure mesurée sur ±6 m.
     {
@@ -5430,14 +5445,25 @@ export class World {
         this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000);
       }
       this.stepWeather(dt);
+      const lane0 = this.uLane;
+      if (this.steering() && !this.fly) {
+        // Guidon : le cycliste se place lui-même sur toute la largeur de la chaussée.
+        const c = this.course;
+        const i = Math.round(this.shown / c.ds) % c.n;
+        const hw = this.halfW.length ? this.halfW[i] : ROAD_WIDTH / 2;
+        this.uLane = stepLane(this.uLane, this.steerDeg, this.state().speedKmh / 3.6, dt, -(hw - 0.45), hw - 0.45);
+      }
       if (this.bots) {
         const me = { distance: this.shown, lane: this.uLane, speedKmh: this.state().speedKmh };
         this.bots.update(dt, profile.ftp, me, this.camera.position);
-        const want = this.bots.userLane(me, LANE, 0.15);
-        this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
+        if (!this.steering()) {
+          const want = this.bots.userLane(me, LANE, 0.15);
+          this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
+        }
         this.draft = this.bots.draftFor(me);
         this.rider.draft = this.draft;
       }
+      this.latV += ((dt > 0 ? (this.uLane - lane0) / dt : 0) - this.latV) * Math.min(1, dt * 6);
       if (this.traffic) {
         const st = this.state();
         this.traffic.update(dt, { d: this.shown, lane: this.uLane, v: st.speedKmh / 3.6 });

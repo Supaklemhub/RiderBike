@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.59 — 2026-12-17
+
+- **Guidon** (niveau 1, demandé) : avec RiderBike Control 0.6.0 et le téléphone fixé au guidon, tourner le guidon déplace le cycliste sur toute la largeur de la chaussée, pour doubler, se mettre dans une roue ou serrer à droite. Le vélo s'oriente dans le sens du déplacement.
+- Sans valeur du guidon pendant 5 s, le placement automatique reprend.
+- **Casque CLM** : l'ouverture autour de l'oreille est retirée (demandé), la coque est de nouveau fermée sur les côtés.
+
 ## 0.8.58 — 2026-12-17
 
 - **Casque CLM** : ouverture en arche autour de l'oreille, à bord lisse, dans une coque qui descend plus bas sur les côtés (demandé, d'après la photo d'un casque chrono : idée seulement).

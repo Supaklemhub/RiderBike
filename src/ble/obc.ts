@@ -41,6 +41,8 @@ export const OBC_BUTTONS: Record<number, string> = {
   0x43: 'Terminer (appui long)',
   0x44: 'Pause café (appui long)',
   0x45: 'Caméra suivante',
+  // Guidon (0.8.59) : angle analogique, 128 = droit, 1/3 de degré par unité.
+  0x46: 'Guidon (angle)',
 };
 
 export interface ButtonEvent {
@@ -279,9 +281,10 @@ export class ObcRemote extends BleLink {
           const dv = (e.target as BluetoothRemoteGATTCharacteristic).value!;
           const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
           const events = parseButtonFrame(bytes);
-          log(`Télécommande ← ${hex(bytes)} ${events.map((ev) => `${OBC_BUTTONS[ev.id] ?? '0x' + ev.id.toString(16)} ${ev.state ? 'appuyé' : 'relâché'}`).join(', ')}`);
+          // Guidon (0x46, 0.8.59) : flux continu d'angles, pas noté au Journal.
+          if (events.some((ev) => ev.id !== 0x46)) log(`Télécommande ← ${hex(bytes)} ${events.map((ev) => `${OBC_BUTTONS[ev.id] ?? '0x' + ev.id.toString(16)} ${ev.state ? 'appuyé' : 'relâché'}`).join(', ')}`);
           for (const ev of events) {
-            if (ev.state) this.lastButton = OBC_BUTTONS[ev.id] ?? `0x${ev.id.toString(16)}`;
+            if (ev.state && ev.id !== 0x46) this.lastButton = OBC_BUTTONS[ev.id] ?? `0x${ev.id.toString(16)}`;
             for (const h of this.handlers) h(ev);
           }
         });

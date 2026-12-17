@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Supaklemhub. Distribué sous licence GNU AGPL v3 ou ultérieure.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { STEER_BUTTON, steerAngle } from './app/steer';
 import { slider } from './ui/slide';
 import './ui/style.css';
 import { live } from './app/live';
@@ -25,7 +26,7 @@ import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, 
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { pairingScreen } from './ui/pairing';
-import { arrivalAnswer, closeWorld, nextWorldView, openWorld, requestFlyover, requestRace, worldOpen, type WorldCtx } from './ui/world-view';
+import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, worldOpen, type WorldCtx } from './ui/world-view';
 import { raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
@@ -107,7 +108,15 @@ function holdButton(id: number, down: boolean): void {
   }, LONG_MS));
 }
 
+let steerSeen = false;
 remote.onButton((e) => {
+  // Guidon (0.8.59) : bouton analogique, envoyé en continu ; pas de rendu de la page à chaque valeur.
+  if (e.id === STEER_BUTTON) {
+    if (!steerSeen) log('Guidon : angle reçu de RiderBike Control');
+    steerSeen = true;
+    setWorldSteer(steerAngle(e.state || 128));
+    return;
+  }
   if (e.id === 0x43 || e.id === 0x44) {
     holdButton(e.id, e.state > 0);
     render();

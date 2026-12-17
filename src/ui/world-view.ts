@@ -86,6 +86,11 @@ export function nextWorldView(): void {
   world?.nextView();
 }
 
+/** Angle du guidon reçu de RiderBike Control (0.8.59, degrés, positif à droite). */
+export function setWorldSteer(deg: number): void {
+  world?.setSteer(deg);
+}
+
 let opening = 0;
 export function worldOpen(): boolean {
   return !!root || opening > 0;
