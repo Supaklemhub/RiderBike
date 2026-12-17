@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.29 — 2026-12-17
+
+- **La tenue compte dans la physique** : nouvelle section « Coupe » dans Mon cycliste › Tenues. Club (ample, +3 W à 35 km/h), Course (référence), Aéro (−3 W, niveau 7), Combinaison (−7 W, niveau 17). La coupe est indépendante du motif choisi.
+- **Lunettes** : petit gain réel, affiché sous leur choix (masque ≈ −1 à −2 W, écran ≈ −0,5 W).
+- Les écarts comptent dans la vitesse virtuelle et dans la résistance du home trainer, comme le casque, le cadre et les roues.
+- Maillot « Bandeau » : la bande s'arrête aux épaules (elle débordait sur la manche en y laissant un rond).
+
 ## 0.8.28 — 2026-12-17
 
 - **Danseuse refaite** d'après votre description : c'est le vélo qui bascule (10° à 15°, à l'opposé de la jambe qui pousse, en pivotant au contact des pneus), pendant que le corps reste stable. Le bassin glisse de 2 à 3 cm au-dessus de la pédale qui pousse et descend deux fois par tour. Les épaules restent presque horizontales et la tête fixe. Les mains suivent les cocottes : le bras du côté qui pousse se plie, l'autre s'allonge.

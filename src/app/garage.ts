@@ -175,6 +175,7 @@ export const UNLOCKS: Record<string, number> = {
   'casque:aero': 9,
   'casque:clm': 15,
   'lunettes:cerclees': 5, 'lunettes:masque': 12,
+  'coupe:aero': 7, 'coupe:combi': 17,
   ...Object.fromEntries(FRAMES.map((f) => [`cadre:${f.id}`, f.level])),
   ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
 };
@@ -253,10 +254,23 @@ export function equip(part: 'frame' | 'wheels', id: string): void {
 /** Écart de CdA selon le casque (aéro : coque lisse et longue ; sans casque : cheveux au vent). */
 export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, clm: -0.013, aucun: 0.003 };
 
-/** Vélo monté (pour la physique de la sortie), casque compris. */
+/**
+ * Écart de CdA selon la coupe de la tenue (0.8.29) : un maillot ample flotte, une tenue ajustée est
+ * la référence, les tissus texturés et la combinaison font gagner sur le haut du corps.
+ */
+export const CUT_CDA: Record<string, number> = { club: 0.006, course: 0, aero: -0.006, combi: -0.012 };
+/** Écart de CdA selon les lunettes (0.8.29) : faible ; le masque lisse l'air devant le visage. */
+export const GLASSES_CDA: Record<string, number> = { sans: 0, ecran: -0.001, cerclees: 0, masque: -0.003 };
+
+/** Écart de CdA de l'équipement du cycliste : casque, coupe de la tenue, lunettes. */
+export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; glassesModel: string }): number {
+  return (HELMET_CDA[p.helmet] ?? 0) + (CUT_CDA[p.kitCut ?? 'course'] ?? 0) + (GLASSES_CDA[p.glasses ? p.glassesModel : 'sans'] ?? 0);
+}
+
+/** Vélo monté (pour la physique de la sortie), équipement du cycliste compris. */
 export function currentBuild(): BikeBuild {
   const b = buildOf(progress().frame, progress().wheels);
-  return { ...b, cda: b.cda + (HELMET_CDA[profile.helmet] ?? 0) };
+  return { ...b, cda: b.cda + gearCda(profile) };
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */

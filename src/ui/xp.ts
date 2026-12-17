@@ -20,6 +20,7 @@ export function unlockLabel(key: string): string {
   if (fam === 'cadre') return `Cadre ${FRAMES.find((f) => f.id === id)?.name ?? id}`;
   if (fam === 'roues') return `Roues ${WHEELS.find((w) => w.id === id)?.name ?? id}`;
   if (fam === 'casque') return id === 'clm' ? 'Casque CLM à visière' : 'Casque aéro';
+  if (fam === 'coupe') return id === 'combi' ? 'Combinaison' : 'Tenue aéro';
   if (fam === 'lunettes') return id === 'masque' ? 'Lunettes masque' : 'Lunettes cerclées';
   return key;
 }

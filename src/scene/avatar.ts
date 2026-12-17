@@ -1354,7 +1354,7 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
         `#include <color_fragment>
         if (vJer.x > 0.5) {
           float t = vJer.y, ax = abs(vJer.z), k = 0.0;
-          if (uPat == 1) k = jAa(0.5, t) - jAa(0.66, t);
+          if (uPat == 1) k = (1.0 - jAa(1.05, ax)) * (jAa(0.5, t) - jAa(0.66, t)); // buste seulement (0.8.29 : débordait en rond sur la manche)
           else if (uPat == 2) {
             float f = fract(t * 5.0);
             float w = fwidth(t * 5.0) * 0.7 + 1e-5;
@@ -1400,6 +1400,6 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|jersey3';
+  mat.customProgramCacheKey = () => key() + '|jersey4';
   mat.needsUpdate = true;
 }

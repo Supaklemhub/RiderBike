@@ -206,7 +206,7 @@ const step = (e: number, x: number, w = 0.004) => sm(e - w, e + w, x);
 export function patternMask(p: JerseyPattern, t: number, z: number): number {
   const ax = Math.abs(z);
   switch (p) {
-    case 'bande': return step(0.5, t) - step(0.66, t);
+    case 'bande': return (1 - step(1.05, ax)) * (step(0.5, t) - step(0.66, t));
     case 'rayures': return Math.floor(t * 10) % 2;
     case 'epaules': return Math.max(step(0.74, t), step(1.05, ax));
     case 'cotes': return step(0.62, ax);

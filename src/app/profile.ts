@@ -25,6 +25,8 @@ export interface Profile {
   skin: string;
   hair: string;
   glasses: boolean;
+  /** Coupe de la tenue (0.8.29) : compte dans le CdA (`CUT_CDA` de garage.ts). */
+  kitCut: KitCut;
   /** Modèle de lunettes (0.7.0) : écran enveloppant, cerclées, masque. */
   glassesModel: 'ecran' | 'cerclees' | 'masque';
   /** Teinte des verres (0.7.0). */
@@ -35,6 +37,9 @@ export interface Profile {
   bike: BikeType;
 }
 
+/** Coupe de la tenue : club (ample), course (ajustée), aéro (tissus texturés), combinaison. */
+export type KitCut = 'club' | 'course' | 'aero' | 'combi';
+
 /** Motifs du casque : uni, bord, dessus, arrière, flancs. */
 export type HelmetPattern = 'uni' | 'bord' | 'dessus' | 'arriere' | 'flancs';
 export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 'degrade' | 'pois' | 'echarpe' | 'chevrons' | 'damier' | 'manches';
@@ -42,7 +47,7 @@ export type JerseyPattern = 'uni' | 'bande' | 'rayures' | 'epaules' | 'cotes' | 
 import type { BikeType } from './physics';
 
 const KEY = 'riderbike.profile';
-const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, coach: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', helmetPattern: 'uni', helmetColor2: '#16171b', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, glassesModel: 'ecran', lensColor: '#4a6f96', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
+const DEFAULT: Profile = { weightKg: 75, ftp: 200, hrMax: 180, voice: true, coach: true, difficulty: 0.5, helmet: 'route', helmetColor: '#f2f2f2', helmetPattern: 'uni', helmetColor2: '#16171b', jerseyColor: '#1d4fa3', jerseyPattern: 'uni', jerseyColor2: '#f2f2f2', bibColor: '#141518', skin: '#8f5b3f', hair: '#4a3424', glasses: true, kitCut: 'course', glassesModel: 'ecran', lensColor: '#4a6f96', frameColor: '#1a1c21', frameAccent: '#d33a26', bike: 'route' };
 
 export function loadProfile(): Profile {
   try {

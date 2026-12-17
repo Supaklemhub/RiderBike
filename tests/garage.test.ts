@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOf, courseFactor, credit, FRAMES, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { buildOf, courseFactor, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
 import { KITS, PATTERN_IDS } from '../src/app/kits';
 
 describe('progression', () => {
@@ -60,5 +60,18 @@ describe('liveXp', () => {
     expect(liveXp(200, 1.2)).toBe(xpOfRide(200, 1.2).total);
     expect(liveXp(200, 1, true)).toBe(220);
     expect(liveXp(-5)).toBe(0);
+  });
+});
+
+describe('équipement du cycliste (0.8.29)', () => {
+  it('casque, coupe et lunettes s’additionnent dans le CdA', () => {
+    const base = { helmet: 'route', kitCut: 'course', glasses: true, glassesModel: 'cerclees' };
+    expect(gearCda(base)).toBe(0);
+    expect(gearCda({ ...base, kitCut: 'combi' })).toBeLessThan(gearCda({ ...base, kitCut: 'aero' }));
+    expect(gearCda({ ...base, kitCut: 'club' })).toBeGreaterThan(0);
+    expect(gearCda({ ...base, glassesModel: 'masque' })).toBeLessThan(0);
+    expect(gearCda({ ...base, glasses: false })).toBe(0);
+    expect(gearCda({ helmet: 'clm', kitCut: 'combi', glasses: true, glassesModel: 'masque' })).toBeCloseTo(-0.028, 6);
+    expect(unlockLevel('coupe:combi')).toBeGreaterThan(unlockLevel('coupe:aero'));
   });
 });

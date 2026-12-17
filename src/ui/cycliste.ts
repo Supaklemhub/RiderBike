@@ -8,7 +8,7 @@ import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
-import { buildOf, currentBuild, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { buildOf, currentBuild, CUT_CDA, GLASSES_CDA, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { xpBar } from './xp';
 import { ico } from './icons';
 import { Rider } from '../scene/rider';
@@ -435,6 +435,7 @@ function dots(label: string, icon: string, score: number, ref: number): HTMLElem
 
 const aeroScore = (cda: number) => 1 + ((0.335 - cda) / (0.335 - 0.24)) * 9;
 const weightScore = (kg: number) => 1 + ((9.4 - kg) / (9.4 - 6.7)) * 9;
+const CUTS = [['club', 'Club'], ['course', 'Course'], ['aero', 'Aéro'], ['combi', 'Combinaison']] as const;
 const watts = (w: number) => (Math.abs(w) < 0.5 ? '=' : `${w > 0 ? '−' : '+'}${Math.abs(w).toFixed(0)} W`);
 
 /** Pastille « Niveau N » sur un élément verrouillé. */
@@ -545,6 +546,17 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         }),
       ),
       h('div', { class: 'hint' }, 'Touchez une pastille pour changer de coloris. Les tenues grisées se débloquent en montant de niveau.'),
+      section(
+        'Coupe',
+        h('div', { class: 'row' }, ...CUTS.map(([v, l]) => {
+          const lock = lockedLv(`coupe:${v}`);
+          return h('button', { class: `chip ${p.kitCut === v ? 'on' : ''} ${lock ? 'locked' : ''}`, disabled: !!lock, onclick: () => set({ kitCut: v }) }, lock ? ico('lock', 12) : null, l, lock ? h('small', {}, ` niv. ${lock}`) : null);
+        })),
+        h('div', { class: 'hint' }, (() => {
+          const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (CUT_CDA[p.kitCut] ?? 0) + (CUT_CDA[k] ?? 0) }, cur, p.weightKg).flat;
+          return `La coupe compte dans l’aérodynamisme, quel que soit le motif. À 35 km/h sur le plat, par rapport à la vôtre : ${CUTS.map(([v, l]) => `${l.toLowerCase()} ${watts(g(v))}`).join(', ')}.`;
+        })()),
+      ),
     ];
   } else if (cat === 'maillot') {
     body = [
@@ -596,6 +608,11 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
           ...([['ecran', 'Écran'], ['cerclees', 'Cerclées'], ['masque', 'Masque']] as const).map(([v, l]) => chipL(p.glasses && p.glassesModel === v, `lunettes:${v}`, l, () => set({ glasses: true, glassesModel: v }))),
           h('button', { class: `chip ${!p.glasses ? 'on' : ''}`, onclick: () => set({ glasses: false }) }, 'Sans lunettes'),
         ),
+        h('div', { class: 'hint' }, (() => {
+          const now = GLASSES_CDA[p.glasses ? p.glassesModel : 'sans'] ?? 0;
+          const g = (k: string) => wattGains({ ...cur, cda: cur.cda - now + (GLASSES_CDA[k] ?? 0) }, cur, p.weightKg).flat;
+          return `Effet léger mais réel. À 35 km/h, par rapport aux vôtres : écran ${watts(g('ecran'))}, cerclées ${watts(g('cerclees'))}, masque ${watts(g('masque'))}, sans ${watts(g('sans'))}.`;
+        })()),
         p.glasses ? h('div', { class: 'cy-lbl' }, 'Verres') : null,
         p.glasses ? h('div', { class: 'row' }, ...LENSES.map(([v, l]) => h('button', { class: `chip ${p.lensColor === v ? 'on' : ''}`, onclick: () => set({ lensColor: v }) }, h('i', { class: 'dot-c', style: `background:${v}` }), l)), anyColor(LENSES.map(([v]) => v), p.lensColor, (v) => set({ lensColor: v }))) : null,
       ),
