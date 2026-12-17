@@ -257,7 +257,7 @@ def polygon_area(p):
 def reperes(data, proj, tiles, blds, kd):
     """Repères (0.8.44) : clochers (LiDAR), mairies (zone BD TOPO), châteaux d'eau.
 
-    ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut de la tour, pointe] ;
+    ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut de la tour, pointe, 'fleche' | 'dome'] ;
     ['mairie', bâtiment, x, z du point de façade le plus proche de la route, nx, nz normale vers la route] ;
     ['eau', x, z, rayon de la cuve, hauteur] (hauteurs depuis le sol, m).
     """
@@ -307,7 +307,15 @@ def reperes(data, proj, tiles, blds, kd):
         mx, mz = mx + ua * (pu.max() + pu.min()) / 2 - va * (pv.max() + pv.min()) / 2, mz + va * (pu.max() + pu.min()) / 2 + ua * (pv.max() + pv.min()) / 2
         # Haut des murs de la tour : au-dessus de la nef, la flèche prend le reste (au moins 40 %).
         wall = nave + max(3.0, 0.55 * (top - nave - 1.5))
-        out.append(['eglise', bi, round(mx, 2), round(mz, 2), round(hu, 2), round(hv, 2), round(ang, 3), round(min(wall, top - 1.5), 1), round(top, 1)])
+        wall = min(wall, top - 1.5)
+        # Forme du haut (0.8.50) : une flèche ne garde que ~10 % de l'emprise de la tour au-dessus de mi-hauteur
+        # du toit, un dôme à lanternon en garde davantage (Castres-Gironde : 15 % ; La Brède : 9 %).
+        ga, gb = np.meshgrid(np.arange(-hu, hu + 0.01, 0.5), np.arange(-hv, hv + 0.01, 0.5))
+        ga, gb = ga.ravel(), gb.ravel()
+        th = tiles.sample(mx + ua * ga - va * gb, mz + va * ga + ua * gb)
+        frac = float(np.mean(np.nan_to_num(th, nan=0) > wall + 0.5 * (top - wall)))
+        forme = 'dome' if frac >= 0.12 else 'fleche'
+        out.append(['eglise', bi, round(mx, 2), round(mz, 2), round(hu, 2), round(hv, 2), round(ang, 3), round(wall, 1), round(top, 1), forme])
     for f in wfs('zone_d_activite_ou_d_interet', bb, ['nature', 'categorie', 'toponyme']):
         if f['properties'].get('nature') != 'Mairie':
             continue

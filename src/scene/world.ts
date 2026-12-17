@@ -3224,7 +3224,15 @@ export class World {
     // rangés par tronçon ; au-delà, plantation tirée au hasard comme avant. Pas de lisières ni de
     // haies inventées là où le relevé existe.
     const LIDAR_R = 165;
-    const lt = !city && c.real?.trees?.length ? c.real.trees : null;
+    // 0.8.50 : pas d'« arbre » LiDAR sur les châteaux d'eau (le fût, hors bâtiments, était pris pour un arbre).
+    const towers = (c.real?.reperes ?? []).filter((r) => r[0] === 'eau') as [string, number, number, number, number][];
+    const lt0 = !city && c.real?.trees?.length ? c.real.trees : null;
+    const lt = lt0 && towers.length
+      ? lt0.filter((_, k, arr) => {
+          const t = k - (k % 4);
+          return !towers.some(([, x, z, r]) => Math.hypot(arr[t] - x, arr[t + 1] - z) < r + 3);
+        })
+      : lt0;
     const lidarBy = new Map<number, number[]>();
     const lidarD = lt ? new Float32Array(lt.length / 4) : null;
     if (lt && lidarD) {

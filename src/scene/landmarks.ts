@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Building } from './course';
 
 /**
- * ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut des murs, pointe]
+ * ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut des murs, pointe, 'fleche' | 'dome' (facultatif)]
  * ['mairie', bâtiment, x, z (façade côté route), nx, nz (normale vers la route)]
  * ['eau', x, z, rayon de la cuve, hauteur]   — hauteurs depuis le sol (m).
  */
@@ -35,7 +35,7 @@ class Mesher {
 }
 
 /** Points d'un clocher (tour, abat-sons, corniche, flèche) dans le repère monde. Pur, testé. */
-export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number, ang: number, y0: number, wall: number, top: number): void {
+export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number, ang: number, y0: number, wall: number, top: number, dome = false): void {
   const ux = Math.cos(ang);
   const uz = Math.sin(ang);
   const P = (a: number, b: number, y: number): V3 => [x + ux * a - uz * b, y, z + uz * a + ux * b];
@@ -76,6 +76,11 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
     const [a1, b1] = ce[(k + 1) % 4];
     m.quad(P(a0, b0, wall - 0.35), P(a0, b0, wall), P(a1, b1, wall), P(a1, b1, wall - 0.35), corn);
   }
+  if (dome) {
+    domeTop(m, x, z, Math.min(hu, hv) + 0.15, wall, top);
+    m.quad(P(ce[0][0], ce[0][1], wall), P(ce[1][0], ce[1][1], wall), P(ce[2][0], ce[2][1], wall), P(ce[3][0], ce[3][1], wall), corn);
+    return;
+  }
   // Flèche (ardoise) ou toit bas en tuiles : pyramide jusqu'à la pointe.
   const apex = P(0, 0, top);
   for (let k = 0; k < 4; k++) {
@@ -86,36 +91,125 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
   m.quad(P(ce[0][0], ce[0][1], wall), P(ce[1][0], ce[1][1], wall), P(ce[2][0], ce[2][1], wall), P(ce[3][0], ce[3][1], wall), corn);
 }
 
-/** Château d'eau : fût, évasement, cuve, toit en dôme bas (béton clair). */
-function waterTower(x: number, z: number, r: number, h: number, y0: number): THREE.BufferGeometry {
-  const rc = Math.max(1.4, r * 0.34);
-  const pts = [
-    new THREE.Vector2(rc * 1.08, -1.5),
-    new THREE.Vector2(rc, h * 0.08),
-    new THREE.Vector2(rc * 0.92, h * 0.6),
-    new THREE.Vector2(r * 0.98, h * 0.78),
-    new THREE.Vector2(r, h * 0.8),
-    new THREE.Vector2(r, h * 0.96),
-    new THREE.Vector2(r * 0.94, h * 0.97),
-    new THREE.Vector2(r * 0.55, h * 0.995),
-    new THREE.Vector2(0.01, h),
-  ];
-  const g = new THREE.LatheGeometry(pts, 28).toNonIndexed();
-  g.translate(x, y0, z);
-  const col: number[] = [];
-  const p = g.getAttribute('position');
-  const base = new THREE.Color(0xd2cdc2);
-  const band = new THREE.Color(0xbdb7aa);
-  for (let i = 0; i < p.count; i++) {
-    const t = (p.getY(i) - y0) / h;
-    const k = t > 0.8 && t < 0.83 ? band : base;
-    // Coulures plus sombres sous la cuve.
-    const s = t < 0.78 && t > 0.5 ? 0.9 : 1;
-    col.push(k.r * s, k.g * s, k.b * s);
+/**
+ * Dôme d'ardoise et lanternon (0.8.50, Castres-Gironde d'après le LiDAR : épaulement, dôme jusqu'aux
+ * deux tiers, lanternon ajouré, petit toit, boule et croix). Profil tourné, couleur par bande.
+ */
+function domeTop(m: Mesher, x: number, z: number, R: number, wall: number, top: number): void {
+  const H = top - wall;
+  const slate = new THREE.Color(0x4f5862);
+  const slateHi = new THREE.Color(0x66707a);
+  const stone = new THREE.Color(0xd8c9a8);
+  const dark = new THREE.Color(0x1d1b19);
+  const lead = new THREE.Color(0x3d444c);
+  // Profil (rayon, hauteur au-dessus des murs, couleur, ajouré ?).
+  const prof: [number, number, THREE.Color, boolean][] = [];
+  prof.push([R, 0, stone, false], [R, 0.06 * H, stone, false]);
+  const Hd = 0.56 * H;
+  for (let k = 0; k <= 7; k++) {
+    const f = (k / 7) * (Math.PI / 2) * 0.86;
+    prof.push([R * Math.cos(f) * (1 + 0.04 * Math.sin(2 * f)), 0.06 * H + Hd * Math.sin(f), k < 4 ? slate : slateHi, false]);
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.deleteAttribute('uv');
-  return g;
+  const yL = 0.06 * H + Hd * Math.sin((Math.PI / 2) * 0.86);
+  const rL = Math.max(0.45, R * 0.3);
+  prof.push([rL, yL, stone, false], [rL, yL + 0.04 * H, stone, false], [rL, yL + 0.2 * H, stone, true], [rL * 1.25, yL + 0.21 * H, lead, false], [rL * 0.15, yL + 0.3 * H, lead, false], [0.06, yL + 0.3 * H, lead, false], [0.06, H - 0.35, lead, false]);
+  const SEG = 16;
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [r0, y0, c0, open] = prof[i];
+    const [r1, y1] = prof[i + 1];
+    for (let k = 0; k < SEG; k++) {
+      const a0 = (k / SEG) * Math.PI * 2, a1 = ((k + 1) / SEG) * Math.PI * 2;
+      const p = (r: number, a: number, y: number): V3 => [x + Math.cos(a) * r, wall + y, z + Math.sin(a) * r];
+      const col = open && k % 2 === 0 ? dark : c0;
+      m.quad(p(r0, a0, y0), p(r1, a0, y1), p(r1, a1, y1), p(r0, a1, y0), col);
+    }
+  }
+  // Boule et croix.
+  const yb = top - 0.35;
+  const b = 0.22;
+  const gold = new THREE.Color(0x8a7a52);
+  for (let k = 0; k < 8; k++) {
+    const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
+    const p = (a: number, y: number, r: number): V3 => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+    m.quad(p(a0, yb - b, 0.01), p(a0, yb, b), p(a1, yb, b), p(a1, yb - b, 0.01), gold);
+    m.quad(p(a0, yb, b), p(a0, yb + b, 0.01), p(a1, yb + b, 0.01), p(a1, yb, b), gold);
+  }
+  const cr = (ax: number, az: number, y0: number, y1: number, w: number) => {
+    m.quad([x - az * w, y0, z + ax * w], [x - az * w, y1, z + ax * w], [x + az * w, y1, z - ax * w], [x + az * w, y0, z - ax * w], dark);
+    m.quad([x + az * w, y0, z - ax * w], [x + az * w, y1, z - ax * w], [x - az * w, y1, z + ax * w], [x - az * w, y0, z + ax * w], dark);
+  };
+  cr(1, 0, yb + b, yb + b + 1.3, 0.05);
+  cr(0, 1, yb + b, yb + b + 1.3, 0.05);
+  // Traverse de la croix.
+  m.quad([x - 0.4, yb + b + 0.85, z], [x - 0.4, yb + b + 0.95, z], [x + 0.4, yb + b + 0.95, z], [x + 0.4, yb + b + 0.85, z], dark);
+  m.quad([x + 0.4, yb + b + 0.85, z], [x + 0.4, yb + b + 0.95, z], [x - 0.4, yb + b + 0.95, z], [x - 0.4, yb + b + 0.85, z], dark);
+}
+
+/**
+ * Château d'eau (0.8.50) : socle, fût cannelé, évasement en tulipe, cuve à bandeau de petites baies,
+ * corniche, toit en dôme bas (relevé LiDAR de Castres : 1,8 m de flèche), antennes relais sur la cuve.
+ * Béton crème, coulures plus sombres sous la cuve.
+ */
+function waterTower(x: number, z: number, r: number, h: number, y0: number): THREE.BufferGeometry {
+  const m = new Mesher();
+  const rc = Math.max(1.5, r * 0.3);
+  const base = new THREE.Color(0xd9d3c6);
+  const band = new THREE.Color(0xc4bdae);
+  const dark = new THREE.Color(0x2b2a28);
+  const SEG = 36;
+  // Profil : [rayon, hauteur, cannelé ?, couleur, baies ?]
+  const prof: [number, number, boolean, THREE.Color, boolean][] = [
+    [rc * 1.35, -1.5, false, band, false],
+    [rc * 1.35, 1.2, false, band, false],
+    [rc * 1.05, 1.25, true, base, false],
+    [rc, h * 0.6, true, base, false],
+  ];
+  // Tulipe : du fût à la cuve, courbe concave.
+  for (let k = 1; k <= 6; k++) {
+    const t = k / 6;
+    prof.push([rc + (r - rc) * (1 - Math.cos((t * Math.PI) / 2)) ** 0.8, h * (0.6 + 0.14 * Math.sin((t * Math.PI) / 2)), false, base, false]);
+  }
+  prof.push(
+    [r, h * 0.86, false, base, false],
+    [r, h * 0.875, false, band, false],
+    [r, h * 0.905, false, base, true],
+    [r, h * 0.92, false, base, false],
+    [r * 1.04, h * 0.925, false, band, false],
+    [r * 1.04, h * 0.955, false, band, false],
+    [r * 0.98, h * 0.957, false, base, false],
+  );
+  for (let k = 1; k <= 5; k++) {
+    const f = (k / 5) * (Math.PI / 2);
+    prof.push([r * 0.98 * Math.cos(f) + 0.01, h * 0.957 + h * 0.043 * Math.sin(f), false, base, false]);
+  }
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [r0, ya, fl0, c0, win] = prof[i];
+    const [r1, yb, fl1] = prof[i + 1];
+    for (let k = 0; k < SEG; k++) {
+      const a0 = (k / SEG) * Math.PI * 2, a1 = ((k + 1) / SEG) * Math.PI * 2;
+      const rr = (r: number, a: number, fl: boolean) => r * (fl ? 1 + 0.035 * Math.cos(12 * a) : 1);
+      const p = (r: number, a: number, y: number, fl: boolean): V3 => [x + Math.cos(a) * rr(r, a, fl), y0 + y, z + Math.sin(a) * rr(r, a, fl)];
+      // Coulures : quelques traînées plus sombres sous la cuve.
+      const streak = ya > h * 0.3 && ya < h * 0.74 && Math.sin(k * 2.39 + 1.3) > 0.55 ? 0.88 : 1;
+      const col = win && k % 3 === 0 ? dark : c0.clone().multiplyScalar(streak);
+      m.quad(p(r0, a0, ya, fl0), p(r1, a0, yb, fl1), p(r1, a1, yb, fl1), p(r0, a1, ya, fl0), col);
+    }
+  }
+  // Antennes relais : trois panneaux fixés contre la cuve.
+  const ant = new THREE.Color(0x9a9a96);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 0.4;
+    const cx = x + Math.cos(a) * (r + 0.2), cz = z + Math.sin(a) * (r + 0.2);
+    const yb = y0 + h * 0.865, yt = y0 + h * 0.945;
+    const w = 0.22, d = 0.1;
+    const tx = -Math.sin(a), tz = Math.cos(a);
+    const P = (s: number, t: number, y: number): V3 => [cx + tx * w * s + Math.cos(a) * d * t, y, cz + tz * w * s + Math.sin(a) * d * t];
+    m.quad(P(-1, 1, yb), P(-1, 1, yt), P(1, 1, yt), P(1, 1, yb), ant);
+    m.quad(P(1, -1, yb), P(1, -1, yt), P(-1, -1, yt), P(-1, -1, yb), ant);
+    m.quad(P(1, 1, yb), P(1, 1, yt), P(1, -1, yt), P(1, -1, yb), ant);
+    m.quad(P(-1, -1, yb), P(-1, -1, yt), P(-1, 1, yt), P(-1, 1, yb), ant);
+  }
+  return m.geometry();
 }
 
 function canvasTex(w: number, hgt: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -140,9 +234,9 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
   for (const L of list) {
     const kind = L[0];
     if (kind === 'eglise') {
-      const [, , x, z, hu, hv, ang, wall, top] = L as [string, number, number, number, number, number, number, number, number];
+      const [, , x, z, hu, hv, ang, wall, top, forme] = L as [string, number, number, number, number, number, number, number, number, string?];
       const g = groundAt(x, z);
-      steeple(m, x, z, hu, hv, ang, g - 1.5, g + wall, g + top);
+      steeple(m, x, z, hu, hv, ang, g - 1.5, g + wall, g + top, forme === 'dome');
     } else if (kind === 'eau') {
       const [, x, z, r, h] = L as [string, number, number, number, number];
       extra.push(waterTower(x, z, r, h, groundAt(x, z)));

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.50 — 2026-12-17
+
+- **Clocher à dôme** (demandé) : l'église de Castres-Gironde a maintenant un dôme d'ardoise surmonté d'un lanternon ajouré, d'une boule et d'une croix. C'est le relevé LiDAR qui a désigné ce clocher : le haut de la tour s'arrondit vers 24 m, avec une pointe étroite à 27 m. Les autres clochers des Graves gardent leur flèche.
+- **Châteaux d'eau** (demandé) : socle, fût cannelé, évasement en tulipe, cuve avec un bandeau de petites baies, corniche, toit en dôme bas et antennes relais. Le fût n'est plus pris pour un arbre.
+
 ## 0.8.49 — 2026-12-17
 
 - **Ralentisseurs** (demandé, d'après une photo de La Brède) : dos d'âne aux triangles blancs, avec le panneau carré bleu « ralentisseur » de chaque côté, dans les bourgs et lotissements des Graves. On les sent passer : le vélo, les autres cyclistes et les voitures montent dessus. La BD TOPO ne les recense pas : leur place est tirée au hasard, en ligne droite, loin des carrefours, des ponts et de l'arrivée, à 240 m au moins l'un de l'autre (7 sur Les Graves).
