@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.8.44 — 2026-12-17
+
+- **Repères des villages sur Les Graves** (demandé : mairies, églises, châteaux d'eau) :
+  - **clochers** à leur vraie place et à leur vraie hauteur (mesurées au LiDAR) : tour en pierre, abat-sons, corniche, flèche d'ardoise jusqu'à 40 m, ou petit toit de tuiles pour les clochers bas ;
+  - **mairies** : drapeau tricolore qui flotte et plaque « MAIRIE » sur la façade côté route ;
+  - **châteaux d'eau** : fût, évasement et cuve, à leur hauteur réelle, visibles de loin.
+- **Entraînement** : séances prévues, puis bibliothèque, puis import de fichier, et l'historique en dernier.
+- **Réglages › Profil et monde 3D** remis en ordre : une carte par thème (Profil, Monde 3D, Voix et coach, Intervals.icu, Sauvegarde), champs alignés, interrupteurs à la place des cases à cocher. L'historique n'y apparaît plus (il est dans Entraînement).
+- **Outils** : le mode debug devient une tuile comme les autres, avec un interrupteur.
+
 ## 0.8.43 — 2026-12-17
 
 - **Essai LiDAR sur Les Graves** (demandé : « je ne reconnais rien »). Le relevé laser LiDAR HD de l'IGN (libre, maille de 50 cm) sert maintenant au parcours de Castres-Gironde :

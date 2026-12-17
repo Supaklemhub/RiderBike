@@ -65,3 +65,15 @@ describe('démo : départ arrêté (0.8.43)', () => {
     expect(startFactor(RAMP_MS * 2)).toBe(1);
   });
 });
+
+describe('repères (0.8.44)', () => {
+  it('clocher et château d’eau : un seul maillage, pointe à la bonne hauteur', async () => {
+    const { buildLandmarks } = await import('../src/scene/landmarks');
+    const objs = buildLandmarks([['eglise', 0, 10, 20, 2.5, 2, 0.3, 18, 30], ['eau', 100, 0, 6, 28]], [], () => 5);
+    expect(objs.length).toBe(1);
+    const mesh = objs[0] as import('three').Mesh;
+    mesh.geometry.computeBoundingBox();
+    expect(mesh.geometry.boundingBox!.max.y).toBeCloseTo(35, 1);
+    expect(mesh.geometry.boundingBox!.min.y).toBeLessThan(5);
+  });
+});

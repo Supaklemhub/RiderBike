@@ -49,6 +49,8 @@ export interface RealCourseData {
   lieux?: [string, number, number, number][];
   /** 1 si lidar.bin existe (0.8.43, `outils/parcours/lidar.py`) : vrais toits et vrais arbres. */
   lidar?: number;
+  /** Repères (0.8.44) : clochers, mairies, châteaux d'eau (voir `landmarks.ts`). */
+  reperes?: (string | number)[][];
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */

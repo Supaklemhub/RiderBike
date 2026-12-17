@@ -230,13 +230,17 @@ const inSettings = (t: Tab) => SETTINGS.some(([x]) => x === t) || TOOLS.some(([x
 function tools(): HTMLElement {
   return h('div', {},
     h('div', { class: 'sec-head' }, h('h2', {}, 'Outils')),
-    h('div', { class: 'tools' }, ...TOOLS.map(([t, name, desc]) => h('button', { class: 'card', onclick: () => setTab(t) }, h('h3', {}, name), h('div', { class: 'hint' }, desc)))),
-    // 0.8.30 : déplacé de la page Capteurs (demandé).
     h(
       'div',
-      { class: 'card' },
-      h('h3', {}, 'Mode debug'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: trainer.verbose, onchange: (e: Event) => { trainer.verbose = (e.target as HTMLInputElement).checked; } }), ' Journaliser chaque trame du home trainer (onglet Journal)'),
+      { class: 'tools' },
+      ...TOOLS.map(([t, name, desc]) => h('button', { class: 'card', onclick: () => setTab(t) }, h('h3', {}, name), h('div', { class: 'hint' }, desc))),
+      // 0.8.30 : déplacé de la page Capteurs ; 0.8.44 : une tuile comme les autres (elle prenait toute la largeur).
+      h(
+        'label',
+        { class: 'card tool-switch' },
+        h('div', { class: 'row between' }, h('h3', {}, 'Mode debug'), h('input', { type: 'checkbox', class: 'switch', checked: trainer.verbose, onchange: (e: Event) => { trainer.verbose = (e.target as HTMLInputElement).checked; } })),
+        h('div', { class: 'hint' }, 'Chaque trame du home trainer dans le Journal.'),
+      ),
     ),
   );
 }

@@ -2,6 +2,7 @@
 // hameaux, balises, montagnes à l'horizon, cycliste et caméra de poursuite.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { buildLandmarks } from './landmarks';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
@@ -2773,6 +2774,14 @@ export class World {
         this.buildingMeshes = set.meshes;
         this.windowGlow = set.glow;
         this.buildingCount = set.count;
+      }
+      if (c.real.reperes?.length) {
+        // Clochers, mairies, châteaux d'eau (0.8.44) : vus de loin, reconnaissables.
+        for (const o of buildLandmarks(c.real.reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
+          o.castShadow = q.shadows > 0;
+          o.receiveShadow = true;
+          this.scene.add(o);
+        }
       }
     }
 

@@ -451,7 +451,6 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
-    historyCard(ctx),
     courseLine(ctx),
     selected ? workoutPreview(ctx, selected) : null,
     // 1. Séances de la plateforme (Cycling Coach via Intervals.icu), en premier.
@@ -479,8 +478,10 @@ function chooser(ctx: SeanceCtx): HTMLElement {
       'div',
       { class: 'card row between' },
       h('div', {}, h('h3', {}, 'Importer un fichier'), h('p', { class: 'hint' }, 'Séance .zwo, .erg ou .mrc.')),
-      fileInput,
+      h('label', { class: 'btn ghost file-btn' }, 'Choisir un fichier…', fileInput),
     ),
+    // 4. Historique, à la fin (0.8.44, demandé : prévues et bibliothèque d'abord).
+    historyCard(ctx),
   );
 }
 
@@ -672,7 +673,7 @@ function numField(label: string, value: number, unit: string, onSet: (v: number)
     if (Number.isFinite(v) && v >= min && v <= max) onSet(v);
     else input.value = String(value);
   });
-  return h('label', { class: 'field' }, h('span', {}, label), h('span', { class: 'row' }, input, h('span', { class: 'hint' }, unit)));
+  return h('label', { class: 'field inline' }, h('span', {}, label), h('span', { class: 'row' }, input, h('span', { class: 'hint unit' }, unit)));
 }
 
 
@@ -683,9 +684,13 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
   const save = () => { saveIntervals({ apiKey: key.value, athleteId: athlete.value }); refreshAccueil(); };
   key.addEventListener('change', save);
   athlete.addEventListener('change', save);
+  // 0.8.44 (demandé : « tout y est mais rien n'est disposé correctement ») : une carte par thème,
+  // champs alignés (libellé à gauche, valeur à droite), mêmes contrôles partout.
+  const toggle = (label: string, on: boolean, set: (v: boolean) => void) =>
+    h('label', { class: 'switch-row' }, h('span', {}, label), h('input', { type: 'checkbox', class: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
   return h(
     'div',
-    { class: 'grid' },
+    { class: 'grid settings' },
     h(
       'div',
       { class: 'card' },
@@ -693,35 +698,33 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
       numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
-      h('div', { class: 'field' }, h('span', {}, 'Vélo (poids et aérodynamisme pour la vitesse virtuelle)'), h('div', { class: 'hint' }, `${frameOf(progress().frame).name} + roues ${wheelOf(progress().wheels).name} · ${currentBuild().kg.toFixed(1).replace('.', ',')} kg. À changer dans Mon cycliste › Vélo.`)),
-      h('label', { class: 'field' }, h('span', {}, `Difficulté du home trainer en balade : ${Math.round(profile.difficulty * 100)} % (50 % = comme Zwift par défaut)`), h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } })),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.coach, onchange: (e: Event) => updateProfile({ coach: (e.target as HTMLInputElement).checked }) }), ' Coach vocal (séances et sorties libres) : cadence, encouragements, félicitations'),
-      voiceCard(),
+      h('div', { class: 'field' }, h('span', {}, 'Difficulté du home trainer en balade'), h('div', { class: 'range-row' }, h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } }), h('b', {}, `${Math.round(profile.difficulty * 100)} %`)), h('small', { class: 'hint' }, '50 % = réglage par défaut des autres applis.')),
     ),
-    // Carte à part (0.8.38) : le choix était perdu en bas de la carte Profil.
     h(
       'div',
       { class: 'card' },
       h('h3', {}, 'Monde 3D'),
       h(
         'label',
-        { class: 'field' },
+        { class: 'field inline' },
         h('span', {}, 'Qualité'),
         h(
           'select',
-          { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'auto') clearQuality(); else saveQuality(v as QualityName); } },
-          ...([['auto', 'Automatique (recommandé)'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
+          { class: 'select', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'auto') clearQuality(); else saveQuality(v as QualityName); } },
+          ...([['auto', 'Automatique'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
         ),
       ),
-      h('div', { class: 'hint' }, 'Prise en compte à la prochaine ouverture du monde. Automatique : mesurée pendant la sortie (de 15 à 30 s), appliquée à la suivante.'),
+      h('small', { class: 'hint' }, 'Prise en compte à la prochaine ouverture du monde. Automatique : mesurée pendant une sortie, appliquée à la suivante.'),
+      h('div', { class: 'field inline' }, h('span', {}, 'Vélo'), h('b', {}, `${frameOf(progress().frame).name} · ${wheelOf(progress().wheels).name} · ${currentBuild().kg.toFixed(1).replace('.', ',')} kg`)),
+      h('div', { class: 'card-foot' }, h('span', { class: 'hint' }, 'Tenue, casque, vélo :'), h('button', { class: 'btn ghost', onclick: () => ctx.go('cycliste') }, 'Mon cycliste ›')),
     ),
     h(
       'div',
       { class: 'card' },
-      h('h3', {}, 'Cycliste (monde 3D)'),
-      h('p', { class: 'hint' }, 'Maillot, casque, peau, cheveux et vélo se choisissent dans la page Mon cycliste.'),
-      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => ctx.go('cycliste') }, 'Ouvrir Mon cycliste ›')),
+      h('h3', {}, 'Voix et coach'),
+      toggle('Annonces vocales pendant les séances', profile.voice, (v) => updateProfile({ voice: v })),
+      toggle('Coach vocal (cadence, encouragements)', profile.coach, (v) => updateProfile({ coach: v })),
+      voiceCard(),
     ),
     h(
       'div',
@@ -729,7 +732,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('h3', {}, 'Intervals.icu'),
       h('p', { class: 'hint' }, 'Clé API : sur intervals.icu, Settings → Developer Settings. Elle reste sur cet appareil.'),
       h('label', { class: 'field' }, h('span', {}, 'Clé API'), key),
-      h('label', { class: 'field' }, h('span', {}, 'Identifiant athlète'), athlete, h('span', { class: 'hint' }, '0 = le titulaire de la clé')),
+      h('label', { class: 'field inline' }, h('span', {}, 'Identifiant athlète (0 = titulaire de la clé)'), athlete),
       h(
         'div',
         { class: 'row' },
@@ -757,7 +760,6 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       testMsg ? h('p', { class: 'hint' }, testMsg) : null,
     ),
     backupCard(() => ctx.render(true)),
-    historyCard(ctx),
   );
 }
 

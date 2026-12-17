@@ -29,7 +29,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(__file__))
-from construire_parcours import GEOPF, Projection, get  # noqa: E402
+from construire_parcours import GEOPF, Projection, anneaux, get, wfs  # noqa: E402
 
 TILE = 512.0  # m
 PX = 0.5  # m par pixel
@@ -153,7 +153,8 @@ def roofs(tiles, blds):
             continue
         hs = hs[ok]
         eave = float(np.percentile(hs, 12))
-        ridge = float(np.percentile(hs, 97))
+        # Monuments (églises, châteaux) : faîtage sans le clocher ni les tours.
+        ridge = float(np.percentile(hs, 85 if kind == 2 else 97))
         flat = ridge - eave < 0.7
         c = tiles.sample(gx[ok], gz[ok], rgb=True)
         c = np.nanmedian(c, axis=0)
@@ -228,6 +229,145 @@ def trees(tiles, blds, kd):
     return kept
 
 
+def centroid(poly):
+    return poly.mean(0)
+
+
+def match(blds, x, z, within=None):
+    """Indice du bâtiment de batiments.bin dont le centre est le plus proche (ou contenu dans `within`)."""
+    best, bi = 1e9, -1
+    for k, (_, _, poly) in enumerate(blds):
+        c = centroid(poly)
+        if within is not None:
+            if not inside(within, np.array([c[0]]), np.array([c[1]]))[0]:
+                continue
+            d = -abs(polygon_area(poly))  # le plus grand bâtiment de la zone
+        else:
+            d = math.hypot(c[0] - x, c[1] - z)
+        if d < best:
+            best, bi = d, k
+    return bi, best
+
+
+def polygon_area(p):
+    x, z = p[:, 0], p[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1)))
+
+
+def reperes(data, proj, tiles, blds, kd):
+    """Repères (0.8.44) : clochers (LiDAR), mairies (zone BD TOPO), châteaux d'eau.
+
+    ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut de la tour, pointe] ;
+    ['mairie', bâtiment, x, z du point de façade le plus proche de la route, nx, nz normale vers la route] ;
+    ['eau', x, z, rayon de la cuve, hauteur] (hauteurs depuis le sol, m).
+    """
+    bb = data['emprise']
+    out = []
+    for f in wfs('batiment', bb, ['nature', 'usage_1', 'hauteur'], 0.02):
+        if f['properties'].get('nature') not in ('Eglise', 'Chapelle'):
+            continue
+        polys = anneaux(f['geometry'])
+        if not polys:
+            continue
+        ring = max(polys, key=lambda q: len(q[0]))[0]
+        poly = np.array([proj.xz(c[0], c[1]) for c in ring])
+        cx, cz = centroid(poly)
+        if kd.query((cx, cz))[0] > 400:
+            continue
+        bi, dist = match(blds, cx, cz)
+        if bi < 0 or dist > 4:
+            continue
+        x0, z0 = poly.min(0)
+        x1, z1 = poly.max(0)
+        gx, gz = np.meshgrid(np.arange(x0, x1, PX), np.arange(z0, z1, PX))
+        gx, gz = gx.ravel(), gz.ravel()
+        m = inside(poly, gx, gz)
+        gx, gz = gx[m], gz[m]
+        hs = tiles.sample(gx, gz)
+        if not np.isfinite(hs).any():
+            continue
+        top = float(np.nanmax(hs))
+        nave = float(np.nanpercentile(hs, 85))
+        if top - nave < 3.5:
+            continue
+        t = np.nan_to_num(hs, nan=0) > nave + 2
+        tx, tz = gx[t], gz[t]
+        if len(tx) < 4:
+            continue
+        # Repère de la tour : axes principaux des pixels au-dessus de la nef.
+        mx, mz = tx.mean(), tz.mean()
+        cov = np.cov(np.c_[tx - mx, tz - mz].T)
+        w, v = np.linalg.eigh(cov)
+        ang = math.atan2(v[1, 1], v[0, 1])
+        ua, va = np.cos(ang), np.sin(ang)
+        pu = (tx - mx) * ua + (tz - mz) * va
+        pv = -(tx - mx) * va + (tz - mz) * ua
+        hu = max(1.8, min(4.5, (pu.max() - pu.min()) / 2 + 0.3))
+        hv = max(1.8, min(4.5, (pv.max() - pv.min()) / 2 + 0.3))
+        mx, mz = mx + ua * (pu.max() + pu.min()) / 2 - va * (pv.max() + pv.min()) / 2, mz + va * (pu.max() + pu.min()) / 2 + ua * (pv.max() + pv.min()) / 2
+        # Haut des murs de la tour : au-dessus de la nef, la flèche prend le reste (au moins 40 %).
+        wall = nave + max(3.0, 0.55 * (top - nave - 1.5))
+        out.append(['eglise', bi, round(mx, 2), round(mz, 2), round(hu, 2), round(hv, 2), round(ang, 3), round(min(wall, top - 1.5), 1), round(top, 1)])
+    for f in wfs('zone_d_activite_ou_d_interet', bb, ['nature', 'categorie', 'toponyme']):
+        if f['properties'].get('nature') != 'Mairie':
+            continue
+        g = f['geometry']
+        if g['type'] in ('Point', 'MultiPoint'):
+            c = g['coordinates'] if g['type'] == 'Point' else g['coordinates'][0]
+            x, z = proj.xz(c[0], c[1])
+            bi, dist = match(blds, x, z)
+            if dist > 30:
+                bi = -1
+        else:
+            ring = max(anneaux(g), key=lambda q: len(q[0]))[0]
+            zone = np.array([proj.xz(c[0], c[1]) for c in ring])
+            x, z = centroid(zone)
+            bi, _ = match(blds, x, z, within=zone)
+        if bi < 0 or kd.query(centroid(blds[bi][2]))[0] > 400:
+            continue
+        poly = blds[bi][2]
+        # Point du contour le plus proche de la route (façade) et normale vers la route.
+        best = None
+        for k in range(len(poly)):
+            a, b = poly[k], poly[(k + 1) % len(poly)]
+            mid = (a + b) / 2
+            if np.hypot(*(b - a)) < 3:
+                continue
+            dd, ii = kd.query(mid)
+            if best is None or dd < best[0]:
+                best = (dd, mid, kd.data[ii])
+        if best is None:
+            continue
+        _, mid, rp = best
+        nrm = rp - mid
+        nrm = nrm / (np.hypot(*nrm) or 1)
+        out.append(['mairie', bi, round(float(mid[0]), 2), round(float(mid[1]), 2), round(float(nrm[0]), 3), round(float(nrm[1]), 3)])
+    for f in wfs('reservoir', bb, ['nature', 'hauteur']):
+        if f['properties'].get('nature') != "Château d'eau":
+            continue
+        polys = anneaux(f['geometry'])
+        if not polys:
+            continue
+        ring = max(polys, key=lambda q: len(q[0]))[0]
+        poly = np.array([proj.xz(c[0], c[1]) for c in ring])
+        cx, cz = centroid(poly)
+        if kd.query((cx, cz))[0] > 2500:
+            continue
+        r = math.sqrt(abs(polygon_area(poly)) / math.pi)
+        hs = tiles.sample(np.array([cx]), np.array([cz]))
+        x0, z0 = poly.min(0)
+        x1, z1 = poly.max(0)
+        gx, gz = np.meshgrid(np.arange(x0, x1, PX), np.arange(z0, z1, PX))
+        hs = tiles.sample(gx.ravel(), gz.ravel())
+        h = float(np.nanmax(hs)) if np.isfinite(hs).any() else float(f['properties'].get('hauteur') or 28)
+        out.append(['eau', round(float(cx), 2), round(float(cz), 2), round(max(3.0, min(12.0, r)), 2), round(max(12.0, h), 1)])
+    kinds = {}
+    for o in out:
+        kinds[o[0]] = kinds.get(o[0], 0) + 1
+    print('  repères :', kinds)
+    return out
+
+
 def main():
     d = sys.argv[1]
     pj = os.path.join(d, 'parcours.json')
@@ -267,6 +407,8 @@ def main():
         f.write(struct.pack(f'<{len(vals)}h', *vals))
     print(f'  {out} : {os.path.getsize(out) // 1024} Ko')
     data['lidar'] = 1
+    print('Repères (BD TOPO + LiDAR)…')
+    data['reperes'] = reperes(data, proj, tiles, blds, kd)
     if 'LiDAR HD' not in data.get('credits', ''):
         data['credits'] = data.get('credits', '') + ' ; IGN – LiDAR HD (MNH), Licence Ouverte 2.0'
     with open(pj, 'w') as f:
