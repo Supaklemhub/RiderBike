@@ -678,7 +678,7 @@ export class Avatar {
       const back = (1 - Math.cos(th)) / 2;
       const side = Math.abs(Math.sin(th));
       // CLM (0.8.13) : coque qui descend sur les oreilles, visière devant.
-      const yE = eye.y + 0.028 + side * (clm ? -0.012 : 0.012) - Math.pow(back, 1.4) * (clm ? 0.1 : 0.11);
+      const yE = eye.y + 0.028 + side * (0.012 - shape.earDrop) - Math.pow(back, 1.4) * (clm ? 0.1 : 0.11);
       let lo = 0.2;
       let hi = 2.6;
       for (let it = 0; it < 22; it++) {
@@ -712,6 +712,33 @@ export class Avatar {
     const p = V();
     const off = V(...this.headCenter.toArray()).negate();
     const smoothstep = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+    const dd = V();
+    // Forme (0.8.55, revue d'après les photos de l'utilisateur) : volume gonflé (`bulk`), queue
+    // courte, arrière tronqué en Kamm (`kamm` : plan à cette distance derrière le centre), bec au-
+    // dessus de la visière (`beak`). Point p sur la coque de base, direction (th, v), vRel 0 → 1.
+    const shapeAt = (q: THREE.Vector3, th: number, v: number, vRel: number) => {
+      dir(th, v, dd);
+      if (shape.bulk > 0) q.addScaledVector(dd, shape.bulk * (0.55 + 0.45 * Math.sin(v)));
+      const behind = Math.max(0, -Math.cos(th));
+      if (shape.tail > 0) {
+        const k = Math.pow(behind, shape.tailBack) * Math.pow(Math.sin(v), shape.tailLow);
+        q.z -= k * shape.tail;
+        q.y -= k * shape.drop;
+        if (shape.taper > 0) q.x -= (q.x - c.x) * shape.taper * Math.pow(behind, 2.5) * Math.sin(v);
+      }
+      if (shape.kamm > 0) {
+        const cut = c.z - shape.kamm;
+        // Compression douce derrière le plan (pente 1 au plan, 0,18 loin derrière) : pas d'arête.
+        const x = cut - q.z;
+        if (x > 0) q.z = cut - (x * 0.18 + 0.82 * 0.016 * (1 - Math.exp(-x / 0.016)));
+      }
+      if (shape.beak > 0) {
+        const front = Math.pow(Math.max(0, Math.cos(th)), 3);
+        const k = front * smoothstep((vRel - 0.5) / 0.45);
+        q.z += k * shape.beak;
+        q.y -= k * shape.beak * 0.25;
+      }
+    };
     for (let t = 0; t < T; t++) {
       const th = (t / T) * Math.PI * 2;
       for (let j = 0; j <= NV; j++) {
@@ -719,15 +746,7 @@ export class Avatar {
         dir(th, v, d);
         const r = reach(d) + thick;
         p.copy(c).addScaledVector(d, r);
-        const behind = Math.max(0, -Math.cos(th));
-        if (shape.tail > 0) {
-          // Queue profilée (aéro) ou goutte d'eau (chrono) : la coque s'étire vers l'arrière et
-          // vers le bas, et s'effile à mesure qu'elle recule (`taper`).
-          const k = Math.pow(behind, shape.tailBack) * Math.pow(Math.sin(v), shape.tailLow);
-          p.z -= k * shape.tail;
-          p.y -= k * shape.drop;
-          if (shape.taper > 0) p.x -= (p.x - c.x) * shape.taper * Math.pow(behind, 2.5) * Math.sin(v);
-        }
+        shapeAt(p, th, v, j / NV);
         // 0.7.0 : aérations creusées (route : 7 fentes longitudinales + 2 frontales ; aéro : 2),
         // calotte en polystyrène noir visible sous la coque (2 dernières rangées, en retrait).
         const a = ((th + Math.PI) % (Math.PI * 2)) - Math.PI; // -π..π, 0 = face
@@ -780,9 +799,14 @@ export class Avatar {
             vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.035) / 0.025)) * along);
           }
         } else {
-          for (const x of [0.22, -0.22]) {
-            const along = smoothstep((vRel - 0.6) / 0.05) * (1 - smoothstep((vRel - 0.78) / 0.05));
-            vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.05) / 0.03)) * along);
+          // Aéro (0.8.55) : trois fentes au-dessus du front, deux sorties d'air sur les flancs arrière.
+          for (const x of [0, 0.32, -0.32]) {
+            const along = smoothstep((vRel - 0.66) / 0.04) * (1 - smoothstep((vRel - 0.84) / 0.04));
+            vent = Math.max(vent, (1 - smoothstep((ad(a, x) - 0.045) / 0.03)) * along);
+          }
+          for (const x of [2.2, -2.2]) {
+            const along = smoothstep((vRel - 0.62) / 0.04) * (1 - smoothstep((vRel - 0.8) / 0.04));
+            vent = Math.max(vent, (1 - smoothstep((ad(a, x) - 0.07) / 0.04)) * along);
           }
         }
         const liner = j >= NV - 1;
@@ -824,9 +848,10 @@ export class Avatar {
         const tt = Math.round((((th / (Math.PI * 2)) % 1) + 1) % 1 * T) % T;
         dir((tt / T) * Math.PI * 2, vs[tt] * 0.97, d);
         const top = c.clone().addScaledVector(d, reach(d) + thick + 0.002);
+        shapeAt(top, (tt / T) * Math.PI * 2, vs[tt] * 0.97, 0.97);
         h.set(Math.sin(th), 0, Math.cos(th));
         const by = eye.y - 0.042 + 0.03 * Math.pow(Math.abs(th) / span, 2.2);
-        const bot = V(c.x, by, c.z).addScaledVector(h, reach(h) + 0.024 + 0.006 * Math.cos(th));
+        const bot = V(c.x, by, c.z).addScaledVector(h, reach(h) + 0.024 + 0.006 * Math.cos(th) + shape.beak * 0.5 * Math.pow(Math.max(0, Math.cos(th)), 2));
         for (let r = 0; r <= VR; r++) {
           const u = r / VR;
           const q = top.clone().lerp(bot, u).addScaledVector(h, Math.sin(u * Math.PI) * 0.007).add(off);

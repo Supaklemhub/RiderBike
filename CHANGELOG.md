@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.56 — 2026-12-17
+
+- **Casques Aéro, Piste et CLM redessinés** d'après les photos de l'utilisateur (idées de forme seulement). La longue queue en pointe disparaît :
+  - Aéro : coque ronde et compacte, arrière coupé net, trois fentes au-dessus du front et deux sorties d'air sur les flancs ;
+  - Piste : coque bombée qui couvre les oreilles, arrière tronqué, visière intégrée ;
+  - CLM : large coque fermée sur les oreilles, bec au-dessus de la visière, arrière tronqué.
+
 ## 0.8.55 — 2026-12-17
 
 - **Catalogue de casques** (Mon cycliste › Casque) : six modèles en fiches, comme les cadres et les roues :

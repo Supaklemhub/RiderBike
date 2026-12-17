@@ -21,8 +21,16 @@ export interface HelmetShape {
   tailLow: number;
   /** Rétrécissement de la queue vers l'arrière (0 = aucun). */
   taper: number;
-  /** Coque qui descend sur les oreilles (chrono). */
+  /** Bord de la coque plus bas (chrono). */
   ears: boolean;
+  /** Bord abaissé sur les côtés (m) : la coque couvre les oreilles. */
+  earDrop: number;
+  /** Volume ajouté tout autour du crâne (m). */
+  bulk: number;
+  /** Arrière tronqué (Kamm) : distance du plan de coupe derrière le centre de la tête (m), 0 = aucun. */
+  kamm: number;
+  /** Bec avancé au-dessus de la visière (m). */
+  beak: number;
   vents: VentLayout;
   /** Visière fumée devant les yeux (pas de lunettes dessous). */
   visor: boolean;
@@ -40,7 +48,7 @@ export interface HelmetModel {
   shape: HelmetShape | null;
 }
 
-const ROUTE: HelmetShape = { thick: 0.026, tail: 0, drop: 0, tailBack: 2, tailLow: 1, taper: 0, ears: false, vents: 'route', visor: false };
+const ROUTE: HelmetShape = { thick: 0.026, tail: 0, drop: 0, tailBack: 2, tailLow: 1, taper: 0, ears: false, earDrop: 0, bulk: 0, kamm: 0, beak: 0, vents: 'route', visor: false };
 
 export const HELMETS: HelmetModel[] = [
   { id: 'route', name: 'Classique', desc: 'Casque route bien ventilé : la référence, à l’aise partout.', cda: 0, kg: 0, level: 1, shape: ROUTE },
@@ -53,16 +61,16 @@ export const HELMETS: HelmetModel[] = [
     cda: -0.004, kg: 0.02, level: 6, shape: { ...ROUTE, thick: 0.024, tail: 0.055, drop: 0.014, vents: 'semi' },
   },
   {
-    id: 'aero', name: 'Aéro', desc: 'Coque lisse et longue, deux prises d’air : des watts gagnés dès 30 km/h.',
-    cda: -0.007, kg: 0.04, level: 9, shape: { ...ROUTE, thick: 0.022, tail: 0.11, drop: 0.025, vents: 'aero' },
+    id: 'aero', name: 'Aéro', desc: 'Coque lisse, ronde et compacte, arrière coupé net, trois fentes à l’avant : des watts gagnés dès 30 km/h.',
+    cda: -0.007, kg: 0.04, level: 9, shape: { ...ROUTE, thick: 0.024, bulk: 0.01, tail: 0.04, drop: 0.012, kamm: 0.14, earDrop: 0.012, vents: 'aero' },
   },
   {
-    id: 'piste', name: 'Piste', desc: 'Casque de poursuite à queue courte et visière : presque aussi rapide qu’un chrono, moins sensible aux mouvements de la tête.',
-    cda: -0.011, kg: 0.1, level: 12, shape: { thick: 0.021, tail: 0.12, drop: 0.035, tailBack: 2.1, tailLow: 1.2, taper: 0.3, ears: true, vents: 'clm', visor: true },
+    id: 'piste', name: 'Piste', desc: 'Coque bombée qui couvre les oreilles, arrière tronqué et visière intégrée : presque un chrono, sans en avoir la queue.',
+    cda: -0.011, kg: 0.1, level: 12, shape: { ...ROUTE, thick: 0.022, bulk: 0.018, tail: 0.06, drop: 0.022, kamm: 0.155, ears: true, earDrop: 0.04, vents: 'clm', visor: true },
   },
   {
-    id: 'clm', name: 'CLM à visière', desc: 'Goutte d’eau à longue queue et visière : l’arme du contre-la-montre, lourd et chaud en côte.',
-    cda: -0.013, kg: 0.15, level: 15, shape: { thick: 0.02, tail: 0.21, drop: 0.075, tailBack: 2.2, tailLow: 1.3, taper: 0.55, ears: true, vents: 'clm', visor: true },
+    id: 'clm', name: 'CLM à visière', desc: 'Casque de contre-la-montre : large coque fermée sur les oreilles, bec au-dessus de la visière, arrière tronqué. Le plus rapide, lourd et chaud en côte.',
+    cda: -0.013, kg: 0.15, level: 15, shape: { ...ROUTE, thick: 0.022, bulk: 0.026, tail: 0.085, drop: 0.03, tailBack: 2.1, tailLow: 1.2, taper: 0.12, kamm: 0.17, ears: true, earDrop: 0.048, beak: 0.045, vents: 'clm', visor: true },
   },
   { id: 'aucun', name: 'Sans casque', desc: 'Cheveux au vent : plus léger, mais l’air accroche davantage. Sur la route, toujours un casque !', cda: 0.003, kg: -0.27, level: 1, shape: null },
 ];
