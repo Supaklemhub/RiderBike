@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.9.5 — 2026-12-17
+
+- **Mains sur les cocottes** (capture : « pas encore ça ») : la main est reculée juste derrière la corne, qui dépasse entre le pouce et l'index ; l'index et le majeur passent devant vers le levier, l'annulaire et l'auriculaire entourent la cocotte, le pouce est à l'intérieur. Les doigts ne rentrent plus dans la cocotte.
+- **Bidon tenu en main** (signalé : « le bidon flotte ») : il est maintenant dans le poing fermé, debout quand il le prend, puis incliné, goulot à la bouche, pendant la gorgée (avant : accroché au poignet, à côté de la main).
+
 ## 0.9.4 — 2026-12-17
 
 - **Cocotte redessinée avec la corne** : la cocotte de frein n'est plus un pavé ; elle a la forme d'une cocotte moderne, appui sur le cintre, creux où se pose la paume, corne relevée à l'avant au-dessus de la main, nez arrondi. Le levier de frein descend en courbe devant le cintre.

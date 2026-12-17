@@ -223,6 +223,11 @@ export function ankling(a: number): number {
 
 export type GlassesModel = 'ecran' | 'cerclees' | 'masque';
 
+/** Repli des phalanges (rad) sur la cocotte, par doigt (2 index … 5 auriculaire), de la base au bout. */
+const HOOD_CURL: Record<number, number[]> = { 2: [0.4, 0.55, 0.4], 3: [0.55, 0.75, 0.5], 4: [0.85, 1.0, 0.65], 5: [1.0, 1.05, 0.7] };
+/** Repli autour du bidon (≈ 7 cm de diamètre). */
+const BOTTLE_CURL = [0.75, 0.8, 0.55];
+
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
   /** Point d'attache du casque et des lunettes (suit la tête). */
@@ -311,13 +316,19 @@ export class Avatar {
       if (palm.x * sgn > 0) palm.negate(); // paume vers le corps
       this.restPalm[side] = palm.clone();
       this.restHand[side] = H(`finger3-1.${side}`).clone().sub(w).normalize();
+      this.restKnuckles[side] = H(`finger2-1.${side}`).clone().sub(H(`finger5-1.${side}`)).normalize();
+      this.knuckleMid[side] = H(`finger2-1.${side}`).clone().add(H(`finger5-1.${side}`)).multiplyScalar(0.5).sub(w);
       for (let f = 1; f <= 5; f++) {
         for (let k = 1; k <= 3; k++) {
           const i = this.id.get(`finger${f}-${k}.${side}`);
           if (i === undefined) continue;
+          if (side === 'R') this.fingersR.add(i);
           const axis = V().crossVectors(this.restDir[i], palm).normalize();
-          const ang = f === 1 ? 0.6 : [0, 0.95, 1.05, 0.75][k];
+          // Cocotte (0.9.5) : index et majeur peu repliés passent devant vers le levier, annulaire
+          // et auriculaire entourent le corps de la cocotte ; bidon : main refermée autour de 7 cm.
+          const ang = f === 1 ? 0.45 : HOOD_CURL[f][k - 1];
           this.curl.set(i, new THREE.Quaternion().setFromAxisAngle(axis, ang));
+          this.curlBottle.set(i, new THREE.Quaternion().setFromAxisAngle(axis, f === 1 ? 0.5 : BOTTLE_CURL[k - 1]));
         }
       }
     }
@@ -326,6 +337,12 @@ export class Avatar {
   }
 
   private curl = new Map<number, THREE.Quaternion>();
+  private curlBottle = new Map<number, THREE.Quaternion>();
+  /** Os de la main droite (doigts) : refermés autour du bidon pendant la gorgée. */
+  private fingersR = new Set<number>();
+  /** Axe auriculaire → index et milieu des jointures (depuis le poignet) au repos, par côté. */
+  private restKnuckles: Record<string, THREE.Vector3> = {};
+  private knuckleMid: Record<string, THREE.Vector3> = {};
   /** Normale de la paume au repos (vers la paume), par côté : orientation de la main (0.9.2). */
   private restPalm: Record<string, THREE.Vector3> = {};
   /** Axe de la main au repos (poignet → base du majeur) : l'os du poignet n'y est pas aligné. */
@@ -1130,7 +1147,7 @@ export class Avatar {
     const h = this.bike.hood;
     // Prise « poignée de main » (photos de l'utilisateur) : poignet à l'extérieur et en arrière de
     // la cocotte, à hauteur de son dessus ; la main l'entoure, le haut de la cocotte dépasse.
-    const w = V((h.x + 0.03) * side, h.y + 0.012, h.z - 0.08);
+    const w = V((h.x + 0.034) * side, h.y + 0.004, h.z - 0.103);
     if (aero > 0) w.lerp(this.aeroWrist(side), aero);
     return w;
   }
@@ -1345,6 +1362,10 @@ export class Avatar {
   readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
+  /** Main droite (0.9.5) : centre du poing (bidon) et axe auriculaire → index, repère du vélo. */
+  readonly handGrip = V();
+  readonly handAxis = V(0, 1, 0);
+  private bottleHeld = false;
   readonly mouth = V();
   /** Milieu des yeux (repère du vélo), pour la vue cockpit. */
   readonly eyeMid = V();
@@ -1431,7 +1452,7 @@ export class Avatar {
       if (drinking) {
         // Main droite : cintre → bidon → bouche → bidon → cintre.
         const cage = this.bike.bottle.clone().add(V(-0.035, 0.05, -0.03));
-        const atMouth = this.mouth.clone().add(V(-0.03, -0.1, 0.09));
+        const atMouth = this.mouth.clone().add(V(-0.04, -0.035, 0.15));
         const lowPt = wrist.clone().lerp(cage, dp.reach);
         wrist.copy(lowPt).lerp(atMouth, dp.sip);
       }
@@ -1439,7 +1460,9 @@ export class Avatar {
       // main tournée vers le bout des barres.
       const hint = V(0.45 * s, -0.55, -0.35);
       // Jointures sur le dessus et l'extérieur de l'avant de la cocotte ; les doigts l'entourent.
-      const aim = V((this.bike.hood.x + 0.025) * s, this.bike.hood.y - 0.005, this.bike.hood.z + 0.04);
+      // 0.9.5 : jointures juste derrière la corne (photos de l'utilisateur : la corne dépasse au-dessus
+      // de la main entre le pouce et l'index), un peu sous le dessus de la cocotte.
+      const aim = V((this.bike.hood.x + 0.022) * s, this.bike.hood.y - 0.03, this.bike.hood.z + 0.01);
       if (fit) {
         const ew = V(fit.elbow.x * s, fit.elbow.y + this.aeroBob, fit.elbow.z).sub(sh);
         hint.lerp(ew.normalize(), aero);
@@ -1449,8 +1472,24 @@ export class Avatar {
       // Paume : vers l'intérieur sur les cocottes (photos de l'utilisateur : dos de la main vers
       // l'extérieur, doigts autour du levier, pouce dessus), vers le bas et l'intérieur couché.
       const palm = V(-0.7 * s, -0.7, 0).normalize().lerp(V(-0.7 * s, -1, 0).normalize(), aero);
-      const wr = this.solveArm(side, sh, wrist, hint, drinking ? null : aim, V(0, -0.02 * (1 - aero), 0), palm);
-      if (s < 0) this.handR.copy(this.wp[wr]);
+      if (drinking) {
+        // Bidon tenu dans le poing (0.9.5) : son axe = axe auriculaire → index de la main, debout en
+        // le prenant, goulot vers la bouche pendant la gorgée ; paume vers l'intérieur du vélo.
+        const A = V(0, 1, 0.15).normalize().lerp(V(-0.2 * s, -0.5, -1).normalize(), dp.sip).normalize();
+        const P = V(-s, 0, 0).addScaledVector(A, A.x * s).normalize();
+        const sgn = Math.sign(V().crossVectors(this.restPalm[side], this.restHand[side]).dot(this.restKnuckles[side])) || 1;
+        aim.copy(wrist).addScaledVector(V().crossVectors(A, P), sgn * 0.1);
+        palm.copy(P);
+      }
+      this.bottleHeld = drinking;
+      const wr = this.solveArm(side, sh, wrist, hint, aim, V(), palm);
+      if (s < 0) {
+        this.handR.copy(this.wp[wr]);
+        const q = this.wq[wr];
+        this.handAxis.copy(this.restKnuckles[side]).applyQuaternion(q);
+        const pn = this.restPalm[side].clone().applyQuaternion(q);
+        this.handGrip.copy(this.knuckleMid[side]).applyQuaternion(q).multiplyScalar(0.6).add(this.wp[wr]).addScaledVector(pn, 0.04);
+      }
     }
     this.commit();
   }
@@ -1580,7 +1619,7 @@ export class Avatar {
     const inv = new THREE.Quaternion();
     this.info.forEach((b, i) => {
       const bone = this.bones[i];
-      const c = this.curl.get(i);
+      const c = this.bottleHeld && this.fingersR.has(i) ? this.curlBottle.get(i) : this.curl.get(i);
       if (c) {
         bone.quaternion.copy(c);
         return;

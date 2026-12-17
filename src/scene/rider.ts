@@ -1166,12 +1166,11 @@ export class Rider {
     this.bottle.visible = !held;
     this.handBottle.visible = held;
     if (!held) return;
-    // Orientation : debout en main, puis goulot vers la bouche.
-    const toMouth = av.mouth.clone().sub(av.handR);
-    const w = Math.min(1, Math.max(0, (d - 0.3) / 0.12)) * (d < 0.7 ? 1 : Math.max(0, 1 - (d - 0.7) / 0.1));
-    const dir = new THREE.Vector3(0, 1, 0.15).normalize().lerp(toMouth.normalize(), w).normalize();
+    // Dans le poing (0.9.5) : axe du bidon = axe auriculaire → index de la main droite, prise au
+    // tiers bas, goulot côté pouce (l'avatar tourne la main vers la bouche pendant la gorgée).
+    const dir = av.handAxis.clone().normalize();
     this.handBottle.quaternion.setFromUnitVectors(UP, dir);
-    this.handBottle.position.copy(av.handR).addScaledVector(dir, -0.07).add(P(0, 0, 0.02));
+    this.handBottle.position.copy(av.handGrip).addScaledVector(dir, -0.075);
   }
 
   /**
