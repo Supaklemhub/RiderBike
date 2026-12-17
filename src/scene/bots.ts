@@ -116,12 +116,14 @@ export function stepBot(b: BotState, all: { distance: number; lane: number }[], 
   const target = speedFromPower(watts, grade, b.massKg);
   b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 5);
   b.distance = (b.distance + (b.speedKmh / 3.6) * dt) % length;
-  // Dépassement : quelqu'un juste devant (moins de 9 m) sur la même voie → voie de gauche.
+  // Dépassement : quelqu'un juste devant (moins de 9 m) sur la voie de droite → voie de gauche.
+  // On compare à la voie de droite et non à sa propre voie (0.8.41) : sinon, en se décalant, le
+  // cycliste sortait du test, revenait, y rentrait… et oscillait autour de 0,4 m (saccades).
   let pass = false;
   for (const o of all) {
     if (o === b) continue;
     const d = gap(b.distance, o.distance, length);
-    if (d > -2.5 && d < 9 && Math.abs(o.lane - b.lane) < 1.1) pass = true;
+    if (d > -2.5 && d < 9 && Math.abs(o.lane - 1.5) < 1.1) pass = true;
   }
   const want = pass ? 0.1 : 1.5;
   b.lane += (want - b.lane) * Math.min(1, dt * 0.8);
@@ -203,7 +205,9 @@ export class Bots {
     let pass = false;
     for (const b of this.states) {
       const d = gap(user.distance, b.distance, this.c.length);
-      if (Math.abs(b.lane - right) > 1.1) continue;
+      // Un cycliste déjà décalé pour doubler (voie < 0,9 m) n'oblige pas à s'écarter (0.8.41 :
+      // le seuil de 1,1 m tombait au milieu de son décalage → votre voie, donc la caméra, tremblait).
+      if (Math.abs(b.lane - right) > 0.6) continue;
       if (d > -3 && d < 1.5) pass = true; // à côté
       else if (d >= 1.5 && d < 6 && user.speedKmh > b.speedKmh + 1.5) pass = true;
     }

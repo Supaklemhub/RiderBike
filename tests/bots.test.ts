@@ -60,3 +60,27 @@ describe('partenaires', () => {
     expect(gap(user.distance, strong.distance, L)).toBeGreaterThan(0);
   });
 });
+
+describe('dépassement', () => {
+  it('se décale sans osciller (0.8.41)', () => {
+    const L = 10000;
+    const dt = 1 / 60;
+    const b = { name: 'a', share: 1, massKg: 70, distance: 988, speedKmh: 40, cadence: 85, lane: 1.5, phase: 0 };
+    const user = { distance: 1000, lane: 1.5 };
+    let prev = b.lane;
+    let sign = 0;
+    let flips = 0;
+    for (let i = 0; i < 60 * 14; i++) {
+      stepBot(b, [b, user], 0, 250, i * dt, dt, L, user);
+      user.distance += (30 / 3.6) * dt;
+      const dl = b.lane - prev;
+      prev = b.lane;
+      if (Math.abs(dl) < 1e-6) continue;
+      if (sign && Math.sign(dl) !== sign) flips++;
+      sign = Math.sign(dl);
+    }
+    // Une seule inversion : décalage à gauche, puis retour à droite.
+    expect(flips).toBe(1);
+    expect(gap(user.distance, b.distance, L)).toBeGreaterThan(5);
+  });
+});

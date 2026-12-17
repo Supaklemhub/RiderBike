@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.41 — 2026-12-17
+
+- **Autres cyclistes saccadés en arrivant** (signalé). Quand un cycliste vous doublait, il hésitait entre deux voies et tremblait de gauche à droite ; votre propre position (et donc la caméra) tremblait aussi. Il se décale maintenant d'un seul mouvement, double, puis se rabat.
+- **Formes grises lisses en hiver** (« menhirs » sur la capture iPad) : c'était le cœur des peupliers, devenu une colonne grise sans feuilles. De près, il n'est plus dessiné en hiver : il reste le fût et la ramure. Le cœur des cyprès recevait aussi, par erreur, la texture d'écorce ; il est maintenant vert sombre et plus mince.
+
 ## 0.8.40 — 2026-12-17
 
 - **Arbres en hiver** (capture iPad : « design très bizarre »). En décembre, l'appli passe toute seule en hiver, et les feuillus perdaient presque toutes leurs feuilles : il ne restait que des branches, quelques points et le cœur du feuillage, qui faisait un cube sombre flottant. Maintenant :

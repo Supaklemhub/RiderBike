@@ -1195,7 +1195,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
     const green = new THREE.Color(0x3d6236);
-    parts.push(crown(0.8, 1, 0, 5.2, 0, 4.4, dark(green), rnd));
+    // Cœur sombre sans écorce (0.8.41 : il recevait la texture d'écorce), plus mince que le nuage de cartes.
+    parts.push(noBark(crown(0.62, 1, 0, 5.2, 0, 4.3, dark(green), rnd)));
     leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd, 3));
   } else if (kind === 'feuillu') {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
@@ -2901,12 +2902,17 @@ export class World {
             diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), uLeafTint, 0.5 + 0.8 * vTreeH));
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.48) * clamp(lu * 4.0, 0.45, 1.0), uBloom * step(0.875, vTreeH) * 0.8);
-            // Hiver : le cœur du houppier devient une masse de ramure sombre gris-brun.
+            // Hiver (0.8.41) : de près, pas de cœur plein (le peuplier faisait un « menhir » gris lisse),
+            // la ramure en cartes et les branches suffisent ; de loin, masse de ramure sombre.
+            #ifdef RB_NEAR
+            if (uBare > 0.5) discard;
+            #else
             if (uBare > 0.5) diffuseColor.rgb = mix(vec3(0.17, 0.14, 0.12), vec3(0.24, 0.18, 0.13), vTreeH) * clamp(lu * 5.0, 0.6, 1.2);
+            #endif
           }`,
         );
     };
-    vegMat.customProgramCacheKey = () => `veg-season2-${barkTex ? 1 : 0}`;
+    vegMat.customProgramCacheKey = () => `veg-season3-${barkTex ? 1 : 0}`;
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     this.leafMats.push(leafMat);
     windSway(leafMat, this.wind, 0.012, 1.5);
@@ -3019,6 +3025,7 @@ export class World {
       mat.onBeforeCompile = (sh, r) => {
         prev(sh, r);
         sh.uniforms.uLodNear = lodNear;
+        if (keepNear) sh.fragmentShader = '#define RB_NEAR\n' + sh.fragmentShader;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLodNear;').replace(
           /}\s*$/,
           `#ifdef USE_INSTANCING
