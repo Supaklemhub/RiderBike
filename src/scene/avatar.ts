@@ -310,12 +310,13 @@ export class Avatar {
       const palm = V().crossVectors(a, b).normalize();
       if (palm.x * sgn > 0) palm.negate(); // paume vers le corps
       this.restPalm[side] = palm.clone();
+      this.restHand[side] = H(`finger3-1.${side}`).clone().sub(w).normalize();
       for (let f = 1; f <= 5; f++) {
         for (let k = 1; k <= 3; k++) {
           const i = this.id.get(`finger${f}-${k}.${side}`);
           if (i === undefined) continue;
           const axis = V().crossVectors(this.restDir[i], palm).normalize();
-          const ang = f === 1 ? 0.35 : [0, 0.95, 1.05, 0.75][k];
+          const ang = f === 1 ? 0.6 : [0, 0.95, 1.05, 0.75][k];
           this.curl.set(i, new THREE.Quaternion().setFromAxisAngle(axis, ang));
         }
       }
@@ -327,6 +328,8 @@ export class Avatar {
   private curl = new Map<number, THREE.Quaternion>();
   /** Normale de la paume au repos (vers la paume), par côté : orientation de la main (0.9.2). */
   private restPalm: Record<string, THREE.Vector3> = {};
+  /** Axe de la main au repos (poignet → base du majeur) : l'os du poignet n'y est pas aligné. */
+  private restHand: Record<string, THREE.Vector3> = {};
   private headCenter = V();
   private header!: Header;
 
@@ -1125,7 +1128,9 @@ export class Avatar {
 
   private wristTarget(side: number, aero = 0): THREE.Vector3 {
     const h = this.bike.hood;
-    const w = V((h.x + 0.012) * side, h.y + 0.024, h.z - 0.06);
+    // Prise « poignée de main » (photos de l'utilisateur) : poignet à l'extérieur et en arrière de
+    // la cocotte, à hauteur de son dessus ; la main l'entoure, le haut de la cocotte dépasse.
+    const w = V((h.x + 0.03) * side, h.y + 0.012, h.z - 0.08);
     if (aero > 0) w.lerp(this.aeroWrist(side), aero);
     return w;
   }
@@ -1433,7 +1438,8 @@ export class Avatar {
       // Couché : le coude tombe sur le repose-coude (plan épaule–coude–poignet de la pose calculée),
       // main tournée vers le bout des barres.
       const hint = V(0.45 * s, -0.55, -0.35);
-      const aim = this.bike.hood.clone().setX(this.bike.hood.x * s);
+      // Jointures sur le dessus et l'extérieur de l'avant de la cocotte ; les doigts l'entourent.
+      const aim = V((this.bike.hood.x + 0.025) * s, this.bike.hood.y - 0.005, this.bike.hood.z + 0.04);
       if (fit) {
         const ew = V(fit.elbow.x * s, fit.elbow.y + this.aeroBob, fit.elbow.z).sub(sh);
         hint.lerp(ew.normalize(), aero);
@@ -1442,7 +1448,7 @@ export class Avatar {
       }
       // Paume : vers l'intérieur sur les cocottes (photos de l'utilisateur : dos de la main vers
       // l'extérieur, doigts autour du levier, pouce dessus), vers le bas et l'intérieur couché.
-      const palm = V(-0.45 * s, -0.9, 0.05).normalize().lerp(V(-0.7 * s, -1, 0).normalize(), aero);
+      const palm = V(-0.7 * s, -0.7, 0).normalize().lerp(V(-0.7 * s, -1, 0).normalize(), aero);
       const wr = this.solveArm(side, sh, wrist, hint, drinking ? null : aim, V(0, -0.02 * (1 - aero), 0), palm);
       if (s < 0) this.handR.copy(this.wp[wr]);
     }
@@ -1499,7 +1505,8 @@ export class Avatar {
     // Paume imposée (0.9.2) : sur les cocottes, paume vers le bas, les doigts repliés passent
     // autour de la cocotte (avant : main roulée selon le plan du coude, doigts à plat dessus).
     const rp = this.restPalm[side];
-    if (palm && aim && rp) this.setWorld(wr, frameQuat(this.restDir[wr], rp, handDir, palm, this.q));
+    const rh = this.restHand[side];
+    if (palm && aim && rp && rh) this.setWorld(wr, frameQuat(rh, rp, handDir, palm, this.q));
     else this.setWorld(wr, frameQuat(this.restDir[wr], V().crossVectors(this.restDir[wr], Z), handDir, bend, this.q));
     return wr;
   }

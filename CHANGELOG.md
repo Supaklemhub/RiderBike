@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.9.3 — 2026-12-17
+
+- **Mains sur les cocottes refaites d'après tes photos** : la main tient la cocotte comme une poignée de main, jointures sur le dessus et l'extérieur de l'avant, doigts repliés autour, pouce à l'intérieur, et le haut de la cocotte dépasse au-dessus de la main (avant : main posée à plat dessus, doigts vers la potence).
+
 ## 0.9.2 — 2026-12-17
 
 - **Parcours de Gironde enrichis comme Les Graves** : Saint-Émilion, Médoc, Arcachon, Lacanau et piste d'Arcachon ont maintenant les rues voisines avec stops et cédez-le-passage, les clôtures, haies, murs et portails d'après le cadastre, les vrais toits et les vrais arbres (LiDAR HD de l'IGN), les églises, mairies et châteaux d'eau, les cœurs de bourg (trottoirs, barrières, lanternes, « ZONE 20 »), les rues étroites de lotissement et les ralentisseurs.
