@@ -76,4 +76,13 @@ describe('repères (0.8.44)', () => {
     expect(mesh.geometry.boundingBox!.max.y).toBeCloseTo(35, 1);
     expect(mesh.geometry.boundingBox!.min.y).toBeLessThan(5);
   });
+  it('château d’eau en colonne : mât à la hauteur relevée, rien au-dessus', async () => {
+    const { buildLandmarks } = await import('../src/scene/landmarks');
+    const objs = buildLandmarks([['eau', 0, 0, 6.4, 42.5, 'colonne']], [], () => 3);
+    const mesh = objs[0] as import('three').Mesh;
+    mesh.geometry.computeBoundingBox();
+    const b = mesh.geometry.boundingBox!;
+    expect(b.max.y).toBeCloseTo(45.5, 1);
+    expect(b.max.x - b.min.x).toBeLessThan(2 * 6.4 + 1.2);
+  });
 });

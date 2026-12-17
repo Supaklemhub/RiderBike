@@ -8,7 +8,7 @@ import type { Building } from './course';
 /**
  * ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut des murs, pointe, 'fleche' | 'dome' (facultatif)]
  * ['mairie', bâtiment, x, z (façade côté route), nx, nz (normale vers la route)]
- * ['eau', x, z, rayon de la cuve, hauteur]   — hauteurs depuis le sol (m).
+ * ['eau', x, z, rayon de la cuve, hauteur, forme?]   — hauteurs depuis le sol (m) ; forme 'colonne' | 'tulipe' (0.8.52).
  */
 export type Landmark = (string | number)[];
 
@@ -212,6 +212,87 @@ function waterTower(x: number, z: number, r: number, h: number, y0: number): THR
   return m.geometry();
 }
 
+/**
+ * Château d'eau en colonne (0.8.52, photo de Castres-Gironde) : fût cylindrique lisse crème, joint
+ * sombre aux 3/4, petites baies carrées superposées, haute baie sous le joint, corniche,
+ * garde-corps et couronne d'antennes relais au sommet, mât au centre (pointe = hauteur relevée).
+ */
+function columnTower(x: number, z: number, r: number, h: number, y0: number): THREE.BufferGeometry {
+  const m = new Mesher();
+  const cream = new THREE.Color(0xcbc2b2);
+  const shade = new THREE.Color(0xbdb4a4);
+  const dark = new THREE.Color(0x2e2d2b);
+  const grey = new THREE.Color(0x8d8f8e);
+  const metal = new THREE.Color(0xa9aba8);
+  const SEG = 40;
+  const top = h - 2.6;
+  const ring = (ra: number, ya: number, rb: number, yb: number, col: (k: number) => THREE.Color) => {
+    for (let k = 0; k < SEG; k++) {
+      const a0 = (k / SEG) * Math.PI * 2, a1 = ((k + 1) / SEG) * Math.PI * 2;
+      const p = (rr: number, a: number, y: number): V3 => [x + Math.cos(a) * rr, y0 + y, z + Math.sin(a) * rr];
+      m.quad(p(ra, a0, ya), p(rb, a0, yb), p(rb, a1, yb), p(ra, a1, ya), col(k));
+    }
+  };
+  const jy = top * 0.76;
+  // Socle gris (porte), fût, joint, haut du fût, corniche légère, toit plat.
+  ring(r + 0.05, -1.5, r + 0.05, 2.4, () => grey);
+  ring(r, 2.4, r, jy - 0.12, () => cream);
+  ring(r, jy - 0.12, r - 0.03, jy, () => dark);
+  ring(r - 0.03, jy, r, jy + 0.1, () => dark);
+  ring(r, jy + 0.1, r, top - 0.5, () => cream);
+  ring(r, top - 0.5, r + 0.12, top - 0.35, () => shade);
+  ring(r + 0.12, top - 0.35, r + 0.12, top, () => shade);
+  ring(r + 0.12, top, 0.01, top, () => grey);
+  // Baies : deux files opposées de petites fenêtres carrées, une haute baie au-dessus du joint.
+  const win = (a: number, y: number, w: number, hh: number) => {
+    const cx = x + Math.cos(a) * (r + 0.03), cz = z + Math.sin(a) * (r + 0.03);
+    const tx = -Math.sin(a), tz = Math.cos(a);
+    m.quad([cx - tx * w, y0 + y, cz - tz * w], [cx - tx * w, y0 + y + hh, cz - tz * w], [cx + tx * w, y0 + y + hh, cz + tz * w], [cx + tx * w, y0 + y, cz + tz * w], dark);
+  };
+  for (const a of [0.6, 0.6 + Math.PI]) {
+    for (let y = 6; y < jy - 3; y += Math.max(4.5, (jy - 8) / 6)) win(a, y, 0.32, 0.6);
+    win(a, jy + 0.6, 0.4, 2.2);
+  }
+  // Garde-corps : montants et lisse.
+  const rr = r + 0.02;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    const cx = x + Math.cos(a) * rr, cz = z + Math.sin(a) * rr;
+    m.quad([cx - 0.03, y0 + top, cz], [cx - 0.03, y0 + top + 1.1, cz], [cx + 0.03, y0 + top + 1.1, cz], [cx + 0.03, y0 + top, cz], metal);
+    m.quad([cx + 0.03, y0 + top, cz], [cx + 0.03, y0 + top + 1.1, cz], [cx - 0.03, y0 + top + 1.1, cz], [cx - 0.03, y0 + top, cz], metal);
+  }
+  ring(rr, top + 1.02, rr, top + 1.1, () => metal);
+  ring(rr - 0.01, top + 1.1, rr - 0.01, top + 1.02, () => metal);
+  // Antennes relais : panneaux verticaux tout autour du bord, dépassant le garde-corps.
+  const n = Math.max(8, Math.round(r * 1.8));
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + 0.2 * Math.sin(k * 3.1);
+    const cx = x + Math.cos(a) * (r + 0.25), cz = z + Math.sin(a) * (r + 0.25);
+    const yb = y0 + top - 1.4 - (k % 3) * 0.3, yt = y0 + h - 0.6 - (k % 2) * 0.5;
+    const w = 0.24, d = 0.1;
+    const tx = -Math.sin(a), tz = Math.cos(a);
+    const P = (s: number, t: number, y: number): V3 => [cx + tx * w * s + Math.cos(a) * d * t, y, cz + tz * w * s + Math.sin(a) * d * t];
+    m.quad(P(-1, 1, yb), P(-1, 1, yt), P(1, 1, yt), P(1, 1, yb), grey);
+    m.quad(P(1, -1, yb), P(1, -1, yt), P(-1, -1, yt), P(-1, -1, yb), grey);
+    m.quad(P(1, 1, yb), P(1, 1, yt), P(1, -1, yt), P(1, -1, yb), grey);
+    m.quad(P(-1, -1, yb), P(-1, -1, yt), P(-1, 1, yt), P(-1, 1, yb), grey);
+  }
+  // Mât central.
+  const w = 0.06;
+  m.quad([x - w, y0 + top, z], [x - w, y0 + h, z], [x + w, y0 + h, z], [x + w, y0 + top, z], metal);
+  m.quad([x + w, y0 + top, z], [x + w, y0 + h, z], [x - w, y0 + h, z], [x - w, y0 + top, z], metal);
+  m.quad([x, y0 + top, z - w], [x, y0 + h, z - w], [x, y0 + h, z + w], [x, y0 + top, z + w], metal);
+  m.quad([x, y0 + top, z + w], [x, y0 + h, z + w], [x, y0 + h, z - w], [x, y0 + top, z - w], metal);
+  // Fût lisse : normales radiales sur les faces verticales du cylindre (sinon 40 facettes visibles).
+  const g = m.geometry();
+  const P = g.getAttribute('position'), N = g.getAttribute('normal');
+  for (let i = 0; i < P.count; i++) {
+    const dx = P.getX(i) - x, dz = P.getZ(i) - z, dr = Math.hypot(dx, dz);
+    if (Math.abs(dr - r) < 0.15 && Math.abs(N.getY(i)) < 0.2 && N.getX(i) * dx + N.getZ(i) * dz > 0.9 * dr) N.setXYZ(i, dx / dr, 0, dz / dr);
+  }
+  return g;
+}
+
 function canvasTex(w: number, hgt: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
@@ -238,8 +319,8 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
       const g = groundAt(x, z);
       steeple(m, x, z, hu, hv, ang, g - 1.5, g + wall, g + top, forme === 'dome');
     } else if (kind === 'eau') {
-      const [, x, z, r, h] = L as [string, number, number, number, number];
-      extra.push(waterTower(x, z, r, h, groundAt(x, z)));
+      const [, x, z, r, h, forme] = L as [string, number, number, number, number, string?];
+      extra.push(forme === 'colonne' ? columnTower(x, z, r, h, groundAt(x, z)) : waterTower(x, z, r, h, groundAt(x, z)));
     } else if (kind === 'mairie') {
       const [, bi, x, z, nx, nz] = L as [string, number, number, number, number, number];
       const b = buildings?.[bi];

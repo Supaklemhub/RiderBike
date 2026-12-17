@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.52 — 2026-12-17
+
+- **Château d'eau de Castres-Gironde** (photos de l'utilisateur) : c'est maintenant une haute colonne lisse couleur crème, avec un joint sombre aux trois quarts et une file de petites baies carrées. En haut, une haute baie, un garde-corps, une couronne d'antennes relais et un mât. La forme se déduit du relevé : une tour élancée (au moins 5 fois plus haute que large) devient une colonne, les autres gardent la tulipe.
+
 ## 0.8.51 — 2026-12-17
 
 - **Platanes taillés dans les bourgs** (demandé) : alignements le long du trottoir, d'un côté ou des deux, sur certaines portions des traversées de bourg et toujours aux abords des églises ; jamais dans les lotissements. Chaque platane a un fût court à l'écorce marbrée gris-vert et crème, et des branches courtes qui se terminent par des têtes noueuses d'où partent les rejets. Le houppier est petit et serré l'été ; l'hiver, il ne reste que la ramure. Marche sur tous les parcours réels qui traversent des bourgs.

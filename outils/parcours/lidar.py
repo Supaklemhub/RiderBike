@@ -259,7 +259,7 @@ def reperes(data, proj, tiles, blds, kd):
 
     ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut de la tour, pointe, 'fleche' | 'dome'] ;
     ['mairie', bâtiment, x, z du point de façade le plus proche de la route, nx, nz normale vers la route] ;
-    ['eau', x, z, rayon de la cuve, hauteur] (hauteurs depuis le sol, m).
+    ['eau', x, z, rayon de la cuve, hauteur, 'colonne' | 'tulipe'] (hauteurs depuis le sol, m).
     """
     bb = data['emprise']
     out = []
@@ -368,7 +368,10 @@ def reperes(data, proj, tiles, blds, kd):
         gx, gz = np.meshgrid(np.arange(x0, x1, PX), np.arange(z0, z1, PX))
         hs = tiles.sample(gx.ravel(), gz.ravel())
         h = float(np.nanmax(hs)) if np.isfinite(hs).any() else float(f['properties'].get('hauteur') or 28)
-        out.append(['eau', round(float(cx), 2), round(float(cz), 2), round(max(3.0, min(12.0, r)), 2), round(max(12.0, h), 1)])
+        # Forme (0.8.52) : vu d'en haut, fût et cuve se confondent ; une tour élancée (h ≥ 5 r) est une colonne.
+        r, h = max(3.0, min(12.0, r)), max(12.0, h)
+        forme = 'colonne' if h >= 5 * r else 'tulipe'
+        out.append(['eau', round(float(cx), 2), round(float(cz), 2), round(r, 2), round(h, 1), forme])
     kinds = {}
     for o in out:
         kinds[o[0]] = kinds.get(o[0], 0) + 1
