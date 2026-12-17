@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.57 — 2026-12-17
+
+- **Casques Aéro, Piste et CLM vraiment profilés** (capture iPad : coque en champignon). La ligne du dessus descend maintenant du front vers la nuque. Le bord arrière couvre la nuque, et la coque se referme vers la tête au lieu de déborder en rebord.
+
 ## 0.8.56 — 2026-12-17
 
 - **Casques Aéro, Piste et CLM redessinés** d'après les photos de l'utilisateur (idées de forme seulement). La longue queue en pointe disparaît :

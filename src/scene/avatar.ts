@@ -678,7 +678,7 @@ export class Avatar {
       const back = (1 - Math.cos(th)) / 2;
       const side = Math.abs(Math.sin(th));
       // CLM (0.8.13) : coque qui descend sur les oreilles, visière devant.
-      const yE = eye.y + 0.028 + side * (0.012 - shape.earDrop) - Math.pow(back, 1.4) * (clm ? 0.1 : 0.11);
+      const yE = eye.y + 0.028 + side * (0.012 - shape.earDrop) - Math.pow(back, 1.4) * ((clm ? 0.1 : 0.11) + shape.nape);
       let lo = 0.2;
       let hi = 2.6;
       for (let it = 0; it < 22; it++) {
@@ -718,7 +718,8 @@ export class Avatar {
     // dessus de la visière (`beak`). Point p sur la coque de base, direction (th, v), vRel 0 → 1.
     const shapeAt = (q: THREE.Vector3, th: number, v: number, vRel: number) => {
       dir(th, v, dd);
-      if (shape.bulk > 0) q.addScaledVector(dd, shape.bulk * (0.55 + 0.45 * Math.sin(v)));
+      // Volume nul au bord : la coque se referme vers la tête au lieu de déborder en rebord.
+      if (shape.bulk > 0) q.addScaledVector(dd, shape.bulk * (0.6 + 0.4 * Math.sin(v)) * (1 - smoothstep((vRel - 0.55) / 0.45)));
       const behind = Math.max(0, -Math.cos(th));
       if (shape.tail > 0) {
         const k = Math.pow(behind, shape.tailBack) * Math.pow(Math.sin(v), shape.tailLow);
