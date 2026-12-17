@@ -595,6 +595,9 @@ export class Rider {
   private barsClip = false;
   private bars!: THREE.Mesh;
   tuck = 0;
+  /** Mains en bas du cintre : demandé par la physique (`drops`, donné par World) et état lissé 0–1. */
+  drops = false;
+  dropT = 0;
   private tucked = false;
   draft = 0;
   private blurs: THREE.Mesh[] = [];
@@ -706,8 +709,9 @@ export class Rider {
     if (fl.stem) cockpitParts.push(aeroTube(P(-0.19, 0.852, 0.49), P(0.19, 0.852, 0.49), fl.tt ? 0.06 : 0.048, fl.tt ? 0.06 : 0.048, 0.016, 0.016, 24));
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
     for (const s of [-1, 1]) {
-      const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.73, 0.57), P(0.215 * s, 0.72, 0.5)]);
-      cockpitParts.push(new THREE.TubeGeometry(path, 24, 0.0125, 8));
+      const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.735, 0.575), P(0.215 * s, 0.721, 0.51), P(0.216 * s, 0.717, 0.44)]);
+      // 0.9.6 : partie basse prolongée jusqu'à z 0,44 (≈ 13 cm de « bas du cintre » où tenir les mains).
+      cockpitParts.push(new THREE.TubeGeometry(path, 28, 0.0125, 8));
       // Cocottes (poignées de frein).
       // Cocotte (0.9.4, photos de l'utilisateur) : profil latéral extrudé et arrondi, appui sur le
       // cintre, creux pour la paume, corne relevée à l'avant, nez qui descend vers le levier.
@@ -1095,7 +1099,7 @@ export class Rider {
         g.drinkT = -1;
         g.drinkAt = g.t + 90 + Math.random() * 120;
       }
-    } else if (g.t > g.drinkAt && cadence < 105) {
+    } else if (g.t > g.drinkAt && cadence < 105 && this.dropT === 0) {
       g.drinkT = 0;
       g.yaw = 0;
       g.pitch = 0;
@@ -1294,9 +1298,13 @@ export class Rider {
     // Position couchée sur les prolongateurs (0.8.31) : même règle que la physique (motion.ts).
     this.tucked = this.aerobars && this.stand === 0 && this.stop === 0 && tuckNext(this.tucked, this.grade, speedKmh, this.draft);
     this.tuck += Math.sign(+this.tucked - this.tuck) * Math.min(Math.abs(+this.tucked - this.tuck), dt * 1.2);
+    // Bas du cintre (0.9.6) : pas couché, pas en danseuse, pas pendant une gorgée ; ≈ 0,6 s pour descendre.
+    const dropWant = this.drops && !this.tucked && this.tuck === 0 && this.stand === 0 && this.stop === 0 && !(this.avatar && this.avatar.act.drink > 0) ? 1 : 0;
+    this.dropT += Math.sign(dropWant - this.dropT) * Math.min(Math.abs(dropWant - this.dropT), dt * 1.7);
     this.placePedals(this.avatar ? ankling : (a) => -0.25 + Math.sin(a + 0.6) * 0.18);
     if (this.avatar) {
       this.avatar.act.aero = this.tuck;
+      this.avatar.act.drops = this.dropT;
       this.avatar.act.stand = this.stand;
       this.avatar.act.rock = this.rock;
       this.avatar.act.dance = this.danceI;

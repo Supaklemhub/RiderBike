@@ -227,6 +227,10 @@ export type GlassesModel = 'ecran' | 'cerclees' | 'masque';
 const HOOD_CURL: Record<number, number[]> = { 2: [0.4, 0.55, 0.4], 3: [0.55, 0.75, 0.5], 4: [0.85, 1.0, 0.65], 5: [1.0, 1.05, 0.7] };
 /** Repli autour du bidon (≈ 7 cm de diamètre). */
 const BOTTLE_CURL = [0.75, 0.8, 0.55];
+/** Repli autour du bas du cintre (tube de 2,5 cm) : poing fermé, index un peu moins (vers le levier). */
+const DROP_CURL: Record<number, number[]> = { 2: [0.95, 0.95, 0.6], 3: [1.2, 1.2, 0.85], 4: [1.25, 1.2, 0.85], 5: [1.25, 1.15, 0.8] };
+/** Bas du cintre, repère du vélo (côté gauche) : centre du tube là où se tient la main. */
+const DROP_BAR = { x: 0.215, y: 0.722, z: 0.5 };
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -329,6 +333,7 @@ export class Avatar {
           const ang = f === 1 ? 0.45 : HOOD_CURL[f][k - 1];
           this.curl.set(i, new THREE.Quaternion().setFromAxisAngle(axis, ang));
           this.curlBottle.set(i, new THREE.Quaternion().setFromAxisAngle(axis, f === 1 ? 0.5 : BOTTLE_CURL[k - 1]));
+          this.curlDrop.set(i, new THREE.Quaternion().setFromAxisAngle(axis, f === 1 ? 0.85 : DROP_CURL[f][k - 1]));
         }
       }
     }
@@ -338,6 +343,7 @@ export class Avatar {
 
   private curl = new Map<number, THREE.Quaternion>();
   private curlBottle = new Map<number, THREE.Quaternion>();
+  private curlDrop = new Map<number, THREE.Quaternion>();
   /** Os de la main droite (doigts) : refermés autour du bidon pendant la gorgée. */
   private fingersR = new Set<number>();
   /** Axe auriculaire → index et milieu des jointures (depuis le poignet) au repos, par côté. */
@@ -1143,11 +1149,44 @@ export class Avatar {
     this.lean = best;
   }
 
-  private wristTarget(side: number, aero = 0): THREE.Vector3 {
+  /**
+   * Bas du cintre (0.9.6, photo de l'utilisateur) : main par-dessus le tube côté extérieur, doigts
+   * repliés dessous, pouce par-dessus à l'intérieur ; poignet au-dessus et un peu en arrière.
+   */
+  private static DROP_HAND = V(-0.08, -0.82, 0.55).normalize();
+  private dropKnuckle(side: number): THREE.Vector3 {
+    return V((DROP_BAR.x + 0.028) * side, DROP_BAR.y - 0.012, DROP_BAR.z + 0.01);
+  }
+  private dropWrist(side: number): THREE.Vector3 {
+    const d = Avatar.DROP_HAND;
+    return this.dropKnuckle(side).addScaledVector(V(d.x * side, d.y, d.z), -0.105);
+  }
+
+  /** Inclinaison du buste mains en bas du cintre : bras à 88 % de leur longueur (calculée une fois). */
+  private dropLean = NaN;
+  private fitDrops(): number {
+    if (!Number.isNaN(this.dropLean)) return this.dropLean;
+    let best = this.lean;
+    let err = Infinity;
+    for (let a = this.lean; a <= this.lean + 0.9; a += 0.01) {
+      this.solveTorso(0, a - this.lean, 0, 0, 0, 0, 0);
+      const sh = this.wp[this.n('upperarm01.L')];
+      const d = sh.distanceTo(this.dropWrist(1)) / (this.upperArm + this.foreArm);
+      if (Math.abs(d - 0.88) < err) {
+        err = Math.abs(d - 0.88);
+        best = a;
+      }
+    }
+    this.dropLean = best;
+    return best;
+  }
+
+  private wristTarget(side: number, aero = 0, drops = 0): THREE.Vector3 {
     const h = this.bike.hood;
     // Prise « poignée de main » (photos de l'utilisateur) : poignet à l'extérieur et en arrière de
     // la cocotte, à hauteur de son dessus ; la main l'entoure, le haut de la cocotte dépasse.
     const w = V((h.x + 0.034) * side, h.y + 0.004, h.z - 0.103);
+    if (drops > 0) w.lerp(this.dropWrist(side), drops);
     if (aero > 0) w.lerp(this.aeroWrist(side), aero);
     return w;
   }
@@ -1259,7 +1298,8 @@ export class Avatar {
     // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
     // Couché : tête rentrée, nuque dans le prolongement du dos, regard vers l'avant par le haut
     // des yeux (tête un peu plus baissée).
-    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand)) + 0.34 * aero;
+    // Bas du cintre : buste plus bas, tête relevée pour regarder la route.
+    const headA = 0.35 + 0.24 * Math.min(1, this.act.drops) * (1 - aero) + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand)) + 0.34 * aero;
     const yaw = this.act.yaw;
     const nk = 1 - 0.8 * aero; // couché : nuque dans l'axe du dos, casque dans le prolongement
     ['neck01', 'neck02', 'neck03'].forEach((s, k) =>
@@ -1359,7 +1399,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0, drops: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   /** Main droite (0.9.5) : centre du poing (bidon) et axe auriculaire → index, repère du vélo. */
@@ -1392,6 +1432,7 @@ export class Avatar {
     const dn = dancePose(angle, this.act.dance, stand);
     if (stand > 0) this.standLift = this.liftFor(angle) + dancePose(angle, this.act.dance, 1).hipBob;
     const aero = smoothstep(Math.min(1, this.act.aero));
+    const drops = smoothstep(Math.min(1, this.act.drops)) * (1 - aero);
     const fit = aero > 0 ? this.fitAero() : null;
     // Couché : bassin fixe sur le bec, à peine 4 mm de va-et-vient par demi-tour.
     this.aeroBob = -0.004 * (0.5 - 0.5 * Math.cos(2 * angle));
@@ -1399,7 +1440,7 @@ export class Avatar {
     // épaules tournent un peu vers la jambe qui pousse : la main de ce côté tire sur la cocotte.
     this.solveTorso(
       Math.sin(angle) * 0.008 * (1 - stand) * (1 - 0.85 * aero) - dp.reach * 0.1,
-      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand + (fit ? (fit.lean - this.lean) * aero * (1 - dp.reach) : 0),
+      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand + (fit ? (fit.lean - this.lean) * aero * (1 - dp.reach) : 0) + (drops > 0 ? (this.fitDrops() - this.lean) * drops : 0),
       this.act.rock,
       -Math.cos(angle - 0.2) * 0.06 * stand,
       dn.hipX,
@@ -1448,7 +1489,7 @@ export class Avatar {
       const ua = this.n(`upperarm01.${side}`);
       const sh = this.wp[ua];
       const drinking = s < 0 && this.act.drink > 0;
-      const wrist = this.wristTarget(s, drinking ? aero * (1 - dp.reach) * (1 - dp.sip) : aero);
+      const wrist = this.wristTarget(s, drinking ? aero * (1 - dp.reach) * (1 - dp.sip) : aero, drinking ? 0 : drops);
       if (drinking) {
         // Main droite : cintre → bidon → bouche → bidon → cintre.
         const cage = this.bike.bottle.clone().add(V(-0.035, 0.05, -0.03));
@@ -1472,6 +1513,11 @@ export class Avatar {
       // Paume : vers l'intérieur sur les cocottes (photos de l'utilisateur : dos de la main vers
       // l'extérieur, doigts autour du levier, pouce dessus), vers le bas et l'intérieur couché.
       const palm = V(-0.7 * s, -0.7, 0).normalize().lerp(V(-0.7 * s, -1, 0).normalize(), aero);
+      if (drops > 0 && !drinking) {
+        // Bas du cintre : jointures sous le tube côté extérieur, paume tournée vers le tube.
+        aim.lerp(this.dropKnuckle(s), drops);
+        palm.lerp(V(-s, -0.5, 0).normalize(), drops).normalize();
+      }
       if (drinking) {
         // Bidon tenu dans le poing (0.9.5) : son axe = axe auriculaire → index de la main, debout en
         // le prenant, goulot vers la bouche pendant la gorgée ; paume vers l'intérieur du vélo.
@@ -1619,7 +1665,7 @@ export class Avatar {
     const inv = new THREE.Quaternion();
     this.info.forEach((b, i) => {
       const bone = this.bones[i];
-      const c = this.bottleHeld && this.fingersR.has(i) ? this.curlBottle.get(i) : this.curl.get(i);
+      const c = this.bottleHeld && this.fingersR.has(i) ? this.curlBottle.get(i) : this.act.drops > 0.5 ? this.curlDrop.get(i) : this.curl.get(i);
       if (c) {
         bone.quaternion.copy(c);
         return;

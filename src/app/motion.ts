@@ -4,7 +4,7 @@
 
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
-import { currentBuild, hasAerobars, progress, tuckNext } from './garage';
+import { currentBuild, DROPS_CDA, dropsNext, hasAerobars, progress, tuckNext } from './garage';
 import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
@@ -28,6 +28,8 @@ class Motion {
   draft = 0;
   /** Couché sur les prolongateurs (0.8.31) : décidé ici, montré par le monde 3D. */
   tuck = false;
+  /** Mains en bas du cintre (0.9.6, `dropsNext`), hors prolongateurs. */
+  drops = false;
   private last = performance.now();
   private listeners = new Set<Listener>();
 
@@ -63,7 +65,7 @@ class Motion {
     const c = course();
     return {
       mass: this.massKg,
-      cda: currentBuild(this.tuck).cda * (1 - DRAFT_SAVING * this.draft),
+      cda: (currentBuild(this.tuck).cda + (this.drops ? DROPS_CDA : 0)) * (1 - DRAFT_SAVING * this.draft),
       inertia: currentBuild().inertia,
       crr: crrFor(this.road, this.wet),
       rho: airDensity(c.alt(this.distance)),
@@ -95,6 +97,7 @@ class Motion {
     // Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP,
     // plus lent en côte), pendant que le home trainer est sans résistance.
     const p = coffee.active ? profile.ftp * COFFEE_PACE : live.stale ? 0 : live.powerW;
+    this.drops = !this.tuck && !coffee.active && dropsNext(this.drops, this.grade, this.speedKmh, p / Math.max(50, profile.ftp));
     const prm = this.params();
     let v = stepSpeed(this.speedKmh / 3.6, p, dt, prm);
     // Arrêt du pédalage plus de 5 s (hors descente) : le cycliste freine jusqu'à l'arrêt.

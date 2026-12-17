@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.9.6 — 2026-12-17
+
+- **Mains en bas du cintre** (d'après tes photos) : en descente rapide (pente sous −2,5 % et plus de 40 km/h) et pour sprinter ou relancer fort (plus de 1,5 × ta FTP au-dessus de 30 km/h), le cycliste descend les mains en bas du cintre : main par-dessus le tube, doigts repliés dessous, pouce à l'intérieur, dos plus bas, coudes pliés, tête relevée. Il remonte sur les cocottes en fin de descente ou quand l'effort retombe. Pas en danseuse, ni sur les prolongateurs, ni pendant une gorgée.
+- **Gain réel** : la résistance de l'air baisse d'environ 6 % (CdA −0,02) tant qu'il est en bas du cintre.
+- Le bas du cintre est un peu plus long (13 cm de partie droite).
+
 ## 0.9.5 — 2026-12-17
 
 - **Mains sur les cocottes** (capture : « pas encore ça ») : la main est reculée juste derrière la corne, qui dépasse entre le pouce et l'index ; l'index et le majeur passent devant vers le levier, l'annulaire et l'auriculaire entourent la cocotte, le pouce est à l'intérieur. Les doigts ne rentrent plus dans la cocotte.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AEROBAR_KG, buildFor, buildOf, courseFactor, TUCK_CDA, tuckCda, tuckNext, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { AEROBAR_KG, buildFor, buildOf, courseFactor, TUCK_CDA, tuckCda, tuckNext, dropsNext, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
 import { KITS, PATTERN_IDS } from '../src/app/kits';
 
 describe('progression', () => {
@@ -97,5 +97,18 @@ describe('prolongateurs aéro (0.8.31)', () => {
     expect(on.kg - off.kg).toBeCloseTo(AEROBAR_KG, 6);
     expect(on.cda).toBeLessThan(off.cda);
     expect(buildFor('chrono', 'alu30', true, true, 0).kg).toBeCloseTo(buildOf('chrono', 'alu30').kg, 6);
+  });
+});
+
+describe('bas du cintre (0.9.6)', () => {
+  it('descente rapide et sprint, retour sur les cocottes avec hystérésis', () => {
+    expect(dropsNext(false, -4, 45, 0.5)).toBe(true); // descente rapide
+    expect(dropsNext(false, -4, 35, 0.5)).toBe(false); // descente lente
+    expect(dropsNext(false, 0, 36, 1.7)).toBe(true); // sprint
+    expect(dropsNext(false, 0, 36, 1.3)).toBe(false); // effort soutenu, pas un sprint
+    expect(dropsNext(false, 6, 20, 2)).toBe(false); // côte lente : sur les cocottes (ou en danseuse)
+    expect(dropsNext(true, -1.5, 36, 0.3)).toBe(true); // fin de descente : reste en bas
+    expect(dropsNext(true, 0, 33, 1.3)).toBe(true); // relance qui dure
+    expect(dropsNext(true, 0, 30, 0.9)).toBe(false); // retour sur les cocottes
   });
 });

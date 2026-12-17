@@ -1771,6 +1771,8 @@ export interface RideState {
   distance: number;
   cadenceRpm: number;
   speedKmh: number;
+  /** Mains en bas du cintre (décidé par la physique, `motion.drops`). */
+  drops?: boolean;
 }
 
 /** Photo aérienne IGN (BD ORTHO, Licence Ouverte) de l'emprise du parcours, demandée au service WMS. */
@@ -5524,6 +5526,7 @@ export class World {
     this.contact.position.set(r.position.x, r.position.y + 0.015, r.position.z);
     this.contact.rotation.set(r.rotation.x, r.rotation.y, 0, 'YXZ');
     this.contact.visible = r.visible;
+    this.rider.drops = !!st.drops;
     this.rider.update(dt, st.cadenceRpm, st.speedKmh);
     this.colRider.value.copy(r.position);
     // Caméra de poursuite : derrière et au-dessus, regard un peu devant le cycliste.

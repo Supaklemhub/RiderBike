@@ -956,7 +956,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     wd.fly = { d: 0, speed: flyBase * flyMul, paused: false };
     log(`Survol : ${course().name}`);
   }
-  wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+  wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops });
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {
@@ -1013,7 +1013,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     B.weather = old.weather;
     B.onWeather = old.onWeather;
     B.onPhoto = old.onPhoto;
-    B.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh });
+    B.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops });
     // Étapes les plus longues notées au Journal (réglage de la Balade sur l'iPad).
     const spans: [string, number][] = [];
     let lastT = performance.now();

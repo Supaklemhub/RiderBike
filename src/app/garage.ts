@@ -297,6 +297,22 @@ export function tuckNext(prev: boolean, grade: number, kmh: number, draft: numbe
   return grade < 3 && kmh > 24 && draft < 0.15;
 }
 
+/**
+ * Mains en bas du cintre (0.9.6) : buste plus bas, CdA −0,02 (≈ −6 %, ordre de grandeur des mesures
+ * entre les cocottes et le bas du cintre, coudes pliés).
+ */
+export const DROPS_CDA = -0.02;
+
+/**
+ * Pure : mains en bas du cintre ou non (`effort` = puissance / FTP). On y descend en descente
+ * rapide (pente < −2,5 %, plus de 40 km/h) et pour sprinter ou relancer fort (> 1,5 × FTP au-dessus
+ * de 30 km/h) ; on remonte sur les cocottes sous −1 % et 34 km/h, ou sous 1,15 × FTP et 26 km/h.
+ */
+export function dropsNext(prev: boolean, grade: number, kmh: number, effort: number): boolean {
+  if (prev) return (grade < -1 && kmh > 34) || (effort > 1.15 && kmh > 26);
+  return (grade < -2.5 && kmh > 40) || (effort > 1.5 && kmh > 30);
+}
+
 /** Écart de CdA selon le casque (catalogue `HELMETS`, 0.8.55). */
 export const HELMET_CDA: Record<string, number> = Object.fromEntries(HELMETS.map((m) => [m.id, m.cda]));
 /** Écart de masse selon le casque (kg, par rapport au casque route classique). */
