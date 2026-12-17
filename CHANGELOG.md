@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.33 — 2026-12-17
+
+- **Position couchée : dos plus plat** (demandé). Les vertèbres sont presque toutes au même angle au lieu de former une courbe, et le bassin bascule un peu plus vers l'avant. Les épaules sont un peu moins haussées, pour qu'elles ne fassent plus de bosse.
+
 ## 0.8.32 — 2026-12-17
 
 - **Position couchée refaite** (spécification de l'utilisateur) : le poids repose sur les coudes, plus de bras tendus.

@@ -1145,7 +1145,7 @@ export class Avatar {
   /** Buste : bassin basculé, dos arrondi, cou relevé pour regarder la route. */
   private solveTorso(sway: number, extraLean = 0, roll = 0, twist = 0, hipX = 0, shoulderRoll = 0, aero = this.act.aero): void {
     // Couché : bassin basculé vers l'avant (antéversion).
-    const tilt = this.pelvisTilt + 0.3 * aero;
+    const tilt = this.pelvisTilt + 0.42 * aero;
     const root = this.n('root');
     // 0.8.28 : `roll` = roulis du vélo (danseuse), qui pivote au sol sous le cycliste. Le corps est
     // posé dans le repère du sol puis ramené dans celui du vélo : bassin presque immobile (il suit
@@ -1165,7 +1165,9 @@ export class Avatar {
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
     const lean = this.lean + extraLean;
     spine.forEach((s, k) => {
-      const f = (k + 1) / spine.length;
+      const f0 = (k + 1) / spine.length;
+      // Couché : vertèbres presque toutes au même angle (dos plat, 0.8.33) au lieu d'une courbe.
+      const f = f0 + (1 - (1 - f0) * (1 - f0) * (1 - f0) - f0) * aero;
       const world = roll * 0.4 + (shoulderRoll - roll * 0.4) * f; // roulis dans le repère du sol
       this.setWorld(this.n(s), rotX(tilt + (lean - tilt) * f).premultiply(rotY(twist * f)).premultiply(rotZ(world - roll)));
     });
@@ -1186,7 +1188,7 @@ export class Avatar {
         // Épaules haussées vers les oreilles et rentrées vers l'avant (« shrug » aéro).
         const sg = side === 'L' ? 1 : -1;
         const c = this.n(`clavicle.${side}`);
-        this.setWorld(c, this.wq[c].clone().multiply(rotZ(0.2 * aero * sg)).multiply(rotY(-0.14 * aero * sg)));
+        this.setWorld(c, this.wq[c].clone().multiply(rotZ(0.14 * aero * sg)).multiply(rotY(-0.14 * aero * sg)));
       }
       this.follow(this.n(`shoulder01.${side}`));
       this.follow(this.n(`upperarm01.${side}`));
