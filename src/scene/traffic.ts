@@ -23,6 +23,22 @@ export interface Car {
   /** Demi-largeur (m), 0,9 par défaut ; angle des roues (rad). */
   half?: number;
   spin?: number;
+  /** Vitesse latérale (m/s, + vers la droite), 0.8.41 : l'écart se fait en S, pas en glissade. */
+  lv?: number;
+}
+
+/** Vitesse et accélération latérales maximales d'un écart de voiture (m/s, m/s²). */
+const LAT_V = 1.2;
+const LAT_A = 0.9;
+
+/**
+ * Cap de la voiture : direction de sa vitesse (avance + écart latéral), pour qu'elle braque en
+ * s'écartant au lieu de glisser de côté. Renvoie l'angle à ajouter au cap de la route (rad).
+ */
+export function carYaw(car: Car): number {
+  const lv = car.lv ?? 0;
+  if (car.v < 0.5) return 0;
+  return -car.dir * Math.atan(lv / car.v);
 }
 
 /** Voie normale : à droite dans son sens (France). */
@@ -39,21 +55,30 @@ export function stepCar(car: Car, user: { d: number; lane: number; v: number }, 
   let lane = car.dir > 0 ? CAR_LANE : -CAR_LANE;
   if (car.dir > 0) {
     const gap = user.d - car.s; // > 0 : le cycliste est devant
-    if (gap > -12 && gap < 45) {
-      if (oncomingNear && gap > 8) {
-        // Attend derrière le cycliste.
-        want = Math.min(want, Math.max(user.v, (gap - 12) * 0.6 + user.v));
-      } else {
+    // Déjà déboîtée (plus de la moitié de l'écart) : elle va au bout de son dépassement.
+    const engaged = car.lane < CAR_LANE - 1;
+    if (gap > -12 && gap < 90) {
+      if (oncomingNear && gap > 8 && !engaged) {
+        // Attend derrière le cycliste : vitesse qui permet de s'arrêter à 12 m de lui en freinant à 2,5 m/s².
+        want = Math.min(want, user.v + Math.sqrt(2 * 2.5 * Math.max(0, gap - 12)));
+      } else if (gap < 45) {
         lane = Math.min(lane, user.lane - PASS_CLEAR - (car.half ?? 0.9));
         if (gap > 0) want = Math.min(want, 15);
       }
     }
   }
-  const acc = want > car.v ? 2.2 : 4.5;
+  const acc = want > car.v ? 2.2 : 3;
   car.v += Math.sign(want - car.v) * Math.min(Math.abs(want - car.v), acc * dt);
   car.s += car.dir * car.v * dt;
   if (car.spin !== undefined) car.spin += car.v * dt;
-  car.lane += (lane - car.lane) * Math.min(1, dt * 1.2);
+  // Écart latéral : vitesse latérale bornée, accélération bornée et freinage anticipé (profil en S,
+  // sans à-coup au départ ni dépassement de la cible).
+  const err = lane - car.lane;
+  const lv = car.lv ?? 0;
+  const reach = Math.sqrt(2 * LAT_A * Math.abs(err)) * 0.85;
+  const wantLv = Math.sign(err) * Math.min(LAT_V, reach, Math.abs(err) * 3);
+  car.lv = lv + Math.max(-LAT_A * dt, Math.min(LAT_A * dt, wantLv - lv));
+  car.lane += car.lv * dt;
 }
 
 const PER = 6;
@@ -168,7 +193,7 @@ export class Traffic {
       c.at(car.s, this.pt);
       const x = this.pt.x - this.pt.dz * car.lane;
       const z = this.pt.z + this.pt.dx * car.lane;
-      this.e.set(-Math.atan((this.pt.grade * c.vis) / 100) * car.dir, Math.atan2(this.pt.dx, this.pt.dz) + (car.dir < 0 ? Math.PI : 0), 0);
+      this.e.set(-Math.atan((this.pt.grade * c.vis) / 100) * car.dir, Math.atan2(this.pt.dx, this.pt.dz) + (car.dir < 0 ? Math.PI : 0) + carYaw(car), 0);
       this.q.setFromEuler(this.e);
       this.m.compose(this.p.set(x, this.pt.y + 0.02, z), this.q, this.one);
       mesh.setMatrixAt(idx, this.m);

@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.8.42 — 2026-12-17
+
+- **Voitures qui doublent** (signalé : mouvement pas naturel). Elles glissaient de côté sans tourner, démarraient leur écart d'un coup, et pouvaient se rabattre en plein dépassement si une voiture arrivait en face. Maintenant :
+  - l'écart se fait en douceur, avec une accélération puis un ralentissement sur le côté ;
+  - la voiture braque dans le sens où elle va, puis se redresse ;
+  - une fois déboîtée, elle termine son dépassement ;
+  - si elle doit attendre derrière vous, elle ralentit plus tôt et plus doucement.
+
 ## 0.8.41 — 2026-12-17
 
 - **Autres cyclistes saccadés en arrivant** (signalé). Quand un cycliste vous doublait, il hésitait entre deux voies et tremblait de gauche à droite ; votre propre position (et donc la caméra) tremblait aussi. Il se décale maintenant d'un seul mouvement, double, puis se rabat.
