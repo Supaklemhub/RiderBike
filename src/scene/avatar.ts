@@ -713,6 +713,7 @@ export class Avatar {
     const off = V(...this.headCenter.toArray()).negate();
     const smoothstep = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
     const dd = V();
+    const hole: number[] = [];
     // Forme (0.8.55, revue d'après les photos de l'utilisateur) : volume gonflé (`bulk`), queue
     // courte, arrière tronqué en Kamm (`kamm` : plan à cette distance derrière le centre), bec au-
     // dessus de la visière (`beak`). Point p sur la coque de base, direction (th, v), vRel 0 → 1.
@@ -811,11 +812,23 @@ export class Avatar {
           }
         }
         const liner = j >= NV - 1;
+        // Ouverture autour de l'oreille (0.8.58, chrono) : arche ouverte vers le bas, centrée un
+        // peu derrière le côté de la tête ; liseré sombre (tranche de la coque) autour.
+        let ear = 9;
+        if (shape.earHole) {
+          const ea = (Math.abs(a) - (Math.PI / 2 + 0.12)) / 0.3;
+          const ey = (p.y - (eye.y - 0.035)) / 0.05;
+          ear = ea * ea + ey * ey;
+        }
+        // Bord lisse : alpha interpolé entre les sommets, coupé à 0,5 (alphaTest du matériau).
+        hole.push(ear < 0.55 ? 1 : 0);
+        const alpha = Math.min(1, Math.max(0, 0.5 + (ear - 1) * 2.5));
+        const rimK = shape.earHole ? 1 - smoothstep((ear - 1.05) / 0.35) : 0;
         p.addScaledVector(d, -vent * 0.016 - (liner ? 0.006 : 0));
         p.add(off);
         P.push(p.x, p.y, p.z);
-        const col = liner ? linerC : base.clone().lerp(second, paint(d, vRel)).lerp(dark, vent);
-        C.push(col.r, col.g, col.b);
+        const col = liner ? linerC : base.clone().lerp(second, paint(d, vRel)).lerp(dark, vent).lerp(linerC, rimK);
+        C.push(col.r, col.g, col.b, alpha);
       }
     }
     const I: number[] = [];
@@ -826,12 +839,13 @@ export class Avatar {
         const b = id(t + 1, j);
         const e = id(t, j + 1);
         const f = id(t + 1, j + 1);
+        if (hole[a] + hole[b] + hole[e] + hole[f] === 4) continue;
         I.push(a, e, b, b, e, f);
       }
     }
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    hg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    hg.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
     hg.setIndex(I);
     hg.computeVertexNormals();
     const m = new THREE.Mesh(hg, material);

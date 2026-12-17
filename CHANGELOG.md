@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.58 — 2026-12-17
+
+- **Casque CLM** : ouverture en arche autour de l'oreille, à bord lisse, dans une coque qui descend plus bas sur les côtés (demandé, d'après la photo d'un casque chrono : idée seulement).
+
 ## 0.8.57 — 2026-12-17
 
 - **Casques Aéro, Piste et CLM vraiment profilés** (capture iPad : coque en champignon). La ligne du dessus descend maintenant du front vers la nuque. Le bord arrière couvre la nuque, et la coque se referme vers la tête au lieu de déborder en rebord.
