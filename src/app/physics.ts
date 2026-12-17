@@ -82,15 +82,20 @@ export function steadySpeed(powerW: number, p: RideParams): number {
   return lo;
 }
 
+/** Vélo de référence du home trainer (kg) : un vélo plus lourd rend la pente plus dure. */
+export const REF_BIKE_KG = 8.2;
+
 /**
  * Pente équivalente (%) de l'écart de résistance entre les conditions réelles et les conditions
- * de référence du home trainer (CdA 0,32, Crr 0,004, air 1,2, sans vent) à la vitesse v :
- * le home trainer en mode simulation ne connaît que la pente. Plafonnée à ±3 %.
+ * de référence du home trainer (CdA 0,32, Crr 0,004, air 1,2, sans vent, vélo de `REF_BIKE_KG`) à
+ * la vitesse v : le home trainer en mode simulation ne connaît que la pente. `refMass` = cycliste +
+ * vélo de référence (0.8.27 : la masse du matériel compte aussi en côte : pente × m / m_réf).
+ * Plafonnée à ±3 %.
  */
-export function equivalentGrade(v: number, p: RideParams): number {
-  const ref: RideParams = { ...p, cda: 0.32, crr: 0.004, rho: 1.2, headwind: 0, grade: 0 };
+export function equivalentGrade(v: number, p: RideParams, refMass = p.mass): number {
+  const ref: RideParams = { ...p, mass: refMass, cda: 0.32, crr: 0.004, rho: 1.2, headwind: 0, grade: 0 };
   const cur: RideParams = { ...p, grade: 0 };
-  const d = ((resistance(v, cur) - resistance(v, ref)) / (p.mass * G)) * 100;
+  const d = ((resistance(v, cur) - resistance(v, ref)) / (refMass * G)) * 100 + p.grade * (p.mass / refMass - 1);
   return Math.max(-3, Math.min(3, d));
 }
 

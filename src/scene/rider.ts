@@ -113,6 +113,93 @@ function tube(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 10,
 }
 
 /**
+ * Tube profilé (0.8.27, cadres aéro) : section en aile tronquée (« Kamm ») au lieu d'une ellipse.
+ * Bord d'attaque arrondi face au vent (+z du vélo, projeté perpendiculairement au tube), queue
+ * coupée à 78 % de la corde. `d0`/`d1` = profondeur (corde visible) aux deux bouts, `w0`/`w1` =
+ * largeur. Bouts fermés. Mêmes attributs que les autres tubes (position, normale, uv ; indexé).
+ */
+function aeroTube(a: THREE.Vector3, b: THREE.Vector3, d0: number, d1: number, w0: number, w1: number, NP = 28): THREE.BufferGeometry {
+  const ax = new THREE.Vector3().subVectors(b, a);
+  const len = ax.length();
+  ax.normalize();
+  const fwd = new THREE.Vector3(0, 0, 1).addScaledVector(ax, -ax.z);
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 1, 0).addScaledVector(ax, -ax.y);
+  fwd.normalize();
+  const lat = new THREE.Vector3().crossVectors(ax, fwd).normalize();
+  // Demi-épaisseur NACA 00xx normalisée (max 1), corde coupée à CUT.
+  const CUT = 0.78;
+  const naca = (x: number) => 1.4845 * Math.sqrt(x) - 0.63 * x - 1.758 * x * x + 1.4215 * x ** 3 - 0.5075 * x ** 4;
+  const peak = naca(0.3);
+  // Contour : (s le long de la corde 0..CUT, côté ±1) → points ; s réparti en cosinus (nez fin).
+  const half = NP / 2;
+  const prof: [number, number][] = [];
+  for (let i = 0; i < half; i++) {
+    const sc = CUT * (0.5 - 0.5 * Math.cos((Math.PI * i) / (half - 1)));
+    prof.push([sc, naca(sc) / peak]);
+  }
+  const ring: [number, number][] = [];
+  for (const [sc, t] of prof) ring.push([sc, t]);
+  for (let i = half - 1; i >= 0; i--) ring.push([prof[i][0], -prof[i][1]]);
+  // Bord d'attaque à +D/2 devant l'axe, queue coupée à −D/2 : section centrée sur l'axe.
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const n = ring.length;
+  const p = new THREE.Vector3();
+  for (let e = 0; e < 2; e++) {
+    const base = e ? b : a;
+    const D = e ? d1 : d0;
+    const W = e ? w1 : w0;
+    for (let k = 0; k < n; k++) {
+      const [sc, t] = ring[k];
+      p.copy(base).addScaledVector(fwd, D / 2 - (sc / CUT) * D).addScaledVector(lat, (t * W) / 2);
+      pos.push(p.x, p.y, p.z);
+      uv.push(k / (n - 1), e);
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    const k2 = (k + 1) % n;
+    idx.push(k, k2, n + k, k2, n + k2, n + k);
+  }
+  const side = new THREE.BufferGeometry();
+  side.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  side.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  side.setIndex(idx);
+  side.computeVertexNormals();
+  // Bouchons plats (sommets à part : arêtes nettes).
+  const cp: number[] = [];
+  const cn: number[] = [];
+  const cu: number[] = [];
+  const ci: number[] = [];
+  for (let e = 0; e < 2; e++) {
+    const base = e ? b : a;
+    const c = cp.length / 3;
+    const nx = e ? ax : ax.clone().negate();
+    cp.push(base.x, base.y, base.z);
+    cn.push(nx.x, nx.y, nx.z);
+    cu.push(0.5, e);
+    for (let k = 0; k < n; k++) {
+      const o = (e * n + k) * 3;
+      cp.push(pos[o], pos[o + 1], pos[o + 2]);
+      cn.push(nx.x, nx.y, nx.z);
+      cu.push(k / (n - 1), e);
+    }
+    for (let k = 0; k < n; k++) {
+      const k2 = (k + 1) % n;
+      if (e) ci.push(c, c + 1 + k, c + 1 + k2);
+      else ci.push(c, c + 1 + k2, c + 1 + k);
+    }
+  }
+  const caps = new THREE.BufferGeometry();
+  caps.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+  caps.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
+  caps.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2));
+  caps.setIndex(ci);
+  void len;
+  return mergeGeometries([side, caps])!;
+}
+
+/**
  * Selle vue de dessus : demi-largeur selon z (bec à +0,135, arrière à −0,13 autour de zc), dessus
  * creusé au milieu, arrière relevé ; sections en super-ellipse (dessus bombé, dessous plat).
  */
@@ -316,24 +403,29 @@ export class Rider {
     const seatDir = seatCluster.clone().sub(BB).normalize();
     const stayTop = seatCluster.clone().addScaledVector(seatDir, -fl.drop);
     const dtR = 0.03 * Math.max(1, R * 0.95);
+    // Cadres aéro (0.8.27) : tubes en aile tronquée, un peu plus profonds que l'ancienne ellipse.
+    const ft = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 10, sx = 1): THREE.BufferGeometry =>
+      SX < 1 && sx < 1 ? aeroTube(a, b, 2.2 * r0, 2.2 * r1, 2.3 * r0 * sx, 2.3 * r1 * sx) : tube(a, b, r0, r1, seg, sx);
     const frameParts: THREE.BufferGeometry[] = [
-      tube(seatCluster, headTop, 0.019 * R, 0.021 * R, 12, SX),
-      tube(BB, headBottom, dtR, dtR * 0.87, 12, SX * 0.9),
-      tube(BB, seatCluster, 0.024 * Math.max(R, 0.85), 0.019 * R, 12, SX),
-      tube(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026 * Math.max(R * 0.9, 0.9), 0.023 * Math.max(R * 0.9, 0.9), 14, SX < 1 ? 0.62 : 1),
+      ft(seatCluster, headTop, 0.019 * R, 0.021 * R, 12, SX),
+      ft(BB, headBottom, dtR, dtR * 0.87, 12, SX * 0.9),
+      ft(BB, seatCluster, 0.024 * Math.max(R, 0.85), 0.019 * R, 12, SX),
+      ft(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026 * Math.max(R * 0.9, 0.9), 0.023 * Math.max(R * 0.9, 0.9), 14, SX < 1 ? 0.62 : 1),
       new THREE.SphereGeometry(0.032 * Math.max(R * 0.85, 0.9), 12, 8).translate(BB.x, BB.y, BB.z).scale(1.5, 1, 1),
     ];
-    if (fl.stem) frameParts.push(tube(headTop.clone().add(P(0, 0.01, 0)), P(0, 0.855, 0.48), 0.021, 0.018, 12, 0.62));
+    if (fl.stem) frameParts.push(ft(headTop.clone().add(P(0, 0.01, 0)), P(0, 0.855, 0.48), 0.021, 0.018, 12, 0.62));
+    // Chrono : carénage devant la douille (nez profond qui descend sur la fourche).
+    if (fl.tt) frameParts.push(aeroTube(headBottom.clone().add(P(0, -0.06, 0.03)), headTop.clone().add(P(0, 0.025, 0.012)), 0.1, 0.085, 0.044, 0.04));
     const forkR = SX < 1 ? 1.3 : R < 1 ? 0.85 : 1;
     for (const s of [-1, 1]) {
       frameParts.push(tube(BB.clone().add(P(0.03 * s, 0, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.014 * Math.min(R, 1.15), 0.009));
-      frameParts.push(tube(stayTop.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, 10, SX < 1 ? 0.7 : 1));
-      frameParts.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, 10, SX < 1 ? 0.6 : 1));
+      frameParts.push(ft(stayTop.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, 10, SX < 1 ? 0.7 : 1));
+      frameParts.push(ft(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, 10, SX < 1 ? 0.6 : 1));
     }
     const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
     // Décor (couleur d'accent) propre à chaque cadre ; bande = manchon un peu plus large que le tube.
     const sleeve = (a: THREE.Vector3, b: THREE.Vector3, t0: number, t1: number, r0: number, r1: number, sx: number, seg = 12) =>
-      tube(a.clone().lerp(b, t0), a.clone().lerp(b, t1), r0 + (r1 - r0) * t0 + 0.0008, r0 + (r1 - r0) * t1 + 0.0008, seg, sx);
+      ft(a.clone().lerp(b, t0), a.clone().lerp(b, t1), r0 + (r1 - r0) * t0 + 0.0008, r0 + (r1 - r0) * t1 + 0.0008, seg, sx);
     const DT = (t0: number, t1: number) => sleeve(BB, headBottom, t0, t1, dtR, dtR * 0.87, SX * 0.9);
     const TT = (t0: number, t1: number) => sleeve(seatCluster, headTop, t0, t1, 0.019 * R, 0.021 * R, SX);
     const ST = (t0: number, t1: number) => sleeve(BB, seatCluster, t0, t1, 0.024 * Math.max(R, 0.85), 0.019 * R, SX);
@@ -349,18 +441,18 @@ export class Rider {
     else if (fl.decor === 'fleche') decor.push(DT(0, 0.17), ST(0, 0.32), TT(0.7, 1));
     else if (fl.decor === 'chrono') {
       decor.push(TT(0, 0.45), ST(0.55, 1));
-      for (const s of [-1, 1]) decor.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.45).add(P(0.0485 * s, 0, 0.0045)), 0.017 * forkR + 0.0008, 0.013 * forkR + 0.0008, 10, 0.6));
+      for (const s of [-1, 1]) decor.push(ft(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.45).add(P(0.0485 * s, 0, 0.0045)), 0.017 * forkR + 0.0008, 0.013 * forkR + 0.0008, 10, 0.6));
     } else decor.push(TT(0.55, 1), DT(0.82, 1), ST(0, 0.2));
     const band = new THREE.Mesh(mergeGeometries(decor)!, accentMat);
     const logo = new THREE.Mesh(
-      tube(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), dtR * 0.974 + 0.0006, dtR * 0.899 + 0.0006, 16, SX * 0.9),
+      ft(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), dtR * 0.974 + 0.0006, dtR * 0.899 + 0.0006, 16, SX * 0.9),
       new THREE.MeshPhysicalMaterial({ map: textTexture(fl.decor === 'chrono' ? 'RB CHRONO' : fl.decor === 'filet' ? 'RB PLUME' : 'RIDERBIKE', '#ffffff'), color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: false }),
     );
     (logo.material as THREE.MeshPhysicalMaterial).color.set(0xffffff);
     // Fourche, potence, tige de selle, selle.
     const seatTop = P(0, 0.925, -0.265);
     const cockpitParts: THREE.BufferGeometry[] = [
-      fl.stem ? tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0175, 0.0175, 10, 0.55) : tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
+      fl.stem ? ft(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0175, 0.0175, 10, 0.55) : tube(seatCluster.clone().add(P(0, -0.01, 0)), seatTop, 0.0145, 0.0145, 10, 1.2),
     ];
     if (!fl.stem) cockpitParts.push(tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016));
     // Prolongateurs de CLM : repose-coudes et barres qui avancent au-dessus de la roue.
@@ -378,6 +470,8 @@ export class Rider {
     cockpitParts.push(tube(P(0, 0.925, -0.265), P(0, 0.935, -0.265), 0.02, 0.02, 10));
     for (const s of [-1, 1]) cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.012 * s, 0.948, -0.14), P(0.02 * s, 0.936, -0.18), P(0.022 * s, 0.934, -0.32), P(0.03 * s, 0.944, -0.36), P(0.04 * s, 0.952, -0.37)]), 12, 0.0035, 5));
     cockpitParts.push(saddle);
+    // Cadres aéro : cintre plat intégré (aile entre les cocottes) ; chrono : repose-bras en aile.
+    if (fl.stem) cockpitParts.push(aeroTube(P(-0.19, 0.852, 0.49), P(0.19, 0.852, 0.49), fl.tt ? 0.06 : 0.048, fl.tt ? 0.06 : 0.048, 0.016, 0.016, 24));
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
     for (const s of [-1, 1]) {
       const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.73, 0.57), P(0.215 * s, 0.72, 0.5)]);

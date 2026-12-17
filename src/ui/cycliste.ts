@@ -42,6 +42,8 @@ let decorLoading = false;
 const ZOOM_MAX = 2.8;
 let zoom = 1;
 let zoomGoal = 1;
+/** Vrai dans l'onglet Vélo : on zoome sur le vélo plutôt que sur le cycliste. */
+let zoomBike = false;
 const headAt = new THREE.Vector3();
 const aim = new THREE.Vector3();
 /** Point visé au zoom maximal : sous les yeux (casque et buste dans le cadre). */
@@ -266,7 +268,9 @@ function loop(canvas: HTMLCanvasElement): void {
     zoom += (zoomGoal - zoom) * Math.min(1, dt * 10);
     // Zoom : la caméra avance vers le buste du cycliste (suivi de sa tête quand on tourne le plateau).
     const k = (zoom - 1) / (ZOOM_MAX - 1);
-    if (rider && k > 0.001) rider.eyeWorld(headAt).add(chestDrop);
+    // Onglet Vélo : le zoom vise le cadre (milieu du vélo), sinon le buste du cycliste.
+    if (zoomBike) headAt.set(0, 0.62, 0);
+    else if (rider && k > 0.001) rider.eyeWorld(headAt).add(chestDrop);
     else headAt.set(0, 0.6, 0);
     aim.set(0, 0.6, 0).lerp(headAt, Math.min(1, k * 1.15));
     camera.position.set(aim.x, aim.y + 0.45 * (1 - k) + 0.04 * k, aim.z + 4.35 / zoom);
@@ -462,6 +466,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     rebuild();
     loop(canvas);
   }
+  zoomBike = cat === 'velo';
   const p = profile;
   const pg = progress();
   const worn = matchKit(p);

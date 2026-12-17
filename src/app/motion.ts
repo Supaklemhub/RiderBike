@@ -5,7 +5,7 @@
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
 import { currentBuild } from './garage';
-import { airDensity, crrFor, equivalentGrade, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
+import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
@@ -98,7 +98,7 @@ class Motion {
     if (this.idle > 5 && this.grade > -1) v = Math.max(0, v - 1.5 * dt);
     if (v < 0.1 && p <= 0) v = 0;
     this.speedKmh = v * 3.6;
-    this.extraGrade = equivalentGrade(v, prm);
+    this.extraGrade = equivalentGrade(v, prm, profile.weightKg + REF_BIKE_KG);
     const before = this.distance;
     this.distance = (this.distance + v * dt) % c.length;
     if (this.distance < before) this.laps++;

@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.27 — 2026-12-17
+
+- **Cadres profilés** : les cadres aéro, CLM et aéro pro ont maintenant des tubes en goutte d'eau (fins de face, longs de profil), une potence et un cintre plats, et un carénage devant la douille de direction sur le vélo de CLM.
+- **Physique** : le poids de votre vélo compte désormais aussi dans la résistance du home trainer en côte. Un vélo plus léger que la référence (8,2 kg) allège un peu la pente envoyée, un plus lourd l'alourdit. Le cadre, les roues et le casque agissaient déjà sur la vitesse virtuelle et sur la résistance due à l'air.
+- **Mini-carte satellite** : la zone blanche que la photo IGN laisse en mer est remplie de la couleur de la mer voisine.
+- **Mon cycliste › Vélo** : le zoom à deux doigts vise le vélo et non plus le cycliste.
+
 ## 0.8.26 — 2026-12-17
 
 - Au lancement ou après un rechargement, l'appli s'ouvre toujours sur l'Accueil, et non plus sur le dernier onglet ouvert.

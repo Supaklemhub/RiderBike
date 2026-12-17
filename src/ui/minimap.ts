@@ -2,6 +2,7 @@
 // Carte de sortie (0.8.15) : photo aérienne IGN autour du cycliste et noms des villages (BD TOPO),
 // ou parcours entier sur l'aperçu. Un toucher passe d'une vue à l'autre.
 import type { Course } from '../scene/course';
+import { fillNoData } from '../app/nodata';
 
 export type MapMode = 'local' | 'parcours';
 const KEY = 'riderbike.carte';
@@ -10,10 +11,27 @@ const VIEW = 1100;
 const TILE = 2100;
 const TILE_PX = 640;
 
-interface Tile { img: HTMLImageElement; x: number; z: number }
+interface Tile { img: CanvasImageSource; x: number; z: number }
 
 /** Couleur de pente (même échelle que le profil). */
 type GradeColor = (g: number) => string;
+
+/** Photo IGN dont le blanc du large (hors couverture) est repeint couleur mer ; l'image seule en cas d'échec. */
+function seaFilled(img: HTMLImageElement): CanvasImageSource {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = img.naturalWidth;
+    cv.height = img.naturalHeight;
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height);
+    if (!fillNoData(d.data, cv.width, cv.height)) return img;
+    g.putImageData(d, 0, 0);
+    return cv;
+  } catch {
+    return img;
+  }
+}
 
 export class MiniMap {
   mode: MapMode = localStorage.getItem(KEY) === 'parcours' ? 'parcours' : 'local';
@@ -73,7 +91,7 @@ export class MiniMap {
     img.crossOrigin = 'anonymous';
     this.loading = true;
     img.onload = () => {
-      this.tile = { img, x: cx, z: cz };
+      this.tile = { img: seaFilled(img), x: cx, z: cz };
       this.loading = false;
     };
     img.onerror = () => {

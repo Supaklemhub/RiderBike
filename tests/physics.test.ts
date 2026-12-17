@@ -41,6 +41,9 @@ describe('physique', () => {
     expect(equivalentGrade(9, { ...base, headwind: 4 })).toBeGreaterThan(0.5);
     expect(equivalentGrade(9, { ...base, cda: 0.32 * 0.7 })).toBeLessThan(0);
     expect(equivalentGrade(20, { ...base, headwind: 15 })).toBe(3);
+    // Matériel plus lourd : la côte devient plus dure (et plus légère : plus facile), rien sur le plat.
+    expect(equivalentGrade(4, { ...base, grade: 8, mass: base.mass + 1.5 }, base.mass)).toBeGreaterThan(0.1);
+    expect(equivalentGrade(4, { ...base, grade: 8, mass: base.mass - 1.5 }, base.mass)).toBeLessThan(-0.1);
   });
 
   it('vent : borné, sens', () => {
