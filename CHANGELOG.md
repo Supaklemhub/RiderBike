@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.45 — 2026-12-17
+
+- **Cyclistes qui se rentraient dedans** (signalé, sortie libre). Ils ne regardaient que s'il fallait doubler quelqu'un sur la voie de droite, pas s'ils allaient percuter celui qui doublait déjà. Maintenant, chacun garde au moins 1,9 m derrière celui qui le précède dans sa voie et prend sa vitesse s'il est bloqué. Il ne déboîte que si la gauche est libre et ne se rabat que si la droite l'est.
+
 ## 0.8.44 — 2026-12-17
 
 - **Repères des villages sur Les Graves** (demandé : mairies, églises, châteaux d'eau) :

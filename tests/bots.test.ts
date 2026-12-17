@@ -84,3 +84,27 @@ describe('dépassement', () => {
     expect(gap(user.distance, b.distance, L)).toBeGreaterThan(5);
   });
 });
+
+describe('pas de chevauchement (0.8.45)', () => {
+  it('dix cyclistes d’allures différentes ne se rentrent jamais dedans', () => {
+    const L = 3000;
+    const dt = 1 / 30;
+    const bots = Array.from({ length: 14 }, (_, k) => ({ name: `b${k}`, share: 1.3 - k * 0.05, massKg: 70, distance: k * 7, speedKmh: 25 + (14 - k), cadence: 85, lane: 1.5, phase: k * 1.7 }));
+    const user = { distance: 40, lane: 1.5, speedKmh: 28 };
+    let worst = Infinity;
+    for (let i = 0; i < 30 * 240; i++) {
+      for (const b of bots) stepBot(b, [...bots, user], 0, 250, i * dt, dt, L);
+      user.distance = (user.distance + (user.speedKmh / 3.6) * dt) % L;
+      if (i < 30 * 5) continue;
+      const all = [...bots, user];
+      for (const a of all) {
+        for (const c of all) {
+          if (a === c) continue;
+          const d = Math.abs(gap(a.distance, c.distance, L));
+          if (Math.abs(a.lane - c.lane) < 0.5) worst = Math.min(worst, d);
+        }
+      }
+    }
+    expect(worst).toBeGreaterThan(1.7);
+  });
+});

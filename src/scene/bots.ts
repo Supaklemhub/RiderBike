@@ -79,6 +79,9 @@ export function initialBots(count: number, start: number, length: number, partne
   return out;
 }
 
+/** Écart minimal derrière un cycliste dans la même voie (m, d'une roue avant à l'autre). */
+export const BOT_GAP = 1.9;
+
 /** Écart signé b − a le long d'une boucle (m), dans [−L/2, L/2]. */
 export function gap(a: number, b: number, length: number): number {
   let d = (b - a) % length;
@@ -102,7 +105,7 @@ export function draftFactor(gapM: number, dLane: number): number {
  * Un pas de simulation : puissance (part de FTP, variations de ±8 % sur ~40 s, un peu plus en côte),
  * vitesse avec inertie, voie : à droite, se décale à gauche pour doubler un cycliste proche.
  */
-export function stepBot(b: BotState, all: { distance: number; lane: number }[], grade: number, ftp: number, t: number, dt: number, length: number, user?: { distance: number }): void {
+export function stepBot(b: BotState, all: { distance: number; lane: number; speedKmh?: number }[], grade: number, ftp: number, t: number, dt: number, length: number, user?: { distance: number }): void {
   const climb = Math.max(0, Math.min(1, grade / 6));
   // Partenaire : roule ensemble. Au-delà de 25 m devant, il lève le pied (jusqu’à −70 %) ;
   // au-delà de 25 m derrière, il appuie pour revenir (jusqu'à +30 %).
@@ -120,13 +123,29 @@ export function stepBot(b: BotState, all: { distance: number; lane: number }[], 
   // On compare à la voie de droite et non à sa propre voie (0.8.41) : sinon, en se décalant, le
   // cycliste sortait du test, revenait, y rentrait… et oscillait autour de 0,4 m (saccades).
   let pass = false;
+  // 0.8.45 : on ne déboîte que si la voie de gauche est libre, on ne se rabat que si la droite l'est.
+  let leftBusy = false;
+  let rightBusy = false;
   for (const o of all) {
     if (o === b) continue;
     const d = gap(b.distance, o.distance, length);
     if (d > -2.5 && d < 9 && Math.abs(o.lane - 1.5) < 1.1) pass = true;
+    if (d > -4 && d < 6 && Math.abs(o.lane - 0.1) < 0.75) leftBusy = true;
+    if (d > -3 && d < 4 && Math.abs(o.lane - 1.5) < 0.75) rightBusy = true;
   }
-  const want = pass ? 0.1 : 1.5;
+  const atLeft = b.lane < 0.8;
+  const want = pass ? (atLeft || !leftBusy ? 0.1 : 1.5) : atLeft && rightBusy ? 0.1 : 1.5;
   b.lane += (want - b.lane) * Math.min(1, dt * 0.8);
+  // Pas de chevauchement (0.8.45, signalé : « ils se rentrent dedans ») : jamais à moins de
+  // BOT_GAP derrière quelqu'un dans la même voie ; bloqué, on prend sa vitesse.
+  for (const o of all) {
+    if (o === b) continue;
+    const d = gap(b.distance, o.distance, length);
+    if (d > 0 && d < BOT_GAP && Math.abs(o.lane - b.lane) < 0.75) {
+      b.distance = (((o.distance - BOT_GAP) % length) + length) % length;
+      if (o.speedKmh !== undefined) b.speedKmh = Math.min(b.speedKmh, o.speedKmh);
+    }
+  }
   b.cadence = 84 + 8 * Math.sin(t / 30 + b.phase) - grade * 0.8;
 }
 
