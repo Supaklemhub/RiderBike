@@ -5,6 +5,7 @@
 import { buildLandmarks } from './landmarks';
 import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
+import { buildBumps, placeBumps } from './bumps';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
@@ -1718,6 +1719,7 @@ export class World {
   async build(progress: Progress): Promise<void> {
     const q = this.quality;
     const c = this.course;
+    c.bumps = []; // remis à zéro à chaque construction (posés plus loin)
     const step = async (pct: number, label: string) => {
       progress(pct, label);
       await new Promise((r) => setTimeout(r, 0));
@@ -2907,6 +2909,29 @@ export class World {
             js.castShadow = q.shadows > 0;
             this.scene.add(js);
           }
+        }
+        if (lot) {
+          // Ralentisseurs (0.8.49) : dos d'âne et panneau bleu, dans les bourgs, loin des carrefours,
+          // des ponts, des virages et de la ligne d'arrivée. Ils ne sont pas dans la BD TOPO : tirés au sort.
+          const hw = this.halfW;
+          const okRow = (k: number) => {
+            if (k < 0 || k >= n) return false;
+            if (town[k] < 0.5 || c.bridge[k]) return false;
+            const d = k * c.ds;
+            if (d < 200 || d > c.length - 200) return false;
+            const a = c.at(d - 8), b = c.at(d + 8);
+            if (a.dx * b.dx + a.dz * b.dz < 0.985) return false;
+            const p = c.at(d);
+            const o = hw[k] + 2;
+            return !onStreet(p.x - p.dz * o, p.z + p.dx * o) && !onStreet(p.x + p.dz * o, p.z - p.dx * o);
+          };
+          const at = placeBumps(n, c.ds, okRow, (k) => hash01(k, 77));
+          const meshes = buildBumps(at.map((d) => ({ d, half: hw[Math.round(d / c.ds) % n] })), (d) => c.at(d), (x, z) => groundAt(x, z));
+          for (const m of meshes) {
+            m.castShadow = q.shadows > 0 && m.name !== 'ralentisseurs';
+            this.scene.add(m);
+          }
+          c.bumps = at;
         }
       }
     }

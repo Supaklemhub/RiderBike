@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.49 — 2026-12-17
+
+- **Ralentisseurs** (demandé, d'après une photo de La Brède) : dos d'âne aux triangles blancs, avec le panneau carré bleu « ralentisseur » de chaque côté, dans les bourgs et lotissements des Graves. On les sent passer : le vélo, les autres cyclistes et les voitures montent dessus. La BD TOPO ne les recense pas : leur place est tirée au hasard, en ligne droite, loin des carrefours, des ponts et de l'arrivée, à 240 m au moins l'un de l'autre (7 sur Les Graves).
+
 ## 0.8.48 — 2026-12-17
 
 - **Haies** (signalé : « un aplat vert ») : elles ne sont plus des boîtes vertes. Chaque haie a un volume bosselé et un sommet arrondi, plus sombre au pied et plus clair au sommet. Sa surface est couverte de petites feuilles calculées au pixel, en touffes claires et sombres. Des rameaux dépassent des flancs et du dessus (qualités moyenne et haute).

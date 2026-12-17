@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { fbm, valueNoise } from './noise';
+import { bumpAt } from './bumps';
 
 /** Relief naturel de grande échelle (avant mise à l'échelle). */
 export function naturalHeight(x: number, z: number): number {
@@ -200,6 +201,8 @@ export class Course {
    * droite fermait la courbe et décalait toutes les altitudes), lissages bornés aux extrémités.
    */
   readonly closed: boolean;
+  /** Ralentisseurs (distances, posées par le monde ; 0.8.49). */
+  bumps: number[] = [];
   readonly x: Float32Array;
   readonly y: Float32Array;
   readonly z: Float32Array;
@@ -463,6 +466,8 @@ export class Course {
     out.y = this.y[i] + (this.y[j] - this.y[i]) * f;
     out.z = this.z[i] + (this.z[j] - this.z[i]) * f;
     out.grade = this.grade[i] + (this.grade[j] - this.grade[i]) * f;
+    // Ralentisseurs (0.8.49) : la chaussée se soulève sous les roues (cycliste, autres cyclistes, voitures).
+    if (this.bumps.length) out.y += bumpAt(this.bumps, u * this.ds, this.length);
     // Direction continue (pas de paliers d'un échantillon à l'autre) : différence des positions à ±4 m.
     const ax = this.px(u - 2);
     const az = this.pz(u - 2);
