@@ -6,9 +6,9 @@ import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
-import { installHaze } from './haze';
+import { installHaze, CLOUD } from './haze';
 import { roadPbr } from './road';
-import { poleGeometry, sharpBends, signGeometry, signTexture, WIRES } from './furniture';
+import { poleGeometry, sharpBends, signGeometry, signTexture, townSignAtlas, TOWN_SLOT, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -16,7 +16,7 @@ import { course, type Course, type CoursePoint, type RealCourse } from './course
 import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
-import { Sounds } from './sound';
+import { Sounds, shareOf } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { Rider, STOP_LEAN, type RiderLook } from './rider';
@@ -1667,9 +1667,10 @@ export class World {
 
   get maxPixelRatio(): number {
     // Tablettes et téléphones (0.8.13, iPad 9 à 20 i/s en ×2) : la qualité haute garde ses ombres,
-    // son herbe et sa distance de vue, mais l'image est calculée à ×1,5 au plus.
+    // son herbe et sa distance de vue, mais l'image est calculée à ×1,2 au plus (0.8.38 : ×1,5 avant,
+    // puis baisse automatique à ×1,2 après 20 s, visible comme un saut de netteté).
     const touch = (navigator.maxTouchPoints || 0) > 1;
-    return Math.min(window.devicePixelRatio || 1, touch ? Math.min(1.5, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
+    return Math.min(window.devicePixelRatio || 1, touch ? Math.min(1.2, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
   }
 
   /** Taille de l'image (px) déjà allouée : toute réallocation efface le canevas (flash sur iPad). */
@@ -3425,17 +3426,69 @@ export class World {
         this.scene.add(wl);
       }
       // Panneaux : entrée de bourg (à droite, 25 m avant) et virage dangereux (80 m avant).
-      const signs: { m: THREE.Matrix4; kind: 'agglo' | 'virage' }[] = [];
+      // 0.8.38 : nom réel du bourg (lieu BD TOPO le plus proche du milieu de la traversée) et panneau
+      // de sortie barré à la fin de la traversée.
+      const signs: { m: THREE.Matrix4; kind: 'agglo' | 'virage'; name?: string | null; exit?: boolean }[] = [];
+      // Châteaux (vignobles) écartés : pas de panneau d'agglomération à leur nom.
+      const lieux = (c.real?.lieux ?? []).filter(([nom]) => !/^ch[âa]teau\b/i.test(nom));
+      // Nom : lieu le plus proche de la traversée (les chefs-lieux de commune sont favorisés).
+      const nameOf = (a: number, b: number): string | null => {
+        const end = b >= a ? b : b + n;
+        const stepI = Math.max(1, Math.round(20 / c.ds));
+        let best: string | null = null;
+        let score = 900;
+        for (const [nom, lx, lz, imp] of lieux) {
+          let dmin = Infinity;
+          for (let k = a; k <= end; k += stepI) dmin = Math.min(dmin, Math.hypot(lx - c.x[k % n], lz - c.z[k % n]));
+          const sc = dmin + 180 * (imp - 1);
+          if (sc < score) {
+            score = sc;
+            best = nom;
+          }
+        }
+        return best;
+      };
+      const plant = (i: number, name: string | null, exit: boolean) => {
+        const j = ((i % n) + n) % n;
+        if (!closed && (i < 0 || i >= n)) return;
+        const off = halfW[j] + 1.4;
+        const [x, z] = right(j, off, 1);
+        if (c.bridge[j] || foreign(j, x, z, off)) return;
+        quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx)); // plaque face au cycliste
+        signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'agglo', name, exit });
+      };
+      // Traversées de bourg [début, fin[ ; deux traversées à moins de 300 m n'en font qu'une
+      // (sinon sortie puis nouvelle entrée du même village).
+      const runs: [number, number][] = [];
       for (let i = 1; i < n; i++) {
-        if (town[i] >= 0.5 && town[i - 1] < 0.5) {
-          const j = (i - Math.round(25 / c.ds) + n) % n;
-          const off = halfW[j] + 1.4;
-          const [x, z] = right(j, off, 1);
-          if (c.bridge[j] || foreign(j, x, z, off)) continue;
-          quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx)); // plaque face au cycliste
-          signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'agglo' });
+        if (!(town[i] >= 0.5 && town[i - 1] < 0.5)) continue;
+        let e = -1;
+        for (let k = 1; k < n; k++) {
+          const j = i + k;
+          if (!closed && j >= n) break;
+          if (town[j % n] < 0.5) {
+            e = j;
+            break;
+          }
+        }
+        runs.push([i, e]);
+      }
+      const names = runs.map(([a, e]) => nameOf(a, e >= 0 ? e % n : a));
+      const gap = Math.round(300 / c.ds);
+      for (let r = runs.length - 1; r > 0; r--) {
+        const prev = runs[r - 1];
+        if (prev[1] >= 0 && runs[r][0] - prev[1] < gap && names[r] === names[r - 1]) {
+          prev[1] = runs[r][1];
+          runs.splice(r, 1);
+          names.splice(r, 1);
         }
       }
+      runs.forEach(([a, e], r) => {
+        // Moins de 120 m de bourg : pas de panneau (hameau effleuré).
+        if (e >= 0 && (e - a) * c.ds < 120) return;
+        plant(a - Math.round(25 / c.ds), names[r], false);
+        if (e >= 0) plant(e + Math.round(12 / c.ds), names[r], true);
+      });
       const dxs = new Float32Array(n);
       const dzs = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -3452,16 +3505,33 @@ export class World {
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx));
         signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'virage' });
       }
+      const named = townSignAtlas(signs.filter((sg) => sg.kind === 'agglo' && sg.name).map((sg) => sg.name!));
       for (const kind of ['agglo', 'virage'] as const) {
         const list = signs.filter((sg) => sg.kind === kind);
         if (!list.length) continue;
         const geo = kind === 'agglo' ? signGeometry(1.3, 0.65, 1.9) : signGeometry(0.9, 0.9, 2.1);
-        const mat = new THREE.MeshLambertMaterial({ map: signTexture(kind), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+        const mat = new THREE.MeshLambertMaterial({ map: kind === 'agglo' ? named.tex : signTexture(kind), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
         // La texture ne s'applique qu'à la plaque (uv ≥ 0), le reste garde sa couleur.
         mat.onBeforeCompile = (sh) => {
           sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.0) { vec4 sc = texture2D(map, vMapUv); diffuseColor *= sc; }\n#endif');
+          if (kind === 'agglo') {
+            // Case de la planche des noms (attribut d'instance `aSlot`).
+            const C = TOWN_SLOT.cols.toFixed(1);
+            const R = named.rows.toFixed(1);
+            sh.vertexShader = 'attribute float aSlot;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+#ifdef USE_MAP
+  if (vMapUv.x >= 0.0) {
+    float sCol = mod(aSlot, ${C});
+    float sRow = floor(aSlot / ${C} + 0.01);
+    vMapUv = vec2((vMapUv.x + sCol) / ${C}, 1.0 - (sRow + 1.0 - vMapUv.y) / ${R});
+  }
+#endif`);
+          }
         };
-        mat.customProgramCacheKey = () => 'sign1';
+        mat.customProgramCacheKey = () => (kind === 'agglo' ? `sign-town${named.rows}` : 'sign1');
+        if (kind === 'agglo') {
+          geo.setAttribute('aSlot', new THREE.InstancedBufferAttribute(Float32Array.from(list, (sg) => named.slot(sg.name ?? null, !!sg.exit)), 1));
+        }
         const sm = new THREE.InstancedMesh(geo, mat, list.length);
         list.forEach((sg, j) => sm.setMatrixAt(j, sg.m));
         sm.computeBoundingSphere();
@@ -3991,6 +4061,8 @@ export class World {
     // Ciel couvert sous la pluie : ombres presque effacées (0,85 → 0,21).
     if (this.sun.castShadow) this.sun.shadow.intensity = 0.85 * (1 - Math.min(1, P.rain / 0.35) * 0.75);
     this.sun.color.setHex(P.sunCol);
+    // Ombres de nuages (0.8.38) : seulement avec un vrai soleil, effacées par la pluie.
+    CLOUD.z = Math.min(1, Math.max(0, (P.sun - 1.2) / 1.5)) * (1 - Math.min(1, P.rain / 0.35)) * 0.75;
     this.sunOffset.setFromSphericalCoords(150, THREE.MathUtils.degToRad(P.elev), THREE.MathUtils.degToRad(210));
     this.hemi.intensity = P.hemi;
     this.hemi.color.setHex(P.sky);
@@ -4165,6 +4237,26 @@ export class World {
     SEASON_U.uSeaTint.value.set(...L.ground);
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
+  }
+  /** Lieu autour du cycliste pour les sons (0.8.38), relevé deux fois par seconde. */
+  private spot = { sea: 0, forest: 0, town: 0, bridge: 0, t: 0 };
+  private static readonly PLACE_R = [[0, 0], [45, 0], [-45, 0], [0, 45], [0, -45], [90, 90], [-90, 90], [90, -90], [-90, -90], [150, 0], [-150, 0], [0, 150], [0, -150]] as const;
+  private static readonly PLACE_W = [3, 2, 2, 2, 2, 1, 1, 1, 1, 0.6, 0.6, 0.6, 0.6];
+  private placeAt(distance: number, dt: number): typeof this.spot {
+    const P = this.spot;
+    P.t -= dt;
+    if (P.t > 0) return P;
+    P.t = 0.5;
+    const c = this.course;
+    const pos = this.rider.group.position;
+    const kinds = World.PLACE_R.map(([dx, dz]) => c.surface(pos.x + dx, pos.z + dz));
+    P.sea = Math.min(1, shareOf(kinds, World.PLACE_W, 'eau') * 2.2);
+    P.forest = Math.min(1, shareOf(kinds, World.PLACE_W, 'foret') * 1.6);
+    const n = c.x.length;
+    const i = ((Math.round(distance / c.ds) % n) + n) % n;
+    P.town = this.isCity ? 1 : this.town.length ? Math.min(1, this.town[i] ?? 0) : 0;
+    P.bridge = c.bridge[i] ? 1 : 0;
+    return P;
   }
   /** Distance (m) au troupeau le plus proche du cycliste. */
   private herdNear(): number {
@@ -4624,7 +4716,7 @@ export class World {
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();
-        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear() });
+        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear(), ...this.placeAt(st.distance, dt) });
       }
       this.dome.position.copy(this.camera.position);
       // Ciel calculé (sans HDRI) : boîte de 13 km qui suit la caméra (parcours de plus de 6 km de rayon).
@@ -4703,6 +4795,9 @@ export class World {
   /** Vent et eau ; bâtiments lointains masqués (au-delà de la distance de vue). */
   private animate(t: number): void {
     this.wind.value = t;
+    // Les nuages glissent avec le vent (≈ 18 km/h, direction fixe).
+    CLOUD.x = (t * 4.4) % 1e5;
+    CLOUD.y = (t * 1.9) % 1e5;
     this.water?.tick(t);
     // Les distances changent peu d'une image à l'autre : une image sur trois suffit
     // (≈ 4 000 objets parcourus sinon à chaque image).

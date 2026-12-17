@@ -90,6 +90,97 @@ export function signTexture(kind: 'agglo' | 'virage'): THREE.CanvasTexture {
   return t;
 }
 
+/** Coupe un nom long en deux lignes (au trait d'union ou à l'espace le plus proche du milieu). */
+export function signLines(name: string, max = 12): string[] {
+  const up = name.toLocaleUpperCase('fr-FR');
+  if (up.length <= max) return [up];
+  let best = -1;
+  for (let i = 1; i < up.length - 1; i++) {
+    if (up[i] !== '-' && up[i] !== ' ') continue;
+    if (best < 0 || Math.abs(i - up.length / 2) < Math.abs(best - up.length / 2)) best = i;
+  }
+  if (best < 0) return [up];
+  return [up.slice(0, up[best] === '-' ? best + 1 : best), up.slice(best + 1)];
+}
+
+/** Planche des panneaux d'agglomération (0.8.38) : cases de 320 × 160 px, quatre colonnes. */
+export const TOWN_SLOT = { w: 320, h: 160, cols: 4, max: 32 };
+
+/**
+ * Panneaux d'entrée et de sortie de bourg avec le vrai nom (0.8.38) : une seule texture pour tous.
+ * Case 0 : entrée sans nom (bourg inconnu), case 1 : sortie sans nom, puis entrée / sortie par nom.
+ * `slot(nom, sortie)` donne le numéro de case (repli sur 0 ou 1 si la planche est pleine).
+ */
+export function townSignAtlas(names: string[]): { tex: THREE.CanvasTexture; rows: number; slot: (name: string | null, exit: boolean) => number } {
+  const { w: W, h: H, cols, max } = TOWN_SLOT;
+  const list = [...new Set(names)].slice(0, max / 2 - 1);
+  const slots = 2 + list.length * 2;
+  const rows = Math.ceil(slots / cols);
+  const c = document.createElement('canvas');
+  c.width = W * cols;
+  c.height = H * rows;
+  const g = c.getContext('2d')!;
+  const draw = (k: number, name: string | null, exit: boolean) => {
+    const x0 = (k % cols) * W;
+    const y0 = Math.floor(k / cols) * H;
+    g.save();
+    g.translate(x0, y0);
+    // Dessin prévu pour une case de 384 px de large.
+    const k0 = W / 384;
+    g.scale(k0, k0);
+    const W0 = 384;
+    const H0 = H / k0;
+    g.fillStyle = '#f4f4f0';
+    g.fillRect(0, 0, W0, H0);
+    g.strokeStyle = '#c8202a';
+    g.lineWidth = 13;
+    g.strokeRect(14, 14, W0 - 28, H0 - 28);
+    g.fillStyle = '#1b1b1b';
+    if (!name) {
+      g.fillRect(W0 * 0.17, H0 * 0.34, W0 * 0.66, H0 * 0.17);
+      g.fillRect(W0 * 0.33, H0 * 0.6, W0 * 0.34, H0 * 0.08);
+    } else {
+      const lines = signLines(name);
+      const size = lines.length > 1 ? 50 : 64;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      lines.forEach((ln, j) => {
+        g.font = `800 ${size}px "Arial Narrow", Arial, Helvetica, sans-serif`;
+        const tw = g.measureText(ln).width;
+        const room = W0 - 64;
+        const sx = tw > room ? room / tw : 1;
+        g.save();
+        g.translate(W0 / 2, H0 / 2 + (j - (lines.length - 1) / 2) * size * 1.05);
+        g.scale(sx, 1);
+        g.fillText(ln, 0, 2);
+        g.restore();
+      });
+    }
+    if (exit) {
+      // Sortie : barre rouge en diagonale, du bas à gauche vers le haut à droite.
+      g.strokeStyle = '#c8202a';
+      g.lineWidth = 17;
+      g.lineCap = 'butt';
+      g.beginPath();
+      g.moveTo(24, H0 - 24);
+      g.lineTo(W0 - 24, 24);
+      g.stroke();
+    }
+    g.restore();
+  };
+  draw(0, null, false);
+  draw(1, null, true);
+  list.forEach((nm, i) => {
+    draw(2 + i * 2, nm, false);
+    draw(3 + i * 2, nm, true);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const index = new Map(list.map((nm, i) => [nm, 2 + i * 2]));
+  return { tex: t, rows, slot: (name, exit) => (name && index.has(name) ? index.get(name)! : 0) + (exit ? 1 : 0) };
+}
+
 /**
  * Virages serrés (logique pure, testée) : indices où la direction tourne de plus de `deg` degrés
  * sur `span` mètres en aval ; un seul par virage (au moins `gap` m entre deux).

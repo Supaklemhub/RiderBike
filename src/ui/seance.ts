@@ -698,16 +698,23 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.voice, onchange: (e: Event) => updateProfile({ voice: (e.target as HTMLInputElement).checked }) }), ' Annonces vocales pendant les séances'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: profile.coach, onchange: (e: Event) => updateProfile({ coach: (e.target as HTMLInputElement).checked }) }), ' Coach vocal (séances et sorties libres) : cadence, encouragements, félicitations'),
       voiceCard(),
+    ),
+    // Carte à part (0.8.38) : le choix était perdu en bas de la carte Profil.
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, 'Monde 3D'),
       h(
         'label',
         { class: 'field' },
-        h('span', {}, 'Qualité du monde 3D'),
+        h('span', {}, 'Qualité'),
         h(
           'select',
           { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'auto') clearQuality(); else saveQuality(v as QualityName); } },
           ...([['auto', 'Automatique (recommandé)'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
         ),
       ),
+      h('div', { class: 'hint' }, 'Prise en compte à la prochaine ouverture du monde. Automatique : mesurée pendant la sortie (de 15 à 30 s), appliquée à la suivante.'),
     ),
     h(
       'div',

@@ -14,6 +14,31 @@ export interface SoundInput {
   /** Distance (m) de la voiture la plus proche, et du troupeau le plus proche. */
   car?: number;
   herd?: number;
+  /** Lieu (0.8.38), 0–1 : eau toute proche (ressac), forêt autour (bruissement), dans un bourg,
+   *  sur un pont (écho). */
+  sea?: number;
+  forest?: number;
+  town?: number;
+  bridge?: number;
+}
+
+/** Houle (0–1) : vague qui monte lentement puis déferle, période ≈ 7–9 s (pure, testée). */
+export function swell(t: number): number {
+  const a = (t / 7.6) % 1;
+  const ph = a < 0.7 ? a / 0.7 : 1 - (a - 0.7) / 0.3;
+  const k = ph * ph * (3 - 2 * ph);
+  return 0.25 + 0.75 * k * (0.85 + 0.15 * Math.sin(t * 0.37));
+}
+
+/** Part (0–1) des points d'un relevé qui ont la nature cherchée, pondérée (pure, testée). */
+export function shareOf<T>(samples: readonly T[], weights: readonly number[], want: T): number {
+  let a = 0;
+  let w = 0;
+  samples.forEach((v, i) => {
+    w += weights[i] ?? 1;
+    if (v === want) a += weights[i] ?? 1;
+  });
+  return w > 0 ? a / w : 0;
 }
 
 /** Cliquetis de roue libre par seconde (≈ 24 cliquets par tour de roue de 2,1 m), plafonné. */
@@ -37,6 +62,13 @@ export class Sounds {
   private crowdT = 1;
   private carGain: GainNode | null = null;
   private herdT = 3;
+  private seaGain: GainNode | null = null;
+  private seaFilter: BiquadFilterNode | null = null;
+  private leafGain: GainNode | null = null;
+  private echoGain: GainNode | null = null;
+  /** Bus du vent et de la roue libre : direct + écho (pont, rues étroites). */
+  private bus: GainNode | null = null;
+  private clock = 0;
   private noise: AudioBuffer | null = null;
   private clickT = 0;
   private birdT = 4;
@@ -86,6 +118,45 @@ export class Sounds {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(ctx.destination);
+    // Bus des bruits du vélo, renvoyé dans un écho court (pont, rues étroites).
+    this.bus = ctx.createGain();
+    this.bus.connect(this.master);
+    this.echoGain = ctx.createGain();
+    this.echoGain.gain.value = 0;
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.085;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.38;
+    const ef = ctx.createBiquadFilter();
+    ef.type = 'lowpass';
+    ef.frequency.value = 2400;
+    this.bus.connect(this.echoGain).connect(delay).connect(ef).connect(fb).connect(delay);
+    ef.connect(this.master);
+    // Ressac : bruit grave, volume qui suit la houle.
+    const ssrc = ctx.createBufferSource();
+    ssrc.buffer = this.noise;
+    ssrc.loop = true;
+    ssrc.playbackRate.value = 0.7;
+    this.seaFilter = ctx.createBiquadFilter();
+    this.seaFilter.type = 'lowpass';
+    this.seaFilter.frequency.value = 600;
+    this.seaGain = ctx.createGain();
+    this.seaGain.gain.value = 0;
+    ssrc.connect(this.seaFilter).connect(this.seaGain).connect(this.master);
+    ssrc.start(0, 0.7);
+    // Bruissement des arbres : bruit aigu, par rafales.
+    const lsrc = ctx.createBufferSource();
+    lsrc.buffer = this.noise;
+    lsrc.loop = true;
+    lsrc.playbackRate.value = 1.15;
+    const lf = ctx.createBiquadFilter();
+    lf.type = 'bandpass';
+    lf.frequency.value = 2600;
+    lf.Q.value = 0.45;
+    this.leafGain = ctx.createGain();
+    this.leafGain.gain.value = 0;
+    lsrc.connect(lf).connect(this.leafGain).connect(this.master);
+    lsrc.start(0, 1.3);
     // Vent : bruit filtré passe-bas, fréquence et volume selon la vitesse.
     const wsrc = ctx.createBufferSource();
     wsrc.buffer = this.noise;
@@ -96,7 +167,7 @@ export class Sounds {
     this.windFilter.Q.value = 0.7;
     this.windGain = ctx.createGain();
     this.windGain.gain.value = 0;
-    wsrc.connect(this.windFilter).connect(this.windGain).connect(this.master);
+    wsrc.connect(this.windFilter).connect(this.windGain).connect(this.bus);
     wsrc.start();
     // Pluie : bruit passe-haut.
     const rsrc = ctx.createBufferSource();
@@ -145,6 +216,20 @@ export class Sounds {
     this.windGain.gain.setTargetAtTime(0.02 + wl * 0.5, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(250 + wl * 1100, t, 0.3);
     this.rainGain.gain.setTargetAtTime(s.ambiance === 'pluie' ? 0.16 : 0, t, 0.6);
+    this.clock += dt;
+    const calm = s.ambiance === 'pluie' ? 0.6 : 1;
+    // Ressac : plus fort quand on roule doucement (le vent le couvre au-delà de 35 km/h).
+    const sea = Math.max(0, Math.min(1, s.sea ?? 0));
+    const sw = swell(this.clock);
+    this.seaGain?.gain.setTargetAtTime(sea * calm * 0.3 * sw * (1 - wl * 0.5), t, 0.4);
+    this.seaFilter?.frequency.setTargetAtTime(380 + sw * 700, t, 0.5);
+    // Arbres : rafales lentes.
+    const gust = 0.55 + 0.45 * Math.sin(this.clock * 0.31) * Math.sin(this.clock * 0.113 + 1.3);
+    const forest = Math.max(0, Math.min(1, s.forest ?? 0));
+    this.leafGain?.gain.setTargetAtTime(forest * 0.07 * gust, t, 0.8);
+    // Écho : sur un pont (tablier, parapets), un peu entre les façades d'un bourg.
+    const echo = Math.max((s.bridge ?? 0) * 0.55, (s.town ?? 0) * (s.city ? 0.18 : 0.12));
+    this.echoGain?.gain.setTargetAtTime(echo, t, 0.25);
     const near = Math.max(0, 1 - (s.car ?? Infinity) / 70);
     if (this.carGain) this.carGain.gain.setTargetAtTime(near * near * 0.6, t, 0.12);
     // Cloches de vache d'un troupeau proche.
@@ -183,10 +268,11 @@ export class Sounds {
         this.birdT = 2 + Math.random() * 7;
       }
     }
-    // Cloche lointaine (village, église) : rare.
-    this.bellT -= dt;
+    // Cloche (village, église) : rare en campagne, plus souvent et plus proche dans un bourg.
+    const town = Math.max(0, Math.min(1, s.town ?? 0));
+    this.bellT -= dt * (1 + town * 3);
     if (this.bellT <= 0) {
-      if (s.ambiance !== 'pluie') this.bell(t + 0.05, s.city);
+      if (s.ambiance !== 'pluie') this.bell(t + 0.05, s.city, town > 0.5 ? 2.2 : 1);
       this.bellT = 70 + Math.random() * 90;
     }
   }
@@ -202,7 +288,7 @@ export class Sounds {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, at);
     g.gain.exponentialRampToValueAtTime(0.0005, at + 0.012);
-    src.connect(f).connect(g).connect(this.master!);
+    src.connect(f).connect(g).connect(this.bus ?? this.master!);
     src.start(at, Math.random() * 1.5, 0.02);
   }
 
@@ -277,7 +363,7 @@ export class Sounds {
     pan?.connect(this.master!);
   }
 
-  private bell(at: number, city: boolean): void {
+  private bell(at: number, city: boolean, near = 1): void {
     const ctx = this.ctx!;
     const strokes = city ? 3 : 2 + Math.floor(Math.random() * 3);
     const f = 440 + Math.random() * 120;
@@ -289,7 +375,7 @@ export class Sounds {
         o.frequency.value = f * m;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, s);
-        g.gain.exponentialRampToValueAtTime(0.012 * v, s + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.012 * v * near, s + 0.01);
         g.gain.exponentialRampToValueAtTime(0.0001, s + 2.4 / m);
         o.connect(g).connect(this.master!);
         o.start(s);

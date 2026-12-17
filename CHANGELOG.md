@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.8.38 — 2026-12-17
+
+- **Image plus nette dès le départ sur iPad** (demandé) : en Moyenne et en Haute, l'image est calculée directement en ×1,2 sur écran tactile. Avant, elle partait en ×1,5 puis baissait d'elle-même après une vingtaine de secondes, et on voyait ce saut de netteté.
+- **Panneaux de village avec le vrai nom** : à l'entrée d'un bourg, panneau blanc bordé de rouge au nom du village (« CASTRES-GIRONDE », « BEAUTIRAN »…). En sortant, le même panneau barré de rouge. Le nom est celui du lieu habité le plus proche de la traversée (données IGN déjà présentes dans les parcours). Les châteaux viticoles sont écartés, et un village coupé par un champ ne donne plus « sortie » puis « entrée » à 100 m d'intervalle. Qualités Moyenne et Haute.
+- **Ombres de nuages** : de grandes taches d'ombre glissent lentement sur les champs, la route et les maisons, comme quand un nuage passe devant le soleil. Seulement par beau temps, ni la nuit ni sous la pluie.
+- **Sons selon le lieu** :
+  - ressac près de l'eau (mer, lac, fleuve), qui monte et retombe comme des vagues ;
+  - bruissement des arbres par rafales en forêt ;
+  - écho court sur les ponts, plus léger entre les maisons d'un bourg ;
+  - cloches d'église plus fréquentes et plus proches quand on traverse un village.
+- Réglages : le choix « Qualité du monde 3D » a sa propre carte, « Monde 3D », sous la carte Profil. Il était difficile à trouver en bas de la carte Profil.
+
 ## 0.8.37 — 2026-12-17
 
 - **Plus de double chargement** (signalé) : la qualité automatique mesurait les images/s 6 secondes après l'ouverture du monde, en plein chargement. Elle trouvait l'iPad lent, choisissait « Basse » et relançait tout le chargement, parfois par-dessus les réglages si l'on y était passé entre-temps. Elle mesure maintenant de 15 à 30 secondes après l'ouverture, en moyenne, et son choix vaut pour la sortie suivante, sans rien recharger.

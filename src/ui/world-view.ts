@@ -2,6 +2,7 @@
 // profil d'altitude coloré selon la pente, mini-carte.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { CLOUD } from '../scene/haze';
 import { screenRate } from '../platform/display';
 import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, unlockedBetween } from '../app/garage';
 import { unlockLabel } from './xp';
@@ -825,7 +826,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session });
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session, rbCloud: CLOUD });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();
