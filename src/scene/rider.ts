@@ -21,7 +21,7 @@ const FRAME_LOOK: Record<string, FrameLook> = {
   chrono: { r: 1.6, sx: 0.46, drop: 0.12, tt: true, stem: true, decor: 'chrono' },
   aeropro: { r: 1.35, sx: 0.5, drop: 0.1, tt: false, stem: true, decor: 'biseau' },
 };
-import { Avatar, loadAvatarData, type Header } from './avatar';
+import { ankling, Avatar, loadAvatarData, type Header } from './avatar';
 import { profile } from '../app/profile';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -57,6 +57,189 @@ export const DEFAULT_COLORS: RiderColors = {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/**
+ * Tube du cadre (0.8.30) : une seule famille de tubes pour tout le cadre, bouts arrondis (dômes)
+ * noyés dans le tube voisin (plus de coupe plate aux jonctions). Section ronde (`aero` faux),
+ * aile tronquée bord d'attaque vers l'avant, ou ovale si le tube est presque horizontal.
+ * `d` = profondeur (dans le sens de la marche), `w` = largeur latérale, aux deux bouts.
+ * Attribut `aDeco` = (numéro du tube, position le long du tube 0 → 1) : le décor est peint au
+ * pixel par `frameDecor` (pas de manchons superposés).
+ */
+function frameTube(id: number, a: THREE.Vector3, b: THREE.Vector3, d0: number, d1: number, w0: number, w1: number, aero: boolean): THREE.BufferGeometry {
+  const ax = new THREE.Vector3().subVectors(b, a);
+  const len = ax.length();
+  ax.normalize();
+  let fwd = new THREE.Vector3(0, 0, 1).addScaledVector(ax, -ax.z);
+  // Tube presque horizontal (dans l'axe de la marche) : ovale, grand axe vertical.
+  const flat = fwd.length() < 0.35;
+  if (flat) fwd = new THREE.Vector3(0, 1, 0).addScaledVector(ax, -ax.y);
+  if (fwd.lengthSq() < 1e-8) fwd.set(0, 0, 1);
+  fwd.normalize();
+  const lat = new THREE.Vector3().crossVectors(ax, fwd).normalize();
+  const NP = 24;
+  // Contour unité : [avant (−0,5 queue → +0,5 nez), côté (−0,5 → 0,5)], du nez vers la queue côté +lat puis retour.
+  const ring: [number, number][] = [];
+  if (aero && !flat) {
+    const CUT = 0.78;
+    const naca = (x: number) => 1.4845 * Math.sqrt(x) - 0.63 * x - 1.758 * x * x + 1.4215 * x ** 3 - 0.5075 * x ** 4;
+    const peak = naca(0.3);
+    const half = NP / 2;
+    const prof: [number, number][] = [];
+    for (let i = 0; i < half; i++) {
+      const sc = CUT * (0.5 - 0.5 * Math.cos((Math.PI * i) / (half - 1)));
+      // Coins de la queue adoucis : la coupe de Kamm reste nette mais pas tranchante.
+      prof.push([0.5 - sc / CUT, (naca(sc) / peak) * 0.5 * (i === half - 1 ? 0.82 : 1)]);
+    }
+    for (const q of prof) ring.push(q);
+    for (let i = half - 1; i >= 0; i--) ring.push([prof[i][0], -prof[i][1]]);
+  } else {
+    for (let k = 0; k < NP; k++) {
+      const t = (k / NP) * Math.PI * 2;
+      ring.push([0.5 * Math.cos(t), 0.5 * Math.sin(t)]);
+    }
+  }
+  const n = ring.length;
+  // Anneaux : dômes (3 anneaux) aux deux bouts, corps (6 anneaux pour les coupes de couleur nettes).
+  const rows: { t: number; s: number }[] = [];
+  const DOME = 3;
+  for (let k = DOME; k >= 1; k--) rows.push({ t: -k / DOME, s: Math.cos(((k / DOME) * Math.PI) / 2) });
+  const BODY = Math.max(2, Math.ceil(len / 0.06));
+  for (let k = 0; k <= BODY; k++) rows.push({ t: k / BODY, s: 1 });
+  for (let k = 1; k <= DOME; k++) rows.push({ t: 1 + k / DOME, s: Math.cos(((k / DOME) * Math.PI) / 2) });
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const deco: number[] = [];
+  const idx: number[] = [];
+  const p = new THREE.Vector3();
+  for (const r of rows) {
+    const tc = Math.min(1, Math.max(0, r.t));
+    const D = d0 + (d1 - d0) * tc;
+    const W = w0 + (w1 - w0) * tc;
+    // Dôme : longueur = moitié de la plus petite dimension.
+    const ext = r.t < 0 ? r.t * 0.5 * Math.min(D, W) : r.t > 1 ? (r.t - 1) * 0.5 * Math.min(D, W) : 0;
+    const base = r.t < 0 ? a : r.t > 1 ? b : a.clone().lerp(b, r.t);
+    const sc = Math.max(r.s, 0.001);
+    for (let k = 0; k < n; k++) {
+      const [f, l] = ring[k];
+      p.copy(base).addScaledVector(ax, r.t < 0 ? ext : r.t > 1 ? ext : 0).addScaledVector(fwd, f * D * sc).addScaledVector(lat, l * W * sc);
+      pos.push(p.x, p.y, p.z);
+      uv.push(k / n, r.t);
+      deco.push(id, r.t);
+    }
+  }
+  const NR = rows.length;
+  for (let j = 0; j < NR - 1; j++)
+    for (let k = 0; k < n; k++) {
+      const k2 = (k + 1) % n;
+      const a0 = j * n + k;
+      const a1 = j * n + k2;
+      const b0 = (j + 1) * n + k;
+      const b1 = (j + 1) * n + k2;
+      idx.push(a0, b0, a1, a1, b0, b1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aDeco', new THREE.Float32BufferAttribute(deco, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // Sens des faces : normale du milieu du corps tournée vers l'extérieur, sinon on retourne.
+  const mid = Math.floor(NR / 2) * n + Math.floor(n / 4);
+  const nm = new THREE.Vector3().fromBufferAttribute(g.attributes.normal as THREE.BufferAttribute, mid);
+  const out = new THREE.Vector3().fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, mid).sub(a.clone().lerp(b, rows[Math.floor(NR / 2)].t));
+  if (nm.dot(out) < 0) {
+    const ix = g.index!.array as Uint32Array | Uint16Array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const t = ix[i + 1];
+      ix[i + 1] = ix[i + 2];
+      ix[i + 2] = t;
+    }
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+/** Numéros des tubes pour le décor (`aDeco.x`). */
+const TUBE = { tt: 0, dt: 1, st: 2, ht: 3, bb: 4, stem: 5, nose: 6, cs: 7, ss: 8, fork: 9, crown: 10 } as const;
+const DECOR_ID: Record<FrameLook['decor'], number> = { bandes: 0, filet: 1, fleche: 2, chrono: 3, biseau: 4 };
+
+/**
+ * Décor du cadre peint au pixel (0.8.30, capture iPad : manchons « superposés, mal découpés ») :
+ * couleur d'accent selon le tube et la position (bandes, filets) ou selon des plans du repère du
+ * vélo (flèche, fondu, biseau) qui traversent tout le cadre ; logo en lettres sur l'oblique.
+ */
+function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor: FrameLook['decor'], logo: THREE.Texture): void {
+  const u = { uAcc: { value: accent }, uDec: { value: DECOR_ID[decor] }, uLogo: { value: logo } };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aDeco;\nvarying vec2 vDeco;\nvarying vec3 vObj;\nvarying vec2 vLuv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeco = aDeco; vObj = position; vLuv = uv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec2 vDeco;
+        varying vec3 vObj;
+        varying vec2 vLuv;
+        uniform vec3 uAcc;
+        uniform int uDec;
+        uniform sampler2D uLogo;
+        float fAa(float e, float x) { float w = fwidth(x) * 0.75 + 1e-5; return smoothstep(e - w, e + w, x); }
+        float fBand(float a, float b, float x) { return fAa(a, x) - fAa(b, x); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float id = floor(vDeco.x + 0.5);
+          float t = vDeco.y;
+          float k = 0.0;
+          bool isT = abs(id - 0.0) < 0.5, isD = abs(id - 1.0) < 0.5, isS = abs(id - 2.0) < 0.5, isH = abs(id - 3.0) < 0.5;
+          bool isF = abs(id - 9.0) < 0.5, isC = abs(id - 10.0) < 0.5;
+          if (uDec == 0) {
+            // Bandes : douille et tête de fourche, double bande à l'avant de l'oblique et en haut du tube de selle.
+            if (isH || isC) k = 1.0;
+            else if (isF) k = 1.0 - fAa(0.2, t);
+            else if (isD) k = fBand(0.8, 0.88, t) + fBand(0.905, 0.935, t);
+            else if (isS) k = fAa(0.88, t) + fBand(0.83, 0.855, t);
+            else if (isT) k = fBand(0.88, 0.94, t);
+          } else if (uDec == 1) {
+            // Filets : deux traits fins sur les trois tubes principaux, douille en accent.
+            if (isD || isT || isS) k = fBand(0.86, 0.872, t) + fBand(0.888, 0.9, t);
+            else if (isH) k = 1.0;
+          } else if (uDec == 2) {
+            // Flèche : coupe en biais qui prend l'avant du cadre, puis un filet parallèle.
+            float s = vObj.z * 0.9 - vObj.y * 0.5;
+            k = fAa(0.0, s) + fBand(-0.045, -0.032, s);
+          } else if (uDec == 3) {
+            // Chrono : fondu de la couleur du cadre (arrière) à l'accent (avant), filet net au milieu.
+            float s = vObj.z + 0.25 * vObj.y;
+            k = smoothstep(0.12, 0.5, s) + fBand(0.04, 0.052, s);
+          } else {
+            // Biseau : bas arrière du cadre en accent, coupe franche en biais et filet au-dessus.
+            float s = vObj.y + 0.35 * vObj.z;
+            k = 1.0 - fAa(0.5, s) + fBand(0.53, 0.542, s);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, uAcc, clamp(k, 0.0, 1.0));
+          if (isD && t > 0.22 && t < 0.76) {
+            // Logo sur les deux flancs (lettres seules, blanches).
+            float side = fract(vLuv.x * 2.0);
+            float across = 0.5 + (side - 0.5) * 1.25;
+            float along = (t - 0.22) / 0.54;
+            // Flanc gauche (+x, première moitié du contour) : lettres tournées d'un demi-tour,
+            // lues de gauche à droite comme sur le flanc droit.
+            if (vLuv.x < 0.5) { across = 1.0 - across; along = 1.0 - along; }
+            float m = texture2D(uLogo, vec2(clamp(across, 0.0, 1.0), along)).r;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96), m * step(abs(across - 0.5), 0.5));
+          }
+        }`,
+      );
+  };
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => key() + '|frame-decor4';
+}
 
 /** Couleur par sommet selon la position le long de l'axe (t de 0 à 1) et l'angle autour de l'axe. */
 function colorize(g: THREE.BufferGeometry, length: number, fn: (t: number, angle: number) => THREE.Color): THREE.BufferGeometry {
@@ -307,6 +490,8 @@ export interface RiderLook {
   helmet: 'route' | 'aero' | 'clm' | 'aucun';
   helmetColor: string;
   helmetPattern?: string;
+  /** Coupe de la tenue (0.8.30) ; absente = course. */
+  kitCut?: string;
   helmetColor2?: string;
   jerseyPattern?: string;
   jersey2?: string;
@@ -320,7 +505,7 @@ export interface RiderLook {
 
 /** Apparence choisie dans « Mon cycliste ». */
 export function profileLook(): RiderLook {
-  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor };
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut };
 }
 
 export class Rider {
@@ -357,6 +542,15 @@ export class Rider {
   private rockWant = 1;
   private rockHalf = 0;
   private bottle!: THREE.Mesh;
+  /** Pédales (enfants du pédalier), gauche (+x) puis droite. */
+  private pedals: THREE.Group[] = [];
+  /** Oriente les pédales : semelle à `sole(a)` rad (> 0 = pointe vers le bas) dans le repère du vélo. */
+  private placePedals(sole: (a: number) => number): void {
+    for (const g of this.pedals) {
+      const a = this.angle + (g.userData.side > 0 ? 0 : Math.PI);
+      g.rotation.x = sole(a) - this.angle;
+    }
+  }
   private handBottle!: THREE.Mesh;
   private bottleTop = new THREE.Vector3();
   /** Gestes en cours : cible du regard, minuteries, gorgée. */
@@ -408,49 +602,43 @@ export class Rider {
     // Cadres aéro (0.8.27) : tubes en aile tronquée, un peu plus profonds que l'ancienne ellipse.
     const ft = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, seg = 10, sx = 1): THREE.BufferGeometry =>
       SX < 1 && sx < 1 ? aeroTube(a, b, 2.2 * r0, 2.2 * r1, 2.3 * r0 * sx, 2.3 * r1 * sx) : tube(a, b, r0, r1, seg, sx);
+    // 0.8.30 : cadre d'une seule pièce (`frameTube` : bouts arrondis noyés dans le voisin) et
+    // décor peint au pixel (`frameDecor`) ; plus de manchons ni de logo superposés.
+    const AE = SX < 1;
+    // Section : profondeur d (sens de la marche) et largeur w, d'après l'ancien rayon r et sx.
+    const fx = (id: number, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sx: number) =>
+      AE && sx < 1 ? frameTube(id, a, b, 2.2 * r0, 2.2 * r1, 2.3 * r0 * sx, 2.3 * r1 * sx, true) : frameTube(id, a, b, 2 * r0, 2 * r1, 2 * r0 * sx, 2 * r1 * sx, false);
+    const htR = 0.026 * Math.max(R * 0.9, 0.9);
+    const ttR0 = 0.019 * R;
+    const ttR1 = 0.021 * R;
+    // Tube horizontal affleurant le haut de la douille (il dépassait au-dessus sur les cadres aéro).
+    const ttDepth1 = AE ? 2.2 * ttR1 : 2 * ttR1;
+    const ttFront = headTop.clone().add(P(0, Math.min(0, 0.018 - ttDepth1 / 2), -0.004));
+    const htA = headBottom.clone().add(P(0, -0.02, 0.005));
+    const htB = headTop.clone().add(P(0, 0.02, -0.005));
     const frameParts: THREE.BufferGeometry[] = [
-      ft(seatCluster, headTop, 0.019 * R, 0.021 * R, 12, SX),
-      ft(BB, headBottom, dtR, dtR * 0.87, 12, SX * 0.9),
-      ft(BB, seatCluster, 0.024 * Math.max(R, 0.85), 0.019 * R, 12, SX),
-      ft(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), 0.026 * Math.max(R * 0.9, 0.9), 0.023 * Math.max(R * 0.9, 0.9), 14, SX < 1 ? 0.62 : 1),
-      new THREE.SphereGeometry(0.032 * Math.max(R * 0.85, 0.9), 12, 8).translate(BB.x, BB.y, BB.z).scale(1.5, 1, 1),
+      fx(TUBE.tt, seatCluster.clone().add(P(0, -0.005, 0.004)), ttFront, ttR0, ttR1, SX),
+      fx(TUBE.dt, BB, headBottom.clone().add(P(0, 0.01, -0.006)), dtR, dtR * 0.87, SX * 0.9),
+      fx(TUBE.st, BB, seatCluster.clone().addScaledVector(seatDir, 0.012), 0.024 * Math.max(R, 0.85), 0.019 * R, SX),
+      fx(TUBE.ht, htA, htB, htR, htR * 0.885, AE ? 0.62 : 1),
+      // Boîtier de pédalier : cylindre transversal arrondi.
+      frameTube(TUBE.bb, BB.clone().add(P(0.042, 0, 0)), BB.clone().add(P(-0.042, 0, 0)), 0.064 * Math.max(R * 0.7, 0.9), 0.064 * Math.max(R * 0.7, 0.9), 0.064 * Math.max(R * 0.7, 0.9), 0.064 * Math.max(R * 0.7, 0.9), false),
     ];
-    if (fl.stem) frameParts.push(ft(headTop.clone().add(P(0, 0.01, 0)), P(0, 0.855, 0.48), 0.021, 0.018, 12, 0.62));
+    if (fl.stem) frameParts.push(fx(TUBE.stem, headTop.clone().add(P(0, 0.012, 0)), P(0, 0.855, 0.48), 0.021, 0.018, 0.62));
     // Chrono : carénage devant la douille (nez profond qui descend sur la fourche).
-    if (fl.tt) frameParts.push(aeroTube(headBottom.clone().add(P(0, -0.06, 0.03)), headTop.clone().add(P(0, 0.025, 0.012)), 0.1, 0.085, 0.044, 0.04));
-    const forkR = SX < 1 ? 1.3 : R < 1 ? 0.85 : 1;
+    if (fl.tt) frameParts.push(frameTube(TUBE.nose, headBottom.clone().add(P(0, -0.06, 0.03)), headTop.clone().add(P(0, 0.012, 0.012)), 0.1, 0.085, 0.044, 0.04, true));
+    const forkR = AE ? 1.3 : R < 1 ? 0.85 : 1;
+    // Tête de fourche : barre transversale sous la douille, où les fourreaux se rejoignent.
+    const crownC = headBottom.clone().add(P(0, -0.012, 0.004));
+    const crownD = AE ? 0.075 : 0.05;
+    frameParts.push(frameTube(TUBE.crown, crownC.clone().add(P(0.05, 0, 0)), crownC.clone().add(P(-0.05, 0, 0)), crownD, crownD, 0.034, 0.034, AE));
     for (const s of [-1, 1]) {
-      frameParts.push(tube(BB.clone().add(P(0.03 * s, 0, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.014 * Math.min(R, 1.15), 0.009));
-      frameParts.push(ft(stayTop.clone().add(P(0.015 * s, -0.03, 0)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, 10, SX < 1 ? 0.7 : 1));
-      frameParts.push(ft(headBottom.clone().add(P(0.045 * s, 0, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, 10, SX < 1 ? 0.6 : 1));
+      frameParts.push(frameTube(TUBE.cs, BB.clone().add(P(0.03 * s, -0.004, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.03 * Math.min(R, 1.15), 0.018, 0.026 * Math.min(R, 1.15), 0.017, false));
+      frameParts.push(fx(TUBE.ss, stayTop.clone().add(P(0.016 * s, -0.025, -0.004)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, AE ? 0.7 : 1));
+      frameParts.push(fx(TUBE.fork, crownC.clone().add(P(0.045 * s, -0.004, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, AE ? 0.6 : 1));
     }
     const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
-    // Décor (couleur d'accent) propre à chaque cadre ; bande = manchon un peu plus large que le tube.
-    const sleeve = (a: THREE.Vector3, b: THREE.Vector3, t0: number, t1: number, r0: number, r1: number, sx: number, seg = 12) =>
-      ft(a.clone().lerp(b, t0), a.clone().lerp(b, t1), r0 + (r1 - r0) * t0 + 0.0008, r0 + (r1 - r0) * t1 + 0.0008, seg, sx);
-    const DT = (t0: number, t1: number) => sleeve(BB, headBottom, t0, t1, dtR, dtR * 0.87, SX * 0.9);
-    const TT = (t0: number, t1: number) => sleeve(seatCluster, headTop, t0, t1, 0.019 * R, 0.021 * R, SX);
-    const ST = (t0: number, t1: number) => sleeve(BB, seatCluster, t0, t1, 0.024 * Math.max(R, 0.85), 0.019 * R, SX);
-    const decor: THREE.BufferGeometry[] = [];
-    const htR = 0.026 * Math.max(R * 0.9, 0.9);
-    const HT = (t0: number, t1: number) => sleeve(headBottom.clone().add(P(0, -0.02, 0.005)), headTop.clone().add(P(0, 0.02, -0.005)), t0, t1, htR, htR * 0.885, SX < 1 ? 0.62 : 1, 14);
-    // Vélo de départ : douille d'accent, double bande sur l'oblique, haut du tube de selle, tête de fourche.
-    if (fl.decor === 'bandes') {
-      decor.push(HT(0, 1), DT(0.83, 0.9), DT(0.92, 0.95), TT(0.86, 0.93), ST(0.9, 1), ST(0.84, 0.865));
-      for (const s of [-1, 1]) decor.push(tube(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.22).add(P(0.0465 * s, 0, 0.002)), 0.017 * forkR + 0.0008, 0.0151 * forkR + 0.0008));
-    }
-    else if (fl.decor === 'filet') decor.push(DT(0.86, 0.875), DT(0.89, 0.905), TT(0.86, 0.875), TT(0.89, 0.905), ST(0.86, 0.875), ST(0.89, 0.905));
-    else if (fl.decor === 'fleche') decor.push(DT(0, 0.17), ST(0, 0.32), TT(0.7, 1));
-    else if (fl.decor === 'chrono') {
-      decor.push(TT(0, 0.45), ST(0.55, 1));
-      for (const s of [-1, 1]) decor.push(ft(headBottom.clone().add(P(0.045 * s, 0, 0)), headBottom.clone().lerp(frontAxle, 0.45).add(P(0.0485 * s, 0, 0.0045)), 0.017 * forkR + 0.0008, 0.013 * forkR + 0.0008, 10, 0.6));
-    } else decor.push(TT(0.55, 1), DT(0.82, 1), ST(0, 0.2));
-    const band = new THREE.Mesh(mergeGeometries(decor)!, accentMat);
-    const logo = new THREE.Mesh(
-      ft(BB.clone().lerp(headBottom, 0.2), BB.clone().lerp(headBottom, 0.78), dtR * 0.974 + 0.0006, dtR * 0.899 + 0.0006, 16, SX * 0.9),
-      new THREE.MeshPhysicalMaterial({ map: textTexture(fl.decor === 'chrono' ? 'RB CHRONO' : fl.decor === 'filet' ? 'RB PLUME' : 'RIDERBIKE', '#ffffff'), color: 0xffffff, roughness: 0.35, clearcoat: 1, transparent: false }),
-    );
-    (logo.material as THREE.MeshPhysicalMaterial).color.set(0xffffff);
+    frameDecor(frameMat, new THREE.Color(colors.frameAccent), fl.decor, textTexture(fl.decor === 'chrono' ? 'RB CHRONO' : fl.decor === 'filet' ? 'RB PLUME' : 'RIDERBIKE', '#ffffff'));
     // Fourche, potence, tige de selle, selle.
     const seatTop = P(0, 0.925, -0.265);
     const cockpitParts: THREE.BufferGeometry[] = [
@@ -608,6 +796,30 @@ export class Rider {
     ];
     this.crank.add(new THREE.Mesh(mergeGeometries(crankParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, darkMetal));
     this.crank.position.copy(BB);
+    // Pédales automatiques (0.8.30, il n'y en avait pas) : corps profilé, plaque d'appui, axe ;
+    // elles tournent sur l'axe pour suivre la semelle (`placePedals`).
+    {
+      const body = [
+        new THREE.BoxGeometry(0.062, 0.012, 0.08).translate(0, -0.004, 0.006),
+        new THREE.CylinderGeometry(0.009, 0.009, 0.062, 10).rotateZ(Math.PI / 2).translate(0, -0.004, 0.046),
+        new THREE.CylinderGeometry(0.011, 0.011, 0.07, 10).rotateZ(Math.PI / 2).translate(0, -0.006, -0.03),
+      ];
+      const plate = new THREE.BoxGeometry(0.05, 0.004, 0.05).translate(0, 0.0035, 0.004);
+      const axle = new THREE.CylinderGeometry(0.0055, 0.0055, 0.03, 8).rotateZ(Math.PI / 2);
+      for (const s of [1, -1]) {
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(mergeGeometries(body.map((x) => x.clone()))!, carbon));
+        g.add(new THREE.Mesh(plate, alu));
+        const ax = new THREE.Mesh(axle, darkMetal);
+        ax.position.x = -0.032 * s;
+        g.add(ax);
+        g.position.set(0.128 * s, 0, CRANK * s);
+        g.userData.side = s;
+        g.traverse((o) => { o.castShadow = true; });
+        this.crank.add(g);
+        this.pedals.push(g);
+      }
+    }
     this.bottle = bottle;
     this.handBottle = new THREE.Mesh(
       limb(0.2, [[0, 0.034], [0.85, 0.035], [0.93, 0.02], [1, 0.012]], 14),
@@ -615,7 +827,7 @@ export class Rider {
     );
     this.handBottle.visible = false;
     this.group.add(this.handBottle);
-    this.group.add(frame, band, logo, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
+    this.group.add(frame, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
     // Compteur GPS sur support avancé, devant le cintre (lisible en vue cockpit).
     {
       const cv = document.createElement('canvas');
@@ -773,6 +985,9 @@ export class Rider {
     av.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
     if (this.jerseyOverride) av.setJersey(this.jerseyOverride.color, this.jerseyOverride.pattern, this.jerseyOverride.color2);
     if (look.bib) av.setBib(look.bib);
+    // Combinaison : cuissard de la couleur du maillot (une seule pièce).
+    av.setCut(look.kitCut);
+    if (look.kitCut === 'combi') av.setBib(this.jerseyOverride?.color ?? look.jersey);
     if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
       av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm, look.lensColor ?? '#2a3a55', look.helmetPattern, look.helmetColor2));
@@ -935,6 +1150,7 @@ export class Rider {
     L.twist += (tw - L.twist) * Math.min(1, dt * 1.6);
     this.angle = 0.35;
     this.crank.rotation.x = this.angle;
+    this.placePedals(() => 0);
     for (const b of this.blurs) b.visible = false;
     const av = this.avatar!;
     av.act.yaw = L.yaw + Math.sin(L.t * 0.9) * 0.03;
@@ -1020,6 +1236,7 @@ export class Rider {
       this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 2);
       this.danceI += (danceIntensity(this.grade, this.cad) - this.danceI) * Math.min(1, dt * 0.5);
     }
+    this.placePedals(this.avatar ? ankling : (a) => -0.25 + Math.sin(a + 0.6) * 0.18);
     if (this.avatar) {
       this.avatar.act.stand = this.stand;
       this.avatar.act.rock = this.rock;

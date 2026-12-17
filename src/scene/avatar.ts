@@ -327,7 +327,31 @@ export class Avatar {
   private header!: Header;
 
   /** Couleurs et motif du maillot, lus au pixel par le shader du corps (`jerseyShader`). */
-  private jersey = { uJ1: { value: new THREE.Color() }, uJ2: { value: new THREE.Color() }, uPat: { value: 0 } };
+  private jersey = {
+    uJ1: { value: new THREE.Color() },
+    uJ2: { value: new THREE.Color() },
+    uPat: { value: 0 },
+    // Coupe (0.8.30) : fin de manche (0 épaule, 1 coude), bord blanc, ampleur (m), tissu côtelé.
+    uSleeve: { value: 0.5 },
+    uCuff: { value: 1 },
+    uLoose: { value: 0 },
+    uRib: { value: 0 },
+  };
+
+  /** Coupe de la tenue (0.8.30) : manches, bord, ampleur, tissu. À appeler après `setJersey`. */
+  setCut(cut: string = 'course'): void {
+    const C: Record<string, [number, number, number, number]> = {
+      club: [0.6, 1, 0.008, 0],
+      course: [0.5, 1, 0, 0],
+      aero: [0.74, 0, 0, 1],
+      combi: [0.82, 0, 0, 1],
+    };
+    const [sl, cf, lo, rb] = C[cut] ?? C.course;
+    this.jersey.uSleeve.value = sl;
+    this.jersey.uCuff.value = cf;
+    this.jersey.uLoose.value = lo;
+    this.jersey.uRib.value = rb;
+  }
   private jerseyReady = false;
 
   /**
@@ -357,13 +381,49 @@ export class Avatar {
       }
       // Largeur du buste (sans les manches) : |x| au niveau de la poitrine.
       for (const i of ids) if (pos.getY(i) > y0 + (y1 - y0) * 0.4 && pos.getY(i) < y0 + (y1 - y0) * 0.7) xm = Math.max(xm, Math.min(Math.abs(pos.getX(i)), 0.2));
-      const jer = new Float32Array(col.count * 3);
+      // 0.8.30 : 4e composante = position le long du bras (0 à l'épaule, 1 au coude ; −1 hors des
+      // bras) pour la longueur des manches selon la coupe (`setCut`). Drapeau 0,5 = peau ou bord de
+      // manche d'un bras (peut devenir manche) ; 1 = maillot.
+      const jer = new Float32Array(col.count * 4);
+      const si = g.attributes.skinIndex as THREE.BufferAttribute;
+      const sw = g.attributes.skinWeight as THREE.BufferAttribute;
+      const armBones = new Set<number>();
+      this.info.forEach((b, k) => { if (/^(upperarm|lowerarm|wrist)/.test(b.name)) armBones.add(k); });
+      const sh = this.restHead[this.n('upperarm01.L')];
+      const el = this.restHead[this.n('lowerarm01.L')];
+      const wr = this.restHead[this.n('wrist.L')];
+      const arm = V().subVectors(wr, sh);
+      const a2 = arm.lengthSq();
+      const tEl = V().subVectors(el, sh).dot(arm) / a2;
+      const armS = (i: number): number => {
+        let best = 0;
+        let bone = -1;
+        for (let c = 0; c < 4; c++) if (sw.getComponent(i, c) > best) { best = sw.getComponent(i, c); bone = si.getComponent(i, c); }
+        if (!armBones.has(bone)) return -1;
+        const sg = pos.getX(i) >= 0 ? 1 : -1;
+        const p = V(pos.getX(i) * sg, pos.getY(i), pos.getZ(i)).sub(sh);
+        return Math.max(0, p.dot(arm) / a2 / tEl);
+      };
+      const isJer = new Uint8Array(col.count);
       for (const i of ids) {
-        jer[i * 3] = 1;
-        jer[i * 3 + 1] = (pos.getY(i) - y0) / (y1 - y0 || 1);
-        jer[i * 3 + 2] = pos.getX(i) / (xm || 1); // signé : |x| pris au pixel (pas de pli au milieu)
+        isJer[i] = 1;
+        jer[i * 4] = 1;
+        jer[i * 4 + 1] = (pos.getY(i) - y0) / (y1 - y0 || 1);
+        jer[i * 4 + 2] = pos.getX(i) / (xm || 1); // signé : |x| pris au pixel (pas de pli au milieu)
+        jer[i * 4 + 3] = armS(i);
       }
-      g.setAttribute('aJer', new THREE.BufferAttribute(jer, 3));
+      for (let i = 0; i < col.count; i++) {
+        if (isJer[i]) continue;
+        const sk = armS(i);
+        const skinOrCuff = (src[i * 3] === 198 && src[i * 3 + 1] === 142) || (src[i * 3] === 239 && src[i * 3 + 1] === 239);
+        if (sk >= 0 && sk < 1.25 && skinOrCuff) {
+          jer[i * 4] = 0.5;
+          jer[i * 4 + 1] = 0.75;
+          jer[i * 4 + 2] = (pos.getX(i) >= 0 ? 1 : -1) * 1.3;
+          jer[i * 4 + 3] = sk;
+        } else jer[i * 4 + 3] = sk >= 0 ? Math.max(sk, 1.3) : -1; // bras : au-delà des manches
+      }
+      g.setAttribute('aJer', new THREE.BufferAttribute(jer, 4));
       g.userData.jerseyIds = ids;
     }
     for (const i of g.userData.jerseyIds as number[]) col.setXYZ(i, c1.r, c1.g, c1.b);
@@ -1337,23 +1397,35 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
     prev.call(mat, sh, r);
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aJer;\nvarying vec3 vJer;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJer = aJer;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aJer;\nvarying vec4 vJer;\nuniform float uLoose;\nuniform float uSleeve;')
+      // Coupe ample (club) : le tissu flotte de quelques millimètres au-dessus du corps.
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJer = aJer;\nif (aJer.x > 0.25 && aJer.w < uSleeve + 0.06) transformed += objectNormal * uLoose * (aJer.w < 0.0 ? 1.0 : 0.8);');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vJer;
+        varying vec4 vJer;
         uniform vec3 uJ1;
         uniform vec3 uJ2;
         uniform int uPat;
+        uniform float uSleeve;
+        uniform float uCuff;
+        uniform float uRib;
         float jAa(float e, float x) { float w = fwidth(x) * 0.7 + 1e-5; return smoothstep(e - w, e + w, x); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        if (vJer.x > 0.5) {
+        if (vJer.x > 0.25) {
           float t = vJer.y, ax = abs(vJer.z), k = 0.0;
+          // Manche : maillot jusqu'à uSleeve le long du bras, bord blanc éventuel, puis peau.
+          float sa = vJer.w;
+          float kj = 1.0, kc = 0.0;
+          if (sa > -0.5) {
+            kj = 1.0 - jAa(uSleeve, sa);
+            kc = (jAa(uSleeve, sa) - jAa(uSleeve + 0.08, sa)) * uCuff;
+          }
+          if ((vJer.x < 0.75 && kj + kc < 0.001) || (sa < -0.5 && vJer.x < 0.5)) { /* peau du bras : rien */ } else {
           if (uPat == 1) k = (1.0 - jAa(1.05, ax)) * (jAa(0.5, t) - jAa(0.66, t)); // buste seulement (0.8.29 : débordait en rond sur la manche)
           else if (uPat == 2) {
             float f = fract(t * 5.0);
@@ -1395,11 +1467,20 @@ function jerseyShader(mat: THREE.MeshStandardMaterial, u: Record<string, { value
             float fr = fract(f);
             k = jAa(1.08, ax) * (1.0 - jAa(3.0, f)) * (smoothstep(0.45 - w, 0.45 + w, fr) - smoothstep(0.8 - w, 0.8 + w, fr));
           }
-          diffuseColor.rgb = mix(uJ1, uJ2, clamp(k, 0.0, 1.0));
+          vec3 jc = mix(uJ1, uJ2, clamp(k, 0.0, 1.0));
+          // Tissu côtelé (coupes aéro) : fines côtes sur les manches et les épaules.
+          if (uRib > 0.5 && (sa > 0.08 || t > 0.8)) {
+            float rr = fract((sa > 0.08 ? sa * 34.0 : t * 60.0));
+            float w = fwidth(sa > 0.08 ? sa * 34.0 : t * 60.0) + 1e-4;
+            jc *= 0.9 + 0.1 * smoothstep(0.5 - w, 0.5 + w, rr);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, jc, kj);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94), kc);
+          }
         }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|jersey4';
+  mat.customProgramCacheKey = () => key() + '|jersey5';
   mat.needsUpdate = true;
 }

@@ -229,6 +229,13 @@ function tools(): HTMLElement {
   return h('div', {},
     h('div', { class: 'sec-head' }, h('h2', {}, 'Outils')),
     h('div', { class: 'tools' }, ...TOOLS.map(([t, name, desc]) => h('button', { class: 'card', onclick: () => setTab(t) }, h('h3', {}, name), h('div', { class: 'hint' }, desc)))),
+    // 0.8.30 : déplacé de la page Capteurs (demandé).
+    h(
+      'div',
+      { class: 'card' },
+      h('h3', {}, 'Mode debug'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: trainer.verbose, onchange: (e: Event) => { trainer.verbose = (e.target as HTMLInputElement).checked; } }), ' Journaliser chaque trame du home trainer (onglet Journal)'),
+    ),
   );
 }
 
@@ -364,12 +371,13 @@ function sensors(): HTMLElement {
   ].filter(Boolean);
   return h(
     'div',
-    { class: 'grid' },
+    { class: 'grid sensors' },
     h(
       'div',
       { class: 'card' },
-      h('div', { class: 'row between' }, h('h3', {}, 'Tous les capteurs'), h('button', { class: 'btn', onclick: () => void reconnectAll() }, '↻ Reconnecter tout')),
+      h('h3', {}, 'Tous les capteurs'),
       h('div', { class: 'hint' }, 'Reprend les appareils déjà choisis, sans nouvelle recherche. Les capteurs choisis sont mémorisés et repris au lancement.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => void reconnectAll() }, '↻ Reconnecter tout')),
     ),
     sensorCard(trainer, 'Home trainer (FTMS)', tDetail),
     sensorCard(hrm, 'Cardio', live.heartRate ? [`${live.heartRate} bpm`] : []),
@@ -384,12 +392,6 @@ function sensors(): HTMLElement {
       h('label', { class: 'hint' }, `Cadence : ${simulator.cadenceRpm} tr/min`),
       h('input', { type: 'range', min: 0, max: 130, step: 1, value: simulator.cadenceRpm, class: 'slider', oninput: (e: Event) => { simulator.cadenceRpm = Number((e.target as HTMLInputElement).value); render(true); } }),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => toggleDemo() }, simulator.running ? 'Arrêter' : 'Démarrer la démo')),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h3', {}, 'Mode debug'),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: trainer.verbose, onchange: (e: Event) => { trainer.verbose = (e.target as HTMLInputElement).checked; } }), ' Journaliser chaque trame du home trainer'),
     ),
   );
 }

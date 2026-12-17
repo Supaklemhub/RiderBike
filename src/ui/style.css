@@ -30,6 +30,10 @@ button { font: inherit; color: inherit; }
 .card h3 { margin: 0 0 8px; font-size: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
 .grid .card { margin: 0; }
+/* 0.8.30 : tuiles des capteurs de même taille, boutons alignés en bas. */
+.grid.sensors { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: 1fr; align-items: stretch; }
+.grid.sensors > .card { display: flex; flex-direction: column; }
+.grid.sensors > .card > .row:not(.between) { margin-top: auto; padding-top: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .row.between { justify-content: space-between; margin-top: 0; }
 .hint { color: var(--muted); font-size: 14px; margin: 4px 0; }

@@ -1,5 +1,22 @@
 # Journal des versions — RiderBike
 
+## 0.8.30 — 2026-12-17
+
+- **Cadres redessinés** : le cadre est maintenant d'une seule pièce. Les tubes se rejoignent par des jonctions arrondies, au lieu de bouts coupés à plat qui se chevauchaient, et la fourche a une vraie tête de fourche.
+- **Décors du cadre** peints directement sur le cadre, sans pièces collées par-dessus :
+  - Polyvalent : bandes ;
+  - Plume : filets fins ;
+  - Aéro : flèche en biais sur l'avant ;
+  - CLM : fondu de couleur de l'arrière vers l'avant ;
+  - Aéro pro : biseau.
+- Le logo est écrit en lettres blanches, sans rectangle noir.
+- **Pédales** : les vélos ont maintenant des pédales automatiques, qui suivent l'angle des chaussures.
+- **La coupe de la tenue se voit** :
+  - Club : manches plus longues, tissu un peu ample ;
+  - Aéro : manches jusqu'au-dessus du coude, sans bord blanc, tissu côtelé ;
+  - Combinaison : une seule pièce, le cuissard prend la couleur du maillot.
+- **Réglages › Capteurs** : toutes les tuiles ont la même taille et les boutons sont alignés en bas. Le « Mode debug » passe dans Réglages › Outils.
+
 ## 0.8.29 — 2026-12-17
 
 - **La tenue compte dans la physique** : nouvelle section « Coupe » dans Mon cycliste › Tenues. Club (ample, +3 W à 35 km/h), Course (référence), Aéro (−3 W, niveau 7), Combinaison (−7 W, niveau 17). La coupe est indépendante du motif choisi.
