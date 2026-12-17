@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.8.28 — 2026-12-17
+
+- **Danseuse refaite** d'après votre description : c'est le vélo qui bascule (10° à 15°, à l'opposé de la jambe qui pousse, en pivotant au contact des pneus), pendant que le corps reste stable. Le bassin glisse de 2 à 3 cm au-dessus de la pédale qui pousse et descend deux fois par tour. Les épaules restent presque horizontales et la tête fixe. Les mains suivent les cocottes : le bras du côté qui pousse se plie, l'autre s'allonge.
+- Le geste est plus ample quand la pente est raide et la cadence basse. Le cycliste se lève et se rassoit en une demi-seconde.
+
 ## 0.8.27 — 2026-12-17
 
 - **Cadres profilés** : les cadres aéro, CLM et aéro pro ont maintenant des tubes en goutte d'eau (fins de face, longs de profil), une potence et un cintre plats, et un carénage devant la douille de direction sur le vélo de CLM.

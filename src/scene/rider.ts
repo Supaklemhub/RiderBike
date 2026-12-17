@@ -4,6 +4,7 @@
 // Repère local : avant = +z, haut = +y, côté droit = −x.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { dancePose, danceIntensity } from './dance';
 import * as THREE from 'three';
 import { preview as garagePreview, progress, wheelOf } from '../app/garage';
 
@@ -345,11 +346,12 @@ export class Rider {
   }
 
   get rock(): number {
-    // 0.8.17 : le vélo s'écarte de la jambe qui pousse avec un léger retard sur la manivelle
-    // (≈ 17°), plus ample à basse cadence (6° à 8,5°) et un peu différent à chaque coup de pédale.
-    const k = Math.min(1, Math.max(0, (88 - this.cad) / 35));
-    return Math.cos(this.angle - 0.3) * (0.105 + 0.045 * k) * this.rockVar * smooth01(this.stand);
+    // 0.8.28 : le vélo part à l'opposé de la jambe qui pousse (10° à 15° selon l'intensité), avec un
+    // léger retard sur la manivelle ; il pivote au contact des pneus (origine du groupe, au sol).
+    return dancePose(this.angle, this.danceI, smooth01(this.stand)).roll * this.rockVar;
   }
+  /** Intensité de la danseuse (0 à 1), d'après la pente et la cadence, lissée. */
+  private danceI = 0.6;
   /** Ampleur du coup de pédale en cours (≈ 0,85 à 1,15), tirée à chaque demi-tour, lissée. */
   private rockVar = 1;
   private rockWant = 1;
@@ -954,7 +956,7 @@ export class Rider {
     const half = Math.floor(this.angle / Math.PI);
     if (half !== this.rockHalf) {
       this.rockHalf = half;
-      this.rockWant = 0.85 + Math.random() * 0.3;
+      this.rockWant = 0.9 + Math.random() * 0.2;
     }
     this.rockVar += (this.rockWant - this.rockVar) * Math.min(1, dt * 4);
     // Arrêt (ni pédalage ni vitesse) : pied gauche à terre, vélo penché à gauche ; il repart
@@ -1014,11 +1016,14 @@ export class Rider {
         s.until = s.t + 12 + Math.random() * 16;
       }
       const want = s.on ? 1 : 0;
-      this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 0.72);
+      // 0.8.28 : lever et rassoir en ≈ 0,5 s (lissés par smooth01).
+      this.stand += Math.sign(want - this.stand) * Math.min(Math.abs(want - this.stand), dt * 2);
+      this.danceI += (danceIntensity(this.grade, this.cad) - this.danceI) * Math.min(1, dt * 0.5);
     }
     if (this.avatar) {
       this.avatar.act.stand = this.stand;
       this.avatar.act.rock = this.rock;
+      this.avatar.act.dance = this.danceI;
       this.gestures(dt, cadenceRpm);
       this.avatar.act.stop = this.stop;
       this.avatar.act.lean = STOP_LEAN * this.stop;
