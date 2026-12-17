@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.9.4 — 2026-12-17
+
+- **Cocotte redessinée avec la corne** : la cocotte de frein n'est plus un pavé ; elle a la forme d'une cocotte moderne, appui sur le cintre, creux où se pose la paume, corne relevée à l'avant au-dessus de la main, nez arrondi. Le levier de frein descend en courbe devant le cintre.
+
 ## 0.9.3 — 2026-12-17
 
 - **Mains sur les cocottes refaites d'après tes photos** : la main tient la cocotte comme une poignée de main, jointures sur le dessus et l'extérieur de l'avant, doigts repliés autour, pouce à l'intérieur, et le haut de la cocotte dépasse au-dessus de la main (avant : main posée à plat dessus, doigts vers la potence).

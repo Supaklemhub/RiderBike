@@ -385,6 +385,30 @@ function aeroTube(a: THREE.Vector3, b: THREE.Vector3, d0: number, d1: number, w0
 }
 
 /**
+ * Cocotte de frein moderne (0.9.4) : profil (z, y) dans le repère du vélo, extrudé sur 3 cm de
+ * large avec un biseau arrondi, centré en x = `x`. La main se pose dans le creux (z ≈ 0,57).
+ */
+function hoodGeometry(x: number): THREE.BufferGeometry {
+  const sh = new THREE.Shape();
+  sh.moveTo(0.515, 0.866);
+  sh.quadraticCurveTo(0.512, 0.846, 0.53, 0.843);
+  sh.lineTo(0.598, 0.846);
+  sh.quadraticCurveTo(0.622, 0.85, 0.626, 0.866);
+  sh.quadraticCurveTo(0.634, 0.885, 0.632, 0.904);
+  sh.quadraticCurveTo(0.632, 0.924, 0.62, 0.924);
+  sh.quadraticCurveTo(0.608, 0.923, 0.6, 0.908);
+  sh.quadraticCurveTo(0.585, 0.892, 0.56, 0.889);
+  sh.quadraticCurveTo(0.525, 0.886, 0.515, 0.866);
+  const depth = 0.022;
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 3, curveSegments: 10 });
+  // Forme (u, v) = (z, y) ; extrusion (z local) → −x : base directe, faces dans le bon sens.
+  g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)));
+  g.translate(x + depth / 2, 0, 0);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
  * Selle vue de dessus : demi-largeur selon z (bec à +0,135, arrière à −0,13 autour de zc), dessus
  * creusé au milieu, arrière relevé ; sections en super-ellipse (dessus bombé, dessous plat).
  */
@@ -685,9 +709,11 @@ export class Rider {
       const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.73, 0.57), P(0.215 * s, 0.72, 0.5)]);
       cockpitParts.push(new THREE.TubeGeometry(path, 24, 0.0125, 8));
       // Cocottes (poignées de frein).
-      cockpitParts.push(new THREE.BoxGeometry(0.03, 0.05, 0.075).translate(0.212 * s, 0.875, 0.575));
-      // Levier de frein (0.9.2) : lame qui descend devant la cocotte, les doigts s'y posent.
-      cockpitParts.push(new THREE.BoxGeometry(0.014, 0.12, 0.016).translate(0, -0.06, 0).rotateX(-0.22).translate(0.212 * s, 0.875, 0.61));
+      // Cocotte (0.9.4, photos de l'utilisateur) : profil latéral extrudé et arrondi, appui sur le
+      // cintre, creux pour la paume, corne relevée à l'avant, nez qui descend vers le levier.
+      cockpitParts.push(hoodGeometry(0.212 * s));
+      // Levier de frein : lame courbe qui part du nez de la cocotte et descend devant le cintre.
+      cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.212 * s, 0.872, 0.622), P(0.212 * s, 0.83, 0.636), P(0.213 * s, 0.785, 0.637), P(0.214 * s, 0.752, 0.626)]), 12, 0.0065, 6));
     }
     const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
     // Bidon et porte-bidon.
