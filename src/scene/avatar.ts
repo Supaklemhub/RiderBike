@@ -520,7 +520,7 @@ export class Avatar {
    * des oreilles sur les côtés, sur la nuque derrière. Version aéro allongée vers l'arrière.
    * Repère : headGroup.
    */
-  helmet(style: 'route' | 'aero' | 'clm', hex: string, material: THREE.MeshStandardMaterial, visorHex = '#2a3a55'): THREE.Mesh {
+  helmet(style: 'route' | 'aero' | 'clm', hex: string, material: THREE.MeshStandardMaterial, visorHex = '#2a3a55', pattern = 'uni', hex2 = '#16171b'): THREE.Mesh {
     const g = this.mesh.geometry;
     const pos = g.attributes.position as THREE.BufferAttribute;
     const si = g.attributes.skinIndex as THREE.BufferAttribute;
@@ -569,7 +569,19 @@ export class Avatar {
     const P: number[] = [];
     const C: number[] = [];
     const base = new THREE.Color(hex);
+    const second = new THREE.Color(hex2);
     const dark = new THREE.Color(0x0c0c0e);
+    // Casque bicolore (0.8.25) : part de la 2e couleur selon la direction depuis le centre de la tête
+    // (x : vers le côté, z : vers l'avant), bords adoucis sur ~3 cm de coque.
+    // (vRel : 0 au sommet, 1 au bord.) Les aérations restent sombres par-dessus.
+    const paint = (q: THREE.Vector3, vRel: number): number => {
+      const ax = Math.abs(q.x);
+      if (pattern === 'bord') return smoothstep((vRel - 0.72) / 0.06);
+      if (pattern === 'dessus') return 1 - smoothstep((vRel - 0.42) / 0.06);
+      if (pattern === 'arriere') return 1 - smoothstep((q.z + 0.12) / 0.1);
+      if (pattern === 'flancs') return smoothstep((ax - 0.6) / 0.06);
+      return 0;
+    };
     const linerC = new THREE.Color(0x26272a);
     const p = V();
     const off = V(...this.headCenter.toArray()).negate();
@@ -632,7 +644,7 @@ export class Avatar {
         p.addScaledVector(d, -vent * 0.016 - (liner ? 0.006 : 0));
         p.add(off);
         P.push(p.x, p.y, p.z);
-        const col = liner ? linerC : base.clone().lerp(dark, vent);
+        const col = liner ? linerC : base.clone().lerp(second, paint(d, vRel)).lerp(dark, vent);
         C.push(col.r, col.g, col.b);
       }
     }
@@ -1266,8 +1278,9 @@ export class Avatar {
     const shR = this.wp[this.n('upperarm01.R')];
     this.solveArm('R', shR, hood.setX(-hood.x).clone().add(V(-0.02, 0.05, -0.03)), fwd.clone().multiplyScalar(-0.7).addScaledVector(lat, -0.4).add(V(0, -0.3, 0)), hood.clone().add(V(0.01, 0, 0.07)), V(0, -0.02, 0));
     const shL = this.wp[this.n('upperarm01.L')];
-    const seat = V(-0.05, 1.0 + 0.003 * breath, -0.12);
-    this.solveArm('L', shL, seat, lat.clone().multiplyScalar(0.6).addScaledVector(fwd, -0.3).add(V(0, -0.4, 0)), V(0.02, 0.965, -0.17), V());
+    // Selle reculée en 0.8.25 : la main reste sur le milieu de la selle.
+    const seat = V(-0.05, 1.0 + 0.003 * breath, -0.18);
+    this.solveArm('L', shL, seat, lat.clone().multiplyScalar(0.6).addScaledVector(fwd, -0.3).add(V(0, -0.4, 0)), V(0.02, 0.965, -0.23), V());
     this.commit();
   }
 

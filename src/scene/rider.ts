@@ -28,7 +28,7 @@ const WHEEL_R = 0.345;
 const CRANK = 0.1725;
 const BB = new THREE.Vector3(0, 0.28, -0.06);
 /** Milieu des hanches du corps MakeHuman (au-dessus de la selle). */
-const HIP = new THREE.Vector3(0, 1.005, -0.235);
+const HIP = new THREE.Vector3(0, 1.005, -0.255);
 const THIGH = 0.45;
 const SHIN = 0.455;
 const UPPER_ARM = 0.31;
@@ -218,6 +218,8 @@ export interface RiderLook {
   jersey: string;
   helmet: 'route' | 'aero' | 'clm' | 'aucun';
   helmetColor: string;
+  helmetPattern?: string;
+  helmetColor2?: string;
   jerseyPattern?: string;
   jersey2?: string;
   bib?: string;
@@ -230,7 +232,7 @@ export interface RiderLook {
 
 /** Apparence choisie dans « Mon cycliste ». */
 export function profileLook(): RiderLook {
-  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor };
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor };
 }
 
 export class Rider {
@@ -371,9 +373,10 @@ export class Rider {
     // Selle (0.8.22) : coque galbée par sections, bec étroit vers l'avant, arrière large et un peu
     // relevé, rembourrage arrondi ; rails dessous jusqu'au chariot de la tige. L'ancienne plaque
     // extrudée était à l'envers (bec vers l'arrière).
-    const saddle = saddleGeometry(-0.19, 0.958);
+    // 0.8.25 : selle reculée de 6 cm (demandé) : le chariot de la tige tombe au milieu des rails.
+    const saddle = saddleGeometry(-0.25, 0.958);
     cockpitParts.push(tube(P(0, 0.925, -0.265), P(0, 0.935, -0.265), 0.02, 0.02, 10));
-    for (const s of [-1, 1]) cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.012 * s, 0.948, -0.08), P(0.02 * s, 0.936, -0.12), P(0.022 * s, 0.934, -0.26), P(0.03 * s, 0.944, -0.3), P(0.04 * s, 0.952, -0.31)]), 12, 0.0035, 5));
+    for (const s of [-1, 1]) cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.012 * s, 0.948, -0.14), P(0.02 * s, 0.936, -0.18), P(0.022 * s, 0.934, -0.32), P(0.03 * s, 0.944, -0.36), P(0.04 * s, 0.952, -0.37)]), 12, 0.0035, 5));
     cockpitParts.push(saddle);
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
     for (const s of [-1, 1]) {
@@ -676,7 +679,7 @@ export class Rider {
     if (look.bib) av.setBib(look.bib);
     if (look.helmet !== 'aucun') {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
-      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm, look.lensColor ?? '#2a3a55'));
+      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm, look.lensColor ?? '#2a3a55', look.helmetPattern, look.helmetColor2));
     }
     void helmetGeo;
     void hs;

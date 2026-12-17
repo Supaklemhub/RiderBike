@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { profile, updateProfile, type JerseyPattern, type Profile } from '../app/profile';
+import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
 import { buildOf, currentBuild, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { xpBar } from './xp';
@@ -32,6 +32,79 @@ const DECOR_YAW: number = (window as unknown as { rbDecorYaw?: number }).rbDecor
 const DECOR_H = 1.4;
 const DECOR_R = 9;
 let decor: GroundedSkybox | null = null;
+/** Décor (0.8.25) : studio aux couleurs de l'appli (par défaut) ou atelier (photo). */
+type DecorKind = 'studio' | 'atelier';
+const DECOR_KEY = 'riderbike.decor';
+let decorKind: DecorKind = localStorage.getItem(DECOR_KEY) === 'atelier' ? 'atelier' : 'studio';
+let studioFloor: THREE.Mesh | null = null;
+let decorLoading = false;
+/** Zoom à deux doigts (1 = vue entière, 2,8 = buste et casque). */
+const ZOOM_MAX = 2.8;
+let zoom = 1;
+let zoomGoal = 1;
+const headAt = new THREE.Vector3();
+const aim = new THREE.Vector3();
+/** Point visé au zoom maximal : sous les yeux (casque et buste dans le cadre). */
+const chestDrop = new THREE.Vector3(0, -0.2, 0);
+
+/** Sol du studio : flaque de lumière chaude qui se fond dans le fond de la page, anneau pêche. */
+function studioFloorMesh(): THREE.Mesh {
+  const S = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  const c = S / 2;
+  const grad = g.createRadialGradient(c, c, 0, c, c, c);
+  grad.addColorStop(0, 'rgba(78,54,42,1)');
+  grad.addColorStop(0.22, 'rgba(46,33,28,0.96)');
+  grad.addColorStop(0.55, 'rgba(22,19,20,0.7)');
+  grad.addColorStop(1, 'rgba(14,14,18,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  // Anneau du plateau (rayon 1,25 m sur 6 m) : rappel des anneaux de progression de l'interface.
+  const ring = (r: number, w: number, a: number) => {
+    g.beginPath();
+    g.arc(c, c, (r / 6) * c, 0, Math.PI * 2);
+    g.lineWidth = w;
+    g.strokeStyle = `rgba(255,164,119,${a})`;
+    g.stroke();
+  };
+  ring(1.25, 10, 0.12);
+  ring(1.25, 3, 0.55);
+  ring(1.36, 2, 0.16);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = -0.001;
+  m.renderOrder = -1;
+  return m;
+}
+
+/** Montre le décor choisi ; la photo de l'atelier n'est chargée qu'au premier choix. */
+function applyDecor(): void {
+  if (!scene) return;
+  if (studioFloor) studioFloor.visible = decorKind === 'studio';
+  if (decor) decor.visible = decorKind === 'atelier';
+  renderer?.domElement.parentElement?.classList.toggle('studio', decorKind === 'studio');
+  if (decorKind === 'atelier' && !decor && !decorLoading) {
+    decorLoading = true;
+    const sc = scene;
+    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}decor/atelier.webp`, (t) => {
+      decorLoading = false;
+      if (scene !== sc) return;
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      // Panorama projeté sur un sol et un dôme : le sol de l'atelier passe sous le vélo.
+      decor = new GroundedSkybox(t, DECOR_H, DECOR_R);
+      decor.position.y = DECOR_H - 0.002;
+      (decor.material as THREE.MeshBasicMaterial).color.setScalar(0.82);
+      sc.add(decor);
+      applyDecor();
+    }, undefined, () => { decorLoading = false; });
+  }
+}
 
 function setupPreview(canvas: HTMLCanvasElement): void {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -60,25 +133,61 @@ function setupPreview(canvas: HTMLCanvasElement): void {
   disc.rotation.x = -Math.PI / 2;
   disc.receiveShadow = true;
   scene.add(disc, turntable);
-  // Décor d'atelier (0.8.22, panorama CC0 Poly Haven) : simple image de fond, légèrement floutée ;
-  // il tourne avec le cycliste quand on le fait pivoter au doigt.
-  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}decor/atelier.webp`, (t) => {
-    if (!scene) return;
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    // Panorama projeté sur un sol et un dôme : le sol de l'atelier passe sous le vélo.
-    decor = new GroundedSkybox(t, DECOR_H, DECOR_R);
-    decor.position.y = DECOR_H - 0.002;
-    (decor.material as THREE.MeshBasicMaterial).color.setScalar(0.82);
-    scene.add(decor);
-  });
+  // Contre-jour pêche (couleur d'accent de l'interface) : liseré sur le casque et les épaules.
+  const rim = new THREE.DirectionalLight(0xffa477, 1.1);
+  rim.position.set(-3, 2.5, -4);
+  scene.add(rim);
+  studioFloor = studioFloorMesh();
+  scene.add(studioFloor);
+  applyDecor();
   // Faire tourner au doigt.
+  // Un doigt : tourner ; deux doigts : zoomer (0.8.25) ; molette sur ordinateur ; double toucher : vue entière.
   let lastX = 0;
-  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { if (dragging) { yaw += (e.clientX - lastX) * 0.01; lastX = e.clientX; } });
-  const up = () => { dragging = false; };
+  const pts = new Map<number, { x: number; y: number }>();
+  let pinch0 = 0;
+  let zoom0 = 1;
+  const spread = () => {
+    const [a, b] = [...pts.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  let lastTap = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    if (pts.size === 2) {
+      dragging = false;
+      pinch0 = spread();
+      zoom0 = zoomGoal;
+    } else if (pts.size === 1) {
+      dragging = true;
+      lastX = e.clientX;
+      if (e.timeStamp - lastTap < 300) zoomGoal = 1;
+      lastTap = e.timeStamp;
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size >= 2 && pinch0 > 0) zoomGoal = Math.min(ZOOM_MAX, Math.max(1, (zoom0 * spread()) / pinch0));
+    else if (dragging) {
+      yaw += (e.clientX - lastX) * 0.01;
+      lastX = e.clientX;
+    }
+  });
+  const up = (e: PointerEvent) => {
+    pts.delete(e.pointerId);
+    pinch0 = 0;
+    dragging = false;
+    // Le doigt qui reste reprend la rotation sans saut.
+    const rest = [...pts.values()][0];
+    if (rest) { dragging = true; lastX = rest.x; }
+  };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoomGoal = Math.min(ZOOM_MAX, Math.max(1, zoomGoal * Math.exp(-e.deltaY * 0.0015)));
+  }, { passive: false });
 }
 
 /** Reconstruit le cycliste avec l'apparence du profil. */
@@ -121,8 +230,11 @@ function fitStage(canvas: HTMLCanvasElement): void {
     if (stage.style.height !== `${hh}px`) stage.style.height = `${hh}px`;
     const side = stage.querySelector<HTMLElement>('.cy-side');
     panelShift = side ? side.offsetWidth + 12 : 0;
+    const cx = `${Math.round((50 * (stage.clientWidth - panelShift)) / Math.max(1, stage.clientWidth))}%`;
+    if (stage.style.getPropertyValue('--cx') !== cx) stage.style.setProperty('--cx', cx);
   } else {
     if (stage.style.height) stage.style.height = '';
+    stage.style.removeProperty('--cx');
     panelShift = 0;
   }
 }
@@ -151,6 +263,14 @@ function loop(canvas: HTMLCanvasElement): void {
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
+    zoom += (zoomGoal - zoom) * Math.min(1, dt * 10);
+    // Zoom : la caméra avance vers le buste du cycliste (suivi de sa tête quand on tourne le plateau).
+    const k = (zoom - 1) / (ZOOM_MAX - 1);
+    if (rider && k > 0.001) rider.eyeWorld(headAt).add(chestDrop);
+    else headAt.set(0, 0.6, 0);
+    aim.set(0, 0.6, 0).lerp(headAt, Math.min(1, k * 1.15));
+    camera.position.set(aim.x, aim.y + 0.45 * (1 - k) + 0.04 * k, aim.z + 4.35 / zoom);
+    camera.lookAt(aim);
     turntable.rotation.y = yaw;
     if (decor) decor.rotation.y = yaw + DECOR_YAW;
     rider?.update(dt, 70, 0);
@@ -168,6 +288,8 @@ function stopPreview(): void {
   camera = null;
   rider = null;
   decor = null;
+  studioFloor = null;
+  decorLoading = false;
   shiftDone = -1;
   turntable = new THREE.Group();
 }
@@ -186,6 +308,8 @@ const LENSES: [string, string][] = [
   ['#c9a227', 'Or'],
   ['#8fb6c9', 'Clair'],
 ];
+const HELMET_PATTERNS: [HelmetPattern, string][] = [['uni', 'Uni'], ['bord', 'Bord'], ['dessus', 'Dessus'], ['arriere', 'Arrière'], ['flancs', 'Flancs']];
+const HELMETS2 = ['#16171b', '#f2f2f2', '#ffa477', '#f3d37a', '#b3121b', '#1d4fa3', '#9fdcb0', '#f2a3b3'];
 const HELMETS = ['#f2f2f2', '#16171b', '#b3121b', '#1d4fa3', '#f3d37a', '#ffa477', '#9fdcb0'];
 const FRAMES_C: [string, string, string][] = [
   ['#1a1c21', '#d33a26', 'Carbone rouge'],
@@ -452,7 +576,12 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
           const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (HELMET_CDA[p.helmet] ?? 0) + (HELMET_CDA[k] ?? 0) }, cur, p.weightKg).flat;
           return `Le casque compte dans l’aérodynamisme. À 35 km/h sur le plat, par rapport au vôtre : route ${watts(g('route'))}, aéro ${watts(g('aero'))}, CLM à visière ${watts(g('clm'))}, sans casque ${watts(g('aucun'))}.`;
         })()),
+        p.helmet !== 'aucun' ? h('div', { class: 'cy-lbl' }, 'Décor') : null,
+        p.helmet !== 'aucun' ? h('div', { class: 'row' }, ...HELMET_PATTERNS.map(([v, l]) => h('button', { class: `chip ${p.helmetPattern === v ? 'on' : ''}`, onclick: () => set({ helmetPattern: v }) }, l))) : null,
+        p.helmet !== 'aucun' ? h('div', { class: 'cy-lbl' }, p.helmetPattern === 'uni' ? 'Couleur' : 'Couleur principale') : null,
         p.helmet !== 'aucun' ? swatches(HELMETS, p.helmetColor, (v) => set({ helmetColor: v })) : null,
+        p.helmet !== 'aucun' && p.helmetPattern !== 'uni' ? h('div', { class: 'cy-lbl' }, 'Deuxième couleur') : null,
+        p.helmet !== 'aucun' && p.helmetPattern !== 'uni' ? swatches(HELMETS2, p.helmetColor2, (v) => set({ helmetColor2: v })) : null,
       ),
       section(
         'Lunettes',
@@ -521,9 +650,16 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   requestAnimationFrame(() => { side.scrollTop = sideScroll; });
   const stage = h(
     'div',
-    { class: 'cycliste' },
+    { class: `cycliste ${decorKind === 'studio' ? 'studio' : ''}` },
     canvas,
-    h('div', { class: 'cy-tip' }, ico('refresh', 14), ' Glissez pour tourner'),
+    h('div', { class: 'cy-tip' }, ico('refresh', 14), ' Glissez pour tourner, pincez pour zoomer'),
+    h(
+      'div',
+      { class: 'cy-decor' },
+      ...([['studio', 'Studio'], ['atelier', 'Atelier']] as const).map(([k, l]) =>
+        h('button', { class: `chip ${decorKind === k ? 'on' : ''}`, onclick: () => { decorKind = k; localStorage.setItem(DECOR_KEY, k); applyDecor(); ctx.render(true); } }, l),
+      ),
+    ),
     h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
     side,
   );

@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.25 — 2026-12-17
+
+- **Casques bicolores** : dans Mon cycliste › Casque, choisissez un décor (Bord, Dessus, Arrière, Flancs) et une deuxième couleur.
+- **Selle reculée** : la tige de selle arrive maintenant au milieu de la selle.
+- **Zoom** : pincez à deux doigts sur l'aperçu pour vous approcher du cycliste (molette sur ordinateur). Touchez deux fois pour revenir à la vue entière.
+- **Décor « Studio »** par défaut, aux couleurs de l'appli : fond sombre, halo pêche, sol éclairé sous le vélo avec un anneau lumineux. L'atelier reste au choix avec le bouton en haut de l'aperçu.
+
 ## 0.8.24 — 2026-12-17
 
 - **Mon cycliste** : l'atelier occupe toute la hauteur de l'écran et les choix sont dans un panneau en verre posé à droite. Chaque choix s'applique tout de suite sur l'aperçu.
