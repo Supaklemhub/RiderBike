@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
@@ -25,6 +26,12 @@ let raf = 0;
 // on tourne au doigt).
 let yaw = -1.35;
 let dragging = false;
+/** Orientation du décor : l'établi derrière le cycliste dans la vue de départ. */
+const DECOR_YAW: number = (window as unknown as { rbDecorYaw?: number }).rbDecorYaw ?? 1.6;
+/** Hauteur de prise de vue du panorama et rayon du dôme projeté (m). */
+const DECOR_H = 1.4;
+const DECOR_R = 9;
+let decor: GroundedSkybox | null = null;
 
 function setupPreview(canvas: HTMLCanvasElement): void {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -36,21 +43,35 @@ function setupPreview(canvas: HTMLCanvasElement): void {
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.6;
-  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 1.1, 4.9);
-  camera.lookAt(0, 0.86, 0);
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+  // Sol au-dessus de la légende posée en bas de l'aperçu.
+  camera.position.set(0, 1.05, 4.35);
+  camera.lookAt(0, 0.6, 0);
   const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
   sun.position.set(2, 4, 3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = sun.shadow.camera.bottom = -1.5;
-  sun.shadow.camera.right = sun.shadow.camera.top = 1.5;
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -1.8;
+  sun.shadow.camera.right = sun.shadow.camera.top = 1.8;
   scene.add(sun, new THREE.HemisphereLight(0xd6e6ff, 0x3a3026, 0.9));
   // Socle rond.
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.3, 64), new THREE.MeshStandardMaterial({ color: 0x24232a, roughness: 0.9 }));
+  // Ombres seules sur le sol de l'atelier (plan transparent).
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.ShadowMaterial({ opacity: 0.38 }));
   disc.rotation.x = -Math.PI / 2;
   disc.receiveShadow = true;
   scene.add(disc, turntable);
+  // Décor d'atelier (0.8.22, panorama CC0 Poly Haven) : simple image de fond, légèrement floutée ;
+  // il tourne avec le cycliste quand on le fait pivoter au doigt.
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}decor/atelier.webp`, (t) => {
+    if (!scene) return;
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    // Panorama projeté sur un sol et un dôme : le sol de l'atelier passe sous le vélo.
+    decor = new GroundedSkybox(t, DECOR_H, DECOR_R);
+    decor.position.y = DECOR_H - 0.002;
+    (decor.material as THREE.MeshBasicMaterial).color.setScalar(0.82);
+    scene.add(decor);
+  });
   // Faire tourner au doigt.
   let lastX = 0;
   canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
@@ -72,7 +93,8 @@ function rebuild(): void {
   // Centré sur le socle (milieu du vélo au centre du plateau tournant).
   const box = new THREE.Box3().setFromObject(rider.group);
   const c = box.getCenter(new THREE.Vector3());
-  rider.group.position.set(-c.x, 0, -c.z);
+  // Pneu (rayon 0,346 m) posé sur le socle, pas dedans.
+  rider.group.position.set(-c.x, 0.004, -c.z);
   rider.group.traverse((o) => { o.castShadow = true; });
   turntable.add(rider.group);
 }
@@ -94,6 +116,7 @@ function loop(canvas: HTMLCanvasElement): void {
       camera.updateProjectionMatrix();
     }
     turntable.rotation.y = yaw;
+    if (decor) decor.rotation.y = yaw + DECOR_YAW;
     rider?.update(dt, 70, 0);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
@@ -108,6 +131,7 @@ function stopPreview(): void {
   scene = null;
   camera = null;
   rider = null;
+  decor = null;
   turntable = new THREE.Group();
 }
 

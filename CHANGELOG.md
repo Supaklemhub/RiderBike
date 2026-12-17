@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.8.23 — 2026-12-17
+
+- **Mon cycliste** : l'aperçu se passe dans un atelier, une vraie photo panoramique dont le sol passe sous le vélo. Le décor tourne avec le vélo quand on le fait pivoter au doigt.
+- **Pose debout** : le cycliste se tient derrière son vélo, face à vous, une main sur la cocotte et l'autre sur la selle. Le vélo est au premier plan.
+- **Pieds** : ils sont maintenant droits. La jambe vrillait sur elle-même en position debout.
+
 ## 0.8.22 — 2026-12-17
 
 - **Cadres** : chaque cadre a maintenant sa forme et son décor.

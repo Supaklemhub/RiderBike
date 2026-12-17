@@ -1157,7 +1157,7 @@ export class Avatar {
   }
 
   /** Jambe : hanche → genou (IK, `hint` = sens du genou) → cheville, pied orienté selon footDir. */
-  private solveLeg(side: string, ankle: THREE.Vector3, footDir: THREE.Vector3, hint: THREE.Vector3, hinge: THREE.Vector3, knee: THREE.Vector3): void {
+  private solveLeg(side: string, ankle: THREE.Vector3, footDir: THREE.Vector3, hint: THREE.Vector3, hinge: THREE.Vector3, knee: THREE.Vector3, restHinge = hinge): void {
     const ul = this.n(`upperleg01.${side}`);
     this.fk(ul);
     const hip = this.wp[ul];
@@ -1165,7 +1165,7 @@ export class Avatar {
     const thighDir = V().subVectors(knee, hip);
     for (const nm of ['upperleg01', 'upperleg02']) {
       const i = this.n(`${nm}.${side}`);
-      this.setWorld(i, frameQuat(this.restDir[i], hinge, thighDir, hinge, this.q));
+      this.setWorld(i, frameQuat(this.restDir[i], restHinge, thighDir, hinge, this.q));
     }
     const kneeNow = this.wp[this.n(`lowerleg01.${side}`)];
     // Rotation provisoire pour connaître la position du genou réelle.
@@ -1173,11 +1173,11 @@ export class Avatar {
     const shinDir = V().subVectors(ankle, kneeNow);
     for (const nm of ['lowerleg01', 'lowerleg02']) {
       const i = this.n(`${nm}.${side}`);
-      this.setWorld(i, frameQuat(this.restDir[i], hinge, shinDir, hinge, this.q));
+      this.setWorld(i, frameQuat(this.restDir[i], restHinge, shinDir, hinge, this.q));
     }
     const foot = this.n(`foot.${side}`);
     this.fk(foot);
-    this.setWorld(foot, frameQuat(this.restDir[foot], hinge, footDir, hinge, this.q));
+    this.setWorld(foot, frameQuat(this.restDir[foot], restHinge, footDir, hinge, this.q));
   }
 
   /**
@@ -1209,8 +1209,9 @@ export class Avatar {
   }
 
   /**
-   * Debout à côté du vélo (aperçu de « Mon cycliste », 0.8.22) : à gauche du vélo, au milieu,
-   * tourné vers l'extérieur ; main droite sur la cocotte gauche, main gauche sur la selle. Poids qui passe d'une
+   * Debout à côté du vélo (aperçu de « Mon cycliste », 0.8.22) : derrière le vélo (à sa droite,
+   * le vélo au premier plan), tourné vers l'objectif ; main droite sur la cocotte droite, main
+   * gauche sur la selle. Poids qui passe d'une
    * jambe à l'autre, respiration ; regard (act.yaw, act.pitch) et rotation du buste (twist) donnés
    * par Rider.
    */
@@ -1221,7 +1222,7 @@ export class Avatar {
     const turn = rotY(bodyYaw);
     const fwd = V(0, 0, 1).applyQuaternion(turn);
     const lat = V(1, 0, 0).applyQuaternion(turn);
-    const base = V(0.33, 0, 0.13);
+    const base = V(-0.3, 0, 0.2);
     const ankleY = 0.085;
     // Bassin : un peu de déhanché du côté de la jambe d'appui.
     const root = this.n('root');
@@ -1251,21 +1252,22 @@ export class Avatar {
     }
     const head = this.n('head');
     this.eyeMid.copy(V(...this.header.eyes)).sub(this.restHead[head]).applyQuaternion(this.wq[head]).add(this.wp[head]);
-    // Jambes : pieds à plat, pointes un peu ouvertes, gauche légèrement en avant.
+    // Jambes : pieds à plat et droits, presque parallèles, gauche légèrement en avant.
     const knee = V();
     for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-      const toe = rotY(bodyYaw + s * 0.14);
-      const ankle = base.clone().addScaledVector(lat, s * 0.11).addScaledVector(fwd, s * 0.035).setY(ankleY);
+      const toe = rotY(bodyYaw + s * 0.05);
+      const ankle = base.clone().addScaledVector(lat, s * 0.1).addScaledVector(fwd, s * 0.02).setY(ankleY);
       const footDir = V(0, -Math.sin(this.footPitch), Math.cos(this.footPitch)).applyQuaternion(toe);
-      this.solveLeg(side, ankle, footDir, V(0, 0, 1).applyQuaternion(turn), V(s, 0, 0).applyQuaternion(turn), knee);
+      // Axe du genou tourné avec le pied ; axe de repos inchangé (sinon la jambe vrille).
+      this.solveLeg(side, ankle, footDir, V(0, 0, 1).applyQuaternion(toe), V(s, 0, 0).applyQuaternion(toe), knee, V(s, 0, 0));
     }
     // Main droite sur la cocotte gauche, main gauche posée sur la selle ; coudes vers l'extérieur.
     const hood = this.bike.hood.clone();
     const shR = this.wp[this.n('upperarm01.R')];
-    this.solveArm('R', shR, hood.clone().add(V(0.02, 0.05, -0.03)), fwd.clone().multiplyScalar(-0.7).addScaledVector(lat, -0.4).add(V(0, -0.3, 0)), hood.clone().add(V(-0.01, 0, 0.07)), V(0, -0.02, 0));
+    this.solveArm('R', shR, hood.setX(-hood.x).clone().add(V(-0.02, 0.05, -0.03)), fwd.clone().multiplyScalar(-0.7).addScaledVector(lat, -0.4).add(V(0, -0.3, 0)), hood.clone().add(V(0.01, 0, 0.07)), V(0, -0.02, 0));
     const shL = this.wp[this.n('upperarm01.L')];
-    const seat = V(0.055, 1.0 + 0.003 * breath, -0.12);
-    this.solveArm('L', shL, seat, lat.clone().multiplyScalar(0.6).addScaledVector(fwd, -0.3).add(V(0, -0.4, 0)), V(-0.03, 0.965, -0.17), V());
+    const seat = V(-0.05, 1.0 + 0.003 * breath, -0.12);
+    this.solveArm('L', shL, seat, lat.clone().multiplyScalar(0.6).addScaledVector(fwd, -0.3).add(V(0, -0.4, 0)), V(0.02, 0.965, -0.17), V());
     this.commit();
   }
 
