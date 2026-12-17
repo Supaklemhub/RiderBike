@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.24 — 2026-12-17
+
+- **Mon cycliste** : l'atelier occupe toute la hauteur de l'écran et les choix sont dans un panneau en verre posé à droite. Chaque choix s'applique tout de suite sur l'aperçu.
+- Le vélo est recadré au milieu de la partie visible, à gauche du panneau.
+- Le panneau ne remonte plus en haut après chaque choix ; les onglets restent visibles quand on le fait défiler.
+- Sur téléphone en portrait, rien ne change : l'aperçu est au-dessus, les choix en dessous.
+
 ## 0.8.23 — 2026-12-17
 
 - **Mon cycliste** : l'aperçu se passe dans un atelier, une vraie photo panoramique dont le sol passe sous le vélo. Le décor tourne avec le vélo quand on le fait pivoter au doigt.

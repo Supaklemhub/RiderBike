@@ -422,10 +422,14 @@ body { background: transparent; }
 .lib-item .zbars { width: 100%; }
 .lib-name { font-weight: 800; }
 /* Mon cycliste (0.5.5). */
-.cycliste { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
-.cy-stage { position: sticky; top: 10px; padding: 0; overflow: hidden; }
-.cy-canvas { display: block; width: 100%; height: 460px; touch-action: none; background: radial-gradient(circle at 50% 40%, rgba(255,164,119,.16), rgba(0,0,0,0) 60%); }
-.cy-tip { padding: 8px 14px 12px; }
+.cycliste { position: relative; height: 640px; border-radius: 22px; overflow: hidden; background: #14151a; border: 1px solid rgba(255,255,255,.08); }
+.cy-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+/* 0.8.24 : panneau des choix posé sur l'aperçu, à droite (idée d'une maquette NCT Ride, rien de repris). */
+.cycliste .cy-side { position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(430px, 44%); overflow-y: auto; overscroll-behavior: contain; padding: 12px; border-radius: 18px; background: rgba(16,17,22,.62); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.cycliste .cy-rail { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 0; padding: 12px 12px 8px; background: linear-gradient(180deg, rgba(16,17,22,.96) 70%, rgba(16,17,22,0)); }
+.cycliste .card { background: rgba(255,255,255,.05); }
+.cycliste .cy-side > * { flex: none; }
+.cy-tip { position: absolute; top: 12px; left: 14px; font-size: 12px; opacity: .75; pointer-events: none; display: flex; align-items: center; gap: 4px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 .cy-cat { display: flex; flex-direction: column; gap: 12px; }
 .cy-sec h3 { margin-bottom: 8px; }
 .cy-lbl { font-size: 12px; opacity: .7; margin: 10px 0 6px; }
@@ -448,7 +452,7 @@ body { background: transparent; }
 .frame-btn .fr { width: 28px; height: 28px; border-radius: 8px; flex: none; }
 .cy-sec .row { flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* 0.8.7 : catégories, catalogue de tenues, fiches vélo (ergonomie inspirée de captures Rouvy, rien de repris). */
-.cy-label { position: absolute; left: 16px; right: 16px; bottom: 44px; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.cy-label { position: absolute; left: 18px; right: calc(min(430px, 44%) + 36px); bottom: 16px; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 .cy-title { font-size: 22px; font-weight: 800; font-style: italic; letter-spacing: .01em; text-transform: uppercase; }
 .cy-desc { font-size: 13px; opacity: .85; margin-top: 4px; max-width: 34em; }
 .cy-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -475,7 +479,7 @@ body { background: transparent; }
 .bk-dots i.up { background: #4fd6a0; }
 .bk-dots i.down { background: #ef6f7a; }
 .bk-sp { font-size: 12px; opacity: .8; }
-@media (max-width: 760px) { .cycliste { grid-template-columns: 1fr; } .cy-stage { position: relative; } .cy-canvas { height: 340px; } }
+@media (max-width: 760px) { .cycliste { height: auto; overflow: visible; background: none; border: 0; border-radius: 0; } .cy-canvas { position: relative; height: 340px; border-radius: 18px; background: #14151a; } .cycliste .cy-side { position: static; width: auto; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; margin-top: 10px; display: flex; flex-direction: column; gap: 12px; } .cycliste .cy-rail { position: static; margin: 0; padding: 0; background: none; } }
 @media (max-width: 760px) { .cy-label { position: static; padding: 4px 14px 0; text-shadow: none; } .cy-title { font-size: 18px; } }
 
 /* 0.5.6 — logo de l'utilisateur, lancement vide, chargement avec anneau et messages */

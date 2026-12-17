@@ -99,6 +99,34 @@ function rebuild(): void {
   turntable.add(rider.group);
 }
 
+/** Largeur (px) cachée à droite par le panneau, et dernière valeur appliquée à la caméra. */
+let panelShift = 0;
+let shiftDone = -1;
+let lastFit = 0;
+
+/**
+ * Écran large (0.8.24) : l'aperçu prend toute la hauteur restante de la fenêtre, le panneau
+ * des choix est posé dessus à droite. Écran étroit : aperçu puis panneau l'un sous l'autre.
+ */
+function fitStage(canvas: HTMLCanvasElement): void {
+  const stage = canvas.parentElement;
+  if (!stage) return;
+  const wide = !matchMedia('(max-width: 760px)').matches;
+  if (wide) {
+    const top = stage.getBoundingClientRect().top + scrollY;
+    // Téléphone en paysage : trop peu de place sous les onglets → l'aperçu prend toute la hauteur
+    // de la fenêtre (on fait défiler la page d'un geste pour l'avoir en entier).
+    let hh = Math.round(innerHeight - top - 12);
+    if (hh < 320) hh = Math.max(260, innerHeight - 16);
+    if (stage.style.height !== `${hh}px`) stage.style.height = `${hh}px`;
+    const side = stage.querySelector<HTMLElement>('.cy-side');
+    panelShift = side ? side.offsetWidth + 12 : 0;
+  } else {
+    if (stage.style.height) stage.style.height = '';
+    panelShift = 0;
+  }
+}
+
 function loop(canvas: HTMLCanvasElement): void {
   let last = performance.now();
   const frame = (now: number) => {
@@ -108,11 +136,19 @@ function loop(canvas: HTMLCanvasElement): void {
     }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    if (now - lastFit > 400) { lastFit = now; fitStage(canvas); }
     const w = canvas.clientWidth;
     const hgt = canvas.clientHeight;
     if (w && hgt && (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(hgt * renderer.getPixelRatio()))) {
       renderer.setSize(w, hgt, false);
       camera.aspect = w / hgt;
+      shiftDone = -1;
+    }
+    // Panneau par-dessus l'aperçu (écran large) : le vélo est centré dans la partie visible.
+    if (shiftDone !== panelShift && w && hgt) {
+      shiftDone = panelShift;
+      if (panelShift > 0) camera.setViewOffset(w, hgt, panelShift / 2, 0, w, hgt);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
     turntable.rotation.y = yaw;
@@ -132,6 +168,7 @@ function stopPreview(): void {
   camera = null;
   rider = null;
   decor = null;
+  shiftDone = -1;
   turntable = new THREE.Group();
 }
 
@@ -251,6 +288,8 @@ const CATS: [Cat, string, string][] = [
 ];
 /** Catégorie et famille ouvertes (gardées le temps de la session). */
 let cat: Cat = 'tenues';
+/** Défilement du panneau, rétabli après chaque rendu de la page (un choix redessine tout). */
+let sideScroll = 0;
 let family: KitFamily | 'toutes' = 'toutes';
 
 /** Note de 1 à 10 en pastilles (aéro, poids) : vert = mieux que le vélo monté, rouge = moins bien. */
@@ -336,7 +375,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     'div',
     { class: 'cy-rail' },
     ...CATS.map(([id, label, icon]) =>
-      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; focus = null; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
+      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; focus = null; sideScroll = 0; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
     ),
   );
 
@@ -478,16 +517,16 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     ];
   }
 
-  return h(
+  const side = h('div', { class: 'cy-side', onscroll: () => { sideScroll = side.scrollTop; } }, xpBar(), rail, h('div', { class: 'cy-cat' }, ...body));
+  requestAnimationFrame(() => { side.scrollTop = sideScroll; });
+  const stage = h(
     'div',
     { class: 'cycliste' },
-    h(
-      'div',
-      { class: 'cy-stage card' },
-      canvas,
-      h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
-      h('div', { class: 'hint cy-tip' }, 'Glissez pour tourner. Vos choix s’appliquent au monde 3D.'),
-    ),
-    h('div', { class: 'cy-side' }, xpBar(), rail, h('div', { class: 'cy-cat' }, ...body)),
+    canvas,
+    h('div', { class: 'cy-tip' }, ico('refresh', 14), ' Glissez pour tourner'),
+    h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
+    side,
   );
+  requestAnimationFrame(() => { if (canvas) fitStage(canvas); });
+  return stage;
 }
