@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.8.43 — 2026-12-17
+
+- **Essai LiDAR sur Les Graves** (demandé : « je ne reconnais rien »). Le relevé laser LiDAR HD de l'IGN (libre, maille de 50 cm) sert maintenant au parcours de Castres-Gironde :
+  - **vrais toits** : hauteur de la gouttière et du faîtage mesurées pour chaque maison, toits à quatre pans qui suivent la forme de la maison (en L, en T…), toits plats seulement là où ils le sont vraiment. Avant, la plupart des maisons en L avaient un toit plat entouré d'un muret ;
+  - **couleur des toits** lue sur la photo aérienne (tuiles orangées, toits gris) ;
+  - **vrais arbres** jusqu'à 165 m de la route : à leur place, à leur hauteur et à leur largeur réelles (jardins, haies, lisières). Plus loin, la plantation reste générée.
+  - Même charge pour l'iPad qu'avant (mesuré).
+- **Démo** : le cycliste attend 4 secondes pied à terre, puis démarre en douceur.
+
 ## 0.8.42 — 2026-12-17
 
 - **Voitures qui doublent** (signalé : mouvement pas naturel). Elles glissaient de côté sans tourner, démarraient leur écart d'un coup, et pouvaient se rabattre en plein dépassement si une voiture arrivait en face. Maintenant :

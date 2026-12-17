@@ -3056,15 +3056,80 @@ export class World {
     // tronçons lointains sont masqués (`vegMeshes`), le coût par image ne dépend pas de la longueur.
     const perChunk = Math.ceil(treeBudget / Math.min(19, Math.ceil(n / chunkLen)));
     let placedTotal = 0;
+    // LiDAR HD (0.8.43) : arbres réels (position, hauteur, houppier) jusqu'à LIDAR_R de la route,
+    // rangés par tronçon ; au-delà, plantation tirée au hasard comme avant. Pas de lisières ni de
+    // haies inventées là où le relevé existe.
+    const LIDAR_R = 165;
+    const lt = !city && c.real?.trees?.length ? c.real.trees : null;
+    const lidarBy = new Map<number, number[]>();
+    const lidarD = lt ? new Float32Array(lt.length / 4) : null;
+    if (lt && lidarD) {
+      for (let k = 0; k < lt.length / 4; k++) {
+        const nr = road(lt[k * 4], lt[k * 4 + 1]);
+        lidarD[k] = nr.d;
+        if (nr.d < ROAD_WIDTH / 2 + 1.5 || c.bridge[nr.i] === 1) continue;
+        const ck = Math.floor(nr.i / chunkLen);
+        let l = lidarBy.get(ck);
+        if (!l) lidarBy.set(ck, (l = []));
+        l.push(k);
+      }
+    }
+    // Taille de chaque modèle (hauteur, rayon du feuillage) pour le mettre à l'échelle mesurée.
+    const dims = Object.fromEntries(
+      kinds.map((k) => {
+        const g = geos[k].leaves ?? geos[k].needles ?? geos[k].solid;
+        g.computeBoundingBox();
+        geos[k].solid.computeBoundingBox();
+        const b = g.boundingBox!;
+        const top = Math.max(b.max.y, geos[k].solid.boundingBox!.max.y);
+        return [k, { h: top, r: Math.max(0.5, Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z)) }];
+      }),
+    ) as Record<Kind, { h: number; r: number }>;
     for (let start = 0; start < n; start += chunkLen) {
       const lists = Object.fromEntries(kinds.map((k) => [k, [] as THREE.Matrix4[]])) as Record<Kind, THREE.Matrix4[]>;
       let guard = 0;
       let placed = 0;
-      while (placed < perChunk && guard++ < perChunk * 12) {
+      if (lt && lidarD) {
+        const ids = lidarBy.get(start / chunkLen) ?? [];
+        // Les plus proches de la route d'abord ; au-delà du budget, les plus lointains sont omis.
+        ids.sort((a, b) => lidarD[a] - lidarD[b]);
+        const cap = Math.min(ids.length, Math.ceil(perChunk * 1.5));
+        for (let q = 0; q < cap; q++) {
+          const k = ids[q];
+          const x = lt[k * 4];
+          const z = lt[k * 4 + 1];
+          const h = lt[k * 4 + 2];
+          const cr = lt[k * 4 + 3];
+          if (c.surface(x, z) === 'eau') continue;
+          const near = road(x, z);
+          const g0 = groundAt(x, z, near);
+          let kind: Kind;
+          if (h < 3.2) kind = 'buisson';
+          else if (isForest(x, z)) {
+            kind = region === 'landes' && h > 14 && rnd() < 0.8 ? 'pinmar' : forestKind(g0, rnd());
+            if (kind === 'buisson') kind = 'chene';
+          } else kind = h > 11 && cr < h * 0.2 ? (region === 'med' ? 'cypres' : 'peuplier') : lonelyKind();
+          const dm = dims[kind];
+          const sy = Math.max(0.3, Math.min(2.4, h / dm.h));
+          const sxz = Math.max(0.4, Math.min(2.2, sy * 1.8, cr / dm.r));
+          let y = g0;
+          for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) y = Math.min(y, groundAt(x + ox, z + oz));
+          quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+          if (kind !== 'buisson') {
+            const a = rnd() * Math.PI * 2;
+            quat.premultiply(tilt.setFromAxisAngle(axis.set(Math.cos(a), 0, Math.sin(a)), (rnd() - 0.5) * 0.08));
+          }
+          lists[kind].push(m.compose(p.set(x, y - (kind === 'buisson' ? 0.3 : 0.25), z), quat, scl.set(sxz, sy, sxz)).clone());
+          placed++;
+        }
+      }
+      const randomBudget = lt ? placed + Math.ceil(perChunk * 0.35) : perChunk;
+      while (placed < randomBudget && guard++ < perChunk * 12) {
         const i = start + Math.floor(rnd() * Math.min(chunkLen, n - start));
         c.at(i * c.ds, this.pt);
         const side = rnd() < 0.5 ? -1 : 1;
         const off = ROAD_WIDTH / 2 + 7 + Math.pow(rnd(), 1.6) * 230;
+        if (lt && off < LIDAR_R) continue;
         const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 8;
         const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 8;
         const near = road(x, z);
@@ -3118,7 +3183,7 @@ export class World {
       }
       // Lisières : le long de la route, là où commence la forêt, une rangée serrée d'arbres
       // (sapins et feuillus), quelques buissons devant, puis un sous-bois plus clairsemé.
-      if (!city) {
+      if (!city && !lt) {
         let edge = 0;
         const edgeMax = Math.ceil(perChunk * 1.2);
         for (let i = start; i < Math.min(n, start + chunkLen) && edge < edgeMax; i += 2) {
@@ -3149,7 +3214,7 @@ export class World {
         placed += edge;
       }
       // Haies plantées sur une partie des talus (bocage) : buissons serrés, un arbre de temps en temps.
-      {
+      if (!lt) {
         const every = Math.max(1, Math.round(3.2 / c.ds));
         for (let i = start; i < Math.min(n, start + chunkLen); i += every) {
           for (let sd = 0; sd < 2; sd++) {

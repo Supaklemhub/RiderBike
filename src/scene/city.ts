@@ -466,6 +466,160 @@ function pushBox(out: number[], oc: number[], cx: number, cz: number, w: number,
 }
 
 /** Caisson orienté (u = axe de la longueur), quatre côtés et dessus. */
+/**
+ * Emprise découpée en rectangles (0.8.43, toits LiDAR) dans le repère (u, v) du bâtiment : grille
+ * de 0,5 m, plus grand rectangle de cases non couvertes, puis élargi tant qu'il reste dans
+ * l'emprise (les ailes passent sous le toit principal). Au plus 4 rectangles de 2,5 m de large.
+ * Renvoie [a0, a1, b0, b1] par rectangle (coordonnées u, v depuis le centre).
+ */
+export function footprintRects(p: Float32Array, mx: number, mz: number, ux: number, uz: number): [number, number, number, number][] {
+  const np = p.length / 2;
+  const vx = -uz;
+  const vz = ux;
+  let a0 = Infinity;
+  let a1 = -Infinity;
+  let b0 = Infinity;
+  let b1 = -Infinity;
+  for (let k = 0; k < np; k++) {
+    const a = (p[k * 2] - mx) * ux + (p[k * 2 + 1] - mz) * uz;
+    const b = (p[k * 2] - mx) * vx + (p[k * 2 + 1] - mz) * vz;
+    a0 = Math.min(a0, a);
+    a1 = Math.max(a1, a);
+    b0 = Math.min(b0, b);
+    b1 = Math.max(b1, b);
+  }
+  const S = 0.5;
+  const W = Math.max(1, Math.min(160, Math.round((a1 - a0) / S)));
+  const H = Math.max(1, Math.min(160, Math.round((b1 - b0) / S)));
+  const inn = new Uint8Array(W * H);
+  let total = 0;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const a = a0 + (i + 0.5) * S;
+      const b = b0 + (j + 0.5) * S;
+      if (inside(p, mx + ux * a + vx * b, mz + uz * a + vz * b)) {
+        inn[j * W + i] = 1;
+        total++;
+      }
+    }
+  }
+  const cov = new Uint8Array(W * H);
+  const out: [number, number, number, number][] = [];
+  let covered = 0;
+  const hist = new Int32Array(W);
+  while (out.length < 4 && covered < total * 0.92) {
+    // Plus grand rectangle de cases dans l'emprise et non couvertes (histogrammes par ligne).
+    hist.fill(0);
+    let best = 0;
+    let bi0 = 0;
+    let bi1 = 0;
+    let bj0 = 0;
+    let bj1 = 0;
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) hist[i] = inn[j * W + i] && !cov[j * W + i] ? hist[i] + 1 : 0;
+      const st: number[] = [];
+      for (let i = 0; i <= W; i++) {
+        const h = i < W ? hist[i] : 0;
+        while (st.length && hist[st[st.length - 1]] >= h) {
+          const top = st.pop()!;
+          const hh = hist[top];
+          const left = st.length ? st[st.length - 1] + 1 : 0;
+          const area = hh * (i - left);
+          if (area > best) {
+            best = area;
+            bi0 = left;
+            bi1 = i - 1;
+            bj0 = j - hh + 1;
+            bj1 = j;
+          }
+        }
+        st.push(i);
+      }
+    }
+    if (best * S * S < 6 || Math.min(bi1 - bi0 + 1, bj1 - bj0 + 1) * S < 2.5) break;
+    // Élargi dans l'emprise (cases déjà couvertes permises) : une aile rejoint le corps principal.
+    const full = (i0: number, i1: number, j0: number, j1: number) => {
+      if (i0 < 0 || j0 < 0 || i1 >= W || j1 >= H) return false;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!inn[j * W + i]) return false;
+      return true;
+    };
+    let grow = true;
+    while (grow) {
+      grow = false;
+      if (full(bi0 - 1, bi0 - 1, bj0, bj1)) (bi0--, (grow = true));
+      if (full(bi1 + 1, bi1 + 1, bj0, bj1)) (bi1++, (grow = true));
+      if (full(bi0, bi1, bj0 - 1, bj0 - 1)) (bj0--, (grow = true));
+      if (full(bi0, bi1, bj1 + 1, bj1 + 1)) (bj1++, (grow = true));
+    }
+    for (let j = bj0; j <= bj1; j++) {
+      for (let i = bi0; i <= bi1; i++) {
+        if (!cov[j * W + i]) covered++;
+        cov[j * W + i] = 1;
+      }
+    }
+    out.push([a0 + bi0 * S, a0 + (bi1 + 1) * S, b0 + bj0 * S, b0 + (bj1 + 1) * S]);
+  }
+  return out;
+}
+
+/**
+ * Toit à quatre pans sur un rectangle [a0, a1] × [b0, b1] du repère (u, v) : gouttière à `eave`,
+ * pente `slope` (m/m), débord `oh`. Plusieurs rectangles du même bâtiment se recoupent : on voit le
+ * plus haut, ce qui dessine les noues des maisons en L ou en T.
+ */
+function hipRoof(r: [number, number, number, number], mx: number, mz: number, ux: number, uz: number, eave: number, slope: number, oh: number, rc: THREE.Color, out: number[], oc: number[]): void {
+  const vx = -uz;
+  const vz = ux;
+  let [a0, a1, b0, b1] = r;
+  // Faîtage dans le sens le plus long du rectangle.
+  const alongU = a1 - a0 >= b1 - b0;
+  a0 -= oh;
+  a1 += oh;
+  b0 -= oh;
+  b1 += oh;
+  const half = (alongU ? b1 - b0 : a1 - a0) / 2;
+  const rise = half * slope;
+  const y0 = eave - oh * slope;
+  const yr = y0 + rise;
+  const P = (a: number, b: number, y: number): [number, number, number] => [mx + ux * a + vx * b, y, mz + uz * a + vz * b];
+  const am = (a0 + a1) / 2;
+  const bm = (b0 + b1) / 2;
+  const e00 = P(a0, b0, y0);
+  const e10 = P(a1, b0, y0);
+  const e11 = P(a1, b1, y0);
+  const e01 = P(a0, b1, y0);
+  const r0 = alongU ? P(Math.min(am, a0 + half), bm, yr) : P(am, Math.min(bm, b0 + half), yr);
+  const r1 = alongU ? P(Math.max(am, a1 - half), bm, yr) : P(am, Math.max(bm, b1 - half), yr);
+  const tri = (q0: [number, number, number], q1: [number, number, number], q2: [number, number, number], c: THREE.Color) => {
+    const ny = (q1[2] - q0[2]) * (q2[0] - q0[0]) - (q1[0] - q0[0]) * (q2[2] - q0[2]);
+    const seq = ny >= 0 ? [q0, q1, q2] : [q0, q2, q1];
+    for (const v of seq) out.push(v[0], v[1], v[2]);
+    for (let i = 0; i < 3; i++) oc.push(c.r, c.g, c.b);
+  };
+  if (alongU) {
+    tri(e00, e10, r1, rc);
+    tri(e00, r1, r0, rc);
+    tri(e11, e01, r0, rc);
+    tri(e11, r0, r1, rc);
+    tri(e01, e00, r0, rc);
+    tri(e10, e11, r1, rc);
+  } else {
+    tri(e10, e11, r1, rc);
+    tri(e10, r1, r0, rc);
+    tri(e01, e00, r0, rc);
+    tri(e01, r0, r1, rc);
+    tri(e00, e10, r0, rc);
+    tri(e11, e01, r1, rc);
+  }
+  // Dessous du débord (vu d'en bas) : deux triangles sombres, tournés vers le bas.
+  const under = rc.clone().multiplyScalar(0.55);
+  for (const [q0, q1, q2] of [[e00, e11, e10], [e00, e01, e11]] as [number, number, number][][]) {
+    const ny = (q1[2] - q0[2]) * (q2[0] - q0[0]) - (q1[0] - q0[0]) * (q2[2] - q0[2]);
+    for (const v of ny <= 0 ? [q0, q1, q2] : [q0, q2, q1]) out.push(v[0], v[1] - 0.02, v[2]);
+    for (let i = 0; i < 3; i++) oc.push(under.r, under.g, under.b);
+  }
+}
+
 function pushOBox(out: number[], oc: number[], cx: number, cz: number, ux: number, uz: number, len: number, wid: number, y0: number, y1: number, col: THREE.Color): void {
   const vx = -uz;
   const vz = ux;
@@ -635,6 +789,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();
   const rcol = new THREE.Color();
+  const hsl = { h: 0, s: 0, l: 0 };
   let count = 0;
   for (const b of list) {
     const p = b.pts;
@@ -669,7 +824,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       high = Math.max(high, g);
     }
     const y0 = base - 1.2;
-    const top = Math.min(high, base + 12) + b.h;
+    // LiDAR HD (0.8.43) : vraie hauteur de gouttière, toit à pans ou plat mesuré.
+    const lid = b.eave !== undefined && b.ridge !== undefined;
+    const lidPitched = lid && !b.flat;
+    const top = Math.min(high, base + 12) + (lid ? Math.max(2.2, b.eave!) : b.h);
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
     if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], rp: [], rc: [] }));
@@ -682,6 +840,16 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (gir ? GIR_ROOFS : city ? CITY_ROOFS : VILLAGE_ROOFS)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
+    // Couleur du toit lue sur la photo aérienne, ravivée (la photo IGN est voilée et terne :
+    // médiane 148/133/131 sur les Graves pour des tuiles orangées).
+    if (lid && b.roof !== undefined) {
+      rcol.setHex(b.roof).getHSL(hsl);
+      // Tuiles (rouge à orangé) ravivées et ramenées vers l'orangé ; le reste (ardoise, zinc,
+      // bac acier, panneaux) reste gris : ravivé, son léger reflet virait au rose ou au violet.
+      const tile = hsl.h < 0.12 || hsl.h > 0.9;
+      if (tile) rcol.setHSL(hsl.h > 0.5 ? 0.02 : Math.max(0.02, hsl.h), Math.min(0.7, hsl.s * 2.1), hsl.l * 0.92);
+      else rcol.setHSL(hsl.h, hsl.s * 0.45, hsl.l * 0.92);
+    }
     // 0.7.0 : aspect tiré par bâtiment (travées, fenêtres, volets, matériau) hors Bordeaux.
     const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city, region: style });
     const bay = bdx ? 3.6 : look.bay;
@@ -722,7 +890,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const [a0, a1] = ext(ux, uz);
     const [b0, b1] = ext(-uz, ux);
     const fill = Math.abs(area) / 2 / Math.max(1, (a1 - a0) * (b1 - b0));
-    let simple = !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450 && fill > 0.86;
+    let simple = !lid && !city && !ind && !mon && np <= 8 && b.h < 13 && Math.abs(area) / 2 < 450 && fill > 0.86;
     if (simple) {
       // Débord du toit (0,4 m) : aucun coin au-dessus de la chaussée.
       for (const [a, bb] of [[a0 - 0.4, b0 - 0.4], [a1 + 0.4, b0 - 0.4], [a0 - 0.4, b1 + 0.4], [a1 + 0.4, b1 + 0.4]]) {
@@ -730,7 +898,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       }
     }
     // Toit plat : acrotère de 0,7 m (le mur dépasse du toit), corniche et couvertine.
-    const para = simple ? 0 : mans ? 0.25 : 0.7;
+    const para = simple || lidPitched ? 0 : mans ? 0.25 : 0.7;
     const wallTop = top + para;
     // Murs : une bande par arête, u le long du périmètre (travées), v en étages depuis le point bas.
     let per = Math.floor(rnd() * 3) * bay;
@@ -777,7 +945,14 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       }
     }
     // Toit.
-    if (simple) {
+    const rects = lidPitched ? footprintRects(p, mx, mz, ux, uz) : [];
+    if (rects.length) {
+      // Pente mesurée : (faîtage − gouttière) sur la demi-largeur du plus grand rectangle.
+      const [r0a, r0b, r0c, r0d] = rects[0];
+      const half0 = Math.min(r0b - r0a, r0d - r0c) / 2 + 0.4;
+      const slope = Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0));
+      for (const r of rects) hipRoof(r, mx, mz, ux, uz, top, slope, 0.4, rcol, A.rp, A.rc);
+    } else if (simple) {
       const vx = -uz;
       const vz = ux;
       const oh = 0.4;
@@ -833,7 +1008,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let k = 0; k < np; k++) contour.push(new THREE.Vector2(p[k * 2], p[k * 2 + 1]));
       const tris = THREE.ShapeUtils.triangulateShape(contour, []);
       const ry = top;
-      if (!city || rnd() < 0.5) rcol.setHex(ind ? 0x7a7f84 : FLAT_ROOFS[Math.floor(rnd() * FLAT_ROOFS.length)]).multiplyScalar(0.92 + rnd() * 0.12);
+      if (!(lid && b.roof !== undefined) && (!city || rnd() < 0.5)) rcol.setHex(ind ? 0x7a7f84 : FLAT_ROOFS[Math.floor(rnd() * FLAT_ROOFS.length)]).multiplyScalar(0.92 + rnd() * 0.12);
       // Caissons techniques et cages d'escalier sur les toits plats assez grands.
       const surf = Math.abs(area) / 2;
       const nb = surf < 90 ? 0 : Math.min(5, 1 + Math.floor(surf / 220));

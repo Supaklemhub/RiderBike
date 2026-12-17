@@ -47,6 +47,8 @@ export interface RealCourseData {
   credits: string;
   /** Lieux habités (BD TOPO) près du tracé : [nom, x, z, importance 1–6] (0.8.15, `outils/parcours/lieux.py`). */
   lieux?: [string, number, number, number][];
+  /** 1 si lidar.bin existe (0.8.43, `outils/parcours/lidar.py`) : vrais toits et vrais arbres. */
+  lidar?: number;
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */
@@ -55,6 +57,11 @@ export interface Building {
   /** 0 habitation, 1 industriel/agricole, 2 monument, 3 annexe légère. */
   kind: number;
   pts: Float32Array;
+  /** LiDAR HD (0.8.43) : hauteur de la gouttière et du faîtage (m), couleur du toit (0xRRGGBB), toit plat. */
+  eave?: number;
+  ridge?: number;
+  roof?: number;
+  flat?: boolean;
 }
 
 /** Lit batiments.bin (Int16 : n, puis hauteur en dm, genre, nombre de points, x, z au pas de 0,5 m). */
@@ -75,11 +82,47 @@ export function parseBuildings(buf: ArrayBuffer): Building[] {
   return out;
 }
 
+/**
+ * Lit lidar.bin (Int16 : version 2, N, T en deux mots (bas, haut) ; N × [gouttière dm, faîtage dm, toit RGB565, drapeaux] dans
+ * l'ordre de batiments.bin ; T × [x, z au pas de 0,5 m, hauteur dm, rayon du houppier dm]).
+ * Complète les bâtiments et renvoie les arbres (x, z, hauteur, rayon) à plat.
+ */
+export function parseLidar(buf: ArrayBuffer, buildings: Building[] | undefined): Float32Array {
+  const a = new Int16Array(buf);
+  const u = new Uint16Array(buf);
+  if (a.length < 4 || a[0] !== 2) return new Float32Array(0);
+  const n = a[1];
+  const t = u[2] + u[3] * 65536;
+  let o = 4;
+  for (let k = 0; k < n; k++, o += 4) {
+    const b = buildings?.[k];
+    if (!b || a[o] < 0) continue;
+    b.eave = a[o] / 10;
+    b.ridge = a[o + 1] / 10;
+    const c = u[o + 2];
+    const r = (c >> 11) & 31;
+    const g = (c >> 5) & 63;
+    const bl = c & 31;
+    b.roof = (Math.round((r * 255) / 31) << 16) | (Math.round((g * 255) / 63) << 8) | Math.round((bl * 255) / 31);
+    b.flat = (a[o + 3] & 1) === 1;
+  }
+  const out = new Float32Array(t * 4);
+  for (let k = 0; k < t && o + 3 < a.length; k++, o += 4) {
+    out[k * 4] = a[o] / 2;
+    out[k * 4 + 1] = a[o + 1] / 2;
+    out[k * 4 + 2] = a[o + 2] / 10;
+    out[k * 4 + 3] = a[o + 3] / 10;
+  }
+  return out;
+}
+
 export interface RealCourse extends RealCourseData {
   heights: Uint16Array;
   /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
   mask?: { w: number; h: number; data: Uint8ClampedArray };
   buildings?: Building[];
+  /** Arbres relevés au LiDAR (0.8.43) : x, z, hauteur, rayon du houppier (m), à la suite. */
+  trees?: Float32Array;
 }
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
@@ -491,6 +534,14 @@ export function useCourse(id: string): Promise<Course> {
         if (r.ok) real.buildings = parseBuildings(await r.arrayBuffer());
       } catch {
         /* pas de bâtiments réels : hameaux tirés du masque */
+      }
+      if (real.lidar) {
+        try {
+          const r = await fetch(`${base}lidar.bin`);
+          if (r.ok) real.trees = parseLidar(await r.arrayBuffer(), real.buildings);
+        } catch {
+          /* sans LiDAR : toits et arbres générés */
+        }
       }
       c = new Course(1, 1750, 7, real);
     }

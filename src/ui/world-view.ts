@@ -945,6 +945,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   // et le choix vaut pour les sorties suivantes. Plus de rechargement du monde en pleine sortie
   // (il relançait tout le chargement, même si l'on était passé dans les réglages entre-temps).
   const autoFps: number[] = [];
+  // Démo (0.8.43) : le cycliste attend quelques secondes pied à terre avant de partir.
+  if (simulator.running) simulator.hold(4);
   wd.start((s) => {
     el.stats.textContent = `${fmt(s.fps, 0)} i/s · ${s.calls} appels · ${fmt(s.triangles / 1000, 0)} k tri · ×${fmt(s.pixelRatio, 2)}${s.heapMo ? ` · ${fmt(s.heapMo, 0)} Mo` : ''}`;
     if (autoDone) return;
