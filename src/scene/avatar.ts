@@ -142,9 +142,6 @@ export interface BikeContacts {
   pedalX: number;
   /** Haut du bidon dans son porte-bidon (pour aller le prendre). */
   bottle: THREE.Vector3;
-  /** Prolongateurs (côté gauche) : creux du repose-coude et prise des mains. */
-  pad?: THREE.Vector3;
-  grip?: THREE.Vector3;
 }
 
 const rotY = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
@@ -1071,37 +1068,55 @@ export class Avatar {
   }
 
   /**
-   * Couché sur les prolongateurs (0.8.31) : coude dans le repose-coude, avant-bras vers la prise,
-   * poignet à une longueur d'avant-bras du coude.
+   * Position couchée (0.8.32, spécification de l'utilisateur) : le poids repose sur les coudes. Le
+   * buste est calé à ~18° de l'horizontale, le bras descend presque à la verticale de l'épaule
+   * (8° vers l'avant) jusqu'au coude (écart des coudes 15 cm), l'avant-bras part vers l'avant
+   * en montant de 10° : angle épaule–coude–poignet ≈ 92°. Les prolongateurs sont ensuite
+   * construits sous ces points (`aeroPoints`), le contact est donc exact.
    */
-  private aeroWrist(side: number): THREE.Vector3 {
-    const b = this.bike;
-    const pad = b.pad ?? V(0.085, 0.886, 0.5);
-    const grip = b.grip ?? V(0.06, 0.9, 0.765);
-    const elbow = V(pad.x * side, pad.y + 0.045, pad.z - 0.01);
-    const g = V(grip.x * side, grip.y + 0.03, grip.z);
-    return elbow.addScaledVector(g.sub(elbow).normalize(), this.foreArm * 0.98);
-  }
-
-  /** Buste couché : épaule à une longueur de bras au-dessus du coude (calculé une fois). */
-  private aeroLean = NaN;
-  private fitAeroLean(): void {
-    const b = this.bike;
-    const pad = b.pad ?? V(0.085, 0.886, 0.5);
-    const elbow = V(pad.x, pad.y + 0.045, pad.z - 0.01);
+  private aeroFit: { lean: number; elbow: THREE.Vector3; wrist: THREE.Vector3 } | null = null;
+  private aeroBob = 0;
+  private fitAero(): { lean: number; elbow: THREE.Vector3; wrist: THREE.Vector3 } {
+    if (this.aeroFit) return this.aeroFit;
+    const keep = this.act.aero;
+    const shMid = () => this.wp[this.n('upperarm01.L')].clone().add(this.wp[this.n('upperarm01.R')]).multiplyScalar(0.5);
+    const hipMid = () => this.wp[this.n('upperleg01.L')].clone().add(this.wp[this.n('upperleg01.R')]).multiplyScalar(0.5);
     let best = this.lean;
     let err = Infinity;
-    for (let a = this.lean; a <= 1.75; a += 0.01) {
+    for (let a = this.lean; a <= 2.1; a += 0.005) {
       this.solveTorso(0, a - this.lean, 0, 0, 0, 0, 1);
-      const sh = this.wp[this.n('upperarm01.L')];
-      // Bras presque vertical, un peu en avant du coude.
-      const e = Math.abs(sh.distanceTo(elbow) - this.upperArm * 0.97) + Math.max(0, elbow.z - 0.03 - sh.z) * 0.5;
+      const d = shMid().sub(hipMid());
+      const ang = Math.atan2(d.y, d.z);
+      const e = Math.abs(ang - (18 * Math.PI) / 180);
       if (e < err) {
         err = e;
         best = a;
       }
     }
-    this.aeroLean = best;
+    this.solveTorso(0, best - this.lean, 0, 0, 0, 0, 1);
+    const sh = this.wp[this.n('upperarm01.L')].clone();
+    const ex = 0.075;
+    const lat = Math.min(this.upperArm * 0.6, Math.abs(sh.x - ex));
+    const r = Math.sqrt(this.upperArm * this.upperArm - lat * lat);
+    const up8 = (8 * Math.PI) / 180;
+    const elbow = V(ex, sh.y - r * Math.cos(up8), sh.z + r * Math.sin(up8));
+    const up10 = (10 * Math.PI) / 180;
+    const fw = V(-0.012, Math.sin(up10), Math.cos(up10)).normalize();
+    const wrist = elbow.clone().addScaledVector(fw, this.foreArm);
+    this.act.aero = keep;
+    this.aeroFit = { lean: best, elbow, wrist };
+    return this.aeroFit;
+  }
+
+  /** Coude et poignet gauches couchés (repère du vélo), pour construire les prolongateurs. */
+  aeroPoints(): { elbow: THREE.Vector3; wrist: THREE.Vector3 } {
+    const f = this.fitAero();
+    return { elbow: f.elbow.clone(), wrist: f.wrist.clone() };
+  }
+
+  private aeroWrist(side: number): THREE.Vector3 {
+    const w = this.fitAero().wrist;
+    return V(w.x * side, w.y + this.aeroBob, w.z);
   }
 
   /** Propagation des positions (cinématique directe) à partir des rotations mondiales. */
@@ -1129,7 +1144,8 @@ export class Avatar {
 
   /** Buste : bassin basculé, dos arrondi, cou relevé pour regarder la route. */
   private solveTorso(sway: number, extraLean = 0, roll = 0, twist = 0, hipX = 0, shoulderRoll = 0, aero = this.act.aero): void {
-    const tilt = this.pelvisTilt;
+    // Couché : bassin basculé vers l'avant (antéversion).
+    const tilt = this.pelvisTilt + 0.3 * aero;
     const root = this.n('root');
     // 0.8.28 : `roll` = roulis du vélo (danseuse), qui pivote au sol sous le cycliste. Le corps est
     // posé dans le repère du sol puis ramené dans celui du vélo : bassin presque immobile (il suit
@@ -1143,7 +1159,7 @@ export class Avatar {
     // Danseuse : bassin au-dessus du pédalier, un peu plus haut ; il balance à l'opposé du vélo.
     const st = smoothstep(Math.min(1, this.act.stand));
     // Le bassin glisse un peu au-dessus de la pédale qui pousse (`hipX`, repère du sol).
-    const hip = this.bike.hip.clone().add(V(-sway * 0.25 * st + hipX, this.standLift * st - 0.005 * aero, STAND_FWD * st + 0.025 * aero));
+    const hip = this.bike.hip.clone().add(V(-sway * 0.25 * st + hipX, this.standLift * st + (this.aeroBob - 0.01) * aero, STAND_FWD * st + 0.045 * aero)); // couché : sur le bec de selle
     const hb = groundToBike(hip.x, hip.y, roll);
     this.wp[root].set(hb.x, hb.y, hip.z).sub(mid);
     const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
@@ -1154,15 +1170,24 @@ export class Avatar {
       this.setWorld(this.n(s), rotX(tilt + (lean - tilt) * f).premultiply(rotY(twist * f)).premultiply(rotZ(world - roll)));
     });
     // Cou puis tête : la tête se relève (regard vers l'avant), tourne et s'incline selon les gestes.
-    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand)) + 0.12 * aero;
+    // Couché : tête rentrée, nuque dans le prolongement du dos, regard vers l'avant par le haut
+    // des yeux (tête un peu plus baissée).
+    const headA = 0.35 + this.act.pitch - 0.12 * smoothstep(Math.min(1, this.act.stand)) + 0.34 * aero;
     const yaw = this.act.yaw;
+    const nk = 1 - 0.8 * aero; // couché : nuque dans l'axe du dos, casque dans le prolongement
     ['neck01', 'neck02', 'neck03'].forEach((s, k) =>
-      this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1)) / 4).premultiply(rotY(twist * (1 - (k + 1) / 4) + (yaw * (k + 1)) / 5)).premultiply(rotZ(shoulderRoll * (1 - (k + 1) / 4) - roll))),
+      this.setWorld(this.n(s), rotX(lean + ((headA - lean) * (k + 1) * nk) / 4).premultiply(rotY(twist * (1 - (k + 1) / 4) + (yaw * (k + 1)) / 5)).premultiply(rotZ(shoulderRoll * (1 - (k + 1) / 4) - roll))),
     );
     this.setWorld(this.n('head'), rotX(headA).premultiply(rotY(yaw)).premultiply(rotZ(-roll)));
     for (const side of ['L', 'R']) {
       this.follow(this.n(`pelvis.${side}`));
       this.follow(this.n(`clavicle.${side}`));
+      if (aero > 0) {
+        // Épaules haussées vers les oreilles et rentrées vers l'avant (« shrug » aéro).
+        const sg = side === 'L' ? 1 : -1;
+        const c = this.n(`clavicle.${side}`);
+        this.setWorld(c, this.wq[c].clone().multiply(rotZ(0.2 * aero * sg)).multiply(rotY(-0.14 * aero * sg)));
+      }
       this.follow(this.n(`shoulder01.${side}`));
       this.follow(this.n(`upperarm01.${side}`));
     }
@@ -1276,12 +1301,14 @@ export class Avatar {
     const dn = dancePose(angle, this.act.dance, stand);
     if (stand > 0) this.standLift = this.liftFor(angle) + dancePose(angle, this.act.dance, 1).hipBob;
     const aero = smoothstep(Math.min(1, this.act.aero));
-    if (aero > 0 && Number.isNaN(this.aeroLean)) this.fitAeroLean();
+    const fit = aero > 0 ? this.fitAero() : null;
+    // Couché : bassin fixe sur le bec, à peine 4 mm de va-et-vient par demi-tour.
+    this.aeroBob = -0.004 * (0.5 - 0.5 * Math.cos(2 * angle));
     // 0.8.17 : le vélo balance (rider.rock) ; la colonne le compense en montant (solveTorso), les
     // épaules tournent un peu vers la jambe qui pousse : la main de ce côté tire sur la cocotte.
     this.solveTorso(
-      Math.sin(angle) * 0.008 * (1 - stand) - dp.reach * 0.1,
-      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand + (aero > 0 ? (this.aeroLean - this.lean) * aero * (1 - dp.reach) : 0),
+      Math.sin(angle) * 0.008 * (1 - stand) * (1 - 0.85 * aero) - dp.reach * 0.1,
+      dp.reach * 0.16 + (this.standLean - this.lean + 0.06 * (0.5 + 0.5 * Math.cos(2 * (angle - 0.25)))) * stand + (fit ? (fit.lean - this.lean) * aero * (1 - dp.reach) : 0),
       this.act.rock,
       -Math.cos(angle - 0.2) * 0.06 * stand,
       dn.hipX,
@@ -1338,10 +1365,17 @@ export class Avatar {
         const lowPt = wrist.clone().lerp(cage, dp.reach);
         wrist.copy(lowPt).lerp(atMouth, dp.sip);
       }
-      // Couché : coude vers le bas (dans le repose-coude), main tournée vers le bout des barres.
-      const grip = this.bike.grip ?? V(0.06, 0.9, 0.765);
-      const aim = this.bike.hood.clone().setX(this.bike.hood.x * s).lerp(V(grip.x * s, grip.y + 0.01, grip.z + 0.12), aero);
-      const wr = this.solveArm(side, sh, wrist, V(0.45 * s * (1 - aero * 0.7), -0.55 - aero * 0.4, -0.35 + aero * 0.2), drinking ? null : aim, V(0, -0.02, 0));
+      // Couché : le coude tombe sur le repose-coude (plan épaule–coude–poignet de la pose calculée),
+      // main tournée vers le bout des barres.
+      const hint = V(0.45 * s, -0.55, -0.35);
+      const aim = this.bike.hood.clone().setX(this.bike.hood.x * s);
+      if (fit) {
+        const ew = V(fit.elbow.x * s, fit.elbow.y + this.aeroBob, fit.elbow.z).sub(sh);
+        hint.lerp(ew.normalize(), aero);
+        const tip = V(fit.wrist.x * s, fit.wrist.y + this.aeroBob, fit.wrist.z).addScaledVector(V(fit.wrist.x * s, fit.wrist.y, fit.wrist.z).sub(V(fit.elbow.x * s, fit.elbow.y, fit.elbow.z)).normalize(), 0.15);
+        aim.lerp(tip, aero);
+      }
+      const wr = this.solveArm(side, sh, wrist, hint, drinking ? null : aim, V(0, -0.02 * (1 - aero), 0));
       if (s < 0) this.handR.copy(this.wp[wr]);
     }
     this.commit();

@@ -567,6 +567,8 @@ export class Rider {
   private wheelAngle = 0;
   /** Prolongateurs sur ce vélo ; position couchée (0–1) ; aspiration donnée par le monde. */
   aerobars = false;
+  private barsClip = false;
+  private bars!: THREE.Mesh;
   tuck = 0;
   private tucked = false;
   draft = 0;
@@ -661,17 +663,12 @@ export class Rider {
     // (accessoire 0.8.31, seulement pour le vélo de l'utilisateur).
     const clip = !look && !fl.tt && ((own && garagePreview.aerobars !== null) ? garagePreview.aerobars : !!progress().aerobars);
     this.aerobars = !look && (fl.tt || clip);
-    if (clip) for (const s of [-1, 1]) {
-      // Pinces autour du cintre, montants sous les repose-coudes.
-      cockpitParts.push(tube(P(0.07 * s, 0.85, 0.465), P(0.07 * s, 0.85, 0.495), 0.016, 0.016, 10));
-      cockpitParts.push(tube(P(0.075 * s, 0.85, 0.49), P(0.085 * s, 0.866, 0.5), 0.01, 0.01, 8));
-    }
-    if (this.aerobars) for (const s of [-1, 1]) {
-      cockpitParts.push(tube(P(0.055 * s, 0.862, 0.49), P(0.06 * s, 0.875, 0.74), 0.011));
-      cockpitParts.push(tube(P(0.06 * s, 0.875, 0.74), P(0.06 * s, 0.905, 0.775), 0.011));
-      cockpitParts.push(new THREE.BoxGeometry(0.07, 0.022, 0.1).translate(0.085 * s, 0.875, 0.5));
-      cockpitParts.push(tube(P(0.085 * s, 0.85, 0.5), P(0.085 * s, 0.864, 0.5), 0.012));
-    }
+    // Pièces construites sous les coudes et les mains du cycliste une fois son corps chargé
+    // (`attachAvatar`) ; d'ici là, position type.
+    this.barsClip = clip;
+    this.bars = new THREE.Mesh(new THREE.BufferGeometry(), carbon);
+    this.bars.visible = this.aerobars;
+    if (this.aerobars) this.bars.geometry = aerobarGeometry(P(0.075, 0.93, 0.47), P(0.068, 0.975, 0.72), clip);
     // Selle (0.8.22) : coque galbée par sections, bec étroit vers l'avant, arrière large et un peu
     // relevé, rembourrage arrondi ; rails dessous jusqu'au chariot de la tige. L'ancienne plaque
     // extrudée était à l'envers (bec vers l'arrière).
@@ -847,7 +844,7 @@ export class Rider {
     );
     this.handBottle.visible = false;
     this.group.add(this.handBottle);
-    this.group.add(frame, cockpit, bottle, this.rear, this.front, drivetrain, this.crank);
+    this.group.add(frame, cockpit, this.bars, bottle, this.rear, this.front, drivetrain, this.crank);
     // Compteur GPS sur support avancé, devant le cintre (lisible en vue cockpit).
     {
       const cv = document.createElement('canvas');
@@ -999,9 +996,14 @@ export class Rider {
 
   private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 });
-    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), pad: P(0.085, 0.886, 0.5), grip: P(0.06, 0.9, 0.765), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
+    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
     const look = this.look ?? profileLook();
+    if (this.aerobars) {
+      const ap = av.aeroPoints();
+      this.bars.geometry.dispose();
+      this.bars.geometry = aerobarGeometry(ap.elbow, ap.wrist, this.barsClip);
+    }
     av.setJersey(look.jersey, look.jerseyPattern, look.jersey2);
     if (this.jerseyOverride) av.setJersey(this.jerseyOverride.color, this.jerseyOverride.pattern, this.jerseyOverride.color2);
     if (look.bib) av.setBib(look.bib);
@@ -1278,6 +1280,36 @@ export class Rider {
     this.upper.rotation.z = Math.sin(this.angle * 2) * 0.01;
     this.upper.position.y = Math.abs(Math.sin(this.angle)) * 0.004;
   }
+}
+
+/**
+ * Prolongateurs (0.8.32) : repose-coudes sous les coudes du cycliste couché, barres sous les
+ * avant-bras jusqu'au bout des mains (pointe relevée), montants jusqu'au cintre (y 0,85 ; z 0,48).
+ * `elbow`, `wrist` : articulations gauches (repère du vélo) ; clip : pinces sur un cintre rond.
+ */
+function aerobarGeometry(elbow: THREE.Vector3, wrist: THREE.Vector3, clip: boolean): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const fore = wrist.clone().sub(elbow).normalize();
+  for (const s of [-1, 1]) {
+    const X = (v: THREE.Vector3) => new THREE.Vector3(v.x * s, v.y, v.z);
+    // Repose-coude : coque sous le coude (avant-bras ≈ 4,5 cm de rayon), coussin dessus.
+    const padTop = elbow.y - 0.038;
+    const padC = new THREE.Vector3(elbow.x, padTop - 0.008, elbow.z + 0.02);
+    parts.push(new THREE.BoxGeometry(0.075, 0.016, 0.12).translate(padC.x * s, padC.y, padC.z));
+    parts.push(new THREE.BoxGeometry(0.068, 0.012, 0.11).translate(padC.x * s, padTop + 0.004, padC.z));
+    // Barre : sous l'avant-bras, du repose-coude au bout des doigts, pointe relevée.
+    const b0 = new THREE.Vector3(elbow.x - 0.008, padTop - 0.02, elbow.z + 0.04);
+    const end = wrist.clone().addScaledVector(fore, 0.1);
+    const b1 = new THREE.Vector3(wrist.x - 0.012, end.y - 0.045, end.z);
+    const b2 = b1.clone().add(new THREE.Vector3(0, 0.035, 0.03));
+    parts.push(tube(X(b0), X(b1), 0.011, 0.011, 10));
+    parts.push(tube(X(b1), X(b2), 0.011, 0.011, 10));
+    // Montant du repose-coude jusqu'au cintre, et pince.
+    const clampP = new THREE.Vector3(elbow.x, 0.85, 0.48);
+    parts.push(tube(X(clampP), X(new THREE.Vector3(padC.x, padC.y - 0.008, Math.max(padC.z - 0.03, Math.min(padC.z + 0.03, 0.48)))), 0.012, 0.012, 10));
+    if (clip) parts.push(tube(X(clampP.clone().add(new THREE.Vector3(0, 0, -0.018))), X(clampP.clone().add(new THREE.Vector3(0, 0, 0.018))), 0.017, 0.017, 10));
+  }
+  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))!;
 }
 
 /**

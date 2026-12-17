@@ -4428,7 +4428,7 @@ export class World {
       this.lean += (want - this.lean) * Math.min(1, dt * 3);
       // À l'arrêt, le vélo penche à gauche (côté du pied posé).
       // + léger roulis assis à chaque coup de pédale (≈ 0,8°).
-      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock + this.rider.pedalSway * 0.014;
+      r.rotation.z = this.lean * (1 - this.rider.stop) - STOP_LEAN * this.rider.stop + this.rider.rock + this.rider.pedalSway * 0.014 * (1 - 0.45 * this.rider.tuck); // couché : roulis ≤ 0,5°
       this.rider.grade = this.pt.grade;
     }
     this.contact.position.set(r.position.x, r.position.y + 0.015, r.position.z);

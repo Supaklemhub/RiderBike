@@ -1,12 +1,22 @@
 # Journal des versions — RiderBike
 
+## 0.8.32 — 2026-12-17
+
+- **Position couchée refaite** (spécification de l'utilisateur) : le poids repose sur les coudes, plus de bras tendus.
+  - Buste presque à plat (≈ 18° de l'horizontale), bassin basculé vers l'avant, assis sur le bec de selle.
+  - Bras presque vertical sous l'épaule, coude à angle droit posé sur le repose-coude, avant-bras vers l'avant en montant légèrement, mains au bout des barres sans appui. Coudes rapprochés (15 cm).
+  - Épaules haussées et rentrées, tête basse rentrée dans les épaules, casque dans le prolongement du dos.
+  - Les repose-coudes et les barres sont placés sous les coudes et les mains du cycliste : le contact reste exact pendant tout le pédalage.
+  - Vélo presque immobile (roulis ≤ 0,5°), bassin fixe avec 4 mm de va-et-vient : seules les jambes bougent.
+- **Gain aéro de la tête rentrée** : la position couchée vaut maintenant CdA −0,04 (buste −0,033, tête −0,007), soit environ 22 W à 35 km/h.
+
 ## 0.8.31 — 2026-12-17
 
 - **Prolongateurs aéro** (Mon cycliste › Vélo › Accessoires, débloqués au niveau 9) :
   - ils se montent sur le cintre de n'importe quel cadre (350 g) et se retirent ;
   - sur le plat, au-delà de 24 km/h et hors des roues d'un autre coureur, le cycliste se couche dessus : coudes dans les repose-coudes, mains au bout des barres, dos plat ;
   - il se relève dans les côtes (plus de 4,5 %), sous 19 km/h et dans le peloton ;
-  - gain réel : CdA −0,035 couché, environ 20 W à 35 km/h. Le cadre Chrono a ses prolongateurs intégrés et se couche aussi : assis sur les cocottes, il perd ce gain.
+  - gain réel : CdA −0,035 couché (−0,04 depuis 0.8.32), environ 20 W à 35 km/h. Le cadre Chrono a ses prolongateurs intégrés et se couche aussi : assis sur les cocottes, il perd ce gain.
 - **Accessoires du cycliste** (Mon cycliste › Sur mesure › Accessoires) :
   - gants : mitaines (doigts nus) ou doigts longs, au choix de couleur ;
   - chaussettes : courtes, moyennes ou hautes, au choix de couleur. Les hautes font gagner un peu (CdA −0,0015), les courtes perdent un peu ;

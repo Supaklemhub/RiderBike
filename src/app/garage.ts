@@ -265,11 +265,14 @@ export function setAerobars(on: boolean): void {
 /** Masse des prolongateurs à pinces (kg). */
 export const AEROBAR_KG = 0.35;
 /**
- * Position couchée sur les prolongateurs : CdA −0,035 (≈ −11 %, ordre de grandeur des essais en
+ * Position couchée sur les prolongateurs : CdA −0,04 (buste −0,033, tête rentrée −0,007) (≈ −11 %, ordre de grandeur des essais en
  * soufflerie entre les cocottes et les prolongateurs). Le cadre Chrono a ses prolongateurs
  * intégrés et son CdA (0,258) est donné couché : assis sur les cocottes il perd ce gain.
  */
-export const TUCK_CDA = -0.035;
+export const TUCK_BODY_CDA = -0.033;
+/** Tête rentrée dans les épaules, casque dans le prolongement du dos (0.8.32). */
+export const TUCK_HEAD_CDA = -0.007;
+export const TUCK_CDA = TUCK_BODY_CDA + TUCK_HEAD_CDA;
 /** Niveau qui débloque les prolongateurs. */
 export const AEROBAR_LEVEL = 9;
 
