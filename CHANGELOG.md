@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.54 — 2026-12-17
+
+- **Églises des Graves** : le clocher à dôme et lanternon est à La Brède (d'après la photo de l'utilisateur), pas à Castres-Gironde, qui reprend une flèche. Le relevé LiDAR ne suffisait pas à distinguer les deux formes ; l'outil garde désormais les formes vérifiées sur photo.
+
 ## 0.8.53 — 2026-12-17
 
 D'après les photos de l'utilisateur, de Beautiran à Castres-Gironde (photos non versionnées).

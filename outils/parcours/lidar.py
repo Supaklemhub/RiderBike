@@ -254,6 +254,12 @@ def polygon_area(p):
     return 0.5 * float(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1)))
 
 
+# Formes de clocher vérifiées sur photo (0.8.54), par parcours : (x, z) de la tour → forme.
+FORMES_VUES = {
+    'graves': {(-2936.06, -817.58): 'dome', (3578.02, -2653.44): 'fleche'},  # La Brède, Castres-Gironde
+}
+
+
 def reperes(data, proj, tiles, blds, kd):
     """Repères (0.8.44) : clochers (LiDAR), mairies (zone BD TOPO), châteaux d'eau.
 
@@ -309,12 +315,16 @@ def reperes(data, proj, tiles, blds, kd):
         wall = nave + max(3.0, 0.55 * (top - nave - 1.5))
         wall = min(wall, top - 1.5)
         # Forme du haut (0.8.50) : une flèche ne garde que ~10 % de l'emprise de la tour au-dessus de mi-hauteur
-        # du toit, un dôme à lanternon en garde davantage (Castres-Gironde : 15 % ; La Brède : 9 %).
+        # du toit, un dôme à lanternon en garde davantage. Indice peu fiable (Castres-Gironde 15 %, flèche ;
+        # La Brède 9 %, dôme d'après la photo de l'utilisateur) : les formes vues l'emportent (FORMES_VUES).
         ga, gb = np.meshgrid(np.arange(-hu, hu + 0.01, 0.5), np.arange(-hv, hv + 0.01, 0.5))
         ga, gb = ga.ravel(), gb.ravel()
         th = tiles.sample(mx + ua * ga - va * gb, mz + va * ga + ua * gb)
         frac = float(np.mean(np.nan_to_num(th, nan=0) > wall + 0.5 * (top - wall)))
         forme = 'dome' if frac >= 0.12 else 'fleche'
+        for (vx, vz), vf in FORMES_VUES.get(data.get('id', ''), {}).items():
+            if math.hypot(vx - mx, vz - mz) < 20:
+                forme = vf
         out.append(['eglise', bi, round(mx, 2), round(mz, 2), round(hu, 2), round(hv, 2), round(ang, 3), round(wall, 1), round(top, 1), forme])
     for f in wfs('zone_d_activite_ou_d_interet', bb, ['nature', 'categorie', 'toponyme']):
         if f['properties'].get('nature') != 'Mairie':

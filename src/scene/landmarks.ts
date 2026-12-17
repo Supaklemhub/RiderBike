@@ -92,7 +92,7 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
 }
 
 /**
- * Dôme d'ardoise et lanternon (0.8.50, Castres-Gironde d'après le LiDAR : épaulement, dôme jusqu'aux
+ * Dôme d'ardoise et lanternon (0.8.50 ; La Brède depuis 0.8.54, photo de l'utilisateur : épaulement, dôme jusqu'aux
  * deux tiers, lanternon ajouré, petit toit, boule et croix). Profil tourné, couleur par bande.
  */
 function domeTop(m: Mesher, x: number, z: number, R: number, wall: number, top: number): void {
