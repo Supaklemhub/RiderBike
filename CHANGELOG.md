@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.26 — 2026-12-17
+
+- Au lancement ou après un rechargement, l'appli s'ouvre toujours sur l'Accueil, et non plus sur le dernier onglet ouvert.
+
 ## 0.8.25 — 2026-12-17
 
 - **Casques bicolores** : dans Mon cycliste › Casque, choisissez un décor (Bord, Dessus, Arrière, Flancs) et une deuxième couleur.

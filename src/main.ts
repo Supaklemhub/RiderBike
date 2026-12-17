@@ -168,9 +168,10 @@ async function togglePause(): Promise<void> {
 
 const app = document.getElementById('app')!;
 type Tab = 'accueil' | 'parcours' | 'course' | 'cycliste' | 'tableau' | 'seance' | 'capteurs' | 'reglages' | 'ipad' | 'scene' | 'journal' | 'outils';
-let tab: Tab = (location.hash.replace('#', '') as Tab) || 'accueil';
-// Le monde 3D ne s'ouvre pas directement au lancement : on passe par l'accueil.
-if (tab === 'scene') tab = 'accueil';
+// 0.8.26 (demandé) : l'appli s'ouvre toujours sur l'Accueil, même après un rechargement
+// (l'onglet reste dans l'adresse pour le bouton Retour, mais n'est plus repris au lancement).
+let tab = 'accueil' as Tab;
+if (location.hash && location.hash !== '#accueil') history.replaceState(null, '', `${location.pathname}${location.search}#accueil`);
 
 const content = h('main', { class: 'content' });
 const tabsBar = h('nav', { class: 'tabs' });
