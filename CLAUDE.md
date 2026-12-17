@@ -20,6 +20,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
 - Uniquement des ressources gratuites et libres (CC0, Licence Ouverte, ODbL…), créditées dans `docs/CREDITS.md`. Le ciel HDRI (Poly Haven, CC0) est téléchargé au déploiement, pas versionné.
 - Version x.y.z dans `package.json` (affichée en bas de l'appli via `__APP_VERSION__`) ; une entrée en français en tête de `CHANGELOG.md` à chaque version.
 - On pousse directement sur `main` (accord de l'utilisateur).
+- Stockage Actions du compte limité à 0,5 Go (alerte GitHub du 16/12 à 90 %) : `deploy.yml` supprime l'artefact `github-pages` (≈ 25 Mo) dès la publication (job `nettoyage`). Regrouper les changements plutôt que pousser dix fois par jour.
 - Vérifier : `npm test` et `npm run build` avant chaque push ; puis suivre le déploiement (`gh api repos/Supaklemhub/RiderBike/actions/runs?per_page=3`).
 - Toute la logique de protocole reste en fonctions pures testées (`src/ble/ftms-protocol.ts`, `src/ble/obc.ts`, `tests/`).
 

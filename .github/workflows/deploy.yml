@@ -68,3 +68,19 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # L'artefact github-pages (≈ 25 Mo) ne sert plus une fois le site publié : on le supprime tout de
+  # suite plutôt que de le garder un jour (quota de stockage Actions du compte : 0,5 Go).
+  nettoyage:
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" && echo "artefact $id supprimé"
+          done
