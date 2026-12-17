@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.8.46 — 2026-12-17
+
+- **Rapport de vitesse** (signalé) : à chaque changement, le bloc du rapport descendait puis remontait. L'animation remplaçait son centrage ; elle ne fait plus que grossir légèrement le bloc.
+- **Les Graves : les rues voisines** (signalé : « je n'arrive pas du tout à identifier où je suis »). Une comparaison avec la photo IGN montrait que seule la route du parcours existait : les maisons du lotissement étaient posées dans un pré, sans carrefours. Les rues, chemins et ronds-points à moins de 230 m du parcours (BD TOPO) sont maintenant dessinés à leur largeur réelle et raccordés au parcours. Le trottoir s'interrompt aux carrefours, et rien n'est planté sur les rues (arbres, haies, lampadaires, poteaux, panneaux).
+- Lampadaires des bourgs d'un seul côté, en quinconce (il y en avait des deux côtés tous les 28 m).
+- Graves, Saint-Émilion et Médoc : bois de chênes et de feuillus au lieu des pins maritimes, que gardent les parcours du bassin et du littoral.
+
 ## 0.8.45 — 2026-12-17
 
 - **Cyclistes qui se rentraient dedans** (signalé, sortie libre). Ils ne regardaient que s'il fallait doubler quelqu'un sur la voie de droite, pas s'ils allaient percuter celui qui doublait déjà. Maintenant, chacun garde au moins 1,9 m derrière celui qui le précède dans sa voie et prend sa vitesse s'il est bloqué. Il ne déboîte que si la gauche est libre et ne se rabat que si la droite l'est.

@@ -248,8 +248,8 @@ button { font: inherit; color: inherit; }
 .g-ladder i.on { background: var(--accent2); width: 62px; height: 5px; }
 .w-gear.pulse.up { animation: g-pulse-up .5s ease-out; }
 .w-gear.pulse.down { animation: g-pulse-down .5s ease-out; }
-@keyframes g-pulse-up { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(243,211,122,.7); } 30% { transform: scale(1.08); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(243,211,122,0); } }
-@keyframes g-pulse-down { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(127,196,242,.7); } 30% { transform: scale(1.08); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(127,196,242,0); } }
+@keyframes g-pulse-up { 0% { scale: 1; box-shadow: 0 0 0 0 rgba(243,211,122,.7); } 30% { scale: 1.08; } 100% { scale: 1; box-shadow: 0 0 0 14px rgba(243,211,122,0); } }
+@keyframes g-pulse-down { 0% { scale: 1; box-shadow: 0 0 0 0 rgba(127,196,242,.7); } 30% { scale: 1.08; } 100% { scale: 1; box-shadow: 0 0 0 14px rgba(127,196,242,0); } }
 .w-shift { position: absolute; right: calc(112px + var(--sar)); top: calc(262px + var(--sat)); font-size: 30px; font-weight: 800; white-space: pre; pointer-events: none; opacity: 0; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px currentColor, 0 1px 3px rgba(0,0,0,.6); }
 /* Changement de vitesse : surgit à côté de l'indicateur, flou, puis se dissipe vite. */
 .w-shift.show { animation: shift-fx .9s ease-out forwards; }

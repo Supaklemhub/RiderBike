@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { buildLandmarks } from './landmarks';
+import { buildStreets, streetMask } from './streets';
 import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
@@ -1924,6 +1925,9 @@ export class World {
       return { d: Math.sqrt(best), i: -1 };
     };
     this.roadDistance = (x, z) => road(x, z).d;
+    /** Cases occupées par les rues voisines (0.8.46) : rien n'y est planté, le trottoir s'interrompt. */
+    const sMask = c.real?.streets?.length ? streetMask(c.real.streets) : null;
+    const onStreet = (x: number, z: number) => !!sMask && sMask.has(x, z);
     /** Collines : bosses arrondies et crêtes allongées (entre -0,4 et 1 environ). */
     const hills = (x: number, z: number) => {
       const a = fbm(x / 420 + 3, z / 420 - 7, 4);
@@ -2199,7 +2203,8 @@ export class World {
           const rz = this.pt.dx;
           // Décalage de v par côté : les deux bords ne sont pas identiques.
           const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
-          const ok = want(i);
+          // Carrefour (0.8.46) : pas de trottoir en travers d'une rue voisine.
+          const ok = want(i) && !(paved && !city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
           D.forEach((d, j) => {
             const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditchAt(i, d)) + lift[j];
             const da = edgeShift(i, d);
@@ -2408,6 +2413,7 @@ export class World {
     await step(28, 'Collines et vallons');
     /** Hauteur du sol tel qu'il est dessiné (les objets y sont posés, sans flotter). */
     let groundAt = (x: number, z: number, near = road(x, z)) => heightAt(x, z, near);
+
     {
       // Mailles de 80 à 160 m au plus selon la qualité (0.7.1) : sur un long parcours (piste
       // d'Arcachon, 57 km de large) elles faisaient 210 m et le terrain passait sur la chaussée.
@@ -2783,6 +2789,20 @@ export class World {
           this.scene.add(o);
         }
       }
+      if (c.real.streets?.length) {
+        // Rues voisines (0.8.46) : carrefours, lotissements, ronds-points reconnaissables.
+        await step(37.5, 'Rues');
+        const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], 4);
+        const st = buildStreets(c.real.streets, {
+          ground: (x, z) => groundAt(x, z),
+          course: (x, z) => {
+            const nr = road(x, z);
+            return { d: nr.d, y: nr.i >= 0 ? c.y[nr.i] : -1e4, half: nr.i >= 0 ? this.halfW[nr.i] : ROAD_WIDTH / 2 };
+          },
+          sets: sets ? { asphalte: sets.asphalte, gravillon: sets.gravillon } : null,
+        });
+        for (const m of st) this.scene.add(m);
+      }
     }
 
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
@@ -3002,7 +3022,9 @@ export class World {
     const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
     // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
-    const region = c.real?.style === 'gironde' ? 'landes' : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
+    // 0.8.46 : Graves, Saint-Émilion et Médoc ne sont pas la forêt landaise (bois de chênes et feuillus,
+    // photo IGN) : seuls les parcours du bassin et du littoral gardent les pins maritimes.
+    const region = c.real?.style === 'gironde' && !['graves', 'saint-emilion', 'medoc'].includes(c.real.id) ? 'landes' : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
     const mountain = (c.maxY - c.minY) / c.vis > 450;
     const alpine = (y: number) => (mountain ? Math.min(1, Math.max(0, (y - c.minY) / Math.max(1, c.maxY - c.minY) - 0.15) * 1.6) : 0);
     const forestKind = (y: number, r: number): Kind => {
@@ -3109,7 +3131,7 @@ export class World {
           const z = lt[k * 4 + 1];
           const h = lt[k * 4 + 2];
           const cr = lt[k * 4 + 3];
-          if (c.surface(x, z) === 'eau') continue;
+          if (c.surface(x, z) === 'eau' || onStreet(x, z)) continue;
           const near = road(x, z);
           const g0 = groundAt(x, z, near);
           let kind: Kind;
@@ -3144,7 +3166,7 @@ export class World {
         const near = road(x, z);
         if (near.d < ROAD_WIDTH / 2 + 6) continue;
         const sf = c.surface(x, z);
-        if (sf === 'eau' || sf === 'bati' || sf === 'vigne' || c.bridge[near.i] === 1) continue;
+        if (sf === 'eau' || sf === 'bati' || sf === 'vigne' || c.bridge[near.i] === 1 || onStreet(x, z)) continue;
         const inForest = isForest(x, z);
         if (city && !inForest) continue; // en ville : arbres des parcs et des alignements seulement
         if (city) {
@@ -3201,7 +3223,7 @@ export class World {
             for (let off = 12; off < 75 && edge < edgeMax; off += 4 + rnd() * 3) {
               const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 3;
               const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 3;
-              if (!isForest(x, z)) continue;
+              if (!isForest(x, z) || onStreet(x, z)) continue;
               const near = road(x, z);
               if (near.d < ROAD_WIDTH / 2 + 7 || c.bridge[near.i] === 1) continue;
               // Au bord (le point 6 m plus près de la route n'est pas en forêt) : rangée dense.
@@ -3233,7 +3255,7 @@ export class World {
             const w = (10.4 + (rnd() - 0.5) * 1.2) * sg;
             const x = c.x[i] - this.pt.dz * w;
             const z = c.z[i] + this.pt.dx * w;
-            if (isForest(x, z)) continue;
+            if (isForest(x, z) || onStreet(x, z)) continue;
             const tree = rnd() < 0.08;
             const s = tree ? 0.8 + rnd() * 0.5 : 0.75 + rnd() * 0.6;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
@@ -3416,8 +3438,11 @@ export class World {
         const hamlet = !city && town[i] < 0.5;
         if (hamlet && k % 2) continue;
         c.at(i * c.ds, this.pt);
-        for (const s of hamlet ? [k % 4 ? 1 : -1] : [-1, 1]) {
+        // 0.8.46 : dans un bourg, un seul côté en quinconce (deux côtés tous les 28 m faisaient une
+        // forêt de poteaux noirs) ; deux côtés en ville.
+        for (const s of hamlet ? [k % 4 ? 1 : -1] : city ? [-1, 1] : [k % 2 ? 1 : -1]) {
           const off = halfW[i] + (c.bridge[i] ? 1.5 : 1.1);
+          if (onStreet(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s)) continue;
           // Lanterne tournée vers la route.
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
           list.push(m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone());
@@ -3481,7 +3506,7 @@ export class World {
         const side = valueNoise((i * c.ds) / 1500, 7.7) < 0.5 ? -1 : 1;
         const off = halfW[i] + 4.6;
         const [x, z] = right(i, off, side);
-        const bad = town[i] >= 0.5 || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati';
+        const bad = town[i] >= 0.5 || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati' || onStreet(x, z);
         if (bad || valueNoise((i * c.ds) / 2600, 3.1) < 0.3) {
           prev = null;
           continue;
@@ -3596,7 +3621,7 @@ export class World {
         if (j < 0 || town[j] >= 0.5 || c.bridge[j]) continue;
         const off = halfW[j] + 1.3;
         const [x, z] = right(j, off, 1);
-        if (foreign(j, x, z, off)) continue;
+        if (foreign(j, x, z, off) || onStreet(x, z)) continue;
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dz, -this.pt.dx));
         signs.push({ m: m.compose(p.set(x, lowest(x, z, 0.4) - 0.1, z), quat, scl.set(1, 1, 1)).clone(), kind: 'virage' });
       }

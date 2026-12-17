@@ -51,6 +51,8 @@ export interface RealCourseData {
   lidar?: number;
   /** Repères (0.8.44) : clochers, mairies, châteaux d'eau (voir `landmarks.ts`). */
   reperes?: (string | number)[][];
+  /** 1 si rues.bin existe (0.8.46, `outils/parcours/rues.py`) : rues voisines BD TOPO. */
+  rues?: number;
 }
 
 /** Bâtiment réel (BD TOPO) : emprise au sol en m, hauteur en m. */
@@ -118,6 +120,30 @@ export function parseLidar(buf: ArrayBuffer, buildings: Building[] | undefined):
   return out;
 }
 
+/** Rue voisine (BD TOPO) : largeur de chaussée (m), genre (0 route, 1 chemin), points x, z à la suite. */
+export interface Street {
+  w: number;
+  kind: number;
+  pts: Float32Array;
+}
+
+/** Lit rues.bin (Int16 : version 1, R ; R × [largeur dm, genre, P, P × (x, z) au pas de 0,5 m]). */
+export function parseStreets(buf: ArrayBuffer): Street[] {
+  const a = new Int16Array(buf);
+  if (a.length < 2 || a[0] !== 1) return [];
+  const out: Street[] = [];
+  let o = 2;
+  for (let k = 0; k < a[1] && o + 2 < a.length; k++) {
+    const p = a[o + 2];
+    if (o + 3 + p * 2 > a.length) break;
+    const pts = new Float32Array(p * 2);
+    for (let i = 0; i < p * 2; i++) pts[i] = a[o + 3 + i] / 2;
+    out.push({ w: a[o] / 10, kind: a[o + 1], pts });
+    o += 3 + p * 2;
+  }
+  return out;
+}
+
 export interface RealCourse extends RealCourseData {
   heights: Uint16Array;
   /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
@@ -125,6 +151,8 @@ export interface RealCourse extends RealCourseData {
   buildings?: Building[];
   /** Arbres relevés au LiDAR (0.8.43) : x, z, hauteur, rayon du houppier (m), à la suite. */
   trees?: Float32Array;
+  /** Rues voisines (0.8.46). */
+  streets?: Street[];
 }
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
@@ -543,6 +571,14 @@ export function useCourse(id: string): Promise<Course> {
           if (r.ok) real.trees = parseLidar(await r.arrayBuffer(), real.buildings);
         } catch {
           /* sans LiDAR : toits et arbres générés */
+        }
+      }
+      if (real.rues) {
+        try {
+          const r = await fetch(`${base}rues.bin`);
+          if (r.ok) real.streets = parseStreets(await r.arrayBuffer());
+        } catch {
+          /* sans rues voisines */
         }
       }
       c = new Course(1, 1750, 7, real);
