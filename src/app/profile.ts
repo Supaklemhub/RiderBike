@@ -1,6 +1,8 @@
 // RiderBike — profil du cycliste (un seul profil), stocké sur l'appareil.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+
+import type { HelmetId } from './helmets';
 export interface Profile {
   weightKg: number;
   ftp: number;
@@ -12,7 +14,7 @@ export interface Profile {
   /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
   difficulty: number;
   /** Cycliste du monde 3D : casque (ou aucun), couleurs du casque et du maillot. */
-  helmet: 'route' | 'aero' | 'clm' | 'aucun';
+  helmet: HelmetId;
   helmetColor: string;
   /** Casque bicolore (0.8.25) : motif et 2e couleur. */
   helmetPattern: HelmetPattern;

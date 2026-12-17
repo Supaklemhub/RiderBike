@@ -9,8 +9,9 @@ import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
-import { AEROBAR_KG, buildFor, CUT_CDA, gearCda, GLASSES_CDA, HELMET_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { AEROBAR_KG, buildFor, CUT_CDA, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { xpBar } from './xp';
+import { HELMETS as HELMET_MODELS, helmetOf, helmetAllowsGlasses } from '../app/helmets';
 import { ico } from './icons';
 import { Rider } from '../scene/rider';
 import { h } from './dom';
@@ -452,10 +453,10 @@ function lockedLv(key: string): number {
   return unlocked(key) ? 0 : unlockLevel(key);
 }
 
-type Part = 'frame' | 'wheels' | 'acc';
+type Part = 'frame' | 'wheels' | 'acc' | 'helmet';
 /** Glissades (0.8.34) : entre les catégories, et entre Cadres / Roues / Accessoires. */
 const catSlide = slider();
-const PARTS: Part[] = ['frame', 'wheels', 'acc'];
+const PARTS: Part[] = ['frame', 'wheels', 'acc', 'helmet'];
 const partSlide = (p: Part) => catSlide.arm(PARTS.indexOf(bikePart), PARTS.indexOf(p));
 let bikePart: Part = 'frame';
 /** Élément du garage montré sur l'aperçu (essai), sinon celui qui est monté. */
@@ -481,18 +482,28 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const worn = matchKit(p);
   // Comparaisons à 35 km/h sur le plat : couché sur les prolongateurs s'il y en a (0.8.31).
   const gear = gearCda(p);
-  const cur = buildFor(pg.frame, pg.wheels, pg.aerobars, true, gear);
+  const gk = gearKg(p);
+  const cur = buildFor(pg.frame, pg.wheels, pg.aerobars, true, gear, gk);
   // Essai de roues, de cadre ou de prolongateurs sur l'aperçu : seulement dans la catégorie Vélo.
   const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
   const wantFrame = cat === 'velo' && focus?.part === 'frame' ? focus.id : null;
   const wantBars = cat === 'velo' && focus?.part === 'acc' ? true : null;
-  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame || garagePreview.aerobars !== wantBars) {
+  // Casque essayé (0.8.55) : une fiche touchée, même verrouillée, se voit sur l'aperçu.
+  const wantHelmet = cat === 'casque' && focus?.part === 'helmet' ? focus.id : null;
+  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame || garagePreview.aerobars !== wantBars || garagePreview.helmet !== wantHelmet) {
     garagePreview.wheels = wantWheels;
     garagePreview.frame = wantFrame;
     garagePreview.aerobars = wantBars;
+    garagePreview.helmet = wantHelmet;
     rebuild();
   }
 
+  // Écart d'un autre casque par rapport au sien (CdA et masse ; couché si prolongateurs).
+  const helmetGains = (id: string) => {
+    const now = helmetOf(p.helmet);
+    const m = helmetOf(id);
+    return wattGains({ ...cur, cda: cur.cda - now.cda + m.cda, kg: cur.kg - now.kg + m.kg }, cur, p.weightKg);
+  };
   // Fiche de ce qui est montré (nom et description sur l'aperçu).
   let title: string;
   let desc: string;
@@ -500,16 +511,21 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     title = 'Prolongateurs aéro';
     desc = pg.frame === 'chrono'
       ? 'Intégrés au cadre Chrono : rien à ajouter.'
-      : `Se fixent sur le cintre de n’importe quel cadre (${(AEROBAR_KG * 1000).toFixed(0)} g). Sur le plat, au-delà de 24 km/h et hors des roues, vous vous couchez dessus : ${watts(wattGains(buildFor(pg.frame, pg.wheels, true, true, gear), buildFor(pg.frame, pg.wheels, false, false, gear), p.weightKg).flat)} à 35 km/h. Vous vous relevez dans les côtes et dans le peloton.`;
+      : `Se fixent sur le cintre de n’importe quel cadre (${(AEROBAR_KG * 1000).toFixed(0)} g). Sur le plat, au-delà de 24 km/h et hors des roues, vous vous couchez dessus : ${watts(wattGains(buildFor(pg.frame, pg.wheels, true, true, gear, gk), buildFor(pg.frame, pg.wheels, false, false, gear, gk), p.weightKg).flat)} à 35 km/h. Vous vous relevez dans les côtes et dans le peloton.`;
   } else if (cat === 'velo') {
     const part = (focus?.part ?? bikePart) as 'frame' | 'wheels';
     const id = focus?.id ?? (part === 'frame' ? pg.frame : pg.wheels);
     const it = part === 'frame' ? frameOf(id) : wheelOf(id);
-    const next = part === 'frame' ? buildFor(id, pg.wheels, pg.aerobars, true, gear) : buildFor(pg.frame, id, pg.aerobars, true, gear);
+    const next = part === 'frame' ? buildFor(id, pg.wheels, pg.aerobars, true, gear, gk) : buildFor(pg.frame, id, pg.aerobars, true, gear, gk);
     const g = wattGains(next, cur, p.weightKg);
     title = `${part === 'frame' ? 'Cadre' : 'Roues'} ${it.name}`;
     const same = (part === 'frame' ? pg.frame : pg.wheels) === id;
     desc = `${it.desc} ${same ? 'Monté sur votre vélo.' : `Par rapport à votre vélo : ${watts(g.flat)} à 35 km/h sur le plat, ${watts(g.climb)} à 14 km/h dans un col à 7 %.`}`;
+  } else if (cat === 'casque') {
+    const m = helmetOf(focus?.part === 'helmet' ? focus.id : p.helmet);
+    const g = helmetGains(m.id);
+    title = m.id === 'aucun' ? m.name : `Casque ${m.name}`;
+    desc = `${m.desc} ${m.id === p.helmet ? 'C’est le vôtre.' : `Par rapport au vôtre : ${watts(g.flat)} à 35 km/h sur le plat, ${watts(g.climb)} dans un col à 7 %.`}`;
   } else if (worn) {
     title = `${worn.kit.name} · ${worn.kit.ways[worn.way].name}`;
     desc = worn.kit.desc;
@@ -531,8 +547,8 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     const lock = lockedLv('accessoire:prolongateurs');
     const integrated = pg.frame === 'chrono';
     const mounted = integrated || !!pg.aerobars;
-    const off = buildFor(pg.frame, pg.wheels, false, false, gear);
-    const on = buildFor(pg.frame, pg.wheels, true, true, gear);
+    const off = buildFor(pg.frame, pg.wheels, false, false, gear, gk);
+    const on = buildFor(pg.frame, pg.wheels, true, true, gear, gk);
     const g = wattGains(on, off, p.weightKg);
     return h(
       'div',
@@ -653,11 +669,27 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     body = [
       section(
         'Casque',
-        h('div', { class: 'row' }, ...([['route', 'Route'], ['aero', 'Aéro'], ['clm', 'CLM à visière'], ['aucun', 'Sans']] as const).map(([v, l]) => chipL(p.helmet === v, `casque:${v}`, l, () => set({ helmet: v })))),
-        h('div', { class: 'hint' }, (() => {
-          const g = (k: string) => wattGains({ ...cur, cda: cur.cda - (HELMET_CDA[p.helmet] ?? 0) + (HELMET_CDA[k] ?? 0) }, cur, p.weightKg).flat;
-          return `Le casque compte dans l’aérodynamisme. À 35 km/h sur le plat, par rapport au vôtre : route ${watts(g('route'))}, aéro ${watts(g('aero'))}, CLM à visière ${watts(g('clm'))}, sans casque ${watts(g('aucun'))}.`;
-        })()),
+        h(
+          'div',
+          { class: 'bikes' },
+          ...HELMET_MODELS.map((m) => {
+            const lock = lockedLv(`casque:${m.id}`);
+            const worn = p.helmet === m.id;
+            const g = helmetGains(m.id);
+            const next = { ...cur, cda: cur.cda - helmetOf(p.helmet).cda + m.cda, kg: cur.kg - helmetOf(p.helmet).kg + m.kg };
+            return h(
+              'div',
+              { class: `bike-card ${worn ? 'on' : ''} ${lock ? 'locked' : ''} ${focus?.part === 'helmet' && focus.id === m.id ? 'seen' : ''}`, role: 'button', onclick: () => { focus = { part: 'helmet', id: m.id }; ctx.render(true); } },
+              worn ? h('span', { class: 'kit-on' }, '✓ Porté') : lock ? lockTag(lock) : null,
+              h('div', { class: 'kit-name' }, m.name),
+              dots('Aéro', 'speed', aeroScore(next.cda), aeroScore(cur.cda)),
+              dots('Poids', 'scale', weightScore(next.kg), weightScore(cur.kg)),
+              h('div', { class: 'bk-sp' }, worn ? 'Votre casque' : `Plat 35 km/h : ${watts(g.flat)} · Col 7 % : ${watts(g.climb)}`),
+              !worn && !lock ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); focus = null; set({ helmet: m.id }); } }, 'Porter') : null,
+            );
+          }),
+        ),
+        h('div', { class: 'hint' }, `Le casque compte dans l’aérodynamisme et un peu dans le poids. « −5 W » = 5 watts de moins pour la même vitesse. Touchez une fiche pour l’essayer sur l’aperçu.${helmetAllowsGlasses(p.helmet) ? '' : ' Sous la visière, pas de lunettes.'}`),
         p.helmet !== 'aucun' ? h('div', { class: 'cy-lbl' }, 'Décor') : null,
         p.helmet !== 'aucun' ? h('div', { class: 'row' }, ...HELMET_PATTERNS.map(([v, l]) => h('button', { class: `chip ${p.helmetPattern === v ? 'on' : ''}`, onclick: () => set({ helmetPattern: v }) }, l))) : null,
         p.helmet !== 'aucun' ? h('div', { class: 'cy-lbl' }, p.helmetPattern === 'uni' ? 'Couleur' : 'Couleur principale') : null,
@@ -694,7 +726,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     ];
   } else {
     const items = bikePart === 'frame' ? FRAMES : bikePart === 'wheels' ? WHEELS : [];
-    const part = bikePart === 'acc' ? 'frame' : bikePart;
+    const part: 'frame' | 'wheels' = bikePart === 'wheels' ? 'wheels' : 'frame';
     body = [
       h(
         'div',
@@ -711,7 +743,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
           const key = `${part === 'frame' ? 'cadre' : 'roues'}:${it.id}`;
           const lock = lockedLv(key);
           const mounted = (part === 'frame' ? pg.frame : pg.wheels) === it.id;
-          const next = part === 'frame' ? buildFor(it.id, pg.wheels, pg.aerobars, true, gear) : buildFor(pg.frame, it.id, pg.aerobars, true, gear);
+          const next = part === 'frame' ? buildFor(it.id, pg.wheels, pg.aerobars, true, gear, gk) : buildFor(pg.frame, it.id, pg.aerobars, true, gear, gk);
           const g = wattGains(next, cur, p.weightKg);
           const seen = focus?.id === it.id;
           return h(

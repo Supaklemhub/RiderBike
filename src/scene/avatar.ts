@@ -6,6 +6,7 @@ import { dancePose, groundToBike } from './dance';
 import * as THREE from 'three';
 import { PATTERN_IDS } from '../app/kits';
 import type { JerseyPattern } from '../app/profile';
+import type { HelmetShape } from '../app/helmets';
 
 interface BoneInfo {
   name: string;
@@ -645,7 +646,7 @@ export class Avatar {
    * des oreilles sur les côtés, sur la nuque derrière. Version aéro allongée vers l'arrière.
    * Repère : headGroup.
    */
-  helmet(style: 'route' | 'aero' | 'clm', hex: string, material: THREE.MeshStandardMaterial, visorHex = '#2a3a55', pattern = 'uni', hex2 = '#16171b'): THREE.Mesh {
+  helmet(shape: HelmetShape, hex: string, material: THREE.MeshStandardMaterial, visorHex = '#2a3a55', pattern = 'uni', hex2 = '#16171b'): THREE.Mesh {
     const g = this.mesh.geometry;
     const pos = g.attributes.position as THREE.BufferAttribute;
     const si = g.attributes.skinIndex as THREE.BufferAttribute;
@@ -667,8 +668,8 @@ export class Avatar {
     const dir = (th: number, v: number, out: THREE.Vector3) => out.set(Math.sin(v) * Math.sin(th), Math.cos(v), Math.sin(v) * Math.cos(th));
     const T = 96; // azimuts (θ = 0 : face)
     const NV = 30; // rangées du sommet au bord
-    const clm = style === 'clm';
-    const thick = style === 'route' ? 0.026 : clm ? 0.02 : 0.022;
+    const clm = shape.ears;
+    const thick = shape.thick;
     const d = V();
     // Bord : hauteur visée selon l'azimut (devant → derrière), puis angle polaire correspondant.
     const vEdge: number[] = [];
@@ -719,24 +720,43 @@ export class Avatar {
         const r = reach(d) + thick;
         p.copy(c).addScaledVector(d, r);
         const behind = Math.max(0, -Math.cos(th));
-        if (style === 'aero') {
-          // Queue profilée : la coque s'étire vers l'arrière et vers le bas.
-          const k = Math.pow(behind, 2) * Math.sin(v);
-          p.z -= k * 0.11;
-          p.y -= k * 0.025;
-        } else if (clm) {
-          // Goutte d'eau : longue queue qui s'effile vers le dos, plus étroite à mesure qu'elle recule.
-          const k = Math.pow(behind, 2.2) * Math.pow(Math.sin(v), 1.3);
-          p.z -= k * 0.21;
-          p.y -= k * 0.075;
-          p.x -= (p.x - c.x) * 0.55 * Math.pow(behind, 2.5) * Math.sin(v);
+        if (shape.tail > 0) {
+          // Queue profilée (aéro) ou goutte d'eau (chrono) : la coque s'étire vers l'arrière et
+          // vers le bas, et s'effile à mesure qu'elle recule (`taper`).
+          const k = Math.pow(behind, shape.tailBack) * Math.pow(Math.sin(v), shape.tailLow);
+          p.z -= k * shape.tail;
+          p.y -= k * shape.drop;
+          if (shape.taper > 0) p.x -= (p.x - c.x) * shape.taper * Math.pow(behind, 2.5) * Math.sin(v);
         }
         // 0.7.0 : aérations creusées (route : 7 fentes longitudinales + 2 frontales ; aéro : 2),
         // calotte en polystyrène noir visible sous la coque (2 dernières rangées, en retrait).
         const a = ((th + Math.PI) % (Math.PI * 2)) - Math.PI; // -π..π, 0 = face
         const vRel = j / NV;
         let vent = 0;
-        if (style === 'route') {
+        const ad = (u: number, v2: number) => {
+          const e = Math.abs(u - v2) % (Math.PI * 2);
+          return e > Math.PI ? Math.PI * 2 - e : e;
+        };
+        if (shape.vents === 'ajoure') {
+          // Grimpeur (0.8.55) : 9 grandes fentes d'avant en arrière, coque réduite à des arêtes.
+          for (const x0 of [0, 0.25, -0.25, 0.5, -0.5, 0.76, -0.76, 1.02, -1.02]) {
+            for (const x of [x0, Math.PI - x0]) {
+              const w = 0.13;
+              const along = smoothstep((vRel - 0.08) / 0.07) * (1 - smoothstep((vRel - (x === x0 ? 0.76 : 0.66)) / 0.07));
+              vent = Math.max(vent, (1 - smoothstep((ad(a, x) - w * 0.5) / (w * 0.4))) * along);
+            }
+          }
+        } else if (shape.vents === 'semi') {
+          // Polyvalent (0.8.55) : 3 fentes frontales, 2 sorties à l'arrière, coque lisse au-dessus.
+          for (const x of [0, 0.3, -0.3]) {
+            const along = smoothstep((vRel - 0.5) / 0.05) * (1 - smoothstep((vRel - 0.8) / 0.05));
+            vent = Math.max(vent, (1 - smoothstep((ad(a, x) - 0.05) / 0.035)) * along);
+          }
+          for (const x of [Math.PI - 0.35, Math.PI + 0.35]) {
+            const along = smoothstep((vRel - 0.55) / 0.05) * (1 - smoothstep((vRel - 0.78) / 0.05));
+            vent = Math.max(vent, (1 - smoothstep((ad(a, x) - 0.06) / 0.04)) * along);
+          }
+        } else if (shape.vents === 'route') {
           // Fentes d'avant en arrière : méridiens vers la face (x) et vers la nuque (π − x).
           const ad = (u: number, v2: number) => {
             const e = Math.abs(u - v2) % (Math.PI * 2);
@@ -753,7 +773,7 @@ export class Avatar {
             const along = smoothstep((vRel - 0.62) / 0.05) * (1 - smoothstep((vRel - 0.82) / 0.05));
             vent = Math.max(vent, (1 - smoothstep((Math.abs(a - x) - 0.07) / 0.04)) * along);
           }
-        } else if (clm) {
+        } else if (shape.vents === 'clm') {
           // Deux petites prises d'air au-dessus du front, coque lisse ailleurs.
           for (const x of [0.16, -0.16]) {
             const along = smoothstep((vRel - 0.74) / 0.04) * (1 - smoothstep((vRel - 0.86) / 0.04));
@@ -791,7 +811,7 @@ export class Avatar {
     hg.computeVertexNormals();
     const m = new THREE.Mesh(hg, material);
     m.castShadow = true;
-    if (clm) {
+    if (shape.visor) {
       // Visière : écran fumé fixé sous le bord avant, d'une tempe à l'autre, qui descend sous les yeux.
       const VT = 48;
       const VR = 8;

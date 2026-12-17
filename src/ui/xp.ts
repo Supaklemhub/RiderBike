@@ -3,6 +3,7 @@
 
 import { courseFactor, creditRides, FRAMES, levelOf, MAX_LEVEL, pending, progress, unlockedBetween, WHEELS, xpOfRide, type RideXp } from '../app/garage';
 import { KITS } from '../app/kits';
+import { helmetOf } from '../app/helmets';
 import { recordStats } from '../app/export';
 import { allRides, type RideRecord } from '../app/ride';
 import { COURSES } from '../scene/course';
@@ -19,7 +20,7 @@ export function unlockLabel(key: string): string {
   if (fam === 'motif') return `Motif ${MOTIFS[id] ?? id}`;
   if (fam === 'cadre') return `Cadre ${FRAMES.find((f) => f.id === id)?.name ?? id}`;
   if (fam === 'roues') return `Roues ${WHEELS.find((w) => w.id === id)?.name ?? id}`;
-  if (fam === 'casque') return id === 'clm' ? 'Casque CLM à visière' : 'Casque aéro';
+  if (fam === 'casque') return `Casque ${helmetOf(id).name}`;
   if (fam === 'coupe') return id === 'combi' ? 'Combinaison' : 'Tenue aéro';
   if (fam === 'accessoire') return 'Prolongateurs aéro';
   if (fam === 'lunettes') return id === 'masque' ? 'Lunettes masque' : 'Lunettes cerclées';

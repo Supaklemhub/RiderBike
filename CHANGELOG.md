@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.8.55 — 2026-12-17
+
+- **Catalogue de casques** (Mon cycliste › Casque) : six modèles en fiches, comme les cadres et les roues :
+  - Classique ;
+  - Grimpeur (niveau 3, très ajouré et léger) ;
+  - Polyvalent (niveau 6, semi-aéro) ;
+  - Aéro (niveau 9) ;
+  - Piste (niveau 12, queue courte et visière) ;
+  - CLM à visière (niveau 15).
+- Chaque casque a sa forme 3D, sa note aéro et poids, et son effet en watts sur le plat à 35 km/h et dans un col à 7 %. La masse du casque compte maintenant dans la physique.
+- Toucher une fiche, même verrouillée, montre le casque sur l'aperçu ; « Porter » le choisit. Pas de lunettes sous une visière.
+
 ## 0.8.54 — 2026-12-17
 
 - **Églises des Graves** : le clocher à dôme et lanternon est à La Brède (d'après la photo de l'utilisateur), pas à Castres-Gironde, qui reprend une flèche. Le relevé LiDAR ne suffisait pas à distinguer les deux formes ; l'outil garde désormais les formes vérifiées sur photo.

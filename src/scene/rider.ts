@@ -23,6 +23,7 @@ const FRAME_LOOK: Record<string, FrameLook> = {
 };
 import { ankling, Avatar, loadAvatarData, type Header } from './avatar';
 import { profile } from '../app/profile';
+import { helmetAllowsGlasses, helmetShape, type HelmetId } from '../app/helmets';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const WHEEL_R = 0.345;
@@ -487,7 +488,7 @@ export const STOP_LEAN = 0.16;
 /** Apparence d'un autre cycliste (sinon : profil de l'utilisateur). */
 export interface RiderLook {
   jersey: string;
-  helmet: 'route' | 'aero' | 'clm' | 'aucun';
+  helmet: HelmetId;
   helmetColor: string;
   helmetPattern?: string;
   /** Coupe de la tenue (0.8.30) ; absente = course. */
@@ -1010,9 +1011,12 @@ export class Rider {
     // Combinaison : cuissard de la couleur du maillot (une seule pièce).
     av.setCut(look.kitCut);
     if (look.kitCut === 'combi') av.setBib(this.jerseyOverride?.color ?? look.jersey);
-    if (look.helmet !== 'aucun') {
+    // Casque essayé dans « Mon cycliste » (0.8.55), sinon celui du profil.
+    const helmetId = (!this.look && this.own && garagePreview.helmet) || look.helmet;
+    const shape = helmetShape(helmetId);
+    if (shape) {
       const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide });
-      av.headGroup.add(av.helmet(look.helmet, look.helmetColor, hm, look.lensColor ?? '#2a3a55', look.helmetPattern, look.helmetColor2));
+      av.headGroup.add(av.helmet(shape, look.helmetColor, hm, look.lensColor ?? '#2a3a55', look.helmetPattern, look.helmetColor2));
     }
     void helmetGeo;
     void hs;
@@ -1025,7 +1029,7 @@ export class Rider {
     // Verres teintés et brillants (reflet du ciel), monture sombre en haut.
     const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
     // Sous la visière du casque CLM, pas de lunettes.
-    if (look.glasses !== false && look.helmet !== 'clm') av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
+    if (look.glasses !== false && helmetAllowsGlasses(helmetId)) av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;

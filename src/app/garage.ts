@@ -6,6 +6,7 @@
 
 import { DRIVETRAIN, resistance } from './physics';
 import { profile } from './profile';
+import { HELMETS } from './helmets';
 
 // ------------------------------------------------------------------ niveaux
 
@@ -172,8 +173,7 @@ export const UNLOCKS: Record<string, number> = {
   'kit:damier': 10, 'kit:manches': 12, 'kit:echarpe': 14, 'kit:sommet': 16, 'kit:eclair': 18,
   'motif:cotes': 2, 'motif:epaules': 4, 'motif:degrade': 6, 'motif:chevrons': 8, 'motif:damier': 10,
   'motif:manches': 12, 'motif:echarpe': 14, 'motif:pois': 16,
-  'casque:aero': 9,
-  'casque:clm': 15,
+  ...Object.fromEntries(HELMETS.filter((m) => m.level > 1).map((m) => [`casque:${m.id}`, m.level])),
   'lunettes:cerclees': 5, 'lunettes:masque': 12,
   'coupe:aero': 7, 'coupe:combi': 17,
   'accessoire:prolongateurs': 9,
@@ -297,8 +297,12 @@ export function tuckNext(prev: boolean, grade: number, kmh: number, draft: numbe
   return grade < 3 && kmh > 24 && draft < 0.15;
 }
 
-/** Écart de CdA selon le casque (aéro : coque lisse et longue ; sans casque : cheveux au vent). */
-export const HELMET_CDA: Record<string, number> = { route: 0, aero: -0.007, clm: -0.013, aucun: 0.003 };
+/** Écart de CdA selon le casque (catalogue `HELMETS`, 0.8.55). */
+export const HELMET_CDA: Record<string, number> = Object.fromEntries(HELMETS.map((m) => [m.id, m.cda]));
+/** Écart de masse selon le casque (kg, par rapport au casque route classique). */
+export const HELMET_KG: Record<string, number> = Object.fromEntries(HELMETS.map((m) => [m.id, m.kg]));
+/** Masse ajoutée par l'équipement du cycliste (kg) : le casque seulement. */
+export const gearKg = (p: { helmet: string }): number => HELMET_KG[p.helmet] ?? 0;
 
 /**
  * Écart de CdA selon la coupe de la tenue (0.8.29) : un maillot ample flotte, une tenue ajustée est
@@ -321,17 +325,17 @@ export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; 
 
 /** Vélo monté (pour la physique de la sortie), équipement du cycliste compris. */
 /** Vélo complet avec prolongateurs éventuels, position et équipement du cycliste (écart de CdA `gear`). */
-export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number): BikeBuild {
+export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number, gearMass = 0): BikeBuild {
   const b = buildOf(frame, wheels);
   const clip = bars && frame !== 'chrono' ? AEROBAR_KG : 0;
-  return { ...b, kg: b.kg + clip, cda: b.cda + gear + tuckCda(frame, bars, tucked) };
+  return { ...b, kg: b.kg + clip + gearMass, cda: b.cda + gear + tuckCda(frame, bars, tucked) };
 }
 
 export function currentBuild(tucked = false): BikeBuild {
   const p = progress();
-  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile));
+  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile), gearKg(profile));
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */
-export const preview: { wheels: string | null; frame: string | null; aerobars: boolean | null } = { wheels: null, frame: null, aerobars: null };
+export const preview: { wheels: string | null; frame: string | null; aerobars: boolean | null; helmet: string | null } = { wheels: null, frame: null, aerobars: null, helmet: null };
 
