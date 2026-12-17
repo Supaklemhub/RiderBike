@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.37 — 2026-12-17
+
+- **Plus de double chargement** (signalé) : la qualité automatique mesurait les images/s 6 secondes après l'ouverture du monde, en plein chargement. Elle trouvait l'iPad lent, choisissait « Basse » et relançait tout le chargement, parfois par-dessus les réglages si l'on y était passé entre-temps. Elle mesure maintenant de 15 à 30 secondes après l'ouverture, en moyenne, et son choix vaut pour la sortie suivante, sans rien recharger.
+
 ## 0.8.36 — 2026-12-17
 
 - **Cadence de l'écran mesurée** (Journal iPad : Haute et Basse toutes deux à 28–30 i/s, très peu de calcul par image). Au lancement, l'appli mesure combien d'images par seconde l'écran affiche quand rien n'est dessiné. Elle le note au Journal (« Affichage : écran à N i/s ») et l'affiche dans Réglages › Outils › Tests iPad (bouton « Mesurer »). 30 au lieu de 60 signifie que l'iPad limite toutes les animations, par exemple en mode économie d'énergie : le monde 3D ne peut alors pas dépasser 30 i/s.

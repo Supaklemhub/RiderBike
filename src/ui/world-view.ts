@@ -939,18 +939,26 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   log(`Monde 3D : qualité ${q.name}, ${wd.treeCount} arbres proches, ombres ${q.shadows || 'non'}, ${wd.envSource}`);
   const startedAt = performance.now();
   let autoDone = !auto;
+  // Qualité automatique (0.8.37) : mesure de 15 à 30 s après l'ouverture (les premières
+  // secondes, l'iPad compile les shaders et charge les textures : les i/s n'y veulent rien dire),
+  // et le choix vaut pour les sorties suivantes. Plus de rechargement du monde en pleine sortie
+  // (il relançait tout le chargement, même si l'on était passé dans les réglages entre-temps).
+  const autoFps: number[] = [];
   wd.start((s) => {
     el.stats.textContent = `${fmt(s.fps, 0)} i/s · ${s.calls} appels · ${fmt(s.triangles / 1000, 0)} k tri · ×${fmt(s.pixelRatio, 2)}${s.heapMo ? ` · ${fmt(s.heapMo, 0)} Mo` : ''}`;
-    if (!autoDone && performance.now() - startedAt > 6000) {
-      autoDone = true;
-      // Écran plafonné à 30 i/s (économie d'énergie, 0.8.36) : 29 i/s ne veut alors pas dire
-      // que l'iPad peine ; on ne descend en basse que sous 80 % du plafond mesuré.
-      const limit = Math.min(40, Number.isFinite(screenRate) ? screenRate * 0.8 : 40);
-      const chosen: QualityName = s.fps < limit ? 'basse' : 'moyenne';
-      saveQuality(chosen);
-      log(`Qualité automatique : ${chosen} (${fmt(s.fps, 0)} i/s mesurés)`);
-      if (chosen !== q.name) void openWorld(ctx, chosen);
-    }
+    if (autoDone) return;
+    const t = performance.now() - startedAt;
+    if (t < 15000 || document.visibilityState !== 'visible') return;
+    autoFps.push(s.fps);
+    if (t < 30000) return;
+    autoDone = true;
+    const fps = autoFps.reduce((a, b) => a + b, 0) / autoFps.length;
+    // Écran plafonné à 30 i/s (économie d'énergie, 0.8.36) : 29 i/s ne veut alors pas dire
+    // que l'iPad peine ; on ne descend en basse que sous 80 % du plafond mesuré.
+    const limit = Math.min(40, Number.isFinite(screenRate) ? screenRate * 0.8 : 40);
+    const chosen: QualityName = fps < limit ? 'basse' : 'moyenne';
+    saveQuality(chosen);
+    log(`Qualité automatique : ${chosen} (${fmt(fps, 0)} i/s en moyenne de 15 à 30 s), appliquée à la prochaine sortie`);
   });
 }
 
