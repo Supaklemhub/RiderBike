@@ -54,6 +54,8 @@ button { font: inherit; color: inherit; }
 .slider { flex: 1; min-width: 200px; accent-color: var(--accent); width: 100%; }
 .check { display: flex; align-items: center; gap: 6px; }
 .pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #c9d1dc; margin: 8px 0 0; }
+.log-filter { gap: 8px; margin: 4px 0 10px; }
+.pre.log.perf { font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .pre.log { max-height: 65vh; overflow: auto; background: var(--bg); padding: 10px; border-radius: 10px; }
 /* Scène 3D */
 .scene-root { position: fixed; inset: 0; z-index: 10; background: #87a9d0; }

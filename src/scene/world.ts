@@ -4690,7 +4690,7 @@ export class World {
     const fps = (p.frames * 1000) / span;
     const f = (x: number) => (x / Math.max(1, p.n)).toFixed(1).replace('.', ',');
     log(
-      `Perf 30 s : ${Math.round(fps)} i/s, ${p.slow} images > 25 ms (pire ${Math.round(p.worst)} ms), ` +
+      `Perf 30 s (${this.quality.name}) : ${Math.round(fps)} i/s, ${p.slow} images > 25 ms (pire ${Math.round(p.worst)} ms), ` +
         `calcul ${f(p.js)} ms + rendu ${f(p.gl)} ms par image, ${Math.round(p.calls / Math.max(1, p.n))} appels, ` +
         `${(p.tris / Math.max(1, p.n) / 1e6).toFixed(2).replace('.', ',')} M triangles, résolution ${Math.round(this.scale * 100)} % × ${this.renderer.getPixelRatio().toFixed(2).replace('.', ',')}`,
     );

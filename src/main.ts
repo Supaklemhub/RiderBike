@@ -500,8 +500,21 @@ window.setInterval(() => {
 
 // ------------------------------------------------------------------ journal
 
+/** Filtre du Journal (0.8.35) : tout, ou seulement la performance du monde 3D (une photo suffit). */
+let logFilter: 'tout' | 'perf' = 'tout';
+const PERF_LINE = /Perf 30 s|Monde 3D :|Qualité automatique/;
+
 function journal(): HTMLElement {
-  const pre = h('pre', { class: 'pre log' }, logLines().slice(-400).join('\n'));
+  const all = logLines();
+  const shown = logFilter === 'perf' ? all.filter((l) => PERF_LINE.test(l)) : all;
+  const pre = h('pre', { class: `pre log ${logFilter === 'perf' ? 'perf' : ''}` }, shown.slice(-400).join('\n') || 'Aucune ligne de performance pour l\'instant : roulez au moins 45 s dans le monde 3D.');
+  const filter = h(
+    'div',
+    { class: 'row log-filter' },
+    ...([['tout', 'Tout'], ['perf', 'Performance']] as const).map(([v, l]) =>
+      h('button', { class: `chip ${logFilter === v ? 'on' : ''}`, onclick: () => { logFilter = v; render(true); } }, l),
+    ),
+  );
   return h(
     'div',
     { class: 'card' },
@@ -512,10 +525,11 @@ function journal(): HTMLElement {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn ghost', onclick: async () => { try { await navigator.clipboard.writeText(logText()); log('Journal copié'); } catch { log('Copie impossible : sélectionnez le texte à la main'); } } }, 'Copier'),
+        h('button', { class: 'btn ghost', onclick: async () => { try { await navigator.clipboard.writeText(logFilter === 'perf' ? shown.join('\n') : logText()); log('Journal copié'); } catch { log('Copie impossible : sélectionnez le texte à la main'); } } }, 'Copier'),
         h('button', { class: 'btn ghost', onclick: () => { clearLog(); render(true); } }, 'Effacer'),
       ),
     ),
+    filter,
     pre,
   );
 }

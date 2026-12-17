@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.8.35 — 2026-12-17
+
+- **Journal : filtre « Performance »** (demandé). Dans Réglages › Outils › Journal, deux boutons « Tout » et « Performance ». Le second ne garde que les lignes du monde 3D : qualité choisie, relevés « Perf 30 s » (qui indiquent maintenant la qualité, par exemple « (haute) »), images figées. Une seule photo suffit, et « Copier » ne copie que ces lignes.
+
 ## 0.8.34 — 2026-12-17
 
 - **Transitions glissées** (demandé) : en changeant d'onglet, la page arrive en glissant du côté de l'onglet choisi, ses cartes apparaissent l'une après l'autre et l'onglet touché rebondit. Même effet dans « Mon cycliste » entre les catégories (Tenues, Sur mesure, Casque…) et entre Cadres, Roues et Accessoires. Désactivé si l'appareil demande moins d'animations.
