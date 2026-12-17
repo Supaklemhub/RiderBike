@@ -874,3 +874,25 @@ body { background: transparent; }
 /* 0.8.15 : carte plus grande (photo aérienne, noms des villages) sur tablette ; touchable. */
 @media (min-width: 761px) and (min-height: 521px) { .w-map { width: 176px; height: 176px; } }
 .w-map { cursor: pointer; }
+
+/* 0.8.34 : transitions glissées entre les pages et les catégories. La vue arrive du côté de
+   l'onglet choisi (--sd = 1 : de la droite, −1 : de la gauche, 0 : d'en bas), ses blocs l'un
+   après l'autre avec un léger rebond ; l'onglet choisi « pop ». Transformations et opacité
+   seulement (aucune mise en page recalculée). */
+@keyframes slide-page { from { opacity: 0; transform: translate3d(calc(var(--sd, 0) * 46px), calc((1 - var(--sd, 0) * var(--sd, 0)) * 18px), 0); } to { opacity: 1; transform: none; } }
+@keyframes slide-kid { from { opacity: 0; transform: translate3d(calc(var(--sd, 0) * 26px), 12px, 0) scale(.985); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes tab-pop { 0% { transform: scale(.86); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.slide-in { animation: slide-page .38s cubic-bezier(.22, 1.2, .36, 1) both; }
+.slide-in > * { animation: slide-kid .46s cubic-bezier(.2, 1.25, .35, 1) both; }
+.slide-in > :nth-child(2) { animation-delay: .05s; }
+.slide-in > :nth-child(3) { animation-delay: .1s; }
+.slide-in > :nth-child(4) { animation-delay: .15s; }
+.slide-in > :nth-child(5) { animation-delay: .2s; }
+.slide-in > :nth-child(n + 6) { animation-delay: .24s; }
+.tab.on.pop { animation: tab-pop .34s cubic-bezier(.3, 1.4, .5, 1); }
+/* La scène de « Mon cycliste » reste en place : seul le panneau glisse. */
+.cycliste.slide-in, .cycliste.slide-in > * { animation: none; }
+.cycliste.slide-in > .cy-side { animation: slide-page .38s cubic-bezier(.22, 1.2, .36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .slide-in, .slide-in > *, .tab.on.pop, .cycliste.slide-in > .cy-side { animation: none !important; }
+}

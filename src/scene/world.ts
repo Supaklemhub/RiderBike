@@ -1619,6 +1619,10 @@ export class World {
   private last = 0;
   private frames = 0;
   private fpsTime = 0;
+  /** Relevé de performance (0.8.34), noté au Journal toutes les 30 s pendant la sortie. */
+  private perf = { t0: 0, frames: 0, slow: 0, worst: 0, js: 0, gl: 0, calls: 0, tris: 0, n: 0 };
+  /** Visibilité des arbres et bâtiments recalculée une image sur trois (0.8.34). */
+  private cullTick = 0;
   private scale = 1;
   private slowSince = 0;
   /** Début de l'affichage : pas d'ajustement de résolution pendant la mise en route. */
@@ -2962,6 +2966,7 @@ export class World {
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2'];
     const tone = new THREE.Color();
+    const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
     // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
     const region = c.real?.style === 'gironde' ? 'landes' : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
@@ -3148,28 +3153,14 @@ export class World {
         if (!list.length) continue;
         const sk = SIMPLE_OF[k];
         if (sk >= 0) simple[sk].push(...list);
-        const cells = new Map<number, THREE.Matrix4[]>();
+        // Cases communes à tout le parcours (0.8.34) : une case touchée par plusieurs tronçons
+        // (lacets, retour de boucle) ne donne plus qu'un lot par essence.
+        let cells = vegCells.get(k);
+        if (!cells) vegCells.set(k, (cells = new Map()));
         for (const mt of list) {
           const key = Math.floor(mt.elements[12] / LOD_CELL) * 4096 + Math.floor(mt.elements[14] / LOD_CELL);
           if (!cells.has(key)) cells.set(key, []);
           cells.get(key)!.push(mt);
-        }
-        for (const cell of cells.values()) {
-        for (const [geo, mat, depth] of [[geos[k].solid, vegNear, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
-          if (!geo) continue;
-          const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
-          if (depth) mesh.customDepthMaterial = depth;
-          cell.forEach((mt, j) => {
-            mesh.setMatrixAt(j, mt);
-            mesh.setColorAt(j, treeTone(mt, tone));
-          });
-          mesh.computeBoundingSphere();
-          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
-          mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
-          mesh.receiveShadow = false;
-          this.scene.add(mesh);
-          this.vegMeshes.push(mesh);
-        }
         }
       }
       simple.forEach((list, sk) => {
@@ -3190,6 +3181,25 @@ export class World {
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
     this.treeCount = placedTotal;
+    for (const [k, cells] of vegCells) {
+      for (const cell of cells.values()) {
+        for (const [geo, mat, depth] of [[geos[k].solid, vegNear, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
+          if (!geo) continue;
+          const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
+          if (depth) mesh.customDepthMaterial = depth;
+          cell.forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, treeTone(mt, tone));
+          });
+          mesh.computeBoundingSphere();
+          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
+          mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
+          mesh.receiveShadow = false;
+          this.scene.add(mesh);
+          this.vegMeshes.push(mesh);
+        }
+      }
+    }
 
     // ---------------- forêts lointaines (cônes simples)
     await step(70, 'Forêts lointaines');
@@ -4350,6 +4360,7 @@ export class World {
 
   nextView(): void {
     this.view = (this.view + 1) % 5;
+    this.cullTick = 0;
     this.camInit = false;
     this.resetOrbit();
   }
@@ -4576,6 +4587,8 @@ export class World {
     const loop = (now: number) => {
       if (!this.running) return;
       if (now - this.last > 400 && now - this.last < 10000 && document.visibilityState === "visible" && now - this.startedAt > 12000) log(`Monde 3D : image figée ${Math.round(now - this.last)} ms`);
+      const gap = now - this.last;
+      const t0 = performance.now();
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       this.place(dt);
@@ -4614,7 +4627,9 @@ export class World {
       // Ciel calculé (sans HDRI) : boîte de 13 km qui suit la caméra (parcours de plus de 6 km de rayon).
       if (this.skyMesh) this.skyMesh.position.copy(this.camera.position);
       this.watchSummit();
+      const t1 = performance.now();
       this.renderer.render(this.scene, this.camera);
+      this.notePerf(now, gap, t1 - t0, performance.now() - t1);
       if (this.photoClimb) {
         const k = this.photoClimb;
         this.photoClimb = null;
@@ -4649,10 +4664,46 @@ export class World {
     requestAnimationFrame(loop);
   }
 
+  /**
+   * Relevé de performance : i/s, images lentes (> 25 ms, ressenties comme des à-coups), pire
+   * image, temps de calcul (JS) et d'envoi du rendu par image, appels de rendu, triangles.
+   * Si les i/s sont bas alors que JS + envoi restent petits, c'est la carte graphique qui limite.
+   */
+  private notePerf(now: number, gap: number, js: number, gl: number): void {
+    const p = this.perf;
+    if (now - this.startedAt < 12000) {
+      p.t0 = now;
+      return;
+    }
+    if (!p.t0) p.t0 = now;
+    p.frames++;
+    if (gap > 25 && gap < 400) p.slow++;
+    if (gap < 400) p.worst = Math.max(p.worst, gap);
+    p.js += js;
+    p.gl += gl;
+    const info = this.renderer.info.render;
+    p.calls += info.calls;
+    p.tris += info.triangles;
+    p.n++;
+    const span = now - p.t0;
+    if (span < 30000) return;
+    const fps = (p.frames * 1000) / span;
+    const f = (x: number) => (x / Math.max(1, p.n)).toFixed(1).replace('.', ',');
+    log(
+      `Perf 30 s : ${Math.round(fps)} i/s, ${p.slow} images > 25 ms (pire ${Math.round(p.worst)} ms), ` +
+        `calcul ${f(p.js)} ms + rendu ${f(p.gl)} ms par image, ${Math.round(p.calls / Math.max(1, p.n))} appels, ` +
+        `${(p.tris / Math.max(1, p.n) / 1e6).toFixed(2).replace('.', ',')} M triangles, résolution ${Math.round(this.scale * 100)} % × ${this.renderer.getPixelRatio().toFixed(2).replace('.', ',')}`,
+    );
+    this.perf = { t0: now, frames: 0, slow: 0, worst: 0, js: 0, gl: 0, calls: 0, tris: 0, n: 0 };
+  }
+
   /** Vent et eau ; bâtiments lointains masqués (au-delà de la distance de vue). */
   private animate(t: number): void {
     this.wind.value = t;
     this.water?.tick(t);
+    // Les distances changent peu d'une image à l'autre : une image sur trois suffit
+    // (≈ 4 000 objets parcourus sinon à chaque image).
+    if (this.cullTick++ % 3 !== 0) return;
     const cam = this.camera.position;
     const far = this.quality.viewDistance * 0.85;
     for (const m of this.buildingMeshes) {

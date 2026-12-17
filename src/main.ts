@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Supaklemhub. Distribué sous licence GNU AGPL v3 ou ultérieure.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { slider } from './ui/slide';
 import './ui/style.css';
 import { live } from './app/live';
 import { formatDuration, session } from './app/session';
@@ -246,7 +247,15 @@ function headerChips(): HTMLElement[] {
 
 /** Page d'où l'on a ouvert le monde 3D (on y revient en le quittant). */
 let beforeWorld: Tab = 'parcours';
+const pageSlide = slider();
+/** Ordre des pages pour le sens de la glissade : onglets, puis Réglages et ses sous-onglets. */
+const slideIndex = (t: Tab): number => (TOOLS.some(([x]) => x === t) ? ALL_TABS.indexOf('outils' as Tab) + 0.5 : ALL_TABS.indexOf(t));
+let tabPop = false;
 function setTab(t: Tab): void {
+  if (t !== tab && t !== 'scene' && tab !== 'scene') {
+    pageSlide.arm(slideIndex(tab), slideIndex(t));
+    tabPop = !(inSettings(t) && inSettings(tab));
+  }
   if (t === 'scene' && tab !== 'scene') beforeWorld = tab;
   if (tab === 'scene' && t !== 'scene') closeWorld();
   tab = t;
@@ -522,7 +531,12 @@ function render(now = false): void {
     return;
   }
   const inTools = TOOLS.some(([t]) => t === tab);
-  tabsBar.replaceChildren(...TABS.map(([t, label]) => h('button', { class: `tab ${tab === t || (t === 'capteurs' && inSettings(tab)) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
+  const pop = tabPop;
+  tabPop = false;
+  tabsBar.replaceChildren(...TABS.map(([t, label]) => {
+    const on = tab === t || (t === 'capteurs' && inSettings(tab));
+    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => setTab(t) }, label);
+  }));
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
   const demoBtn = header.querySelector('#demo') as HTMLElement;
   demoBtn.classList.toggle('demo-on', simulator.running);
@@ -549,6 +563,8 @@ function render(now = false): void {
     : tab === 'reglages' ? reglagesView(seanceCtx)
     : tab === 'ipad' ? ipad()
     : journal();
+  // 0.8.34 : la page entre en glissant (sens selon l'onglet), ses blocs l'un après l'autre.
+  pageSlide.apply(view);
   if (inSettings(tab)) {
     const sub = h('nav', { class: 'subtabs' }, ...SETTINGS.map(([t, label]) => h('button', { class: `chip ${tab === t || (t === 'outils' && inTools) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
     content.replaceChildren(sub, view);

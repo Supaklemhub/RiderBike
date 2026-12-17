@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.8.34 — 2026-12-17
+
+- **Transitions glissées** (demandé) : en changeant d'onglet, la page arrive en glissant du côté de l'onglet choisi, ses cartes apparaissent l'une après l'autre et l'onglet touché rebondit. Même effet dans « Mon cycliste » entre les catégories (Tenues, Sur mesure, Casque…) et entre Cadres, Roues et Accessoires. Désactivé si l'appareil demande moins d'animations.
+- **Fluidité** :
+  - relevé de performance noté au Journal toutes les 30 s pendant une sortie : images par seconde, nombre d'à-coups (images de plus de 25 ms) et la pire, temps de calcul et de rendu par image, appels de rendu, triangles, résolution. Il dira si c'est le processeur ou la carte graphique de l'iPad qui limite ;
+  - arbres proches regroupés par case de 200 m sur tout le parcours (une case traversée deux fois par la route donnait deux lots) : environ 20 % d'objets d'arbres en moins ;
+  - visibilité des arbres et bâtiments recalculée une image sur trois au lieu de chaque image.
+
 ## 0.8.33 — 2026-12-17
 
 - **Position couchée : dos plus plat** (demandé). Les vertèbres sont presque toutes au même angle au lieu de former une courbe, et le bassin bascule un peu plus vers l'avant. Les épaules sont un peu moins haussées, pour qu'elles ne fassent plus de bosse.

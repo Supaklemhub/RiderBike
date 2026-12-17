@@ -3,6 +3,7 @@
 // montrées par l'utilisateur ; rien n'est repris d'une autre appli.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { slider } from './slide';
 import * as THREE from 'three';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -452,6 +453,10 @@ function lockedLv(key: string): number {
 }
 
 type Part = 'frame' | 'wheels' | 'acc';
+/** Glissades (0.8.34) : entre les catégories, et entre Cadres / Roues / Accessoires. */
+const catSlide = slider();
+const PARTS: Part[] = ['frame', 'wheels', 'acc'];
+const partSlide = (p: Part) => catSlide.arm(PARTS.indexOf(bikePart), PARTS.indexOf(p));
 let bikePart: Part = 'frame';
 /** Élément du garage montré sur l'aperçu (essai), sinon celui qui est monté. */
 let focus: { part: Part; id: string } | null = null;
@@ -517,7 +522,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     'div',
     { class: 'cy-rail' },
     ...CATS.map(([id, label, icon]) =>
-      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { cat = id; focus = null; sideScroll = 0; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
+      h('button', { class: `cy-tab ${cat === id ? 'on' : ''}`, onclick: () => { catSlide.arm(CATS.findIndex(([c]) => c === cat), CATS.findIndex(([c]) => c === id)); cat = id; focus = null; sideScroll = 0; ctx.render(true); } }, ico(icon, 22), h('span', {}, label)),
     ),
   );
 
@@ -694,9 +699,9 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       h(
         'div',
         { class: 'row kit-fams' },
-        h('button', { class: `chip ${bikePart === 'frame' ? 'on' : ''}`, onclick: () => { bikePart = 'frame'; focus = null; ctx.render(true); } }, ico('bike', 16), ' Cadres'),
-        h('button', { class: `chip ${bikePart === 'wheels' ? 'on' : ''}`, onclick: () => { bikePart = 'wheels'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Roues'),
-        h('button', { class: `chip ${bikePart === 'acc' ? 'on' : ''}`, onclick: () => { bikePart = 'acc'; focus = { part: 'acc', id: 'prolongateurs' }; ctx.render(true); } }, ico('speed', 16), ' Accessoires'),
+        h('button', { class: `chip ${bikePart === 'frame' ? 'on' : ''}`, onclick: () => { partSlide('frame'); bikePart = 'frame'; focus = null; ctx.render(true); } }, ico('bike', 16), ' Cadres'),
+        h('button', { class: `chip ${bikePart === 'wheels' ? 'on' : ''}`, onclick: () => { partSlide('wheels'); bikePart = 'wheels'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Roues'),
+        h('button', { class: `chip ${bikePart === 'acc' ? 'on' : ''}`, onclick: () => { partSlide('acc'); bikePart = 'acc'; focus = { part: 'acc', id: 'prolongateurs' }; ctx.render(true); } }, ico('speed', 16), ' Accessoires'),
       ),
       bikePart === 'acc' ? aerobarCard() : null,
       h(
@@ -731,7 +736,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     ];
   }
 
-  const side = h('div', { class: 'cy-side', onscroll: () => { sideScroll = side.scrollTop; } }, xpBar(), rail, h('div', { class: 'cy-cat' }, ...body));
+  const side = h('div', { class: 'cy-side', onscroll: () => { sideScroll = side.scrollTop; } }, xpBar(), rail, catSlide.apply(h('div', { class: 'cy-cat' }, ...body)));
   requestAnimationFrame(() => { side.scrollTop = sideScroll; });
   const stage = h(
     'div',
