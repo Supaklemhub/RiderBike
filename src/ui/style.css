@@ -940,3 +940,14 @@ body { background: transparent; }
 .w-turn .wt-note { font-size: 14px; font-weight: 700; color: #f3d37a; }
 @media (max-height: 520px) { .w-turn { top: calc(8px + var(--sat)); padding: 4px 10px 6px; } .w-turn svg { width: 96px; height: 74px; } }
 .balade-map { width: 100%; max-width: 720px; aspect-ratio: 1; border-radius: 14px; margin-top: 12px; display: block; }
+
+/* 0.10.0 — départ lancé : compte à rebours au centre, puis distance jusqu'à la ligne. */
+.w-launch { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); min-width: 200px; padding: 14px 30px 14px; border-radius: 22px; background: rgba(10,10,14,.58); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.14); text-align: center; pointer-events: none; z-index: 4; }
+.w-launch .wl-t { color: var(--muted); font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.w-launch .wl-n { color: var(--text); font-size: 72px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.w-launch .wl-s { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.w-launch.hot .wl-n { color: var(--accent2); animation: wl-beat 1s ease-out infinite; }
+.w-launch.go .wl-n { color: var(--accent); font-size: 52px; }
+@keyframes wl-beat { 0% { scale: 1.25; } 40% { scale: 1; } }
+@media (max-height: 520px) { .w-launch { top: 40%; padding: 8px 22px; } .w-launch .wl-n { font-size: 50px; } .w-launch.go .wl-n { font-size: 38px; } }
+@media (prefers-reduced-motion: reduce) { .w-launch.hot .wl-n { animation: none; } }

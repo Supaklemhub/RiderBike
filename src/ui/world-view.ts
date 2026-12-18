@@ -27,6 +27,7 @@ import { MiniMap } from './minimap';
 import { loadPartners } from '../app/partners';
 import { simulator } from '../sim/simulator';
 import { coffee, coffeeWaitS } from '../app/coffee';
+import { launch, runupFrom, startLine } from '../app/launch';
 
 import { heroLogo, LOAD_TIPS, progressRing } from './brand';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
@@ -179,7 +180,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (token !== opening) return;
   opening = 0;
   if (motion.distance >= course().length) motion.reset();
-  // Course simulée : ligne de départ au début du parcours (à 30 m sur un aller simple, pour la grille),
+  // Course simulée : ligne de départ au début du parcours (sous l'arche, à 60 m sur un aller simple),
   // arrivée après les tours demandés (ou à l'arche d'arrivée).
   const setup = roam ? null : raceWanted ?? (ride.active && ride.racing ? lastRace : null);
   raceWanted = null;
@@ -191,7 +192,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (setup && ride.active) {
     const c = course();
     lastRace = setup;
-    raceStart = c.closed ? 0 : 30;
+    raceStart = startLine(c.closed);
     const laps = c.closed ? setup.laps : 1;
     const total = c.closed ? laps * c.length : c.length - 8 - raceStart;
     rc = new Race({ ...setup, laps, count: fieldSize(setup) }, total, setup.seed);
@@ -204,6 +205,17 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     ride.racing = true;
     ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name}`;
     log(`${rc.clm ? 'Contre-la-montre' : 'Course simulée'} : ${c.name}, ${laps} tour(s), ${(total / 1000).toFixed(1)} km, ${rc.racers.length} adversaires (${setup.level})`);
+  }
+  // Départ lancé (0.10.0) : sortie toute neuve sur un parcours (ni course, ni balade, ni survol) →
+  // le cycliste est posé avant la ligne et roule doucement pendant le décompte ; tout commence à la ligne.
+  launch.cancel();
+  const rolling = !rc && !roam && !flying && ride.active && session.elapsedS < 1 && session.distanceM < 1;
+  if (rolling) {
+    const c = course();
+    motion.reset();
+    motion.distance = runupFrom(c.closed, c.length);
+    launch.arm(c.closed, c.length);
+    launch.onStart = () => ride.markStart();
   }
   const userRaced = () => {
     const c = course();
@@ -284,6 +296,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     banner: h('div', { class: 'w-banner' }),
     ask: h('div', { class: 'w-ask' }),
     coffee: h('div', { class: 'w-coffee' }),
+    launch: h('div', { class: 'w-launch' }),
     finish: h('div', { class: 'w-finish' }),
   };
   const statsBox = h(
@@ -408,6 +421,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   demoSlider.addEventListener('pointerup', () => { demoDrag = false; });
   demoSlider.addEventListener('click', (e) => e.stopPropagation());
   demoSlider.addEventListener('input', () => {
+    launch.cancel();
     motion.distance = (Number(demoSlider.value) / 1000) * course().length;
     refreshDemo();
   });
@@ -451,6 +465,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const d = world?.fly?.d ?? 0;
     world?.endFly();
     ctx.startFree();
+    launch.cancel();
     motion.distance = d;
     refresh();
   });
@@ -517,6 +532,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.banner,
     el.ask,
     el.coffee,
+    el.launch,
     el.finish,
     el.stats,
     el.go,
@@ -678,6 +694,40 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
   };
 
+  // Départ lancé : « Départ dans N s », 3-2-1, « Partez ! », puis distance jusqu'à la ligne.
+  let saidLaunch = -1;
+  function paintLaunch(stale: boolean): void {
+    if (!launch.active || !launch.ready || !world || world.fly) {
+      el.launch.style.display = 'none';
+      return;
+    }
+    const n = Math.ceil(launch.left);
+    const toLine = Math.max(0, Math.round(startLine(launch.closed) - (launch.closed && motion.distance > launch.length / 2 ? motion.distance - launch.length : motion.distance)));
+    let big: string;
+    let sub: string;
+    let cls = 'w-launch';
+    if (n > 3) {
+      big = String(n);
+      sub = stale ? 'Pédalez doucement : le home trainer n\'envoie rien' : 'Départ lancé · roulez doucement';
+    } else if (n > 0) {
+      big = String(n);
+      cls += ' hot';
+      sub = 'Préparez-vous';
+    } else {
+      big = 'Partez !';
+      cls += ' go';
+      sub = `Ligne de départ dans ${toLine} m`;
+    }
+    el.launch.className = cls;
+    el.launch.style.display = '';
+    el.launch.innerHTML = `${n > 0 ? '<div class="wl-t">Départ dans</div>' : ''}<div class="wl-n">${big}</div><div class="wl-s">${sub}</div>`;
+    if (n !== saidLaunch) {
+      if (saidLaunch === -1 && n >= 9) say('Départ dans dix secondes', true);
+      else if (n >= 1 && n <= 3) beep();
+      else if (n === 0) say('Partez !', true);
+      saidLaunch = n;
+    }
+  }
   function refresh(): void {
     roamTick();
     watchFinish();
@@ -715,7 +765,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       T.speed.v.textContent = fmt(motion.speedKmh, 1);
       T.ftp.v.textContent = stale ? '—' : fmt(f * 100);
       T.wkg.v.textContent = stale ? '—' : fmt(live.power3s / profile.weightKg, 1);
-      session.maxSpeedKmh = Math.max(session.maxSpeedKmh, motion.speedKmh);
+      if (!launch.active) session.maxSpeedKmh = Math.max(session.maxSpeedKmh, motion.speedKmh);
       T.vmax.v.textContent = fmt(session.maxSpeedKmh, 1);
       T.dist.v.textContent = fmt(session.distanceM / 1000, 2);
       T.climb.v.textContent = fmt(session.climbM);
@@ -807,6 +857,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       );
     } else el.work.style.display = 'none';
     el.banner.textContent = session.paused && ride.active ? 'En pause' : stale && ride.active ? 'En attente du home trainer…' : '';
+    paintLaunch(stale);
     el.banner.style.display = el.banner.textContent ? '' : 'none';
     el.stats.style.display = showStats ? '' : 'none';
     const pw = Math.round(profileCv.clientWidth * Math.min(2, devicePixelRatio || 1));
@@ -999,6 +1050,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   };
   wd.start(onStats);
   roamReady = true;
+  launch.go();
 
   /**
    * Balade libre : le tronçon suivant est construit dans un second monde (même moteur de rendu)
@@ -1090,6 +1142,7 @@ function windLabel(): string {
 
 export function closeWorld(): void {
   arrival = null;
+  launch.cancel();
   motion.draft = 0;
   motion.road = 'route';
   motion.wet = false;

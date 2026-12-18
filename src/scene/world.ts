@@ -32,6 +32,7 @@ import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
 import { buildCols, type FinishMark } from './col';
+import { OPEN_START_M } from '../app/launch';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -4508,7 +4509,8 @@ export class World {
       : closed
       ? [{ d: 0, front: ['ARRIVÉE', c.name], back: ['DÉPART', c.name] }]
       : [
-          { d: 8, front: ['DÉPART', c.name], back: ['DÉPART', c.name] },
+          // Départ lancé (0.10.0) : arche à 60 m, l'élan se fait sur les premiers mètres du tracé.
+          { d: OPEN_START_M, front: ['DÉPART', c.name], back: ['DÉPART', c.name] },
           { d: this.finishD, front: ['ARRIVÉE', c.name], back: [name] },
         ];
     {

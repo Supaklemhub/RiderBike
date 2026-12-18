@@ -9,6 +9,7 @@ import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
+import { launch } from './launch';
 
 export { GEARS, NEUTRAL_GEAR, gearLabel, trainerGrade } from './gears';
 
@@ -104,11 +105,21 @@ class Motion {
     this.idle = p <= 0 && (live.stale || live.cadenceRpm < 3) && !coffee.active ? this.idle + dt : 0;
     if (this.idle > 5 && this.grade > -1) v = Math.max(0, v - 1.5 * dt);
     if (v < 0.1 && p <= 0) v = 0;
+    const before = this.distance;
+    let next = this.distance + v * dt;
+    // Départ lancé (0.10.0) : vitesse plafonnée pendant le décompte, le tour commence à la ligne.
+    let started = false;
+    if (launch.active) {
+      const r = launch.step(dt, before, next, v);
+      next = r.d;
+      v = r.v;
+      started = r.started;
+    }
     this.speedKmh = v * 3.6;
     this.extraGrade = equivalentGrade(v, prm, profile.weightKg + REF_BIKE_KG);
-    const before = this.distance;
-    this.distance = (this.distance + v * dt) % c.length;
+    this.distance = next % c.length;
     if (this.distance < before) this.laps++;
+    if (started) this.laps = 0;
     for (const fn of this.listeners) fn();
   }
 }

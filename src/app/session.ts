@@ -6,6 +6,7 @@ import { motion } from './motion';
 import { NEUTRAL_GEAR } from './gears';
 import { course } from '../scene/course';
 import { coffee } from './coffee';
+import { launch } from './launch';
 
 type Listener = () => void;
 
@@ -39,7 +40,8 @@ class Session {
     const dt = this.lastTick ? (now - this.lastTick) / 1000 : 0;
     this.lastTick = now;
     // Pause café : le chrono continue même sans pédaler (le cycliste avance seul).
-    if (this.paused || (!coffee.active && (live.stale || live.powerW <= 0))) return;
+    // Départ lancé : rien ne compte avant la ligne.
+    if (this.paused || launch.active || (!coffee.active && (live.stale || live.powerW <= 0))) return;
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
     // Pause café : le cycliste avance tout seul et ces mètres comptent (demandé).

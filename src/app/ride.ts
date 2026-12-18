@@ -13,6 +13,7 @@ import { course } from '../scene/course';
 import { beep, say, speaking } from './speech';
 import { Coach, type CoachLine } from './coach';
 import { coffee } from './coffee';
+import { launch } from './launch';
 
 /** Altitude du cycliste sur le parcours (la boucle inventée est posée à 200 m). */
 function altitudeNow(): number {
@@ -223,6 +224,15 @@ class Ride {
     this.emit();
   }
 
+  /** Départ lancé : la sortie part du passage de la ligne (heure de départ, horloge des points). */
+  markStart(): void {
+    if (!this.active) return;
+    this.startedAt = Date.now();
+    this.last = performance.now();
+    log('Départ : ligne franchie');
+    void this.persist();
+  }
+
   /** Passe au bloc suivant. */
   skip(): void {
     const pos = this.position;
@@ -238,6 +248,8 @@ class Ride {
     const dt = Math.min(2, (now - this.last) / 1000);
     this.last = now;
     if (!this.active || session.paused) return;
+    // Départ lancé (0.10.0) : la sortie commence au passage de la ligne.
+    if (launch.active) return;
     const moving = this.moving;
     if (moving && live.source === 'simulateur' && !this.demo) {
       this.demo = true;

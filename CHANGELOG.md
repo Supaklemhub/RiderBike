@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.10.0 — 2026-12-18
+
+- **Départ lancé** (demandé) : quand tu lances une sortie sur un parcours, ton cycliste est posé une quarantaine de mètres avant la ligne. Un compte à rebours « Départ dans 10 s » s'affiche (3, 2, 1 avec un bip, puis « Partez ! ») et il roule doucement avec ta vraie puissance, plafonnée à 16 km/h et réglée pour arriver à la ligne avec la fin du décompte.
+- **Tout commence à la ligne** : chrono, distance, séance, enregistrement et coach ne démarrent qu'au passage sous l'arche. Après « Partez ! », la distance restante jusqu'à la ligne est affichée.
+- Sur les parcours en aller simple, l'arche de départ est maintenant à 60 m du début du tracé, pour laisser la place à l'élan. La grille de la course simulée y est alignée.
+- Le décompte ne part qu'une fois le monde chargé. Il ne s'applique ni aux courses simulées, ni à la Balade, ni au survol, ni à une sortie reprise. Le curseur de la Démo et « Rouler depuis ici » l'annulent.
+
 ## 0.9.9 — 2026-12-18
 
 - **Effet de vitesse cohérent dans toutes les vues** (signalé : mauvaise direction après un changement de caméra) : les poussières sont maintenant dans l'air autour de ton cycliste et défilent toujours vers l'arrière du vélo. De derrière, elles fuient vers l'avant de la route ; de côté, elles passent à l'horizontale ; de face, elles viennent vers toi ; en cockpit, elles longent les bords.
