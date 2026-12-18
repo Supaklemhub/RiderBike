@@ -25,6 +25,7 @@ import { syncXp } from './ui/xp';
 import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
+import { loadAvatarData } from './scene/avatar';
 import { pairingScreen } from './ui/pairing';
 import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, requestBalade, worldOpen, type WorldCtx } from './ui/world-view';
 import { raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
@@ -770,6 +771,9 @@ void (async () => {
   document.body.append(sp);
   // Cadence de l'écran (0.8.36), mesurée une fois le logo passé, quand la page est calme.
   setTimeout(() => { if (document.visibilityState === 'visible') void measureScreenRate(1500, 'au lancement'); }, 4000);
+  // Corps du cycliste (≈ 0,8 Mo) préchargé pendant l'écran des capteurs : « Mon cycliste » et le
+  // monde 3D l'ont aussitôt (0.13.5).
+  setTimeout(() => void loadAvatarData().catch(() => undefined), 1800);
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

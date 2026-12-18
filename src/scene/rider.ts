@@ -994,6 +994,9 @@ export class Rider {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
     this.legacy = [this.upper, ...this.legs.flatMap((l) => [l.thigh, l.shin, l.shoe])];
+    // 0.13.5 : le corps simplifié ne sert que si le vrai corps ne se charge pas (sinon on voyait
+    // l'ancien cycliste « tout carré », puis le nouveau par-dessus).
+    for (const o of this.legacy) o.visible = false;
     this.update(0, 0, 0);
     // Corps réaliste (MakeHuman) : remplace le corps simplifié dès qu'il est chargé.
     loadAvatarData()
@@ -1006,7 +1009,10 @@ export class Rider {
         }
         this.attachAvatar(data, colors, helmetGeo, shiny, glasses.material as THREE.Material);
       })
-      .catch((e) => console.warn('avatar indisponible', e));
+      .catch((e) => {
+        console.warn('avatar indisponible', e);
+        for (const o of this.legacy) o.visible = true;
+      });
   }
 
   /**

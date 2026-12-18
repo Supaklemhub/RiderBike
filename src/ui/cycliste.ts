@@ -281,10 +281,18 @@ function loop(canvas: HTMLCanvasElement): void {
     if (decor) decor.rotation.y = yaw + DECOR_YAW;
     rider?.update(dt, 70, (window as unknown as { rbRiding?: boolean }).rbRiding ? 35 : 0);
     renderer.render(scene, camera);
+    // Indicateur « Préparation du cycliste » tant que le corps n'est pas en place (0.13.5).
+    const ready = !!rider?.realistic;
+    if (ready !== shownReady) {
+      shownReady = ready;
+      canvas.parentElement?.querySelector('.cy-wait')?.classList.toggle('on', !ready);
+    }
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
 }
+
+let shownReady = false;
 
 function stopPreview(): void {
   cancelAnimationFrame(raf);
@@ -293,6 +301,7 @@ function stopPreview(): void {
   scene = null;
   camera = null;
   rider = null;
+  shownReady = false;
   decor = null;
   studioFloor = null;
   decorLoading = false;
@@ -468,6 +477,19 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     rebuild();
     ctx.render(true);
   };
+  // Essai de roues, de cadre ou de prolongateurs sur l'aperçu : seulement dans la catégorie Vélo.
+  // Fixé avant de construire l'aperçu (0.13.5) : sinon, en revenant sur la page, le cycliste était
+  // construit avec l'ancien essai puis reconstruit aussitôt (chargé deux fois).
+  const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
+  const wantFrame = cat === 'velo' && focus?.part === 'frame' ? focus.id : null;
+  const wantBars = cat === 'velo' && focus?.part === 'acc' ? true : null;
+  // Casque essayé (0.8.55) : une fiche touchée, même verrouillée, se voit sur l'aperçu.
+  const wantHelmet = cat === 'casque' && focus?.part === 'helmet' ? focus.id : null;
+  const tried = garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame || garagePreview.aerobars !== wantBars || garagePreview.helmet !== wantHelmet;
+  garagePreview.wheels = wantWheels;
+  garagePreview.frame = wantFrame;
+  garagePreview.aerobars = wantBars;
+  garagePreview.helmet = wantHelmet;
   // Aperçu : un seul rendu WebGL, gardé d'un affichage à l'autre de la page.
   let canvas = renderer?.domElement as HTMLCanvasElement | undefined;
   if (!canvas || !renderer) {
@@ -475,7 +497,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     setupPreview(canvas);
     rebuild();
     loop(canvas);
-  }
+  } else if (tried) rebuild();
   zoomBike = cat === 'velo';
   const p = profile;
   const pg = progress();
@@ -484,19 +506,6 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const gear = gearCda(p);
   const gk = gearKg(p);
   const cur = buildFor(pg.frame, pg.wheels, pg.aerobars, true, gear, gk);
-  // Essai de roues, de cadre ou de prolongateurs sur l'aperçu : seulement dans la catégorie Vélo.
-  const wantWheels = cat === 'velo' && focus?.part === 'wheels' ? focus.id : null;
-  const wantFrame = cat === 'velo' && focus?.part === 'frame' ? focus.id : null;
-  const wantBars = cat === 'velo' && focus?.part === 'acc' ? true : null;
-  // Casque essayé (0.8.55) : une fiche touchée, même verrouillée, se voit sur l'aperçu.
-  const wantHelmet = cat === 'casque' && focus?.part === 'helmet' ? focus.id : null;
-  if (garagePreview.wheels !== wantWheels || garagePreview.frame !== wantFrame || garagePreview.aerobars !== wantBars || garagePreview.helmet !== wantHelmet) {
-    garagePreview.wheels = wantWheels;
-    garagePreview.frame = wantFrame;
-    garagePreview.aerobars = wantBars;
-    garagePreview.helmet = wantHelmet;
-    rebuild();
-  }
 
   // Écart d'un autre casque par rapport au sien (CdA et masse ; couché si prolongateurs).
   const helmetGains = (id: string) => {
@@ -775,6 +784,7 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     { class: `cycliste ${decorKind === 'studio' ? 'studio' : ''}` },
     canvas,
     h('div', { class: 'cy-tip' }, ico('refresh', 14), ' Glissez pour tourner, pincez pour zoomer'),
+    h('div', { class: `cy-wait ${rider?.realistic ? '' : 'on'}` }, h('i', {}), 'Préparation du cycliste…'),
     h(
       'div',
       { class: 'cy-decor' },

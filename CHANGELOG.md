@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.13.5
+
+- « Mon cycliste » : l'ancien cycliste en blocs ne s'affiche plus avant le vrai cycliste. Un indicateur « Préparation du cycliste… » s'affiche à la place le temps du chargement.
+- Le corps du cycliste est préchargé dès le lancement (pendant l'écran des capteurs) : la page s'ouvre plus vite.
+- Rouvrir « Mon cycliste » ne reconstruit plus le cycliste deux fois.
+
 ## 0.13.4 — 2026-12-18
 
 - **Danseuse** : le vélo penchait trop de droite à gauche. Le balancement est divisé par deux (5 à 8° au lieu de 10 à 15°) et le bassin glisse moins sur le côté.

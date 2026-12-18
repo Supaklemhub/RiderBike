@@ -440,6 +440,10 @@ body { background: transparent; }
 .cy-decor { position: absolute; top: 8px; left: calc(var(--cx, 50%) * 2 - 12px); transform: translateX(-100%); display: flex; gap: 4px; }
 .cy-decor .chip { padding: 4px 10px; font-size: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .cy-tip { position: absolute; top: 12px; left: 14px; font-size: 12px; opacity: .75; pointer-events: none; display: flex; align-items: center; gap: 4px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.cy-wait { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px; background: rgba(15,15,19,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .35s; }
+.cy-wait.on { opacity: 1; }
+.cy-wait i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); border-top-color: var(--accent, #ffa477); animation: cy-spin .9s linear infinite; }
+@keyframes cy-spin { to { transform: rotate(360deg); } }
 .cy-cat { display: flex; flex-direction: column; gap: 12px; }
 .cy-sec h3 { margin-bottom: 8px; }
 .cy-lbl { font-size: 12px; opacity: .7; margin: 10px 0 6px; }
