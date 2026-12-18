@@ -8,8 +8,11 @@
 // - effort de séance : un encouragement à mi-bloc, une relance si la puissance décroche ;
 // - fin d'un effort (`endBlock`) : félicitations s'il est tenu (≥ 95 % de la cible), « presque »,
 //   ou soutien sans reproche ; bilan de séance (`summary`) ;
-// - sortie libre : sommet dans 1 km / 300 m / atteint, paliers de 5 km, rappel de boire ;
+// - sortie libre : sommet dans 1 km / 300 m / atteint, paliers de 5 km ;
+// - boire (0.13.6, `hydration.ts`) : quand boire, après quel effort, glucides et sels sur une longue sortie ;
 // - jamais plus d'une phrase toutes les 25 s ; chaque type de conseil a sa propre attente.
+
+import { Hydration } from './hydration';
 
 export interface CoachBlock {
   index: number;
@@ -35,9 +38,11 @@ export interface CoachInput {
   /** Distance au sommet de la côte en cours (m), sinon null. */
   toTop: number | null;
   block: CoachBlock | null;
+  /** Conseils pour boire (défaut : oui). */
+  hydrate?: boolean;
 }
 
-export type CoachKind = 'cadence' | 'encourage' | 'motivation' | 'bravo' | 'soutien';
+export type CoachKind = 'cadence' | 'encourage' | 'motivation' | 'bravo' | 'soutien' | 'boire';
 
 export interface CoachLine {
   kind: CoachKind;
@@ -69,7 +74,6 @@ export const LINES = {
   top300: "Plus que trois cents mètres, tout donner jusqu'en haut !",
   summit: ['Sommet ! Bravo. Profitez de la descente pour récupérer.', 'Vous êtes en haut, bravo ! Récupérez dans la descente.'],
   km: (n: number) => `${n} kilomètres au compteur. Continuez comme ça.`,
-  drink: (min: number) => `Déjà ${min} minutes de selle. Pensez à boire.`,
 };
 
 function spoken(sec: number): string {
@@ -97,13 +101,16 @@ export class Coach {
   private wasClimbing = false;
   private prevTop: number | null = null;
   private kmDone = 0;
-  private drinkDone = 0;
+  /** Conseils pour boire. */
+  readonly hydration: Hydration;
   private pending: (CoachLine & { until: number }) | null = null;
   /** Efforts évalués et efforts tenus (bilan de séance). */
   efforts = 0;
   held = 0;
 
-  constructor(private rng: () => number = Math.random) {}
+  constructor(private rng: () => number = Math.random) {
+    this.hydration = new Hydration(rng);
+  }
 
   private pick(list: string[]): string {
     return list[Math.floor(this.rng() * list.length) % list.length];
@@ -138,10 +145,19 @@ export class Coach {
     this.lastBlock = b;
     // Événement ponctuel en attente (sommet, palier) : gardé 15 s si quelqu'un parle déjà.
     if (this.pending && i.t > this.pending.until) this.pending = null;
+    const drink =
+      i.hydrate === false
+        ? null
+        : this.hydration.peek({ t: i.t, moving: i.moving, power: i.power, ftp: i.ftp, effort: !!(b && b.effort), toTop: i.toTop });
     if (!i.moving) return null;
 
     const line = this.rules(i);
     if (line) return line;
+    // Boire : après les conseils urgents, avant les annonces ponctuelles ; 12 s après une autre phrase.
+    if (drink && !this.pending && i.t - this.lastSaid >= 12) {
+      this.hydration.said(i.t);
+      return this.emit(i.t, 'boire', 'boire', drink.text);
+    }
     if (this.pending && i.t - this.lastSaid >= 8) {
       const p = this.pending;
       this.pending = null;
@@ -209,11 +225,6 @@ export class Coach {
         if (this.ready(i.t, 'km', 0)) return this.emit(i.t, 'km', 'motivation', LINES.km(km));
       }
     }
-    const min = Math.floor(i.t / 1200) * 20;
-    if (min > this.drinkDone) {
-      this.drinkDone = min;
-      this.queue(i.t, 'motivation', LINES.drink(min));
-    }
     return null;
   }
 
@@ -231,6 +242,7 @@ export class Coach {
     const ratio = this.blockSum / this.blockN / b.target;
     this.efforts++;
     this.lastSaid = t;
+    if (b.durationS >= 60) this.hydration.eased(t);
     this.blockIndex = -1;
     if (ratio >= 0.95) {
       this.held++;

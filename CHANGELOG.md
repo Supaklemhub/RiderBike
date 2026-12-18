@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.13.6
+
+- Le coach vocal dit quand boire : quelques gorgées toutes les 15 minutes, et plus souvent (12 puis 10 minutes) quand l'effort est soutenu.
+- Il ne vous dérange jamais en plein effort : le rappel attend la fin du bloc ou le haut de la côte. Si l'effort dure trop longtemps, il propose une petite gorgée dès que possible.
+- Juste après un effort (fin d'intervalle, côte franchie, deux minutes appuyées), il signale que c'est le bon moment pour boire.
+- Sur une sortie longue, il rappelle de prendre des glucides après une heure, puis des sels minéraux après une heure et demie.
+- Le cycliste boit à l'écran quand le coach le dit. Les rappels se coupent dans Réglages › Voix et coach.
+
 ## 0.13.5
 
 - « Mon cycliste » : l'ancien cycliste en blocs ne s'affiche plus avant le vrai cycliste. Un indicateur « Préparation du cycliste… » s'affiche à la place le temps du chargement.

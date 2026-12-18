@@ -375,6 +375,7 @@ class Ride {
       ftp: profile.ftp,
       distanceM: session.distanceM,
       toTop: this.toTop,
+      hydrate: profile.hydration !== false,
       block: s && pos ? { index: pos.index, effort: s.kind !== 'recup' && s.kind !== 'libre' && pos.power >= 0.85, durationS: s.durationS, inStep: pos.inStep, remaining: pos.remaining, target } : null,
     });
     if (!line) return;

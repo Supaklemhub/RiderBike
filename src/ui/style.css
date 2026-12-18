@@ -270,6 +270,7 @@ button { font: inherit; color: inherit; }
 .w-coach.bravo { border-left-color: #9fdcb0; }
 .w-coach.soutien { border-left-color: #f2a3b3; }
 .w-coach.cadence { border-left-color: #f3d37a; }
+.w-coach.boire { border-left-color: #7fc4e8; }
 .w-coach.show { animation: meteo-fx 7s ease-in-out forwards; }
 @keyframes meteo-fx { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 .warn-text { color: var(--warn); }

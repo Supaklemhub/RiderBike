@@ -1095,6 +1095,12 @@ export class Rider {
    * Gestes au hasard pour ne pas rester figé : coups d'œil à gauche / à droite, tête qui
    * se lève ou se baisse, et de temps en temps une gorgée au bidon (pas en sprint).
    */
+  /** Le coach vient de dire de boire (0.13.6) : gorgée dans les secondes qui suivent. */
+  drinkSoon(): void {
+    const g = this.gest;
+    if (g.drinkT < 0) g.drinkAt = Math.min(g.drinkAt, g.t + 1.5);
+  }
+
   private gestures(dt: number, cadence: number): void {
     const g = this.gest;
     const act = this.avatar!.act;

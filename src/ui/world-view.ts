@@ -1151,6 +1151,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.coach.className = `w-coach ${l.kind}`;
     void el.coach.offsetWidth;
     el.coach.className = `w-coach ${l.kind} show`;
+    if (l.kind === 'boire') wd.riderDrink();
   };
   wd.onPhoto = (img, k) => {
     ride.addPhoto({ img, t: session.elapsedS, alt: Math.round(k.topAlt), course: course().name });

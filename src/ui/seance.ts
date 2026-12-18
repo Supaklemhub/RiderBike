@@ -724,6 +724,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('h3', {}, 'Voix et coach'),
       toggle('Annonces vocales pendant les séances', profile.voice, (v) => updateProfile({ voice: v })),
       toggle('Coach vocal (cadence, encouragements)', profile.coach, (v) => updateProfile({ coach: v })),
+      toggle('Le coach dit quand boire', profile.hydration !== false, (v) => updateProfile({ hydration: v })),
       voiceCard(),
     ),
     h(

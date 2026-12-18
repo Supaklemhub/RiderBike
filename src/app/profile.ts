@@ -11,6 +11,8 @@ export interface Profile {
   voice: boolean;
   /** Coach vocal (0.7.7) : cadence, encouragements, félicitations, bilan. Suit `voice`. */
   coach: boolean;
+  /** Conseils du coach pour boire (0.13.6) ; absent = oui. */
+  hydration?: boolean;
   /** Difficulté du home trainer en sortie libre (0–1, comme Zwift). */
   difficulty: number;
   /** Cycliste du monde 3D : casque (ou aucun), couleurs du casque et du maillot. */

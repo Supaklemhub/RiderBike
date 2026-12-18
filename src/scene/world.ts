@@ -1810,6 +1810,10 @@ export class World {
   readonly course: Course;
   private sun = new THREE.DirectionalLight(0xfff1dd, 2.4);
   private rider = new Rider();
+  /** Le cycliste boit une gorgée (conseil du coach, 0.13.6). */
+  riderDrink(): void {
+    this.rider.drinkSoon();
+  }
   private running = false;
   private last = 0;
   private frames = 0;

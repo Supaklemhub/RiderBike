@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Coach, LINES, type CoachInput } from '../src/app/coach';
 
-const base: CoachInput = { t: 0, moving: true, power: 200, cadence: 88, grade: 0, ftp: 250, distanceM: 0, toTop: null, block: null };
+const base: CoachInput = { t: 0, moving: true, power: 200, cadence: 88, grade: 0, ftp: 250, distanceM: 0, toTop: null, block: null, hydrate: false };
 
 function run(c: Coach, from: number, to: number, f: (t: number) => Partial<CoachInput>) {
   const out: { t: number; text: string; kind: string }[] = [];
