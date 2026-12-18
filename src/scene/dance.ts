@@ -40,8 +40,9 @@ export function dancePose(angle: number, intensity: number, blend: number): Danc
   const s = Math.sin(th - DANCE_LAG);
   const bob = 0.02 + 0.015 * i;
   return {
-    roll: -(10 + 5 * i) * DEG * b * s,
-    hipX: -0.025 * i * b * s,
+    // 0.13.4 (capture iPad : « il penche beaucoup trop ») : roulis divisé par deux.
+    roll: -(5 + 3 * i) * DEG * b * s,
+    hipX: -0.015 * i * b * s,
     hipBob: bob * (Math.cos(2 * th) - 1) * b,
     shoulderRoll: 2.5 * DEG * b * s,
   };

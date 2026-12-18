@@ -5,7 +5,7 @@ describe('danseuse', () => {
   it('le vélo part à l’opposé de la jambe droite qui pousse, le bassin au-dessus', () => {
     const p = dancePose(Math.PI + 0.15, 0.7, 1); // θ = π/2 + retard : poussée droite
     expect(p.roll).toBeLessThan(0); // vers la gauche
-    expect(p.roll).toBeCloseTo((-13.5 * Math.PI) / 180, 5);
+    expect(p.roll).toBeCloseTo((-7.1 * Math.PI) / 180, 5);
     expect(p.hipX).toBeLessThan(0); // vers la droite
     expect(p.shoulderRoll).toBeGreaterThan(0);
     const q = dancePose(0.15, 0.7, 1); // jambe gauche

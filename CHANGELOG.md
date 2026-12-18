@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.13.4 — 2026-12-18
+
+- **Danseuse** : le vélo penchait trop de droite à gauche. Le balancement est divisé par deux (5 à 8° au lieu de 10 à 15°) et le bassin glisse moins sur le côté.
+
 ## 0.13.3 — 2026-12-18
 
 - **Vue cockpit** : les mains tiennent le plat du cintre, poings fermés autour du tube, comme sur un VTT. Les autres vues gardent les mains sur les cocottes.
