@@ -2,6 +2,7 @@
 // hameaux, balises, montagnes à l'horizon, cycliste et caméra de poursuite.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
 import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
@@ -1179,7 +1180,7 @@ function withUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g.userData.bark ? g : noBark(g);
 }
 
-type Kind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane' | 'parasol' | 'cedre';
+type Kind = TreeKind;
 
 /** Branche maîtresse (cylindre écorcé) d'un point à un autre. */
 function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
@@ -2430,7 +2431,7 @@ export class World {
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
     // Litière : aiguilles de pin (Landes, Méditerranée), sous-bois feuillu ailleurs.
-    const pineLand = c.real?.style === 'gironde' || ['luberon', 'camargue', 'cap-ferrat', 'ventoux'].includes(c.real?.id ?? '');
+    const pineLand = c.real?.style === 'gironde' || ['provence', 'azur', 'camargue', 'charente'].includes(regionOf(c.real?.id, c.real?.style).id);
     const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], this.quality.name === 'haute' ? 8 : 4);
     const groundPbr = gSets ? { g: gSets.prairie, l: pineLand ? gSets.aiguilles! : gSets.terre! } : null;
     if (groundPbr) this.envSource += ' · sol : PBR Poly Haven';
@@ -2680,7 +2681,8 @@ export class World {
     }
 
     if (coreRow[0].some((v) => v) || coreRow[1].some((v) => v)) {
-      // 0.8.53 : cœur de bourg (photos de Castres-Gironde). Barrières bleues à croisillons à 0,4 m
+      // 0.8.53 : cœur de bourg (photos de Castres-Gironde). Barrières à croisillons (bleues en Gironde,
+      // vert sombre ailleurs depuis 0.11.0) à 0,4 m
       // de la bordure, par séries interrompues aux rues et de loin en loin (portes, passages).
       const bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(1, 1, 1);
       const yA = new THREE.Vector3(0, 1, 0);
@@ -2708,7 +2710,7 @@ export class World {
         flushRun();
       }
       if (bars.length) {
-        const im = new THREE.InstancedMesh(barrierGeometry(), new THREE.MeshLambertMaterial({ color: BARRIER_BLUE }), bars.length);
+        const im = new THREE.InstancedMesh(barrierGeometry(), new THREE.MeshLambertMaterial({ color: c.real?.style === 'gironde' ? BARRIER_BLUE : 0x2f4638 }), bars.length);
         bars.forEach((mt, j) => im.setMatrixAt(j, mt));
         im.computeBoundingSphere();
         im.name = 'barrieres';
@@ -3398,7 +3400,7 @@ export class World {
         await step(37, 'Bâtiments');
         // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
         const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style ?? '', walls);
+        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style === 'bordeaux' ? 'bordeaux' : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
@@ -3750,25 +3752,17 @@ export class World {
     // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
     // 0.8.47 : Graves, Saint-Émilion et Médoc : bois de chênes mêlés de grands pins maritimes (photos de
     // l'utilisateur) ; la forêt landaise (surtout des pins) reste aux parcours du bassin et du littoral.
-    const region = c.real?.style === 'gironde' ? (['graves', 'saint-emilion', 'medoc'].includes(c.real.id) ? 'graves' : 'landes') : ['luberon', 'camargue', 'cap-ferrat', 'ventoux', 'cote-basque'].includes(c.real?.id ?? '') ? (c.real?.id === 'cote-basque' ? 'basque' : 'med') : 'tempere';
+    // 0.11.0 : mélanges par région dans regions.ts (Graves, Landes, Pays basque, Provence, Côte d'Azur,
+    // Camargue, Charente, Alpes, Alsace, Val de Loire, Périgord, tempéré).
+    const look = regionOf(c.real?.id, c.real?.style);
+    const region = look.id;
     const mountain = (c.maxY - c.minY) / c.vis > 450;
     const alpine = (y: number) => (mountain ? Math.min(1, Math.max(0, (y - c.minY) / Math.max(1, c.maxY - c.minY) - 0.15) * 1.6) : 0);
     const forestKind = (y: number, r: number): Kind => {
       if (r < alpine(y) * 0.9) return 'pin';
-      const t = rnd();
-      if (region === 'landes') return t < 0.62 ? 'pinmar' : t < 0.86 ? 'chene' : t < 0.94 ? 'feuillu2' : 'buisson';
-      if (region === 'graves') return t < 0.38 ? 'chene' : t < 0.6 ? 'pinmar' : t < 0.78 ? 'feuillu2' : t < 0.9 ? 'feuillu' : 'buisson';
-      if (region === 'med') return t < 0.45 ? 'pinmar' : t < 0.75 ? 'chene' : t < 0.85 ? 'cypres' : 'buisson';
-      if (region === 'basque') return t < 0.45 ? 'chene' : t < 0.8 ? 'feuillu2' : t < 0.92 ? 'feuillu' : 'buisson';
-      return t < 0.35 ? 'chene' : t < 0.65 ? 'feuillu2' : t < 0.85 ? 'feuillu' : t < 0.92 ? 'pinmar' : 'buisson';
+      return pickWeighted(look.forest, rnd());
     };
-    const lonelyKind = (): Kind => {
-      const t = rnd();
-      if (region === 'landes') return t < 0.4 ? 'chene' : t < 0.65 ? 'pinmar' : t < 0.85 ? 'peuplier' : 'feuillu';
-      if (region === 'graves') return t < 0.45 ? 'chene' : t < 0.6 ? 'pinmar' : t < 0.8 ? 'feuillu' : 'feuillu2';
-      if (region === 'med') return t < 0.4 ? 'pinmar' : t < 0.7 ? 'cypres' : 'chene';
-      return t < 0.4 ? 'chene' : t < 0.65 ? 'feuillu' : t < 0.85 ? 'peuplier' : 'feuillu2';
-    };
+    const lonelyKind = (): Kind => pickWeighted(look.lonely, rnd());
     const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
@@ -3878,11 +3872,12 @@ export class World {
           if (h < 3.2) kind = 'buisson';
           else if (isForest(x, z)) {
             kind = (region === 'landes' && h > 14 && rnd() < 0.8) || (region === 'graves' && h > 16 && rnd() < 0.35) ? 'pinmar' : forestKind(g0, rnd());
+            if (look.farConKind === 'pinmar' && region !== 'landes' && region !== 'graves' && h > 15 && rnd() < look.farConifer * 0.5) kind = 'pinmar';
             if (kind === 'buisson') kind = 'chene';
-          } else kind = h > 11 && cr < h * 0.2 ? (region === 'med' ? 'cypres' : 'peuplier') : lonelyKind();
+          } else kind = h > 11 && cr < h * 0.2 ? look.slender : lonelyKind();
           // 0.8.53 : jardins et bourgs de Gironde : pins parasols (houppier large pour leur hauteur)
           // et cèdres (grands, houppier moyen), d'après les photos de l'utilisateur.
-          if (!isForest(x, z) && (region === 'graves' || region === 'landes' || region === 'med') && h > 8) {
+          if (!isForest(x, z) && look.gardenPines && h > 8) {
             if (cr > h * 0.34 && rnd() < 0.3) kind = 'parasol';
             else if (h > 13 && cr > h * 0.18 && cr < h * 0.32 && rnd() < 0.35) kind = 'cedre';
           }
@@ -3930,7 +3925,7 @@ export class World {
           const r = rnd();
           if (hedge && r < 0.75) kind = r < 0.38 ? lonelyKind() : 'buisson';
           else if (r < 0.08) kind = lonelyKind();
-          else if (r < 0.09 && region !== 'landes') kind = 'cypres';
+          else if (r < 0.09 && look.cypress) kind = 'cypres';
           else if (r < 0.1 && near.d < 40) kind = 'rocher';
           else continue;
         }
@@ -4131,10 +4126,10 @@ export class World {
         const gk = Math.floor(x / 600) * 8192 + Math.floor(z / 600);
         if (!groups.has(gk)) groups.set(gk, [[], []]);
         const g = groups.get(gk)!;
-        g[rnd() < (region === 'tempere' && !mountain ? 0.12 : region === 'basque' ? 0.15 : region === 'graves' ? 0.25 : 0.55) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
+        g[rnd() < (mountain && look.farConKind === 'sapin' ? 0.55 : look.farConifer) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
         placedFar++;
       }
-      const conKind = (region === 'landes' || region === 'med' || region === 'graves') && !mountain ? 'pinmar' : true;
+      const conKind = look.farConKind === 'pinmar' && !mountain ? 'pinmar' : true;
       const farGeo = [cachedFar(conKind), cachedFar(false)];
       const lowGeo = [cachedFar(conKind, true), cachedFar(false, true)];
       await this.slice();

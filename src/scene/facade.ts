@@ -9,11 +9,14 @@
 // - aFac (graine, largeur de fenêtre en m, hauteur de fenêtre en m, type de volets 0 aucun /
 //   1 battants / 2 roulants / 3 industriel) ;
 // - aFac2 (largeur de travée en m, hauteur d'étage en m, matériau 0 enduit / 1 pierre / 2 moellon /
-//   3 brique, couleur des volets 0–7).
+//   3 brique, 4 colombages aux étages (sur enduit), 5 bardage de bois aux étages (rez-de-chaussée en
+//   pierre), couleur des volets 0–7) ;
+// - aStyle.z (hors Bordeaux) : 1 = colombages peints de la couleur des volets (Pays basque).
 
 import * as THREE from 'three';
 import type { PbrSet } from './pbr';
 import { mulberry32 } from './noise';
+import { pickWeighted, REGIONS, type RegionId, type RegionLook } from './regions';
 
 export interface WallSets {
   enduit: PbrSet;
@@ -33,12 +36,17 @@ export interface FacadeLook {
   winH: number;
   shutter: 0 | 1 | 2 | 3;
   shutterColor: number;
-  material: 0 | 1 | 2 | 3;
+  material: 0 | 1 | 2 | 3 | 4 | 5;
+}
+
+/** Réglages régionaux d'après le nom de région (« gironde » = Graves, inconnue = tempéré). */
+export function facadeRegion(region: string): RegionLook {
+  return REGIONS[region as RegionId] ?? (region === 'gironde' ? REGIONS.graves : REGIONS.tempere);
 }
 
 /**
- * Tire l'aspect d'une façade. `region` : 'gironde' (pierre blonde, volets clairs ou bleus),
- * 'basque' (volets rouges ou verts sur enduit blanc), autre = village (tout possible).
+ * Tire l'aspect d'une façade. `region` : identifiant de `REGIONS` (regions.ts) ; 'gironde' = Graves,
+ * inconnu = tempéré (tout possible).
  */
 export function facadeLook(seed: number, opts: { industrial: boolean; monument: boolean; brick: boolean; city: boolean; region: string }): FacadeLook {
   const r = mulberry32(Math.floor(seed * 1e6) + 17);
@@ -47,13 +55,18 @@ export function facadeLook(seed: number, opts: { industrial: boolean; monument: 
   const floor = 2.8 + r() * 0.55;
   const winW = Math.min(bay * 0.62, 0.75 + r() * 0.5);
   const winH = Math.min(floor * 0.62, 1.05 + r() * 0.5);
+  const R = facadeRegion(opts.region);
   let material: FacadeLook['material'];
   if (opts.monument) material = 1;
   else if (opts.brick) material = 3;
-  else if (opts.region === 'gironde') material = r() < 0.55 ? 1 : 0;
-  else if (opts.region === 'basque') material = 0;
-  else material = (r() < 0.6 ? 0 : r() < 0.55 ? 1 : 2) as FacadeLook['material'];
-  const pal = opts.region === 'basque' ? [3, 3, 1, 1, 4] : opts.region === 'gironde' ? [2, 4, 0, 6, 5] : [0, 1, 2, 4, 5, 6, 7, 3];
+  else {
+    material = pickWeighted(R.material.map((w, i) => [i as FacadeLook['material'], w]), r());
+    // Colombages et bardages : maisons de village seulement (pas en ville).
+    const t = r();
+    if (!opts.city && t < R.timber) material = 4;
+    else if (!opts.city && t < R.timber + R.boards) material = 5;
+  }
+  const pal = R.shutters;
   const shutter: FacadeLook['shutter'] = opts.monument ? 0 : opts.city ? (r() < 0.5 ? 2 : 1) : r() < 0.72 ? 1 : r() < 0.6 ? 2 : 0;
   return { bay, floor, winW, winH, shutter, shutterColor: pal[Math.floor(r() * pal.length)], material };
 }
@@ -120,15 +133,20 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           // Taille d'un pixel sur le mur (m) : au-delà de quelques cm, les détails se fondent (0.8.13).
           vec2 fcW = fwidth(mw);
           float fcFar = smoothstep(0.035, 0.11, max(fcW.x, fcW.y));
+          // Colombages (4) et bardage (5) : seulement aux étages ; dessous, enduit ou pierre.
+          float fcUp = step(1.0, vFUv.y);
+          float fcTim = step(3.5, vG.z) * step(vG.z, 4.5) * fcUp;
+          float fcBrd = step(4.5, vG.z) * fcUp;
+          float fcM = vG.z > 4.5 ? 1.0 - fcUp : (vG.z > 3.5 ? 0.0 : vG.z);
           // Mur : photo CC0 ramenée à sa moyenne (la teinte vient de la couleur du bâtiment).
           vec3 wall = vec3(1.0);
           ${
             walls
-              ? `if (vG.z < 0.5) wall = texture2D(uW0, mw / 3.0).rgb / uM0;
-          else if (vG.z < 1.5) wall = texture2D(uW1, mw / 2.4).rgb / uM1;
-          else if (vG.z < 2.5) wall = texture2D(uW2, mw / 2.6).rgb / uM2;
+              ? `if (fcM < 0.5) wall = texture2D(uW0, mw / 3.0).rgb / uM0;
+          else if (fcM < 1.5) wall = texture2D(uW1, mw / 2.4).rgb / uM1;
+          else if (fcM < 2.5) wall = texture2D(uW2, mw / 2.6).rgb / uM2;
           else wall = texture2D(uW3, mw / 1.6).rgb / uM3;
-          wall = mix(vec3(1.0), wall, vG.z < 0.5 ? 0.7 : 0.9);`
+          wall = mix(vec3(1.0), wall, fcM < 0.5 ? 0.7 : 0.9);`
               : 'wall = vec3(0.94 + 0.12 * fcN(mw * 1.7));'
           }
           // Salissures : bas des murs, coulures, taches lentes.
@@ -139,6 +157,47 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float ly = f.y * flo;
           float lyW = fwidth(mw.y);
           float pW = max(fwidth(mw.x), lyW); // taille d'un pixel sur le mur (m)
+          // Bois des colombages : sombre, ou couleur des volets un peu passée (Pays basque).
+          vec3 fcBeam = vStyle.z > 0.5 ? shutCol(fcSw) * 0.78 : vec3(0.22, 0.14, 0.09);
+          vec3 fcWood = vec3(0.4, 0.27, 0.16);
+          if (fcTim > 0.5) {
+            // Poteaux en bord de travée, sablières haute et basse, appui ; croix de Saint-André sous
+            // les fenêtres (Alsace).
+            float bw = 0.1;
+            float px = f.x * bay;
+            float d = min(px, bay - px);
+            d = min(d, min(ly, flo - ly));
+            float sillY = fcSh > 2.5 ? flo - vF.z - 0.5 : 0.95;
+            d = min(d, abs(ly - sillY + 0.06));
+            // Poteaux de part et d'autre de la fenêtre.
+            float wx = vF.y * 0.5 + 0.16;
+            d = min(d, abs(abs(lx) - wx));
+            if (vStyle.z < 0.5) {
+              // Croix de Saint-André sous la fenêtre (Alsace), écharpes dans les panneaux latéraux.
+              if (ly < sillY - 0.06 && abs(lx) < wx) {
+                float k = (sillY - 0.06) / (2.0 * wx);
+                float u = lx + wx;
+                d = min(d, abs(ly - k * u) / sqrt(1.0 + k * k));
+                d = min(d, abs(ly - k * (2.0 * wx - u)) / sqrt(1.0 + k * k));
+              }
+              float pw = bay * 0.5 - wx;
+              if (pw > 0.3 && abs(lx) > wx) {
+                float u = bay * 0.5 - abs(lx);
+                float k = flo / pw;
+                d = min(d, abs(ly - k * u) / sqrt(1.0 + k * k));
+              }
+            }
+            float on = 1.0 - smoothstep(bw - pW, bw + pW, d);
+            fcCol = mix(fcCol, fcBeam * (0.9 + 0.2 * fcN(mw * vec2(0.5, 3.0))), on);
+            fcPaint = on;
+          } else if (fcBrd > 0.5) {
+            // Planches verticales de 18 cm, teinte par planche, joints sombres, grisées vers le haut.
+            float k = floor(mw.x / 0.18);
+            float sh = 0.82 + 0.3 * fcH(vec2(k, fcSd * 31.0));
+            float joint = slat(mw.x / 0.18, fwidth(mw.x) / 0.18, 0.08);
+            fcCol = fcWood * sh * (0.75 + 0.25 * joint) * (0.92 + 0.12 * fcN(mw * vec2(2.0, 0.3)));
+            fcPaint = 1.0;
+          }
           float h = fcH(cell + fcSd * 17.0);
           float h2 = fcH(cell.yx + fcSd * 5.0 + 3.1);
           float topV = vStyle.y;
@@ -169,7 +228,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             float streak = box(vec2(lx, ly), vec2(-ww, sill - 1.2), vec2(ww, sill - 0.14)) * fcN(vec2(lx * 6.0, ly * 0.8) + cell * 3.0) * 0.3 * smoothstep(sill - 1.2, sill - 0.14, ly);
             fcCol *= 1.0 - streak * 0.5;
             if (sillB > 0.5) { fcCol = vec3(0.86, 0.84, 0.8) * (vG.z > 0.5 && vG.z < 1.5 ? 1.0 : 0.95); fcPaint = 1.0; }
-            if (frame > 0.5 && vG.z < 2.5) { fcCol = mix(fcCol, vec3(0.88, 0.86, 0.82), vG.z < 0.5 ? 0.7 : 0.35); fcPaint = max(fcPaint, vG.z < 0.5 ? 0.6 : 0.0); }
+            if (frame > 0.5 && fcM < 2.5) { fcCol = mix(fcCol, vec3(0.88, 0.86, 0.82), fcM < 0.5 ? 0.7 : 0.35); fcPaint = max(fcPaint, fcM < 0.5 ? 0.6 : 0.0); }
             float closed = step(h2, 0.18) * step(0.5, fcSh) * step(fcSh, 1.5);
             if (glass > 0.5) {
               // Vitre : reflet du ciel en haut, intérieur sombre, rideau parfois ; croisée blanche.
@@ -198,9 +257,11 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           // détails plus fins qu'un pixel qui clignotent d'une image à l'autre.
           if (fcFar > 0.0) {
             float cov = clamp((2.0 * ww + 0.2) * (wh + 0.2) / max(0.5, bay * flo), 0.0, 0.55) * fits;
-            vec3 farCol = wall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
+            vec3 farWall = fcBrd > 0.5 ? fcWood : wall;
+            vec3 farCol = farWall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
+            if (fcTim > 0.5) farCol = mix(farCol, fcBeam, 0.22);
             fcCol = mix(fcCol, farCol, fcFar);
-            fcPaint *= 1.0 - fcFar;
+            fcPaint = mix(fcPaint, fcBrd + fcTim * 0.22, fcFar);
             fcGlass *= 1.0 - fcFar;
           }
           // Soubassement plus sombre, filet d'ombre sous la corniche, corniche claire.
@@ -225,6 +286,6 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v4t' : 'facade-v4');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v5t' : 'facade-v5');
   return mat;
 }

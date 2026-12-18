@@ -1,5 +1,17 @@
 # Journal des versions — RiderBike
 
+## 0.11.0 — 2026-12-18
+
+- **Les parcours hors Gironde ont maintenant les mêmes données que les Graves** : vrais toits et vrais arbres relevés par le LiDAR de l'IGN, rues voisines, murs, haies et portails des jardins, églises, mairies et châteaux d'eau. Concerne les 13 parcours : Alsace, Côte basque, Cap Ferrat, Camargue, Luberon, Ventoux, Annecy, Aiguebelette, Paladru, Alpe d'Huez, Val de Loire, Dordogne et île de Ré.
+- **Styles régionaux** : chaque région a ses couleurs de murs et de toits, ses volets et ses essences d'arbres.
+  - Alsace : maisons à colombages (poteaux, croix de Saint-André sous les fenêtres), enduits colorés, toits pentus.
+  - Pays basque : colombages peints en rouge ou en vert sur murs blancs.
+  - Alpes : étages en bardage de bois, toits plus pentus, sapins en altitude.
+  - Provence et Luberon : enduits ocre, volets lavande ou vert d'eau, cyprès, pins et chênes verts.
+  - Côte d'Azur : pins parasols et cyprès. Camargue : mas blancs, peupliers, tamaris.
+  - Île de Ré : maisons blanches aux volets verts. Val de Loire : tuffeau et ardoise. Dordogne : pierre dorée et toits bruns.
+- Hors Gironde, les barrières de bourg sont vert sombre (bleues en Gironde).
+
 ## 0.10.0 — 2026-12-18
 
 - **Départ lancé** (demandé) : quand tu lances une sortie sur un parcours, ton cycliste est posé une quarantaine de mètres avant la ligne. Un compte à rebours « Départ dans 10 s » s'affiche (3, 2, 1 avec un bip, puis « Partez ! ») et il roule doucement avec ta vraie puissance, plafonnée à 16 km/h et réglée pour arriver à la ligne avec la fin du décompte.
