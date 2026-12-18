@@ -403,15 +403,40 @@ export function introScreen(info: IntroInfo): Intro {
   placeMarks();
   requestAnimationFrame(() => drawProfile());
 
+  // Avancement affiché : glisse vers la valeur reçue (les étapes du chargement
+  // arrivent par paliers) et continue à avancer doucement entre deux paliers.
+  let target = 0;
+  let smoothRaf = 0;
+  let lastT = 0;
+  let profDraw = 0;
+  function smooth(t: number): void {
+    smoothRaf = 0;
+    const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 1 / 60;
+    lastT = t;
+    if (progress < target) {
+      // Rattrapage : environ 0,35 s pour combler l'écart, 6 %/s au moins.
+      progress = Math.min(target, progress + Math.max(6 * dt, (target - progress) * (1 - Math.exp(-dt / 0.35))));
+    } else if (target < 100) {
+      // En attente du palier suivant : avance lente, freinée, jamais plus de 7 points devant.
+      const room = Math.min(99, target + 7) - progress;
+      if (room > 0) progress += room * (1 - Math.exp(-dt / 2.5));
+    }
+    pct.textContent = `${Math.round(progress)} %`;
+    ring.style.setProperty('--p', progress.toFixed(2));
+    if (t - profDraw > 30 || progress >= 100) {
+      profDraw = t;
+      drawProfile();
+    }
+    if (!closed && progress < 100) smoothRaf = requestAnimationFrame(smooth);
+  }
+
   let closed = false;
   return {
     el,
     set: (p, s) => {
-      progress = Math.max(progress, Math.min(100, p));
-      pct.textContent = `${Math.round(progress)} %`;
-      ring.style.setProperty('--p', String(progress));
+      target = Math.max(target, Math.min(100, p));
       step.textContent = s;
-      drawProfile();
+      if (!smoothRaf) smoothRaf = requestAnimationFrame(smooth);
     },
     ghost: (text) => {
       ghostEl.textContent = '';
@@ -426,6 +451,11 @@ export function introScreen(info: IntroInfo): Intro {
       if (closed) return;
       closed = true;
       clearInterval(tipTimer);
+      cancelAnimationFrame(smoothRaf);
+      progress = 100;
+      pct.textContent = '100 %';
+      ring.style.setProperty('--p', '100');
+      drawProfile();
       window.removeEventListener('resize', onResize);
       el.classList.add('out');
       setTimeout(() => {

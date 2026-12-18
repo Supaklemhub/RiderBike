@@ -224,7 +224,9 @@ export function ankling(a: number): number {
 export type GlassesModel = 'ecran' | 'cerclees' | 'masque';
 
 /** Repli des phalanges (rad) sur la cocotte, par doigt (2 index … 5 auriculaire), de la base au bout. */
-const HOOD_CURL: Record<number, number[]> = { 2: [0.4, 0.55, 0.4], 3: [0.55, 0.75, 0.5], 4: [0.85, 1.0, 0.65], 5: [1.0, 1.05, 0.7] };
+const HOOD_CURL: Record<number, number[]> = { 2: [0.7, 0.95, 0.55], 3: [0.85, 1.05, 0.65], 4: [1.0, 1.1, 0.7], 5: [1.1, 1.1, 0.7] };
+/** Doigts resserrés (1.0 = collés au majeur) : le modèle est au repos doigts écartés. */
+const FINGER_CLOSE = 0.8;
 /** Repli autour du bidon (≈ 7 cm de diamètre). */
 const BOTTLE_CURL = [0.75, 0.8, 0.55];
 /** Repli autour du bas du cintre (tube de 2,5 cm) : poing fermé, index un peu moins (vers le levier). */
@@ -327,13 +329,24 @@ export class Avatar {
           const i = this.id.get(`finger${f}-${k}.${side}`);
           if (i === undefined) continue;
           if (side === 'R') this.fingersR.add(i);
-          const axis = V().crossVectors(this.restDir[i], palm).normalize();
-          // Cocotte (0.9.5) : index et majeur peu repliés passent devant vers le levier, annulaire
-          // et auriculaire entourent le corps de la cocotte ; bidon : main refermée autour de 7 cm.
-          const ang = f === 1 ? 0.45 : HOOD_CURL[f][k - 1];
-          this.curl.set(i, new THREE.Quaternion().setFromAxisAngle(axis, ang));
-          this.curlBottle.set(i, new THREE.Quaternion().setFromAxisAngle(axis, f === 1 ? 0.5 : BOTTLE_CURL[k - 1]));
-          this.curlDrop.set(i, new THREE.Quaternion().setFromAxisAngle(axis, f === 1 ? 0.85 : DROP_CURL[f][k - 1]));
+          // Resserrement (première phalange des doigts longs) : rotation autour de la normale de
+          // la paume qui ramène le doigt vers l'axe du majeur ; les phalanges suivantes suivent.
+          const close = new THREE.Quaternion();
+          if (k === 1 && f !== 1 && f !== 3) {
+            const flat = (v: THREE.Vector3) => v.clone().addScaledVector(palm, -v.dot(palm)).normalize();
+            const d = flat(this.restDir[i]);
+            const m = flat(this.restHand[side]);
+            const ang = Math.atan2(V().crossVectors(d, m).dot(palm), d.dot(m));
+            close.setFromAxisAngle(palm, ang * FINGER_CLOSE);
+          }
+          const dir = this.restDir[i].clone().applyQuaternion(close);
+          const axis = V().crossVectors(dir, palm).normalize();
+          // Cocotte (0.9.5, resserrée en 0.13.2) : main refermée autour du corps de la cocotte,
+          // index et majeur devant, sur le levier ; bidon : main refermée autour de 7 cm.
+          const grip = (a: number) => new THREE.Quaternion().setFromAxisAngle(axis, a).multiply(close);
+          this.curl.set(i, grip(f === 1 ? 0.7 : HOOD_CURL[f][k - 1]));
+          this.curlBottle.set(i, grip(f === 1 ? 0.5 : BOTTLE_CURL[k - 1]));
+          this.curlDrop.set(i, grip(f === 1 ? 0.85 : DROP_CURL[f][k - 1]));
         }
       }
     }

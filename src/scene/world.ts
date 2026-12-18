@@ -3182,7 +3182,7 @@ export class World {
             px[k + 2] = enc(col.b);
             px[k + 3] = Math.round(litW * 255);
           }
-          if (j % 96 === 0) await step(44, 'Couleurs des champs');
+          if (j % 96 === 0) await step(44 + (j / mh) * 1.5, 'Couleurs des champs');
         }
         const tex = new THREE.DataTexture(px, mw, mh, THREE.RGBAFormat);
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -3385,7 +3385,7 @@ export class World {
     }
     // ---------------- parcours réel : eau, ponts, bâtiments BD TOPO
     if (c.real) {
-      await step(36, 'Lacs et rivières');
+      await step(45.5, 'Lacs et rivières');
       const w = buildWater(c);
       if (w) {
         this.water = w;
@@ -3397,7 +3397,7 @@ export class World {
         this.scene.add(br);
       }
       if (c.real.buildings?.length) {
-        await step(37, 'Bâtiments');
+        await step(46, 'Bâtiments');
         // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
         const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
         const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style === 'bordeaux' ? 'bordeaux' : regionOf(c.real.id, c.real.style).id, walls);
@@ -3430,7 +3430,7 @@ export class World {
       }
       if (c.real.streets?.length) {
         // Rues voisines (0.8.46) : carrefours, lotissements, ronds-points reconnaissables.
-        await step(37.5, 'Rues');
+        await step(46.5, 'Rues');
         const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], 4);
         const st = buildStreets(c.real.streets, {
           ground: (x, z) => groundAt(x, z),
@@ -3528,7 +3528,7 @@ export class World {
     }
 
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
-    await step(38, 'Montagnes');
+    await step(47, 'Montagnes');
     {
       // Relief détaillé (crêtes, ravines), forêts en bas, roche puis neige sur les plus hauts
       // sommets, et ombrage selon le soleil : plus de silhouette blanche toute plate.
@@ -4509,7 +4509,7 @@ export class World {
           { d: this.finishD, front: ['ARRIVÉE', c.name], back: [name] },
         ];
     {
-      await step(40, 'Public des cols');
+      await step(80, 'Public des cols');
       const cols = buildCols(
         {
           c,

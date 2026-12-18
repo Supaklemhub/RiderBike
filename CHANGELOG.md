@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.2 — 2026-12-18
+
+- **Mains sur les cocottes** : les doigts sont resserrés et refermés autour de la cocotte. Ils ne sont plus écartés en griffe, ce qui se voyait surtout en vue cockpit.
+- **Écran de présentation** : la barre de chargement, l'anneau et le profil avancent en continu au lieu de sauter d'une étape à l'autre. Pendant les étapes longues, ils continuent d'avancer doucement. Certaines étapes faisaient reculer l'avancement : leur ordre est corrigé.
+
 ## 0.13.1 — 2026-12-18
 
 - **Départ des boucles** : sur Saint-Émilion, le Ventoux, l'île de Ré et le Luberon, le tracé faisait un petit aller-retour sur la ligne. Le cycliste et la caméra se mettaient de travers sous l'arche. Ce crochet est retiré.
