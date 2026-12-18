@@ -1059,7 +1059,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbRide: ride, rbSession: session, rbCloud: CLOUD, rbRoam: roam, rbLog: logText });
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbLaunch: launch, rbRide: ride, rbSession: session, rbCloud: CLOUD, rbRoam: roam, rbLog: logText });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();

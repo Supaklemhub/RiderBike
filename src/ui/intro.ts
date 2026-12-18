@@ -394,6 +394,9 @@ export function introScreen(info: IntroInfo): Intro {
       const len = climbLength(k, c.closed ? c.length : 0) / 1000;
       const m = h('span', { class: 'in-mark' }, `▲ ${len.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km · ${k.avg.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`);
       m.style.left = `${(f * 100).toFixed(1)}%`;
+      // Près des bords : l'étiquette reste dans le profil.
+      if (f < 0.1) m.style.setProperty('--tx', '0%');
+      else if (f > 0.9) m.style.setProperty('--tx', '-100%');
       marks.append(m);
     }
   };

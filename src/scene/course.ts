@@ -630,6 +630,7 @@ export function useCourse(id: string): Promise<Course> {
           /* sans clôtures */
         }
       }
+      trimSpur(real);
       c = new Course(1, 1750, 7, real);
     }
     shared = c;
@@ -641,4 +642,37 @@ export function useCourse(id: string): Promise<Course> {
     loading = null;
   });
   return loading;
+}
+
+/** Longest seam spur removed (route points, ≈ 10 m each). Longer ones are real out-and-back roads. */
+export const SPUR_MAX = 6;
+
+/**
+ * Boucle : l'itinéraire IGN part parfois d'un point à quelques mètres de la route, y va, puis y
+ * revient à la fin (petit aller-retour sur la ligne : le cycliste faisait demi-tour sous l'arche).
+ * Retire ce crochet (au plus `SPUR_MAX` points) et décale `ponts` et `etroit` (indices de la route).
+ * Rend le nombre de points retirés au début.
+ */
+export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit' | 'ouvert'>): number {
+  const r = real.route;
+  const n = r.x.length;
+  if (real.ouvert || n < 40) return 0;
+  const d = (a: number, b: number) => Math.hypot(r.x[a] - r.x[b], r.z[a] - r.z[b]);
+  if (d(0, n - 1) > 3 * (r.pas || 10)) return 0;
+  let k = 0;
+  while (k < SPUR_MAX + 1 && d(k + 1, n - 1 - k) < 8) k++;
+  if (k === 0 || k > SPUR_MAX) return 0;
+  // Nouveau départ p[k], nouvelle fin p[n − k] ; ce dernier est retiré s'il double le départ.
+  let end = n - k;
+  if (d(k, end) < 4) end--;
+  const keep = (a: number[]) => a.slice(k, end + 1);
+  r.x = keep(r.x);
+  r.z = keep(r.z);
+  r.y = keep(r.y);
+  const m = r.x.length;
+  // Plages bornées, jamais retirées : `ponts_type` suit l'ordre de `ponts`.
+  const shift = (rs?: [number, number][]) => rs?.map(([a, b]) => [Math.max(0, a - k), Math.max(0, Math.min(m - 1, b - k))] as [number, number]);
+  if (real.ponts) real.ponts = shift(real.ponts);
+  if (real.etroit) real.etroit = shift(real.etroit);
+  return k;
 }

@@ -33,62 +33,71 @@ export interface ColSet {
 const yAxis = new THREE.Vector3(0, 1, 0);
 
 /**
- * Spectateur (≈ 560 triangles, 0.8.20 : les boîtes à facettes faisaient « bâton ») : volumes
- * arrondis à normales lisses : jambes et bras effilés, bassin, buste tourné (épaules, taille),
- * cou, tête, mains, chaussures, cheveux ou casquette. Face vers +z, bras pivotant à l'épaule
- * (aArm = ±1, pivot en (±ARM_X, ARM_Y)). aPart : 0 peau, 1 haut, 2 pantalon, 3 casquette,
- * 4 chaussures, 5 cheveux.
+ * Spectateur (0.13.1, ≈ 1 000 triangles) : volumes arrondis à normales lisses, face vers +z.
+ * Bras en deux segments (épaule en (±ARM_X, ARM_Y), coude ELBOW plus bas), pendants dans la géométrie,
+ * posés dans le shader. aPart : 0 peau, 1 haut, 2 pantalon, 3 casquette, 4 chaussures, 5 cheveux
+ * courts, 6 bas des jambes (pantalon ou peau en short), 7 avant-bras (manche longue ou peau),
+ * 8 visage, 9 cheveux longs, 10 téléphone. aSeg : 0 corps, 1 bras, 2 avant-bras et main, 3 tête.
  */
 const ARM_X = 0.235;
 const ARM_Y = 1.41;
+const ELBOW = 0.3;
 function personGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, part: number, arm: number) => {
+  const add = (g: THREE.BufferGeometry, part: number, arm: number, seg: number) => {
     g.computeVertexNormals();
     const ni = g.index ? g.toNonIndexed() : g;
     const cnt = ni.getAttribute('position').count;
     ni.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(cnt).fill(part), 1));
     ni.setAttribute('aArm', new THREE.Float32BufferAttribute(new Array(cnt).fill(arm), 1));
+    ni.setAttribute('aSeg', new THREE.Float32BufferAttribute(new Array(cnt).fill(seg), 1));
     ni.deleteAttribute('uv');
     parts.push(ni);
   };
-  // Tronc de cône d'axe vertical (rayons bas et haut), aplati en z.
-  const limb = (rb: number, rt: number, y0: number, y1: number, x: number, z = 0, flat = 1, seg = 8) =>
-    new THREE.CylinderGeometry(rt, rb, y1 - y0, seg, 1, true).scale(1, 1, flat).translate(x, (y0 + y1) / 2, z);
   const lathe = (prof: [number, number][], seg: number, flat: number) =>
     new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg).scale(1, 1, flat);
-  // Chaussures.
-  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.07, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.75, 1.75).translate(sx * 0.1, 0.0, 0.05), 4, 0);
-  // Jambes (cheville → hanche, mollet et cuisse), bassin.
+  // Chaussures (semelle un peu plus longue devant).
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.07, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.8, 1.8).translate(sx * 0.1, 0.0, 0.05), 4, 0, 0);
+  // Jambes : bas (cheville → genou) et haut (genou → hanche), bassin.
   for (const sx of [-1, 1]) {
-    add(lathe([[0.055, 0.04], [0.062, 0.2], [0.07, 0.33], [0.066, 0.48], [0.085, 0.62], [0.1, 0.8], [0.105, 0.88]], 8, 0.92).translate(sx * 0.1, 0, 0), 2, 0);
+    add(lathe([[0.05, 0.035], [0.056, 0.09], [0.062, 0.2], [0.07, 0.33], [0.064, 0.47], [0.066, 0.5]], 9, 0.92).translate(sx * 0.1, 0, 0), 6, 0, 0);
+    add(lathe([[0.066, 0.5], [0.074, 0.56], [0.086, 0.66], [0.1, 0.8], [0.105, 0.88]], 9, 0.92).translate(sx * 0.1, 0, 0), 2, 0, 0);
   }
-  add(lathe([[0.16, 0.8], [0.19, 0.88], [0.172, 0.96], [0.15, 1.0]], 10, 0.7), 2, 0);
+  add(lathe([[0.16, 0.8], [0.19, 0.88], [0.172, 0.96], [0.15, 1.0]], 12, 0.7), 2, 0, 0);
   // Buste : taille, poitrine, épaules arrondies, col.
-  add(lathe([[0.0, 0.93], [0.188, 0.94], [0.18, 0.98], [0.172, 1.1], [0.19, 1.24], [0.205, 1.34], [0.21, 1.4], [0.18, 1.46], [0.07, 1.5], [0.0, 1.5]], 12, 0.7), 1, 0);
-  // Cou, tête (un peu ovale), cheveux / casquette.
-  add(limb(0.052, 0.047, 1.46, 1.57, 0, 0.0), 0, 0);
-  add(new THREE.SphereGeometry(0.1, 12, 9).scale(0.92, 1.12, 1).translate(0, 1.645, 0.01), 0, 0);
-  add(new THREE.SphereGeometry(0.104, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.94, 1.12, 1.03).rotateX(-0.25).translate(0, 1.66, -0.005), 5, 0);
-  add(new THREE.SphereGeometry(0.108, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.95, 0.9, 1).translate(0, 1.69, 0), 3, 0);
-  add(new THREE.CylinderGeometry(0.075, 0.08, 0.012, 10).scale(1, 1, 0.9).translate(0, 1.7, 0.1), 3, 0);
-  // Bras (pendent le long du corps : épaule → main), manche courte, main.
+  add(lathe([[0.0, 0.93], [0.188, 0.94], [0.18, 0.98], [0.172, 1.1], [0.19, 1.24], [0.205, 1.34], [0.212, 1.4], [0.18, 1.46], [0.07, 1.5], [0.0, 1.5]], 14, 0.7), 1, 0, 0);
+  // Cou, tête, nez, oreilles, cheveux courts, cheveux longs, casquette.
+  add(new THREE.CylinderGeometry(0.047, 0.052, 0.11, 8, 1, true).translate(0, 1.515, 0), 0, 0, 3);
+  add(new THREE.SphereGeometry(0.1, 16, 12).scale(0.92, 1.12, 1).translate(0, 1.645, 0.01), 8, 0, 3);
+  add(new THREE.SphereGeometry(0.018, 6, 4).scale(0.8, 1.3, 1.1).translate(0, 1.632, 0.108), 0, 0, 3);
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.022, 6, 4).scale(0.5, 1.2, 0.9).translate(sx * 0.093, 1.645, 0.0), 0, 0, 3);
+  add(new THREE.SphereGeometry(0.104, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.95, 1.12, 1.04).rotateX(-0.25).translate(0, 1.66, -0.006), 5, 0, 3);
+  add(new THREE.CylinderGeometry(0.1, 0.082, 0.28, 12, 2, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 1.565, -0.012), 9, 0, 3);
+  add(new THREE.SphereGeometry(0.108, 14, 5, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(0.95, 0.9, 1).translate(0, 1.69, 0), 3, 0, 3);
+  add(new THREE.CylinderGeometry(0.075, 0.08, 0.012, 12).scale(1, 1, 0.9).translate(0, 1.7, 0.1), 3, 0, 3);
+  // Bras : manche, bras jusqu'au coude, avant-bras, main ; téléphone dans la main du bras +x.
   for (const sx of [-1, 1]) {
     const x = sx * ARM_X;
-    add(lathe([[0.036, ARM_Y - 0.66], [0.046, ARM_Y - 0.6], [0.052, ARM_Y - 0.44], [0.055, ARM_Y - 0.3], [0.06, ARM_Y - 0.2]], 7, 1).translate(x, 0, 0), 0, sx);
-    add(lathe([[0.068, ARM_Y - 0.22], [0.072, ARM_Y - 0.1], [0.065, ARM_Y + 0.02], [0.0, ARM_Y + 0.07]], 8, 1).translate(x, 0, 0), 1, sx);
-    add(new THREE.SphereGeometry(0.05, 7, 5).scale(0.7, 1.25, 1).translate(x, ARM_Y - 0.71, 0), 0, sx);
+    const ey = ARM_Y - ELBOW;
+    add(lathe([[0.068, ARM_Y - 0.2], [0.073, ARM_Y - 0.1], [0.066, ARM_Y + 0.02], [0.0, ARM_Y + 0.07]], 9, 1).translate(x, 0, 0), 1, sx, 1);
+    add(lathe([[0.05, ey - 0.02], [0.056, ey + 0.04], [0.06, ARM_Y - 0.19]], 8, 1).translate(x, 0, 0), 7, sx, 1);
+    add(lathe([[0.036, ey - 0.28], [0.043, ey - 0.22], [0.05, ey - 0.12], [0.052, ey - 0.03], [0.05, ey + 0.02]], 8, 1).translate(x, 0, 0), 7, sx, 2);
+    add(new THREE.SphereGeometry(0.052, 8, 6).scale(0.68, 1.4, 1.05).translate(x, ey - 0.35, 0.008), 0, sx, 2);
+    if (sx > 0) add(new THREE.BoxGeometry(0.075, 0.145, 0.012).translate(x, ey - 0.37, 0.05), 10, sx, 2);
   }
   return mergeGeometries(parts)!;
 }
 
+const FLAG_HAND = [0.482, 2.008, 0.065];
+
 /** Drapeau tenu au-dessus de la tête : hampe et tissu (u : 0 à la hampe → 1 au bout). */
 function flagGeometry(): THREE.BufferGeometry {
-  const pole = new THREE.CylinderGeometry(0.015, 0.015, 1.6, 4).translate(0.3, 1.75, 0).toNonIndexed();
+  // Main du bras +x levé (pose « drapeau » du shader : écart 2,75 rad, avancé 0,1).
+  const pole = new THREE.CylinderGeometry(0.015, 0.015, 1.3, 5).translate(FLAG_HAND[0], 2.4, FLAG_HAND[2]).toNonIndexed();
   pole.deleteAttribute('uv');
   const pc = pole.getAttribute('position').count;
   pole.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pc * 2).fill(-1), 2));
-  const cloth = new THREE.PlaneGeometry(0.9, 0.6, 6, 1).translate(0.3 + 0.45, 2.25, 0).toNonIndexed();
+  const cloth = new THREE.PlaneGeometry(0.9, 0.6, 6, 1).translate(FLAG_HAND[0] + 0.45, 2.74, FLAG_HAND[2]).toNonIndexed();
   const g = mergeGeometries([pole, cloth])!;
   g.computeVertexNormals();
   return g;
@@ -197,7 +206,29 @@ function barrierGeometry(): { frame: THREE.BufferGeometry; panel: THREE.BufferGe
   return { frame, panel };
 }
 
-/** Matériau du public : couleurs par partie, saut et bras levés près du cycliste. */
+/** Pose et orientation communes au public et aux drapeaux (GLSL). */
+const CROWD_GLSL = `
+  vec3 rbRotF(vec3 v, float a) { float c = cos(a); float s = sin(a); return vec3(v.x, v.y * c - v.z * s, -v.y * s + v.z * c); }
+  vec3 rbRotAbd(vec3 v, float a, float side) { float c = cos(a); float s = sin(a); return vec3(v.x * c - v.y * side * s, v.x * side * s + v.y * c, v.z); }
+  vec3 rbRotY(vec3 v, float a) { float c = cos(a); float s = sin(a); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+  // Excitation (cycliste proche), cap du corps vers le cycliste, saut.
+  float rbExcite(vec3 ip, vec3 rider) { return 1.0 - smoothstep(14.0, 55.0, distance(ip, rider)); }
+  float rbBodyYaw(mat4 im, vec3 rider, out float headYaw) {
+    vec3 ip = im[3].xyz;
+    vec3 lr = transpose(mat3(im)) * (rider - ip);
+    float yaw = clamp(atan(lr.x, lr.z), -1.6, 1.6);
+    float near = 1.0 - smoothstep(12.0, 90.0, length(rider - ip));
+    float body = clamp(yaw * 0.35, -0.45, 0.45) * near;
+    headYaw = clamp(yaw - body, -0.95, 0.95) * near;
+    return body;
+  }
+`;
+
+/**
+ * Matériau du public (0.13.1) : poses par spectateur (aLook.y : bras croisés, applaudit, bras levés,
+ * salue, filme au téléphone, drapeau) plus marquées à l'approche du cycliste, tête et buste tournés
+ * vers lui, visage (yeux, sourcils, bouche qui s'ouvre), manches, short, cheveux, casquette.
+ */
 function crowdMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: false });
   mat.onBeforeCompile = (sh) => {
@@ -209,55 +240,135 @@ function crowdMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         `#include <common>
         attribute float aPart;
         attribute float aArm;
+        attribute float aSeg;
         attribute vec3 aLook;
         uniform float uTime;
         uniform vec3 uRider;
-        varying vec3 vCrowd;`,
+        varying vec3 vCrowd;
+        varying vec3 vObj;
+        varying float vPart;
+        varying float vShout;
+        varying vec3 vHair;
+        varying float vStyle;
+        ${CROWD_GLSL}`,
       )
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
         vec3 ip = instanceMatrix[3].xyz;
         float ph = aLook.x * 6.2831;
-        float e = 1.0 - smoothstep(14.0, 55.0, distance(ip, uRider));
-        float th = mix(0.1 + 0.05 * sin(uTime * 1.3 + ph), 2.55 + 0.35 * sin(uTime * 6.0 + ph), e * step(0.25, aLook.y));
-        float cs = cos(th);
-        float sn = sin(th);
-        if (aArm != 0.0) {
-          vec3 n0 = objectNormal;
-          objectNormal = vec3(n0.x * cs - n0.y * aArm * sn, n0.x * aArm * sn + n0.y * cs, n0.z);
-        }`,
+        float t = aLook.y;
+        float e = rbExcite(ip, uRider);
+        // Pose des bras : (écart sur le côté, avancé, flexion du coude), au repos puis excitée.
+        vec3 idle = vec3(0.12 + 0.03 * sin(uTime * 1.1 + ph + aArm), 0.04, 0.22);
+        vec3 act = idle;
+        float shout = 0.0;
+        if (t < 0.14) {
+          idle = vec3(-0.42, 0.62, 1.85);
+          act = idle;
+        } else if (t < 0.4) {
+          float k = 0.5 + 0.5 * sin(uTime * 9.0 + ph);
+          act = vec3(-0.22 + 0.24 * k, 0.8, 1.55 - 0.3 * k);
+          shout = 0.4;
+        } else if (t < 0.68) {
+          act = vec3(2.35 + 0.14 * sin(uTime * 5.0 + ph + aArm), 0.3, 0.75 + 0.45 * (0.5 + 0.5 * sin(uTime * 7.0 + ph + aArm * 1.3)));
+          shout = 1.0;
+        } else if (t < 0.82) {
+          if (aArm > 0.0) act = vec3(2.45 + 0.3 * sin(uTime * 6.5 + ph), 0.2, 0.7 + 0.3 * sin(uTime * 6.5 + ph + 1.0));
+          shout = 0.7;
+        } else if (t < 0.93) {
+          if (aArm > 0.0) act = vec3(0.02, 1.3, 1.5);
+        } else {
+          if (aArm > 0.0) { idle = vec3(2.75, 0.1, 0.0); act = idle; }
+          else act = vec3(2.3 + 0.15 * sin(uTime * 5.0 + ph), 0.25, 0.6);
+          shout = 1.0;
+        }
+        // Transition franche (pas de bras tendus « à mi-chemin »).
+        float ep = smoothstep(0.12, 0.55, e);
+        vec3 pose = mix(idle, act, ep);
+        vShout = shout * e * (0.6 + 0.4 * sin(uTime * 3.0 + ph));
+        float headYaw;
+        float bodyYaw = rbBodyYaw(instanceMatrix, uRider, headYaw);
+        vec3 shoulder = vec3(aArm * ${ARM_X}, ${ARM_Y}, 0.0);
+        vec3 elbowP = vec3(aArm * ${ARM_X}, ${ARM_Y - ELBOW}, 0.0);
+        if (aSeg > 1.5 && aSeg < 2.5) objectNormal = rbRotF(objectNormal, pose.z);
+        if (aSeg > 0.5 && aSeg < 2.5) objectNormal = rbRotAbd(rbRotF(objectNormal, pose.y), pose.x, aArm);
+        if (aSeg > 2.5) objectNormal = rbRotY(objectNormal, headYaw);
+        objectNormal = rbRotY(objectNormal, bodyYaw);`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        float jump = step(0.55, aLook.y) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.28;
-        // Casquette pour un sur deux, cheveux sinon.
-        float capOn = step(0.5, fract(aLook.z * 13.0));
+        vObj = transformed;
+        vPart = aPart;
+        vStyle = fract(aLook.x * 41.0 + aLook.y * 7.0);
+        float capOn = step(0.62, fract(aLook.z * 13.0));
+        float longOn = step(0.7, fract(aLook.x * 7.0 + aLook.z * 3.0));
+        float sleeve = step(0.55, fract(aLook.z * 17.0));
+        float shorts = step(0.72, fract(aLook.x * 23.0));
+        bool phone = t >= 0.82 && t < 0.93;
         if (aPart > 2.5 && aPart < 3.5 && capOn < 0.5) transformed = vec3(0.0, 1.62, 0.0);
-        if (aPart > 4.5 && capOn > 0.5) transformed = vec3(0.0, 1.62, 0.0);
-        if (aArm != 0.0) {
-          vec3 piv = vec3(aArm * ${ARM_X}, ${ARM_Y}, 0.0);
-          vec3 p = transformed - piv;
-          transformed = piv + vec3(p.x * cs - p.y * aArm * sn, p.x * aArm * sn + p.y * cs, p.z);
-        }
-        transformed.y += jump;
-        // Ils se tournent un peu vers le cycliste quand il approche.
-        vec3 skin = mix(vec3(0.92, 0.72, 0.58), vec3(0.42, 0.27, 0.18), aLook.z);
-        vec3 pants = mix(vec3(0.08, 0.09, 0.12), vec3(0.32, 0.3, 0.26), fract(aLook.z * 7.0));
+        if (aPart > 4.5 && aPart < 5.5 && capOn > 0.5) transformed = vec3(0.0, 1.62, 0.0);
+        if (aPart > 8.5 && aPart < 9.5 && longOn < 0.5) transformed = vec3(0.0, 1.62, 0.0);
+        if (aPart > 9.5 && !phone) transformed = vec3(0.0, 1.0, 0.0);
+        if (aSeg > 1.5 && aSeg < 2.5) transformed = elbowP + rbRotF(transformed - elbowP, pose.z);
+        if (aSeg > 0.5 && aSeg < 2.5) transformed = shoulder + rbRotAbd(rbRotF(transformed - shoulder, pose.y), pose.x, aArm);
+        if (aSeg > 2.5) transformed = vec3(0.0, 1.5, 0.0) + rbRotY(transformed - vec3(0.0, 1.5, 0.0), headYaw);
+        transformed = rbRotY(transformed, bodyYaw);
+        transformed.y += step(0.55, t) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.22;
+        vec3 skin = mix(vec3(0.93, 0.74, 0.6), vec3(0.4, 0.26, 0.17), aLook.z * aLook.z);
+        float jeans = fract(aLook.z * 7.0);
+        vec3 pants = jeans < 0.5 ? mix(vec3(0.12, 0.17, 0.3), vec3(0.24, 0.32, 0.46), jeans * 2.0) : jeans < 0.8 ? vec3(0.1, 0.1, 0.11) : vec3(0.52, 0.46, 0.35);
         vec3 shirt = vec3(1.0);
         #ifdef USE_INSTANCING_COLOR
           shirt = instanceColor.rgb;
         #endif
-        vec3 hair = mix(vec3(0.06, 0.045, 0.035), vec3(0.45, 0.32, 0.18), fract(aLook.z * 5.0) * fract(aLook.x * 3.0));
-        vec3 shoe = mix(vec3(0.08), vec3(0.85), step(0.6, fract(aLook.x * 11.0)));
-        vCrowd = aPart < 0.5 ? skin : aPart < 1.5 ? shirt : aPart < 2.5 ? pants : aPart < 3.5 ? shirt.bgr * 0.9 : aPart < 4.5 ? shoe : hair;`,
+        vHair = mix(vec3(0.05, 0.04, 0.03), vec3(0.5, 0.36, 0.2), fract(aLook.z * 5.0) * fract(aLook.x * 3.0));
+        if (fract(aLook.x * 31.0) > 0.92) vHair = vec3(0.62, 0.6, 0.58);
+        vec3 shoe = fract(aLook.x * 11.0) > 0.55 ? vec3(0.88, 0.87, 0.85) : vec3(0.09, 0.09, 0.1);
+        vec3 cap = fract(aLook.y * 19.0) > 0.5 ? vec3(0.92, 0.9, 0.86) : shirt.bgr * 0.85;
+        vCrowd = aPart < 0.5 ? skin : aPart < 1.5 ? shirt : aPart < 2.5 ? pants : aPart < 3.5 ? cap : aPart < 4.5 ? shoe : aPart < 5.5 ? vHair
+          : aPart < 6.5 ? (shorts > 0.5 ? skin : pants) : aPart < 7.5 ? (sleeve > 0.5 ? shirt : skin) : aPart < 8.5 ? skin : aPart < 9.5 ? vHair : vec3(0.05);`,
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= vCrowd;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;\nvarying vec3 vObj;\nvarying float vPart;\nvarying float vShout;\nvarying vec3 vHair;\nvarying float vStyle;')
+      .replace(
+        '#include <color_fragment>',
+        `vec3 cc = vCrowd;
+        if (vPart > 7.5 && vPart < 8.5 && vObj.z > 0.03) {
+          // Visage dessiné : yeux, sourcils, bouche (ouverte quand on crie).
+          vec2 q = vObj.xy;
+          float ex = abs(q.x) - 0.034;
+          float eye = 1.0 - smoothstep(0.009, 0.013, length(vec2(ex, (q.y - 1.664) * 1.2)));
+          float white = (1.0 - smoothstep(0.013, 0.016, length(vec2(ex * 0.8, (q.y - 1.664) * 1.6)))) * (1.0 - eye);
+          float brow = (1.0 - smoothstep(0.004, 0.007, abs(q.y - 1.686 + 0.004 * ex * 20.0))) * (1.0 - smoothstep(0.016, 0.022, abs(ex)));
+          float mw = 0.02 + 0.006 * vShout;
+          float mh = 0.0035 + 0.012 * vShout;
+          float mouth = 1.0 - smoothstep(0.8, 1.0, length(vec2(q.x / mw, (q.y - 1.6) / mh)));
+          cc = mix(cc, vec3(0.92, 0.9, 0.86), white * 0.7);
+          cc = mix(cc, vec3(0.05, 0.04, 0.04), eye);
+          cc = mix(cc, vHair * 0.8, brow);
+          cc = mix(cc, vec3(0.32, 0.1, 0.1), mouth);
+        }
+        if (vPart > 0.5 && vPart < 1.5) {
+          cc *= 0.82 + 0.18 * smoothstep(0.93, 1.05, vObj.y);
+          // Veste ouverte (fermeture et t-shirt dessous) ou imprimé sur la poitrine, selon le spectateur.
+          if (vStyle > 0.72 && vObj.z > 0.0) {
+            float open = 1.0 - smoothstep(0.045, 0.055, abs(vObj.x));
+            cc = mix(cc, vec3(0.9, 0.89, 0.86) * (0.6 + 0.4 * vStyle), open);
+          } else if (vStyle < 0.25 && vObj.z > 0.0) {
+            float print = (1.0 - smoothstep(0.07, 0.08, abs(vObj.x))) * (1.0 - smoothstep(0.045, 0.055, abs(vObj.y - 1.27)));
+            cc = mix(cc, vec3(1.0) - cc * 0.6, print);
+          }
+          // Plis : léger bruit vertical.
+          cc *= 0.95 + 0.05 * sin(vObj.x * 90.0 + vObj.y * 25.0);
+        }
+        // Ombre au pied et sous le menton.
+        cc *= mix(0.62, 1.0, smoothstep(0.0, 0.45, vObj.y));
+        diffuseColor.rgb *= cc;`,
+      );
   };
-  mat.customProgramCacheKey = () => 'crowd2';
+  mat.customProgramCacheKey = () => 'crowd4';
   return mat;
 }
 
@@ -268,7 +379,7 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
     sh.uniforms.uTime = ctx.time;
     sh.uniforms.uRider = ctx.rider;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aLook;\nattribute float aFlag;\nuniform float uTime;\nuniform vec3 uRider;\nvarying float vPole;')
+      .replace('#include <common>', `#include <common>\nattribute vec3 aLook;\nattribute float aFlag;\nuniform float uTime;\nuniform vec3 uRider;\nvarying float vPole;\n${CROWD_GLSL}`)
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
@@ -283,23 +394,25 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         vec3 ip = instanceMatrix[3].xyz;
         float ph = aLook.x * 6.2831;
         float e = 1.0 - smoothstep(14.0, 55.0, distance(ip, uRider));
-        transformed.y += step(0.55, aLook.y) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.28;
         float u = max(0.0, uv.x);
         float wave = (1.0 + 2.0 * e);
         transformed.z += sin(uTime * 5.0 * wave + u * 5.0 + ph) * 0.12 * u;
         transformed.x -= u * u * 0.08;
         // Agité de gauche à droite quand le cycliste passe.
-        transformed.x += sin(uTime * 4.0 + ph) * e * 0.35 * max(0.0, transformed.y - 1.0) * 0.5;`,
+        float headYaw;
+        transformed = rbRotY(transformed, rbBodyYaw(instanceMatrix, uRider, headYaw));
+        transformed.y += step(0.55, aLook.y) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.22;`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPole;')
       .replace('#include <map_fragment>', '#include <map_fragment>\nif (vPole > 0.5) diffuseColor.rgb = vec3(0.35);');
   };
-  mat.customProgramCacheKey = () => 'crowd-flag';
+  mat.customProgramCacheKey = () => 'crowd-flag2';
   return mat;
 }
 
-const SHIRTS = [0xd8283a, 0xf2c230, 0x1f4aa0, 0xf4f4f4, 0x2f9e55, 0xe56b1f, 0x222222, 0x7a2f8f, 0x3ab0d8, 0xff7aa8, 0xffffff, 0xc0d020];
+// Vêtements du public : surtout des teintes de tous les jours, quelques couleurs vives de supporters.
+const SHIRTS = [0x1d2a44, 0x2b3a55, 0x6b7a8f, 0xe9e6df, 0xf4f4f2, 0x3d3d40, 0x8a2f35, 0x5a6b3a, 0xb59a6a, 0x2f5f8a, 0x7c8b99, 0x9b4a2f, 0xd8283a, 0xf2c230, 0x1f4aa0, 0x2f9e55, 0xe56b1f, 0xff7aa8];
 const PANELS = [0xd8283a, 0x1f4aa0, 0xf2c230, 0x2f9e55, 0xf4f4f4];
 
 export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []): ColSet | null {
@@ -322,6 +435,7 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
   const people: { mt: THREE.Matrix4; look: [number, number, number]; shirt: number; flag: number }[] = [];
   const barriers: { mt: THREE.Matrix4; col: number }[] = [];
   /** Place une personne à `off` m de l'axe (côté sd : +1 à droite), tournée vers la route. */
+  const spots: number[] = [];
   const place = (d: number, sd: number, off: number) => {
     const i = idx(d);
     if (c.bridge[i]) return;
@@ -332,6 +446,9 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const x = c.x[i] + rx * w + (rnd() - 0.5) * 0.5 * pt.dx;
     const z = c.z[i] + rz * w + (rnd() - 0.5) * 0.5 * pt.dz;
     if (ctx.blocked(i, x, z, w * sd)) return;
+    // Pas deux spectateurs l'un dans l'autre (0,6 m au moins).
+    for (let k = Math.max(0, spots.length - 300); k < spots.length; k += 2) if (Math.hypot(spots[k] - x, spots[k + 1] - z) < 0.6) return;
+    spots.push(x, z);
     const y = Math.min(ctx.ground(x, z), ctx.ground(x + 0.25, z), ctx.ground(x - 0.25, z), ctx.ground(x, z + 0.25), ctx.ground(x, z - 0.25));
     // Face à la route, un peu tourné vers l'arrivée du cycliste.
     const yaw = Math.atan2(-rx, -rz) + (rnd() - 0.5) * 0.7 - sd * 0.35;
@@ -339,8 +456,9 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const sc = 0.9 + rnd() * 0.2;
     const wide = 0.88 + rnd() * 0.3;
     const mt = new THREE.Matrix4().compose(p.set(x, y - 0.03, z), q, s.set(sc * wide, sc, sc * (0.9 + (wide - 0.88) * 0.6)));
-    const look: [number, number, number] = [rnd(), rnd(), rnd()];
     const flag = rnd() < 0.16 ? Math.floor(rnd() * 4) : -1;
+    // aLook.y = attitude (voir crowdMaterial) : ≥ 0,93 réservé aux porteurs de drapeau.
+    const look: [number, number, number] = [rnd(), flag >= 0 ? 0.94 + rnd() * 0.05 : rnd() * 0.93, rnd()];
     people.push({ mt, look, shirt: SHIRTS[Math.floor(rnd() * SHIRTS.length)], flag });
   };
 

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.13.1 — 2026-12-18
+
+- **Départ des boucles** : sur Saint-Émilion, le Ventoux, l'île de Ré et le Luberon, le tracé faisait un petit aller-retour sur la ligne. Le cycliste et la caméra se mettaient de travers sous l'arche. Ce crochet est retiré.
+- **Public refait** : bras avec coude, et chacun son attitude : bras croisés, applaudit, bras levés, salue, filme au téléphone, agite un drapeau. Ils tournent la tête et le buste vers vous, ont un visage et crient quand vous passez. Cheveux courts, longs ou casquette, manches longues ou courtes, shorts, vestes ouvertes, vêtements de tous les jours. Plus personne ne se chevauche.
+- **Écran de présentation** : le logo reste centré dans l'anneau pendant tout le chargement, et les étiquettes des montées restent dans le profil.
+
 ## 0.13.0 — 2026-12-18
 
 - **Fantôme** : quand vous refaites un parcours déjà roulé, votre meilleure sortie y est rejouée par un cycliste translucide bleu, sur la voie de gauche.
