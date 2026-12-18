@@ -1929,10 +1929,10 @@ export class World {
   longestSlices: { ms: number; label: string }[] = [];
   /** Rend la main au navigateur si le calcul dure depuis plus de 10 ms (arrière-plan seulement). */
   private async slice(): Promise<void> {
-    if (!this.background) return;
+    // Premier plan (0.13.3) : rend aussi la main toutes les 30 ms (écran de présentation fluide).
     const now = performance.now();
-    if (now - this.sliceAt < 10) return;
-    this.noteSlice(now);
+    if (now - this.sliceAt < (this.background ? 10 : 30)) return;
+    if (this.background) this.noteSlice(now);
     await new Promise((r) => setTimeout(r, 0));
     this.sliceAt = performance.now();
   }

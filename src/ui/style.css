@@ -997,7 +997,14 @@ body { background: transparent; }
 .in-info .load-sensors { justify-content: flex-start; margin-top: 2px; }
 .in-info .load-sensors .chip { font-size: 12px; padding: 5px 10px; min-height: 0; }
 .in-load { position: absolute; right: calc(28px + var(--sar)); bottom: calc(158px + var(--sab)); display: flex; align-items: center; gap: 12px; }
-.in-ring { --p: 0; position: relative; flex: none; width: 76px; height: 76px; border-radius: 50%; background: conic-gradient(#ffa477, #f3d37a calc(var(--p) * 1%), rgba(255,255,255,.08) 0); display: grid; place-items: center; }
+.in-ring { position: relative; flex: none; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; isolation: isolate; background: conic-gradient(#ffa477, #f3d37a 55%, #ffa477); display: grid; place-items: center; }
+/* Volets sombres qui tournent pour découvrir l'anneau (transformations : animées par le compositeur). */
+.in-half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.in-half.r { left: 50%; }
+.in-half.l { left: 0; }
+.in-shut { position: absolute; top: 0; width: 200%; height: 100%; border-radius: 50%; will-change: transform; }
+.in-half.r .in-shut { left: -100%; background: linear-gradient(to right, transparent 49.5%, #1d1d22 49.5%); }
+.in-half.l .in-shut { left: 0; background: linear-gradient(to right, #1d1d22 50.5%, transparent 50.5%); }
 .in-ring::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #0f0f13; }
 .in-logo { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; perspective: 300px; }
 .in-spin { display: grid; place-items: center; width: 54px; height: 54px; transform-origin: 50% 50%; animation: in-turn 3.2s cubic-bezier(.6,0,.4,1) infinite; }
@@ -1009,7 +1016,12 @@ body { background: transparent; }
 .in-pct span { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .intro.err .in-pct span { color: var(--bad); }
 .in-prof { position: absolute; left: calc(28px + var(--sal)); right: calc(28px + var(--sar)); bottom: calc(26px + var(--sab)); height: 118px; animation: in-rise .8s .3s cubic-bezier(.2,.7,.2,1) both; }
-.in-prof-cv { position: absolute; left: 0; right: 0; top: 18px; bottom: 18px; width: 100%; height: calc(100% - 36px); }
+.in-prof-box { position: absolute; left: 0; right: 0; top: 18px; bottom: 18px; overflow: hidden; }
+.in-prof-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+.in-fill, .in-fill-in { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
+.in-cur { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; will-change: transform, opacity; opacity: 0; }
+.in-cur::before { content: ''; position: absolute; left: 4px; top: 5px; width: 2px; height: 300px; background: #fff; }
+.in-cur::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; }
 .in-marks { position: absolute; left: 0; right: 0; top: 0; height: 18px; }
 .in-mark { position: absolute; transform: translateX(var(--tx, -50%)); white-space: nowrap; font-size: 11px; font-weight: 700; color: #f2a3b3; text-shadow: 0 1px 6px #000; }
 .in-legend { position: absolute; left: 0; bottom: 0; display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
@@ -1030,7 +1042,7 @@ body { background: transparent; }
   .in-spin { width: 40px; height: 40px; }
   .in-pct b { font-size: 20px; }
   .in-legend { display: none; }
-  .in-prof-cv { bottom: 0; height: calc(100% - 18px); }
+  .in-prof-box { bottom: 0; }
 }
 @media (orientation: portrait) {
   .in-info { top: auto; bottom: calc(250px + var(--sab)); width: auto; right: calc(20px + var(--sar)); left: calc(20px + var(--sal)); }

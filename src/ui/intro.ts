@@ -72,10 +72,20 @@ export function introScreen(info: IntroInfo): Intro {
 
   const mapCv = h('canvas', { class: 'in-map' }) as HTMLCanvasElement;
   const profCv = h('canvas', { class: 'in-prof-cv' }) as HTMLCanvasElement;
+  // Avancement animé par le compositeur (transformations seulement) : il continue de glisser même
+  // quand la construction du monde occupe la page. Profil coloré révélé par deux translations
+  // opposées, curseur déplacé, anneau découvert par deux volets qui tournent.
+  const fillCv = h('canvas', { class: 'in-prof-cv' }) as HTMLCanvasElement;
+  const fillIn = h('div', { class: 'in-fill-in' }, fillCv);
+  const fillWrap = h('div', { class: 'in-fill' }, fillIn);
+  const cursor = h('div', { class: 'in-cur' });
+  const profBox = h('div', { class: 'in-prof-box' }, profCv, fillWrap, cursor);
+  const shutR = h('div', { class: 'in-shut' });
+  const shutL = h('div', { class: 'in-shut' });
   const pct = h('b', {}, '0 %');
   const step = h('span', {}, 'Préparation…');
   const logo = h('div', { class: 'in-logo' }, h('div', { class: 'in-spin' }, logoMark(26)));
-  const ring = h('div', { class: 'in-ring' }, logo);
+  const ring = h('div', { class: 'in-ring' }, h('div', { class: 'in-half r' }, shutR), h('div', { class: 'in-half l' }, shutL), logo);
   const tipTxt = h('div', { class: 'in-tip-t' });
   const ghostEl = h('div', { class: 'in-ghost' });
   const legend = h('div', { class: 'in-legend' }, ...ZONES.map(([col, l]) => h('span', {}, h('i', { style: `background:${col}` }), l)));
@@ -97,7 +107,7 @@ export function introScreen(info: IntroInfo): Intro {
       info.extra ?? null,
     ),
     h('div', { class: 'in-load' }, ring, h('div', { class: 'in-pct' }, pct, step)),
-    h('div', { class: 'in-prof' }, marks, profCv, legend),
+    h('div', { class: 'in-prof' }, marks, profBox, legend),
     info.credit ? h('div', { class: 'in-credit' }, info.credit) : null,
   );
   ghostEl.style.display = 'none';
@@ -299,6 +309,7 @@ export function introScreen(info: IntroInfo): Intro {
   const onResize = () => {
     base = null;
     drawProfile();
+    animate();
   };
   window.addEventListener('resize', onResize);
   void (info.trace ?? Promise.resolve(null)).then((t) => {
@@ -306,21 +317,25 @@ export function introScreen(info: IntroInfo): Intro {
     base = null;
   });
 
-  // --- profil : zones d'effort, rempli jusqu'à l'avancement du chargement.
-  let progress = 0;
+  // --- profil : zones d'effort (dessiné une fois par taille ; l'avancement le révèle).
+  let geo = { w: 0, h: 0, y: (_p: number) => 0 };
   function drawProfile(): void {
-    const r = profCv.getBoundingClientRect();
+    const r = profBox.getBoundingClientRect();
     if (r.width < 2) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(r.width * dpr);
     const H = Math.round(r.height * dpr);
-    if (profCv.width !== W || profCv.height !== H) {
-      profCv.width = W;
-      profCv.height = H;
+    for (const cv of [profCv, fillCv]) {
+      if (cv.width !== W || cv.height !== H) {
+        cv.width = W;
+        cv.height = H;
+      }
     }
     const g = profCv.getContext('2d');
-    if (!g) return;
+    const f = fillCv.getContext('2d');
+    if (!g || !f) return;
     g.clearRect(0, 0, W, H);
+    f.clearRect(0, 0, W, H);
     let lo = Infinity;
     let hi = -Infinity;
     for (const a of alt) {
@@ -331,56 +346,42 @@ export function introScreen(info: IntroInfo): Intro {
     const top = H * 0.1;
     const yOf = (a: number) => top + (1 - (a - lo) / rng) * (H - top - 2 * dpr);
     const xOf = (i: number) => (i / (N - 1)) * W;
-    const fillTo = (progress / 100) * W;
+    const shape = (c: CanvasRenderingContext2D) => {
+      c.beginPath();
+      c.moveTo(0, H);
+      for (let i = 0; i < N; i++) c.lineTo(xOf(i), yOf(alt[i]));
+      c.lineTo(W, H);
+      c.closePath();
+    };
+    const ridge = (c: CanvasRenderingContext2D) => {
+      c.beginPath();
+      for (let i = 0; i < N; i++) c[i ? 'lineTo' : 'moveTo'](xOf(i), yOf(alt[i]));
+      c.lineWidth = 1.6 * dpr;
+      c.strokeStyle = 'rgba(255,255,255,.55)';
+      c.stroke();
+    };
     // Fond : profil estompé sur toute la longueur.
-    g.beginPath();
-    g.moveTo(0, H);
-    for (let i = 0; i < N; i++) g.lineTo(xOf(i), yOf(alt[i]));
-    g.lineTo(W, H);
-    g.closePath();
+    shape(g);
     g.fillStyle = 'rgba(255,255,255,.06)';
     g.fill();
-    // Zones d'effort jusqu'à l'avancement : un dégradé horizontal (couleur de chaque échantillon),
-    // estompé vers le bas.
-    if (fillTo > 0) {
-      const hz = g.createLinearGradient(0, 0, W, 0);
-      for (let i = 0; i < N; i += 2) hz.addColorStop(i / (N - 1), zoneColor(gr[i]));
-      g.save();
-      g.beginPath();
-      g.rect(0, 0, fillTo, H);
-      g.clip();
-      g.beginPath();
-      g.moveTo(0, H);
-      for (let i = 0; i < N; i++) g.lineTo(xOf(i), yOf(alt[i]));
-      g.lineTo(W, H);
-      g.closePath();
-      g.fillStyle = hz;
-      g.globalAlpha = 0.85;
-      g.fill();
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'destination-out';
-      const vt = g.createLinearGradient(0, top, 0, H);
-      vt.addColorStop(0, 'rgba(0,0,0,0)');
-      vt.addColorStop(1, 'rgba(0,0,0,.8)');
-      g.fillStyle = vt;
-      g.fillRect(0, 0, fillTo, H);
-      g.restore();
-    }
-    // Ligne de crête.
-    g.beginPath();
-    for (let i = 0; i < N; i++) g[i ? 'lineTo' : 'moveTo'](xOf(i), yOf(alt[i]));
-    g.lineWidth = 1.6 * dpr;
-    g.strokeStyle = 'rgba(255,255,255,.55)';
-    g.stroke();
-    // Front de chargement.
-    if (progress > 0 && progress < 100) {
-      const i = Math.min(N - 1, Math.round((progress / 100) * (N - 1)));
-      g.fillStyle = '#fff';
-      g.fillRect(fillTo - dpr, yOf(alt[i]), 2 * dpr, H);
-      g.beginPath();
-      g.arc(fillTo, yOf(alt[i]), 4 * dpr, 0, Math.PI * 2);
-      g.fill();
-    }
+    ridge(g);
+    // Zones d'effort : un dégradé horizontal (couleur de chaque échantillon), estompé vers le bas.
+    const hz = f.createLinearGradient(0, 0, W, 0);
+    for (let i = 0; i < N; i += 2) hz.addColorStop(i / (N - 1), zoneColor(gr[i]));
+    shape(f);
+    f.fillStyle = hz;
+    f.globalAlpha = 0.85;
+    f.fill();
+    f.globalAlpha = 1;
+    f.globalCompositeOperation = 'destination-out';
+    const vt = f.createLinearGradient(0, top, 0, H);
+    vt.addColorStop(0, 'rgba(0,0,0,0)');
+    vt.addColorStop(1, 'rgba(0,0,0,.8)');
+    f.fillStyle = vt;
+    f.fillRect(0, 0, W, H);
+    f.globalCompositeOperation = 'source-over';
+    ridge(f);
+    geo = { w: r.width, h: r.height, y: (p: number) => yOf(alt[Math.min(N - 1, Math.round((p / 100) * (N - 1)))]) / dpr };
   }
   // Étiquettes des montées (HTML, au-dessus du profil).
   const placeMarks = () => {
@@ -401,42 +402,109 @@ export function introScreen(info: IntroInfo): Intro {
     }
   };
   placeMarks();
-  requestAnimationFrame(() => drawProfile());
+  requestAnimationFrame(() => {
+    drawProfile();
+    animate();
+  });
 
-  // Avancement affiché : glisse vers la valeur reçue (les étapes du chargement
-  // arrivent par paliers) et continue à avancer doucement entre deux paliers.
+  // Avancement affiché : glisse vers la valeur reçue (les étapes du chargement arrivent par
+  // paliers), puis continue d'avancer doucement (au plus 7 points devant, 99 au plus) jusqu'au
+  // palier suivant. Le trajet est calculé d'avance et confié au compositeur (Web Animations) ;
+  // `shownAt` retrouve la valeur affichée à tout instant.
   let target = 0;
-  let smoothRaf = 0;
-  let lastT = 0;
-  let profDraw = 0;
-  function smooth(t: number): void {
-    smoothRaf = 0;
-    const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 1 / 60;
-    lastT = t;
-    if (progress < target) {
-      // Rattrapage : environ 0,35 s pour combler l'écart, 6 %/s au moins.
-      progress = Math.min(target, progress + Math.max(6 * dt, (target - progress) * (1 - Math.exp(-dt / 0.35))));
-    } else if (target < 100) {
-      // En attente du palier suivant : avance lente, freinée, jamais plus de 7 points devant.
-      const room = Math.min(99, target + 7) - progress;
-      if (room > 0) progress += room * (1 - Math.exp(-dt / 2.5));
+  let plan = { t0: 0, ts: [0], ps: [0] };
+  const shownAt = (now: number): number => {
+    const t = (now - plan.t0) / 1000;
+    const { ts, ps } = plan;
+    if (t <= 0) return ps[0];
+    for (let i = 1; i < ts.length; i++) if (t <= ts[i]) return ps[i - 1] + ((ps[i] - ps[i - 1]) * (t - ts[i - 1])) / (ts[i] - ts[i - 1] || 1);
+    return ps[ps.length - 1];
+  };
+  let anims: Animation[] = [];
+  const ringT = (p: number) => [`rotate(${(Math.min(p, 50) * 3.6).toFixed(2)}deg)`, `rotate(${(Math.max(0, p - 50) * 3.6).toFixed(2)}deg)`];
+  const frames = (p: number) => {
+    const [r1, r2] = ringT(p);
+    const k = (1 - p / 100) * 100;
+    return {
+      shutR: r1,
+      shutL: r2,
+      wrap: `translateX(${(-k).toFixed(3)}%)`,
+      inner: `translateX(${k.toFixed(3)}%)`,
+      cur: `translate(${((p / 100) * geo.w).toFixed(1)}px, ${geo.y(p).toFixed(1)}px)`,
+      op: p > 0.3 && p < 99.7 ? 1 : 0,
+    };
+  };
+  const show = (p: number) => {
+    const fr = frames(p);
+    shutR.style.transform = fr.shutR;
+    shutL.style.transform = fr.shutL;
+    fillWrap.style.transform = fr.wrap;
+    fillIn.style.transform = fr.inner;
+    cursor.style.transform = fr.cur;
+    cursor.style.opacity = String(fr.op);
+  };
+  function animate(): void {
+    const now = performance.now();
+    const cur = shownAt(now);
+    const ts: number[] = [0];
+    const ps: number[] = [cur];
+    const from = Math.max(cur, target);
+    if (target > cur) {
+      // Rattrapage en douceur (sortie amortie), de 0,25 à 0,9 s selon l'écart.
+      const dc = Math.min(0.9, Math.max(0.25, (target - cur) * 0.012));
+      for (let i = 1; i <= 8; i++) {
+        const u = i / 8;
+        ts.push(dc * u);
+        ps.push(cur + (target - cur) * (1 - (1 - u) ** 3));
+      }
     }
-    pct.textContent = `${Math.round(progress)} %`;
-    ring.style.setProperty('--p', progress.toFixed(2));
-    if (t - profDraw > 30 || progress >= 100) {
-      profDraw = t;
-      drawProfile();
+    if (target < 100) {
+      const goal = Math.max(from, Math.min(99, target + 7));
+      const t1 = ts[ts.length - 1];
+      for (let i = 1; i <= 16; i++) {
+        const u = i / 16;
+        ts.push(t1 + 8 * u);
+        ps.push(from + (goal - from) * ((1 - Math.exp(-3 * u)) / (1 - Math.exp(-3))));
+      }
     }
-    if (!closed && progress < 100) smoothRaf = requestAnimationFrame(smooth);
+    plan = { t0: now, ts, ps };
+    for (const a of anims) a.cancel();
+    anims = [];
+    const total = ts[ts.length - 1] * 1000;
+    if (total <= 0 || typeof shutR.animate !== 'function') {
+      show(ps[ps.length - 1]);
+      return;
+    }
+    show(ps[ps.length - 1]); // valeur finale (gardée après l'animation)
+    const list = ps.map(frames);
+    const offs = ts.map((t) => t / ts[ts.length - 1]);
+    const go = (el: HTMLElement, key: 'shutR' | 'shutL' | 'wrap' | 'inner' | 'cur') =>
+      anims.push(el.animate(list.map((f, i) => ({ transform: f[key], offset: offs[i] })), { duration: total, fill: 'forwards' }));
+    go(shutR, 'shutR');
+    go(shutL, 'shutL');
+    go(fillWrap, 'wrap');
+    go(fillIn, 'inner');
+    go(cursor, 'cur');
+    anims.push(cursor.animate(list.map((f, i) => ({ opacity: f.op, offset: offs[i] })), { duration: total, fill: 'forwards' }));
   }
+  // Texte du pourcentage : suit le trajet quand la page a la main.
+  let textRaf = 0;
+  const text = () => {
+    pct.textContent = `${Math.round(shownAt(performance.now()))} %`;
+    textRaf = requestAnimationFrame(text);
+  };
+  textRaf = requestAnimationFrame(text);
+  show(0);
 
   let closed = false;
   return {
     el,
     set: (p, s) => {
-      target = Math.max(target, Math.min(100, p));
+      const t = Math.max(target, Math.min(100, p));
       step.textContent = s;
-      if (!smoothRaf) smoothRaf = requestAnimationFrame(smooth);
+      if (t === target && anims.length) return;
+      target = t;
+      animate();
     },
     ghost: (text) => {
       ghostEl.textContent = '';
@@ -451,11 +519,10 @@ export function introScreen(info: IntroInfo): Intro {
       if (closed) return;
       closed = true;
       clearInterval(tipTimer);
-      cancelAnimationFrame(smoothRaf);
-      progress = 100;
+      cancelAnimationFrame(textRaf);
+      target = 100;
+      animate();
       pct.textContent = '100 %';
-      ring.style.setProperty('--p', '100');
-      drawProfile();
       window.removeEventListener('resize', onResize);
       el.classList.add('out');
       setTimeout(() => {

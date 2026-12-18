@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.3 — 2026-12-18
+
+- **Vue cockpit** : les mains tiennent le plat du cintre, poings fermés autour du tube, comme sur un VTT. Les autres vues gardent les mains sur les cocottes.
+- **Écran de présentation sans saccades** : l'anneau, le remplissage du profil et son curseur sont animés par le moteur d'affichage du navigateur. Ils continuent de glisser même quand la construction du monde occupe la page. La construction rend aussi la main plus souvent.
+
 ## 0.13.2 — 2026-12-18
 
 - **Mains sur les cocottes** : les doigts sont resserrés et refermés autour de la cocotte. Ils ne sont plus écartés en griffe, ce qui se voyait surtout en vue cockpit.

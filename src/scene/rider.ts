@@ -1305,6 +1305,8 @@ export class Rider {
     if (this.avatar) {
       this.avatar.act.aero = this.tuck;
       this.avatar.act.drops = this.dropT;
+      // Vue cockpit (0.13.3) : mains sur le plat du cintre, poings fermés (demandé « comme sur un VTT »).
+      this.avatar.act.tops = this.firstPerson ? 1 : 0;
       this.avatar.act.stand = this.stand;
       this.avatar.act.rock = this.rock;
       this.avatar.act.dance = this.danceI;

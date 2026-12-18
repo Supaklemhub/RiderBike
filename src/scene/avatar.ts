@@ -233,6 +233,8 @@ const BOTTLE_CURL = [0.75, 0.8, 0.55];
 const DROP_CURL: Record<number, number[]> = { 2: [0.95, 0.95, 0.6], 3: [1.2, 1.2, 0.85], 4: [1.25, 1.2, 0.85], 5: [1.25, 1.15, 0.8] };
 /** Bas du cintre, repère du vélo (côté gauche) : centre du tube là où se tient la main. */
 const DROP_BAR = { x: 0.215, y: 0.722, z: 0.5 };
+/** Plat du cintre (0.13.3, vue cockpit, demandé « comme sur un VTT ») : partie droite de part et d'autre de la potence. */
+const TOP_BAR = { x: 0.13, y: 0.85, z: 0.48 };
 
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
@@ -1194,12 +1196,22 @@ export class Avatar {
     return best;
   }
 
-  private wristTarget(side: number, aero = 0, drops = 0): THREE.Vector3 {
+  /** Plat du cintre : jointures devant et au-dessus du tube, poing fermé autour, poignet derrière. */
+  private static TOP_HAND = V(0, -0.3, 1).normalize();
+  private topKnuckle(side: number): THREE.Vector3 {
+    return V(TOP_BAR.x * side, TOP_BAR.y + 0.022, TOP_BAR.z + 0.02);
+  }
+  private topWrist(side: number): THREE.Vector3 {
+    return this.topKnuckle(side).addScaledVector(Avatar.TOP_HAND, -0.1);
+  }
+
+  private wristTarget(side: number, aero = 0, drops = 0, tops = 0): THREE.Vector3 {
     const h = this.bike.hood;
     // Prise « poignée de main » (photos de l'utilisateur) : poignet à l'extérieur et en arrière de
     // la cocotte, à hauteur de son dessus ; la main l'entoure, le haut de la cocotte dépasse.
     const w = V((h.x + 0.034) * side, h.y + 0.004, h.z - 0.103);
     if (drops > 0) w.lerp(this.dropWrist(side), drops);
+    if (tops > 0) w.lerp(this.topWrist(side), tops);
     if (aero > 0) w.lerp(this.aeroWrist(side), aero);
     return w;
   }
@@ -1412,7 +1424,7 @@ export class Avatar {
    * Gestes : regard (lacet ≥ 0 vers la gauche, tangage > 0 tête baissée, en rad) et boire
    * (0 = rien ; de 0 à 1 : prendre le bidon, boire, le reposer). Réglés par le cycliste (rider.ts).
    */
-  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0, drops: 0 };
+  readonly act = { yaw: 0, pitch: 0, drink: 0, stop: 0, lean: 0, stand: 0, rock: 0, dance: 0.6, aero: 0, drops: 0, tops: 0 };
   /** Poignet droit et bouche (repère du vélo), pour placer le bidon tenu en main. */
   readonly handR = V();
   /** Main droite (0.9.5) : centre du poing (bidon) et axe auriculaire → index, repère du vélo. */
@@ -1445,7 +1457,8 @@ export class Avatar {
     const dn = dancePose(angle, this.act.dance, stand);
     if (stand > 0) this.standLift = this.liftFor(angle) + dancePose(angle, this.act.dance, 1).hipBob;
     const aero = smoothstep(Math.min(1, this.act.aero));
-    const drops = smoothstep(Math.min(1, this.act.drops)) * (1 - aero);
+    const tops = Math.min(1, this.act.tops) * (1 - aero);
+    const drops = smoothstep(Math.min(1, this.act.drops)) * (1 - aero) * (1 - tops);
     const fit = aero > 0 ? this.fitAero() : null;
     // Couché : bassin fixe sur le bec, à peine 4 mm de va-et-vient par demi-tour.
     this.aeroBob = -0.004 * (0.5 - 0.5 * Math.cos(2 * angle));
@@ -1502,7 +1515,7 @@ export class Avatar {
       const ua = this.n(`upperarm01.${side}`);
       const sh = this.wp[ua];
       const drinking = s < 0 && this.act.drink > 0;
-      const wrist = this.wristTarget(s, drinking ? aero * (1 - dp.reach) * (1 - dp.sip) : aero, drinking ? 0 : drops);
+      const wrist = this.wristTarget(s, drinking ? aero * (1 - dp.reach) * (1 - dp.sip) : aero, drinking ? 0 : drops, drinking ? 0 : tops);
       if (drinking) {
         // Main droite : cintre → bidon → bouche → bidon → cintre.
         const cage = this.bike.bottle.clone().add(V(-0.035, 0.05, -0.03));
@@ -1530,6 +1543,12 @@ export class Avatar {
         // Bas du cintre : jointures sous le tube côté extérieur, paume tournée vers le tube.
         aim.lerp(this.dropKnuckle(s), drops);
         palm.lerp(V(-s, -0.5, 0).normalize(), drops).normalize();
+      }
+      if (tops > 0 && !drinking) {
+        // Plat du cintre : paume posée sur le dessus du tube, doigts refermés devant et dessous.
+        aim.lerp(this.topKnuckle(s), tops);
+        palm.lerp(V(-0.15 * s, -1, -0.25).normalize(), tops).normalize();
+        hint.lerp(V(0.7 * s, -0.5, -0.4).normalize(), tops);
       }
       if (drinking) {
         // Bidon tenu dans le poing (0.9.5) : son axe = axe auriculaire → index de la main, debout en
@@ -1678,7 +1697,7 @@ export class Avatar {
     const inv = new THREE.Quaternion();
     this.info.forEach((b, i) => {
       const bone = this.bones[i];
-      const c = this.bottleHeld && this.fingersR.has(i) ? this.curlBottle.get(i) : this.act.drops > 0.5 ? this.curlDrop.get(i) : this.curl.get(i);
+      const c = this.bottleHeld && this.fingersR.has(i) ? this.curlBottle.get(i) : this.act.drops > 0.5 || this.act.tops > 0.5 ? this.curlDrop.get(i) : this.curl.get(i);
       if (c) {
         bone.quaternion.copy(c);
         return;
