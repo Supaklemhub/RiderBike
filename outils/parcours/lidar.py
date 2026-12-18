@@ -2,6 +2,9 @@
 """RiderBike — LiDAR HD de l'IGN (0.8.43) : vrais toits et vrais arbres le long d'un parcours réel.
 
 Usage : python3 outils/parcours/lidar.py public/parcours/<id>
+        python3 outils/parcours/lidar.py public/parcours/<id> --reseau public/balade/<id>   (Balade, 0.12.0 :
+        couloir de 80 m autour de tout le réseau, arbres à moins de 60 m, bâtiments de la zone, lidar.bin
+        écrit dans le dossier de la balade, parcours.json inchangé)
 
 Lit parcours.json et batiments.bin (déjà construits par construire_parcours.py), télécharge le
 modèle numérique de hauteur LiDAR HD (MNH : hauteur au-dessus du sol, maille 0,5 m) et la photo
@@ -68,12 +71,17 @@ class Tiles:
         self.rgb = {}
         cache = os.path.join(os.path.dirname(__file__), '.cache', f'lidar-{cid}')
         os.makedirs(cache, exist_ok=True)
-        for n, (i, j) in enumerate(sorted(keys)):
+        todo = []
+        for i, j in sorted(keys):
             f = os.path.join(cache, f'{i}_{j}.npz')
             if os.path.exists(f):
                 d = np.load(f)
                 self.mnh[(i, j)], self.rgb[(i, j)] = d['h'], d['c']
-                continue
+            else:
+                todo.append((i, j, f))
+
+        def fetch(job):
+            i, j, f = job
             x0, z0 = i * TILE, j * TILE
             # Bords des pixels : x0 … x0 + TILE (ouest → est), z0 … z0 + TILE (nord → sud).
             lon1, lat2 = proj.lonlat(x0, z0)
@@ -83,8 +91,14 @@ class Tiles:
             h[~np.isfinite(h) | (h < -50) | (h > 300)] = np.nan
             c = np.asarray(Image.open(io.BytesIO(wms('ORTHOIMAGERY.ORTHOPHOTOS', bb, 'image/jpeg'))).convert('RGB'))
             np.savez_compressed(f, h=h.astype(np.float32), c=c)
-            self.mnh[(i, j)], self.rgb[(i, j)] = h, c
-            print(f'  dalle {n + 1}/{len(keys)}', flush=True)
+            return (i, j), h, c
+
+        # Téléchargements en parallèle (le WMS répond en ~10 s par image).
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(6) as ex:
+            for n, (k, h, c) in enumerate(ex.map(fetch, todo)):
+                self.mnh[k], self.rgb[k] = h, c
+                print(f'  dalle {n + 1}/{len(todo)}', flush=True)
 
     def sample(self, xs, zs, rgb=False):
         """Valeurs aux points (x, z) : NaN hors des dalles."""
@@ -389,20 +403,49 @@ def reperes(data, proj, tiles, blds, kd):
     return out
 
 
+def network_lines(path):
+    """Polylignes du réseau de Balade (reseau.bin, versions 1 et 2)."""
+    a = np.fromfile(path, '<i2').astype(np.int64)
+    two = lambda i: (a[i] & 0xFFFF) + a[i + 1] * 65536  # noqa: E731
+    ver, nn, ne = a[0], two(1), two(3)
+    o = 5 + 2 * nn
+    lines = []
+    for _ in range(ne):
+        p = int(a[o + 7])
+        o += 8
+        lines.append([(a[o + 2 * i] / 2, a[o + 2 * i + 1] / 2) for i in range(p)])
+        o += 2 * p
+        if ver >= 2:
+            o += 1 + 5 * int(a[o])
+    return lines
+
+
 def main():
+    global CORRIDOR, TREE_R
     d = sys.argv[1]
+    # Balade (0.12.0) : `lidar.py public/parcours/<id> --reseau public/balade/<id>` : couloir autour de
+    # tout le réseau de la zone, bâtiments de la zone, lidar.bin écrit dans le dossier de la balade.
+    zone = sys.argv[3] if len(sys.argv) > 3 and sys.argv[2] == '--reseau' else None
     pj = os.path.join(d, 'parcours.json')
     data = json.load(open(pj))
     proj = Projection(data['origine']['lon'], data['origine']['lat'])
-    rx = np.array(data['route']['x'])
-    rz = np.array(data['route']['z'])
+    if zone:
+        CORRIDOR, TREE_R = 80.0, 60.0
+        lines = network_lines(os.path.join(zone, 'reseau.bin'))
+    else:
+        lines = [list(zip(data['route']['x'], data['route']['z']))]
     # Route densifiée tous les 2 m (distances au tracé).
     pts = []
-    for k in range(len(rx) - 1):
-        n = max(1, int(math.hypot(rx[k + 1] - rx[k], rz[k + 1] - rz[k]) / 2))
-        for t in range(n):
-            pts.append((rx[k] + (rx[k + 1] - rx[k]) * t / n, rz[k] + (rz[k + 1] - rz[k]) * t / n))
-    kd = cKDTree(np.array(pts))
+    for line in lines:
+        for k in range(len(line) - 1):
+            (x0, z0), (x1, z1) = line[k], line[k + 1]
+            n = max(1, int(math.hypot(x1 - x0, z1 - z0) / 2))
+            for t in range(n):
+                pts.append((x0 + (x1 - x0) * t / n, z0 + (z1 - z0) * t / n))
+        pts.append(line[-1])
+    pts = np.array(pts)
+    rx, rz = pts[:, 0], pts[:, 1]
+    kd = cKDTree(pts)
     keys = set()
     for i in range(int(math.floor((rx.min() - CORRIDOR) / TILE)), int(math.floor((rx.max() + CORRIDOR) / TILE)) + 1):
         for j in range(int(math.floor((rz.min() - CORRIDOR) / TILE)), int(math.floor((rz.max() + CORRIDOR) / TILE)) + 1):
@@ -411,7 +454,7 @@ def main():
                 keys.add((i, j))
     print(f'LiDAR HD : {len(keys)} dalles de {TILE:.0f} m…')
     tiles = Tiles(data['id'], proj, keys)
-    blds = read_buildings(os.path.join(d, 'batiments.bin'))
+    blds = read_buildings(os.path.join(zone or d, 'batiments.bin'))
     print(f'Toits ({len(blds)} bâtiments)…')
     rf = roofs(tiles, blds)
     print('Arbres…')
@@ -423,10 +466,12 @@ def main():
         vals += [round(x * 2), round(z * 2), round(ht * 10), round(cr * 10)]
     vals[2] = vals[2] - 65536 if vals[2] >= 32768 else vals[2]
     vals = [max(-32768, min(32767, int(v))) for v in vals]
-    out = os.path.join(d, 'lidar.bin')
+    out = os.path.join(zone or d, 'lidar.bin')
     with open(out, 'wb') as f:
         f.write(struct.pack(f'<{len(vals)}h', *vals))
-    print(f'  {out} : {os.path.getsize(out) // 1024} Ko')
+    print(f'  {out} : {os.path.getsize(out) // 1024} Ko, {len(tr)} arbres')
+    if zone:
+        return  # repères : ceux du parcours, déjà dans zone.json
     data['lidar'] = 1
     print('Repères (BD TOPO + LiDAR)…')
     data['reperes'] = reperes(data, proj, tiles, blds, kd)

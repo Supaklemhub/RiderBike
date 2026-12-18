@@ -16,6 +16,7 @@ const P: Record<string, string> = {
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/>',
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/>',
+  uturn: '<path d="M7 20V10a5 5 0 0 1 10 0v8"/><path d="M13.5 14.5 17 18l3.5-3.5"/>',
   exit: '<path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   heart: '<path d="M12 20s-8-5-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15 12 20 12 20z"/>',

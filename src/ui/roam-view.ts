@@ -20,8 +20,15 @@ const REFILL = 1100;
 
 const same = (a: DirEdge | undefined, b: DirEdge | undefined) => !!a && !!b && a.e === b.e && a.fwd === b.fwd;
 
-/** Résultat du relais : fait, ou refusé (cycliste déjà ailleurs, monde fermé). */
-export type Rebuild = (next: Leg, from: number) => Promise<boolean>;
+/**
+ * Résultat du relais : fait, ou refusé (cycliste déjà ailleurs, monde fermé). `at` : position attendue
+ * sur le nouveau tronçon d'après la position `d` sur l'ancien au moment du relais (demi-tour), sinon
+ * déduite de `from`.
+ */
+export type Rebuild = (next: Leg, from: number, at?: (d: number) => number) => Promise<boolean>;
+
+/** Arête parcourue dans l'autre sens. */
+const back = (d: DirEdge): DirEdge => ({ e: d.e, fwd: !d.fwd });
 
 export class Roam {
   plan: DirEdge[];
@@ -37,6 +44,10 @@ export class Roam {
   private bsFor = -1;
   private noteUntil = 0;
   private note = '';
+  /** Demi-tour demandé (traité au prochain `tick`, après un relais en cours). */
+  private wantU = false;
+  /** Appelé à la demande de demi-tour (ralentir le cycliste). */
+  onUturn: (() => void) | null = null;
   readonly el = h('div', { class: 'w-turn' });
   private shownKey = '';
 
@@ -70,6 +81,10 @@ export class Roam {
   tick(d: number, steer: number | null, rebuild: Rebuild): void {
     const net = this.zone.net;
     const gi = this.edgeAt(d);
+    if (this.wantU && !this.busy) {
+      this.wantU = false;
+      void this.uturn(gi, rebuild);
+    }
     const li = gi - this.from;
     const dist = this.leg.ends[li] - d;
     if (this.bsFor !== gi) {
@@ -131,6 +146,56 @@ export class Roam {
       }
     }
     this.busy = false;
+  }
+
+  /** Demande un demi-tour sur place. */
+  requestUturn(): void {
+    if (!this.wantU && !this.busy) this.onUturn?.();
+    this.wantU = true;
+  }
+
+  /**
+   * Demi-tour : nouveau tronçon = arête suivante (si déjà dans le tronçon, pour garder le décor
+   * derrière) et arête courante à l'envers, puis tout droit.
+   */
+  private async uturn(gi: number, rebuild: Rebuild): Promise<void> {
+    this.busy = true;
+    const net = this.zone.net;
+    const start = this.edgeStart(gi);
+    const ahead = this.plan[gi + 1];
+    const head = ahead && gi + 1 < this.from + this.leg.dirs.length ? [back(ahead)] : [];
+    const plan = extendPlan(net, [...head, back(this.plan[gi])], head.length, AHEAD);
+    let ok = false;
+    try {
+      const next = legCourse(this.zone, plan);
+      // Le cycliste continue d'avancer pendant la construction : position recalculée au relais.
+      ok = await rebuild(next, 0, (now) => next.ends[head.length] - (now - start));
+      if (ok) {
+        this.plan = plan;
+        this.leg = next;
+        this.from = 0;
+        this.bsFor = -1;
+        this.lockFor = -1;
+        this.lock = null;
+        this.manual = null;
+        this.dirty = false;
+        this.note = 'Demi-tour';
+        this.noteUntil = performance.now() + 3000;
+        log('Balade : demi-tour');
+      }
+    } catch (e) {
+      log(`Balade : demi-tour impossible (${(e as Error).message})`);
+    }
+    if (!ok) {
+      this.note = 'Demi-tour impossible ici';
+      this.noteUntil = performance.now() + 3000;
+    }
+    this.busy = false;
+  }
+
+  /** Demi-tour en préparation ou relais en cours. */
+  get pending(): boolean {
+    return this.wantU || this.busy;
   }
 
   /** Flèches du prochain carrefour (dist < 0 : rien à montrer). */

@@ -179,6 +179,8 @@ export interface RealCourse extends RealCourseData {
   buildings?: Building[];
   /** Arbres relevés au LiDAR (0.8.43) : x, z, hauteur, rayon du houppier (m), à la suite. */
   trees?: Float32Array;
+  /** Distance à la route jusqu'où `trees` est complet (m ; 165 par défaut, 58 pour un tronçon de Balade). */
+  lidarR?: number;
   /** Rues voisines (0.8.46). */
   streets?: Street[];
   /** Clôtures des terrains bâtis (0.8.47). */

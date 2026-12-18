@@ -6,10 +6,15 @@ Usage : python3 outils/parcours/reseau.py public/parcours/<id> public/balade/<id
 Lit parcours.json (origine, emprise), télécharge les tronçons de route BD TOPO (WFS Géoplateforme, même
 requête et même cache que rues.py) et écrit <sortie>/reseau.bin :
 
-  Int16 LE : version (1), nb de nœuds N, nb d'arêtes E (deux mots chacun : bas, haut),
+  Int16 LE : version (2), nb de nœuds N, nb d'arêtes E (deux mots chacun : bas, haut),
   puis N × (x, z) au pas de 0,5 m,
   puis E × [nœud a (2 mots), nœud b (2 mots), largeur (dm), genre (0 route, 1 chemin), importance (1–6),
-            nb points P, P × (x, z) au pas de 0,5 m (de a vers b, bouts compris)].
+            nb points P, P × (x, z) au pas de 0,5 m (de a vers b, bouts compris),
+            nb d'ouvrages B, B × [début, fin (m le long de l'arête, pas de 0,5 m), altitude de la chaussée
+            au début et à la fin (dm), position (> 0 pont, < 0 tunnel)]] (0.12.0).
+
+Les ouvrages viennent de position_par_rapport_au_sol et de l'altitude 3D des tronçons BD TOPO ; les
+distances sont ramenées à la longueur de la ligne simplifiée.
 
 Les tronçons sont coupés aux carrefours par la BD TOPO ; les nœuds de degré 2 sont fusionnés et seule
 la plus grande composante connexe est gardée. Aucun nom de rue n'est écrit. BD TOPO : Licence Ouverte 2.0.
@@ -52,13 +57,20 @@ def main():
         w = min(9.0, max(2.5, float(p.get('largeur_de_chaussee') or ROUTES[nat])))
         kind = 1 if nat in ('Chemin', 'Route empierrée') else 0
         imp = int(p.get('importance') or 6) if str(p.get('importance') or '6').isdigit() else 6
+        try:
+            pos = int(p.get('position_par_rapport_au_sol'))
+        except (TypeError, ValueError):
+            pos = 0
         for line in lines:
             pts = [proj.xz(c[0], c[1]) for c in line]
             if len(pts) < 2 or not all(xa <= x <= xb and za <= z <= zb for x, z in pts):
                 continue
             if key(pts[0]) == key(pts[-1]):
                 continue  # boucle fermée sur elle-même (rond-point d'un seul tronçon) : coupée en deux
-            edges.append([key(pts[0]), key(pts[-1]), w, kind, imp, pts])
+            # Par segment : position et altitude 3D des deux bouts (None si absente).
+            zs = [c[2] if len(c) > 2 else None for c in line]
+            segs = [(pos, zs[i], zs[i + 1]) for i in range(len(pts) - 1)]
+            edges.append([key(pts[0]), key(pts[-1]), w, kind, imp, pts, segs])
 
     # Plus grande composante connexe.
     adj = defaultdict(list)
@@ -102,11 +114,13 @@ def main():
             a, b = edges[i], edges[j]
             pa = a[5] if a[1] == k else a[5][::-1]
             pb = b[5] if b[0] == k else b[5][::-1]
+            sa = a[6] if a[1] == k else [(q, z1, z0) for q, z0, z1 in a[6][::-1]]
+            sb = b[6] if b[0] == k else [(q, z1, z0) for q, z0, z1 in b[6][::-1]]
             ka = a[0] if a[1] == k else a[1]
             kb = b[1] if b[0] == k else b[0]
             if ka == kb:
                 continue
-            a[:] = [ka, kb, max(a[2], b[2]), a[3], min(a[4], b[4]), pa + pb[1:]]
+            a[:] = [ka, kb, max(a[2], b[2]), a[3], min(a[4], b[4]), pa + pb[1:], sa + sb]
             alive[j] = False
             adj[kb].discard(j)
             adj[kb].add(i)
@@ -120,16 +134,46 @@ def main():
     def two(v):
         return [v & 0xFFFF if (v & 0xFFFF) < 32768 else (v & 0xFFFF) - 65536, v >> 16]
 
-    vals = [1] + two(len(nodes)) + two(len(edges))
+    def works(pts, segs, scale):
+        """Plages de segments sur pont ou en tunnel (même signe, altitudes connues), ≥ 8 m."""
+        out, i = [], 0
+        cum = [0.0]
+        for u, v in zip(pts, pts[1:]):
+            cum.append(cum[-1] + math.dist(u, v))
+        while i < len(segs):
+            q = segs[i][0]
+            if q == 0 or segs[i][1] is None:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(segs) and (segs[j + 1][0] > 0) == (q > 0) and segs[j + 1][0] != 0 and segs[j + 1][2] is not None:
+                j += 1
+            d0, d1 = cum[i], cum[j + 1]
+            if d1 - d0 >= 8 and segs[j][2] is not None:
+                out.append([round(d0 * scale * 2), round(d1 * scale * 2), round(segs[i][1] * 10), round(segs[j][2] * 10),
+                            1 if q > 0 else -1])
+            i = j + 1
+        return out
+
+    vals = [2] + two(len(nodes)) + two(len(edges))
     for k in nodes:
         vals += [k[0], k[1]]
     km = 0.0
-    for ka, kb, w, kind, imp, pts in edges:
-        pts = simplify(pts)
-        km += sum(math.dist(u, v) for u, v in zip(pts, pts[1:])) / 1000
+    nb = [0, 0]
+    for ka, kb, w, kind, imp, full, segs in edges:
+        pts = simplify(full)
+        ls = sum(math.dist(u, v) for u, v in zip(pts, pts[1:]))
+        lf = sum(math.dist(u, v) for u, v in zip(full, full[1:])) or 1
+        km += ls / 1000
         vals += two(index[ka]) + two(index[kb]) + [round(w * 10), kind, imp, len(pts)]
         for x, z in pts:
             vals += [round(x * 2), round(z * 2)]
+        ws = works(full, segs, ls / lf)
+        nb[0] += sum(1 for o in ws if o[4] > 0)
+        nb[1] += sum(1 for o in ws if o[4] < 0)
+        vals.append(len(ws))
+        for o in ws:
+            vals += o
     assert all(-32768 <= v <= 32767 for v in vals)
     os.makedirs(dst, exist_ok=True)
     out = os.path.join(dst, 'reseau.bin')
@@ -140,7 +184,7 @@ def main():
         deg[ed[0]] += 1
         deg[ed[1]] += 1
     print(f'  {out} : {len(nodes)} nœuds ({sum(1 for v in deg.values() if v >= 3)} carrefours), '
-          f'{len(edges)} arêtes, {km:.0f} km, {os.path.getsize(out) // 1024} Ko')
+          f'{len(edges)} arêtes, {km:.0f} km, {nb[0]} ponts, {nb[1]} tunnels, {os.path.getsize(out) // 1024} Ko')
 
 
 if __name__ == '__main__':

@@ -14,6 +14,8 @@ export interface NetEdge {
   /** Points x, z à la suite, de a vers b. */
   pts: Float32Array;
   len: number;
+  /** Ouvrages (version 2) : [début m, fin m, altitude début, altitude fin, position (> 0 pont, < 0 tunnel)], de a vers b. */
+  spans?: number[][];
 }
 
 export interface Network {
@@ -34,7 +36,8 @@ export interface DirEdge {
 export function parseNetwork(buf: ArrayBuffer): Network {
   const a = new Int16Array(buf);
   const two = (i: number) => (a[i] & 0xffff) + a[i + 1] * 65536;
-  if (a[0] !== 1) throw new Error('réseau : version inconnue');
+  const ver = a[0];
+  if (ver !== 1 && ver !== 2) throw new Error('réseau : version inconnue');
   const N = two(1);
   const E = two(3);
   let o = 5;
@@ -59,7 +62,13 @@ export function parseNetwork(buf: ArrayBuffer): Network {
     o += p * 2;
     let len = 0;
     for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-    edges.push({ a: ea, b: eb, w, kind, imp, pts, len });
+    const edge: NetEdge = { a: ea, b: eb, w, kind, imp, pts, len };
+    if (ver >= 2) {
+      const nb = a[o++];
+      if (nb) edge.spans = [];
+      for (let i = 0; i < nb; i++, o += 5) edge.spans!.push([a[o] / 2, a[o + 1] / 2, a[o + 2] / 10, a[o + 3] / 10, a[o + 4]]);
+    }
+    edges.push(edge);
     adj[ea].push(k);
     adj[eb].push(k);
   }
@@ -218,6 +227,8 @@ export interface LegLine {
   /** Longueur brute (polyligne) à la fin de chaque arête du tronçon. */
   ends: number[];
   total: number;
+  /** Ouvrages le long du tronçon : [début, fin (m), altitude début, fin, position]. */
+  spans: number[][];
 }
 
 /** Polyligne d'un tronçon (arêtes à la suite, points communs fusionnés). */
@@ -225,9 +236,15 @@ export function legLine(net: Network, dirs: DirEdge[]): LegLine {
   const x: number[] = [];
   const z: number[] = [];
   const ends: number[] = [];
+  const spans: number[][] = [];
   let total = 0;
   for (const d of dirs) {
     const p = dirPts(net, d);
+    const e = net.edges[d.e];
+    const k = total;
+    for (const [d0, d1, y0, y1, pos] of e.spans ?? []) {
+      spans.push(d.fwd ? [k + d0, k + d1, y0, y1, pos] : [k + e.len - d1, k + e.len - d0, y1, y0, pos]);
+    }
     for (let i = 0; i < p.length; i += 2) {
       if (x.length) {
         const dd = Math.hypot(p[i] - x[x.length - 1], p[i + 1] - z[z.length - 1]);
@@ -239,5 +256,42 @@ export function legLine(net: Network, dirs: DirEdge[]): LegLine {
     }
     ends.push(total);
   }
-  return { x, z, ends, total };
+  spans.sort((u, v) => u[0] - v[0]);
+  return { x, z, ends, total, spans };
+}
+
+/** Polyligne rééchantillonnée à pas constant (`Course` suppose des points régulièrement espacés). */
+export function resample(x: number[], z: number[], step: number): { x: number[]; z: number[]; total: number } {
+  let total = 0;
+  for (let i = 1; i < x.length; i++) total += Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+  const n = Math.max(2, Math.round(total / step) + 1);
+  const ds = total / (n - 1);
+  const ox: number[] = [x[0]];
+  const oz: number[] = [z[0]];
+  let i = 1;
+  let at = 0; // distance au début du segment i − 1 → i
+  for (let k = 1; k < n - 1; k++) {
+    const want = k * ds;
+    let seg = Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+    while (at + seg < want && i < x.length - 1) {
+      at += seg;
+      i++;
+      seg = Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+    }
+    const t = seg > 0 ? Math.min(1, (want - at) / seg) : 0;
+    ox.push(x[i - 1] + (x[i] - x[i - 1]) * t);
+    oz.push(z[i - 1] + (z[i] - z[i - 1]) * t);
+  }
+  ox.push(x[x.length - 1]);
+  oz.push(z[z.length - 1]);
+  return { x: ox, z: oz, total };
+}
+
+/** Altitude de la chaussée sur un ouvrage à la distance `d` du tronçon, sinon null. */
+export function spanAt(spans: number[][], d: number): { y: number; bridge: boolean } | null {
+  for (const [d0, d1, y0, y1, pos] of spans) {
+    if (d < d0) return null;
+    if (d <= d1) return { y: y0 + ((y1 - y0) * (d - d0)) / Math.max(1e-6, d1 - d0), bridge: pos > 0 };
+  }
+  return null;
 }

@@ -3812,7 +3812,7 @@ export class World {
     // LiDAR HD (0.8.43) : arbres réels (position, hauteur, houppier) jusqu'à LIDAR_R de la route,
     // rangés par tronçon ; au-delà, plantation tirée au hasard comme avant. Pas de lisières ni de
     // haies inventées là où le relevé existe.
-    const LIDAR_R = 165;
+    const LIDAR_R = c.real?.lidarR ?? 165;
     const churches = (c.real?.reperes ?? []).filter((r) => r[0] === 'eglise').map((r) => [r[2], r[3]] as [number, number]);
     // 0.8.50 : pas d'« arbre » LiDAR sur les châteaux d'eau (le fût, hors bâtiments, était pris pour un arbre).
     const towers = (c.real?.reperes ?? []).filter((r) => r[0] === 'eau') as [string, number, number, number, number][];
@@ -3895,7 +3895,7 @@ export class World {
           placed++;
         }
       }
-      const randomBudget = lt ? placed + Math.ceil(perChunk * 0.35) : perChunk;
+      const randomBudget = lt ? placed + Math.ceil(perChunk * (LIDAR_R < 100 ? 0.6 : 0.35)) : perChunk;
       await this.slice();
       while (placed < randomBudget && guard++ < perChunk * 12) {
         const i = start + Math.floor(rnd() * Math.min(chunkLen, n - start));

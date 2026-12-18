@@ -310,6 +310,16 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const mapCv = h('canvas', { class: 'w-map', width: 360, height: 360 }) as HTMLCanvasElement;
   // Carte (0.8.15) : photo aérienne et villages autour du cycliste ; un toucher montre le parcours entier.
   let minimap = new MiniMap(course(), gradeColor);
+  // Balade : réseau sur la carte et trace parcourue (un point tous les 15 m, gardé d'un tronçon à l'autre).
+  const trail: number[] = [];
+  const mapFor = (m: MiniMap) => {
+    if (roam) {
+      m.setNetwork(roam.zone.net);
+      m.trail = trail;
+    }
+    return m;
+  };
+  mapFor(minimap);
   mapCv.addEventListener('click', (e) => {
     e.stopPropagation();
     minimap.toggle();
@@ -393,6 +403,20 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       rhud?.say({ kind: 'info', text, urgent: true });
     }
   }, true);
+  // Balade (0.12.0) : demi-tour sur place, aussi par le bouton rond près de la carte.
+  const uturnItem = item('Demi-tour', () => roam?.requestUturn(), false, 'uturn');
+  uturnItem.style.display = roam ? '' : 'none';
+  const uturnBtn = h('button', { class: 'w-uturn', title: 'Demi-tour', 'aria-label': 'Demi-tour' });
+  uturnBtn.innerHTML = iconSvg('uturn', 24);
+  uturnBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    roam?.requestUturn();
+    uturnBtn.classList.add('busy');
+  });
+  if (roam) roam.onUturn = () => {
+    // Un demi-tour se fait au pas.
+    motion.speedKmh = Math.min(motion.speedKmh, 10);
+  };
   // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
   const quitItem = item('Quitter le monde 3D', () => ctx.back(), false, 'exit');
   const panel = h(
@@ -402,6 +426,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     levelItem,
     coffeeItem,
     endItem,
+    uturnItem,
     item('Changer de vue', () => world?.nextView(), false, 'camera'),
     meteoItem,
     seasonItem,
@@ -527,6 +552,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.gearBox,
     el.shift,
     roam ? roam.el : null,
+    roam ? uturnBtn : null,
     el.meteo,
     el.coach,
     el.banner,
@@ -730,6 +756,15 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   }
   function refresh(): void {
     roamTick();
+    if (roam) {
+      uturnBtn.classList.toggle('busy', roam.pending);
+      const p = course().at(motion.distance);
+      const n = trail.length;
+      if (!n || Math.hypot(p.x - trail[n - 2], p.z - trail[n - 1]) > 15) {
+        trail.push(p.x, p.z);
+        if (trail.length > 8000) trail.splice(0, 2000);
+      }
+    }
     watchFinish();
     raceTick();
     if (arrival) {
@@ -1056,7 +1091,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
    * Balade libre : le tronçon suivant est construit dans un second monde (même moteur de rendu)
    * pendant que le premier continue de tourner, puis il prend le relais au même endroit.
    */
-  async function swapLeg(next: Leg, from: number): Promise<boolean> {
+  async function swapLeg(next: Leg, from: number, at?: (d: number) => number): Promise<boolean> {
     const { World } = await import('../scene/world');
     const old = wd;
     const t0 = performance.now();
@@ -1093,7 +1128,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const into = motion.distance - roam.edgeStart(gi);
     const li = gi - from;
     const nc = next.course;
-    const guess = (li > 0 ? next.ends[li - 1] : 0) + into;
+    const guess = at ? at(motion.distance) : (li > 0 ? next.ends[li - 1] : 0) + into;
     let best = -1;
     let bd = Infinity;
     for (let i = Math.max(0, Math.floor((guess - 120) / nc.ds)); i <= Math.min(nc.n - 1, Math.ceil((guess + 120) / nc.ds)); i++) {
@@ -1117,7 +1152,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     world = B;
     if (location.search.includes('debug')) (window as unknown as Record<string, unknown>).rbWorld = B;
     B.start(onStats);
-    minimap = new MiniMap(nc, gradeColor);
+    minimap = mapFor(new MiniMap(nc, gradeColor));
     const slow = spans.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([l, ms]) => `${l} ${fmt(ms / 1000, 1)} s`).join(', ');
     log(`Balade : tronçon de ${fmt(nc.length / 1000, 1)} km prêt en ${fmt((performance.now() - t0) / 1000, 1)} s (${slow} ; blocs ${B.longestSlices.map((b) => `${Math.round(b.ms)} ms ${b.label}`).join(', ')})`);
     return true;

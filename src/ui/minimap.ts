@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Carte de sortie (0.8.15) : photo aérienne IGN autour du cycliste et noms des villages (BD TOPO),
 // ou parcours entier sur l'aperçu. Un toucher passe d'une vue à l'autre.
+import type { Network } from '../app/roam';
 import type { Course } from '../scene/course';
 import { fillNoData } from '../app/nodata';
 
@@ -40,6 +41,10 @@ export class MiniMap {
   private failedAt = -1e9;
   private apercu: HTMLImageElement | null = null;
   private bounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  /** Balade (0.12.0) : réseau de la zone (boîte de chaque arête : x0, z0, x1, z1) et trace parcourue. */
+  private net: Network | null = null;
+  private boxes = new Float32Array(0);
+  trail: number[] = [];
 
   constructor(private c: Course, private gradeColor: GradeColor) {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -53,6 +58,24 @@ export class MiniMap {
       img.onload = () => (this.apercu = img);
       img.src = `${import.meta.env.BASE_URL}parcours/${c.real.id}/apercu.jpg`;
     }
+  }
+
+  /** Balade : routes de la zone dessinées sous le tronçon ; vue d'ensemble = toute la zone. */
+  setNetwork(net: Network): void {
+    this.net = net;
+    this.boxes = new Float32Array(net.edges.length * 4);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    net.edges.forEach((e, k) => {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < e.pts.length; i += 2) {
+        x0 = Math.min(x0, e.pts[i]); x1 = Math.max(x1, e.pts[i]);
+        z0 = Math.min(z0, e.pts[i + 1]); z1 = Math.max(z1, e.pts[i + 1]);
+      }
+      this.boxes.set([x0, z0, x1, z1], k * 4);
+      minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
+      minZ = Math.min(minZ, z0); maxZ = Math.max(maxZ, z1);
+    });
+    this.bounds = { minX, maxX, minZ, maxZ };
   }
 
   toggle(): void {
@@ -143,6 +166,35 @@ export class MiniMap {
     if (c.real) {
       g.fillStyle = 'rgba(0,0,0,.14)';
       g.fillRect(0, 0, S, S);
+    }
+    // Balade : routes de la zone (chemins plus pâles), puis la trace déjà parcourue.
+    if (this.net) {
+      const half = S / 2 / k;
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      for (const kind of [1, 0]) {
+        g.strokeStyle = kind ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.55)';
+        g.lineWidth = S * (local ? (kind ? 0.008 : 0.013) : 0.005);
+        g.beginPath();
+        this.net.edges.forEach((e, n) => {
+          if (e.kind !== kind) return;
+          const b = this.boxes;
+          if (b[n * 4 + 2] < cx - half || b[n * 4] > cx + half || b[n * 4 + 3] < cz - half || b[n * 4 + 1] > cz + half) return;
+          g.moveTo(X(e.pts[0]), Z(e.pts[1]));
+          for (let i = 2; i < e.pts.length; i += 2) g.lineTo(X(e.pts[i]), Z(e.pts[i + 1]));
+        });
+        g.stroke();
+      }
+      const tr = this.trail;
+      if (tr.length >= 4) {
+        g.strokeStyle = 'rgba(255,164,119,.95)';
+        g.lineWidth = S * (local ? 0.02 : 0.014);
+        g.beginPath();
+        g.moveTo(X(tr[0]), Z(tr[1]));
+        for (let i = 2; i < tr.length; i += 2) g.lineTo(X(tr[i]), Z(tr[i + 1]));
+        g.lineTo(X(p.x), Z(p.z));
+        g.stroke();
+      }
     }
     // Tracé : liseré sombre puis couleur de la pente.
     const step = local ? 3 : 10;

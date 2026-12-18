@@ -951,3 +951,10 @@ body { background: transparent; }
 @keyframes wl-beat { 0% { scale: 1.25; } 40% { scale: 1; } }
 @media (max-height: 520px) { .w-launch { top: 40%; padding: 8px 22px; } .w-launch .wl-n { font-size: 50px; } .w-launch.go .wl-n { font-size: 38px; } }
 @media (prefers-reduced-motion: reduce) { .w-launch.hot .wl-n { animation: none; } }
+
+/* 0.12.0 — Balade : bouton de demi-tour, à gauche de la carte. */
+.w-uturn { position: absolute; top: calc(62px + var(--sat)); right: calc(142px + var(--sar)); width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(10,10,14,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #f4f4f2; display: grid; place-items: center; padding: 0; z-index: 4; cursor: pointer; }
+.w-uturn.busy { color: #ffa477; animation: wl-beat 1s ease-in-out infinite; }
+@media (max-width: 760px) { .w-uturn { right: calc(112px + var(--sar)); } }
+@media (min-width: 761px) and (min-height: 521px) { .w-uturn { right: calc(198px + var(--sar)); } }
+@media (max-height: 520px) { .w-uturn { top: calc(54px + var(--sat)); right: calc(106px + var(--sar)); width: 40px; height: 40px; } }

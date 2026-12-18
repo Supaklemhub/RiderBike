@@ -2,8 +2,8 @@
 // du parcours de même id) et parcours d'un tronçon (`legCourse`) construit à la volée sur le réseau.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { legLine, parseNetwork, type DirEdge, type Network } from '../app/roam';
-import { Course, parseBuildings, parseFences, type Building, type Fence, type RealCourse, type RealCourseData, type Street } from './course';
+import { legLine, parseNetwork, resample, spanAt, type DirEdge, type Network } from '../app/roam';
+import { Course, parseBuildings, parseFences, parseLidar, type Building, type Fence, type RealCourse, type RealCourseData, type Street } from './course';
 
 export interface ZoneInfo {
   id: string;
@@ -32,6 +32,9 @@ interface ZoneJson {
   reperes: (string | number)[][];
   departs: [string, number, number][];
 }
+
+/** Arbres LiDAR de la zone : complets jusqu'à cette distance du tronçon (l'outil s'arrête à 60 m). */
+const ZONE_LIDAR_R = 58;
 
 let cache: Promise<Zone> | null = null;
 let cacheId = '';
@@ -81,6 +84,16 @@ export function loadZone(id: string): Promise<Zone> {
       base.mask = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data };
     } catch {
       /* sans masque */
+    }
+    // LiDAR HD de toute la zone (0.12.0) : vrais toits et arbres à moins de 60 m des routes.
+    try {
+      const r = await fetch(`${zb}lidar.bin`);
+      if (r.ok) {
+        base.trees = parseLidar(await r.arrayBuffer(), base.buildings);
+        base.lidarR = ZONE_LIDAR_R;
+      }
+    } catch {
+      /* sans LiDAR */
     }
     if (pj.clotures) {
       try {
@@ -137,6 +150,9 @@ function reliefAt(r: RealCourse, x: number, z: number): number {
 
 /** Rayon du décor réel gardé autour d'un tronçon (bâtiments, rues, clôtures). */
 const KEEP_R = 300;
+/** Pas des points d'un tronçon (m) et longueur du raccord au relief de part et d'autre d'un pont. */
+const LEG_STEP = 5;
+const RAMP = 25;
 
 export interface Leg {
   course: Course;
@@ -173,14 +189,62 @@ export function legCourse(zone: Zone, dirs: DirEdge[]): Leg {
     }
   });
   const fences: Fence[] = (b.fences ?? []).filter((f) => near.has(f.x1, f.z1));
+  let trees: Float32Array | undefined;
+  if (b.trees) {
+    const keepT: number[] = [];
+    for (let k = 0; k < b.trees.length; k += 4) if (near.has(b.trees[k], b.trees[k + 1])) keepT.push(k);
+    trees = new Float32Array(keepT.length * 4);
+    keepT.forEach((k, i) => trees!.set(b.trees!.subarray(k, k + 4), i * 4));
+  }
+  // Points à pas constant (Course reporte les altitudes par indice) ; ponts et tunnels du réseau :
+  // altitude de la chaussée BD TOPO, raccordée au relief sur RAMP m de part et d'autre.
+  const rs = resample(line.x, line.z, LEG_STEP);
+  const pas = rs.total / Math.max(1, rs.x.length - 1);
+  const y = rs.x.map((x, i) => reliefAt(b, x, rs.z[i]));
+  const on = new Uint8Array(y.length);
+  const deck = new Float32Array(y.length).fill(NaN);
+  for (let i = 0; i < y.length; i++) {
+    const s = spanAt(line.spans, i * pas);
+    if (s) {
+      deck[i] = s.y;
+      on[i] = s.bridge ? 1 : 0;
+    }
+  }
+  const R = Math.round(RAMP / pas);
+  const fixed = Float32Array.from(y);
+  for (let i = 0; i < y.length; i++) {
+    if (!Number.isNaN(deck[i])) {
+      fixed[i] = deck[i];
+      continue;
+    }
+    // Raccord : vers l'ouvrage le plus proche à moins de RAMP m.
+    for (let k = 1; k <= R; k++) {
+      const j = [i - k, i + k].find((q) => q >= 0 && q < y.length && !Number.isNaN(deck[q]));
+      if (j !== undefined) {
+        const t = 1 - k / (R + 1);
+        fixed[i] = y[i] + (deck[j] - y[i]) * t * t * (3 - 2 * t);
+        break;
+      }
+    }
+  }
+  const ponts: [number, number][] = [];
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i]) continue;
+    let j = i;
+    while (j + 1 < on.length && on[j + 1]) j++;
+    if (j - i >= 1) ponts.push([i, j]);
+    i = j;
+  }
   const real: RealCourse = {
     ...b,
-    longueur: line.total,
-    route: { pas: line.total / Math.max(1, line.x.length - 1), x: line.x, z: line.z, y: line.x.map((x, i) => reliefAt(b, x, line.z[i])) },
+    longueur: rs.total,
+    route: { pas, x: rs.x, z: rs.z, y: Array.from(fixed) },
+    ponts,
     buildings,
     reperes,
     streets,
     fences,
+    trees,
   };
   const course = new Course(1, 1750, 7, real);
   const k = course.length / Math.max(1, line.total);

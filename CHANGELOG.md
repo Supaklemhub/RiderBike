@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.12.0 — 2026-12-18
+
+- **Balade libre terminée** :
+  - **Demi-tour** : bouton rond à gauche de la carte, ou « Demi-tour » dans le menu ☰. Le cycliste ralentit, fait demi-tour sur place et repart dans l'autre sens.
+  - **Ponts** : les ponts du réseau gardent l'altitude réelle de leur chaussée (relevé IGN) au lieu de plonger dans le relief ; ils sont dessinés comme sur les parcours.
+  - **Altitudes au bon endroit** : le relief des tronçons était décalé le long de la route (côtes et descentes mal placées). Corrigé.
+  - **Vrais arbres sur toute la zone** : les arbres relevés par le LiDAR de l'IGN couvrent maintenant les 618 km de routes et chemins (et les vrais toits de tous les bâtiments), pas seulement le parcours des Graves.
+  - **Carte de la balade** : toutes les routes autour de vous (chemins plus pâles), la route prévue et votre trace en orange. Un toucher montre toute la zone.
+
 ## 0.11.0 — 2026-12-18
 
 - **Les parcours hors Gironde ont maintenant les mêmes données que les Graves** : vrais toits et vrais arbres relevés par le LiDAR de l'IGN, rues voisines, murs, haies et portails des jardins, églises, mairies et châteaux d'eau. Concerne les 13 parcours : Alsace, Côte basque, Cap Ferrat, Camargue, Luberon, Ventoux, Annecy, Aiguebelette, Paladru, Alpe d'Huez, Val de Loire, Dordogne et île de Ré.

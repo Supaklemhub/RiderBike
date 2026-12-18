@@ -1,7 +1,7 @@
 // @ts-ignore -- module Node, utilisé seulement par les tests
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { branches, extendPlan, legLine, parseNetwork, pickBranch, startAt, straightest, toNode, turnAngle, type Network } from '../src/app/roam';
+import { branches, extendPlan, legLine, parseNetwork, pickBranch, resample, spanAt, startAt, straightest, toNode, turnAngle, type Network } from '../src/app/roam';
 
 /** Carrefour en croix : arrivée par l'ouest (cap +x), droite = +z. */
 function cross(): Network {
@@ -51,5 +51,36 @@ describe('balade libre : réseau et carrefours (0.9.0)', () => {
     expect(line.ends).toHaveLength(plan.length);
     // Chaque arête commence où finit la précédente.
     for (let i = 1; i < plan.length; i++) expect(toNode(net, plan[i - 1])).toBe(net.edges[plan[i].e][plan[i].fwd ? 'a' : 'b']);
+  });
+
+  it('ponts du réseau (0.12.0) : version 2, ouvrages dans le sens parcouru', () => {
+    const buf = readFileSync(new URL('../public/balade/graves/reseau.bin', import.meta.url));
+    const net = parseNetwork((buf as Uint8Array).slice().buffer as ArrayBuffer);
+    const k = net.edges.findIndex((e) => e.spans?.some((sp) => sp[4] > 0));
+    expect(k).toBeGreaterThanOrEqual(0);
+    const e = net.edges[k];
+    const [d0, d1, y0, y1] = e.spans![0];
+    expect(d0).toBeGreaterThanOrEqual(0);
+    expect(d1).toBeLessThanOrEqual(e.len + 1);
+    expect(d1 - d0).toBeGreaterThan(4);
+    const fw = legLine(net, [{ e: k, fwd: true }]);
+    const bw = legLine(net, [{ e: k, fwd: false }]);
+    const mid = (d0 + d1) / 2;
+    expect(spanAt(fw.spans, mid)?.bridge).toBe(true);
+    expect(spanAt(fw.spans, d0)?.y).toBeCloseTo(y0, 3);
+    // À l'envers : même point du pont, même altitude.
+    expect(spanAt(bw.spans, e.len - d0)?.y).toBeCloseTo(y0, 3);
+    expect(spanAt(bw.spans, e.len - d1)?.y).toBeCloseTo(y1, 3);
+    expect(spanAt(fw.spans, d1 + 1)).toBeNull();
+  });
+  it('tronçon rééchantillonné à pas constant (altitudes au bon endroit)', () => {
+    const x = [0, 1, 2, 100, 100];
+    const z = [0, 0, 0, 0, 50];
+    const r = resample(x, z, 5);
+    expect(r.total).toBeCloseTo(150);
+    expect(r.x).toHaveLength(31);
+    for (let i = 1; i < r.x.length; i++) expect(Math.hypot(r.x[i] - r.x[i - 1], r.z[i] - r.z[i - 1])).toBeCloseTo(5, 4);
+    expect(r.x[20]).toBeCloseTo(100);
+    expect(r.z[30]).toBeCloseTo(50);
   });
 });
