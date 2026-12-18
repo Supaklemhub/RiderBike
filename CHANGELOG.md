@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.9.9 — 2026-12-18
+
+- **Effet de vitesse cohérent dans toutes les vues** (signalé : mauvaise direction après un changement de caméra) : les poussières sont maintenant dans l'air autour de ton cycliste et défilent toujours vers l'arrière du vélo. De derrière, elles fuient vers l'avant de la route ; de côté, elles passent à l'horizontale ; de face, elles viennent vers toi ; en cockpit, elles longent les bords.
+
 ## 0.9.8 — 2026-12-17
 
 - **Effet de vitesse centré sur ton cycliste** (capture téléphone) : les poussières convergent vers lui au lieu du centre de l'écran (vue cockpit : vers l'axe du regard). Traînées plus courtes et plus discrètes.

@@ -5,8 +5,8 @@
 
 import * as THREE from 'three';
 
-const N = 64;
-const FWD = new THREE.Vector3(0, 0, -1);
+const N = 120;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** 0 sous `a`, 1 au-dessus de `b`, lissé entre les deux. */
 export function smooth(a: number, b: number, x: number): number {
@@ -38,14 +38,12 @@ export class SpeedFx {
   private mat: THREE.ShaderMaterial;
   private vigMat: THREE.ShaderMaterial;
   private shake = new THREE.Vector3();
-  /** Axe de fuite (repère de la caméra) : vers le cycliste, lissé. */
-  private flow = new THREE.Vector3(0, 0, -1);
-  private rot = new THREE.Quaternion();
-  private inv = new THREE.Matrix4();
-  private tmp = new THREE.Vector3();
+  private basis = new THREE.Matrix4();
+  private side = new THREE.Vector3();
+  private fwd = new THREE.Vector3();
 
   constructor() {
-    // Une particule = 4 sommets à la même position (repère de la caméra) ; le shader les écarte en
+    // Une particule = 4 sommets à la même position (repère du cycliste) ; le shader les écarte en
     // une traînée entre la position actuelle et celle d'il y a `uSmear` s (flou de bougé).
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
@@ -78,8 +76,13 @@ export class SpeedFx {
         varying float vFade;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          // Derrière ou tout contre l'objectif : rien (hors du cadre).
+          if (mv.z > -0.35) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vC = vec2(0.0); vFade = 0.0; return; }
+          // Queue = où la poussière était (devant le cycliste, dans son repère) ; jamais derrière l'objectif.
+          vec4 mt = modelViewMatrix * vec4(position + uFlow * uSmear, 1.0);
+          if (mt.z > -0.3) mt = mv;
           vec4 a = projectionMatrix * mv;
-          vec4 b = projectionMatrix * (mv + vec4(uFlow * uSmear, 0.0));
+          vec4 b = projectionMatrix * mt;
           vec2 sa = a.xy / a.w;
           vec2 sb = b.xy / b.w;
           vec2 d = sa - sb;
@@ -92,7 +95,7 @@ export class SpeedFx {
           vC = vec2(aCorner.x, aCorner.y);
           // Rien tout près (devant l'objectif) ni loin ; plus discret quand la traînée est longue.
           // (smoothstep veut edge0 < edge1 : l'inverse n'est pas défini en GLSL.)
-          vFade = smoothstep(-9.0, -5.0, mv.z) * (1.0 - smoothstep(-1.4, -0.5, mv.z)) * clamp(w * 4.0 / max(w * 4.0, len), 0.5, 1.0);
+          vFade = smoothstep(-16.0, -9.0, mv.z) * (1.0 - smoothstep(-1.2, -0.4, mv.z)) * clamp(w * 4.0 / max(w * 4.0, len), 0.5, 1.0);
           gl_Position = vec4(p * a.w, a.z, a.w);
         }`,
       fragmentShader: `
@@ -142,21 +145,25 @@ export class SpeedFx {
     for (let i = 0; i < N; i++) this.seg.push(this.spawn(true));
   }
 
-  /** Particule dans le repère de la caméra : tout autour du champ, sauf tout au centre (le cycliste). */
+  /**
+   * Particule dans le repère du cycliste (x côté, y haut depuis la route, z vers l'avant) : devant
+   * lui, elle file vers l'arrière ; jamais dans le volume du cycliste.
+   */
   private spawn(anywhere: boolean): { x: number; y: number; z: number; r: number; k: number } {
-    const z = anywhere ? 1.5 + Math.random() * 7.5 : 7 + Math.random() * 2;
-    const a = Math.random() * Math.PI * 2;
-    const r = (0.36 + Math.random() * 0.7) * z * 0.62;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.6 - 0.15 * z * 0.2, z, r: 0, k: 0.85 + Math.random() * 0.3 };
+    const z = anywhere ? -9 + Math.random() * 25 : 14 + Math.random() * 2;
+    const x = (Math.random() * 2 - 1) * 5.5;
+    let y = 0.15 + Math.random() * 3.4;
+    if (Math.abs(x) < 0.75 && y < 2.1) y += 2.1;
+    return { x, y, z, r: 0, k: 0.85 + Math.random() * 0.3 };
   }
 
   /**
    * @param cam caméra (après placement) ; la vibration lui est ajoutée ici.
    * @param fly survol : rien.
-   * @param focus point du monde vers lequel les poussières convergent (buste du cycliste) ; null : axe
-   *   de la caméra (cockpit).
+   * @param at position du cycliste (sur la route) et `dir` sa direction (horizontale) : les poussières
+   *   sont dans l'air autour de lui et filent vers l'arrière, quelle que soit la caméra.
    */
-  update(dt: number, cam: THREE.PerspectiveCamera, speedKmh: number, grade: number, rain: number, rough: boolean, fly: boolean, time: number, pixelsHigh = 900, focus: THREE.Vector3 | null = null): void {
+  update(dt: number, cam: THREE.PerspectiveCamera, speedKmh: number, grade: number, rain: number, rough: boolean, fly: boolean, time: number, pixelsHigh = 900, at: THREE.Vector3 | null = null, dir: THREE.Vector3 | null = null): void {
     // Vibration : somme de sinus à 11, 17 et 23 Hz, plus marquée sur les petites routes.
     const amp = fly ? 0 : shakeAmp(speedKmh, rough);
     cam.updateMatrixWorld();
@@ -169,7 +176,7 @@ export class SpeedFx {
       cam.position.add(this.shake);
       cam.updateMatrixWorld();
     }
-    const level = fly ? 0 : streakLevel(speedKmh, grade, rain);
+    const level = fly || !at || !dir ? 0 : streakLevel(speedKmh, grade, rain);
     this.group.visible = level > 0.01;
     if (!this.group.visible) return;
     this.mat.uniforms.uAlpha.value = Math.min(0.75, level);
@@ -179,30 +186,24 @@ export class SpeedFx {
     const v = speedKmh / 3.6;
     // Traînée = chemin parcouru en 1/20 s (pose d'un appareil photo), comme l'œil qui suit la route.
     this.mat.uniforms.uSmear.value = Math.min(0.7, v / 28);
-    // Axe de fuite vers le cycliste (repère de la caméra, avant la vibration : elle reste visible).
-    if (focus) {
-      this.inv.copy(cam.matrixWorld).invert();
-      this.tmp.copy(focus).applyMatrix4(this.inv);
-      if (this.tmp.z < -0.5) this.tmp.normalize();
-      else this.tmp.set(0, 0, -1);
-    } else this.tmp.set(0, 0, -1);
-    this.flow.lerp(this.tmp, Math.min(1, dt * 6)).normalize();
-    this.rot.setFromUnitVectors(FWD, this.flow);
-    (this.mat.uniforms.uFlow.value as THREE.Vector3).copy(this.flow);
-    this.specks.matrix.copy(cam.matrixWorld);
-    this.specks.matrixWorld.copy(cam.matrixWorld);
+    // Repère du cycliste : la queue de chaque traînée est vers l'avant (+z), d'où vient la poussière.
+    this.fwd.set(dir!.x, 0, dir!.z).normalize();
+    this.side.set(this.fwd.z, 0, -this.fwd.x);
+    this.basis.makeBasis(this.side, UP, this.fwd).setPosition(at!);
+    (this.mat.uniforms.uFlow.value as THREE.Vector3).set(0, 0, 1);
+    this.specks.matrix.copy(this.basis);
+    this.specks.matrixWorld.copy(this.basis);
     for (let i = 0; i < N; i++) {
       const s = this.seg[i];
       // Immobiles dans l'air (un peu de vent) : elles arrivent à la vitesse du cycliste.
       s.z -= v * s.k * dt;
-      if (s.z < 1.2) this.seg[i] = this.spawn(false);
+      if (s.z < -9) this.seg[i] = this.spawn(false);
       const t = this.seg[i];
-      this.tmp.set(t.x, t.y, -t.z).applyQuaternion(this.rot);
       for (let c = 0; c < 4; c++) {
         const o = (i * 4 + c) * 3;
-        this.pos[o] = this.tmp.x;
-        this.pos[o + 1] = this.tmp.y;
-        this.pos[o + 2] = this.tmp.z;
+        this.pos[o] = t.x;
+        this.pos[o + 1] = t.y;
+        this.pos[o + 2] = t.z;
       }
     }
     (this.specks.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;

@@ -5128,7 +5128,7 @@ export class World {
   /** Zoom d'accélération (0–1) et vitesse de l'image précédente. */
   private speedKick = 0;
   private lastKmh = 0;
-  private fxFocus = new THREE.Vector3();
+  private fxDir = new THREE.Vector3();
   /** Sons d'ambiance (créés par la vue, réveillés au premier geste). */
   sound: Sounds | null = null;
   private isCity = false;
@@ -5700,7 +5700,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.view === 4 && !this.orbiting ? null : this.fxFocus.copy(this.rider.group.position).setY(this.rider.group.position.y + 0.9));
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz));
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;
