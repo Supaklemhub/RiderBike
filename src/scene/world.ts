@@ -27,7 +27,7 @@ import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
-import { Rider, STOP_LEAN, type RiderLook } from './rider';
+import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
 import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
@@ -5284,6 +5284,11 @@ export class World {
   /** Partenaires choisis avant de rouler (0 à 3). */
   partners: PartnerSetup = { count: 0, pace: 0.7 };
   bots: Bots | null = null;
+  /** Fantôme (0.13.0) : position (m sur le parcours), vitesse et cadence de la meilleure sortie, ou null. */
+  ghostAt: (() => { d: number; kmh: number; cad: number } | null) | null = null;
+  private ghost: Rider | null = null;
+  private ghostMeshes = -1;
+  private ghostLean = 0;
   /**
    * Course simulée (0.8.0), réglée avant `build` : le peloton remplace les cyclistes de passage.
    * `raceStart` = position sur le parcours de la ligne de départ ; `raceUser` = l'utilisateur.
@@ -5718,6 +5723,7 @@ export class World {
         this.draft = this.bots.draftFor(me);
         this.rider.draft = this.draft;
       }
+      this.placeGhost(dt);
       this.latV += ((dt > 0 ? (this.uLane - lane0) / dt : 0) - this.latV) * Math.min(1, dt * 6);
       if (this.traffic) {
         const st = this.state();
@@ -5917,6 +5923,58 @@ export class World {
    * monde-là utilise aussi (caches du module) sont gardés, sinon le GPU recompile les shaders et
    * renvoie les textures d'un coup (gros à-coup à chaque relais, 0.9.1).
    */
+  /** Fantôme : cycliste translucide, à gauche de la voie du cycliste, sans ombre ni aspiration. */
+  private placeGhost(dt: number): void {
+    const g = this.ghostAt?.() ?? null;
+    if (!g || this.fly) {
+      if (this.ghost) this.ghost.group.visible = false;
+      return;
+    }
+    if (!this.ghost) {
+      this.ghost = new Rider({ ...DEFAULT_COLORS }, { jersey: '#cfe8ff', helmet: 'route', helmetColor: '#cfe8ff' });
+      this.scene.add(this.ghost.group);
+    }
+    const r = this.ghost;
+    // Le corps arrive après le chargement de l'avatar : matériau du fantôme posé à chaque changement.
+    let n = 0;
+    r.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) n++;
+    });
+    if (n !== this.ghostMeshes) {
+      this.ghostMeshes = n;
+      r.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.material = ghostMaterial();
+        m.castShadow = false;
+        m.receiveShadow = false;
+      });
+    }
+    const c = this.course;
+    const d = c.closed ? ((g.d % c.length) + c.length) % c.length : Math.min(c.length - 1, Math.max(0, g.d));
+    c.at(d, this.ghostPt);
+    const lane = LANE - 1.15;
+    const x = this.ghostPt.x - this.ghostPt.dz * lane;
+    const z = this.ghostPt.z + this.ghostPt.dx * lane;
+    r.group.visible = Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 400;
+    if (!r.group.visible) return;
+    r.group.position.set(x, this.ghostPt.y + 0.02, z);
+    r.group.rotation.order = 'YXZ';
+    r.group.rotation.y = Math.atan2(this.ghostPt.dx, this.ghostPt.dz);
+    r.group.rotation.x = -Math.atan((this.ghostPt.grade * c.vis) / 100);
+    const h0 = c.at(d - 6);
+    const h1 = c.at(d + 6);
+    let dpsi = Math.atan2(h1.dx, h1.dz) - Math.atan2(h0.dx, h0.dz);
+    if (dpsi > Math.PI) dpsi -= Math.PI * 2;
+    if (dpsi < -Math.PI) dpsi += Math.PI * 2;
+    const v = g.kmh / 3.6;
+    const want = -Math.max(-0.55, Math.min(0.55, Math.atan((v * v * (dpsi / 12)) / 9.81)));
+    this.ghostLean += (want - this.ghostLean) * Math.min(1, dt * 3);
+    r.group.rotation.z = this.ghostLean;
+    r.update(dt, g.cad, g.kmh);
+  }
+  private ghostPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+
   dispose(keepRenderer = false, keep?: World): void {
     this.stop();
     this.sound?.dispose();
@@ -5989,4 +6047,10 @@ function mixAmb(a: AmbParams, b: AmbParams, k: number): AmbParams {
     o[key] = AMB_COLORS.has(key) ? cA.setHex(a[key]).lerp(cB.setHex(b[key]), k).getHex() : a[key] + (b[key] - a[key]) * k;
   }
   return o;
+}
+
+/** Matériau du fantôme : bleu pâle translucide, légèrement lumineux (partagé). */
+let ghostMat: THREE.MeshLambertMaterial | null = null;
+function ghostMaterial(): THREE.MeshLambertMaterial {
+  return (ghostMat ??= new THREE.MeshLambertMaterial({ color: 0x2f9fe0, emissive: 0x1670b8, transparent: true, opacity: 0.8, depthWrite: true }));
 }

@@ -9,12 +9,13 @@ import { unlockLabel } from './xp';
 import { live } from '../app/live';
 import { gearLabel, motion } from '../app/motion';
 import { profile, updateProfile } from '../app/profile';
-import { ride } from '../app/ride';
+import { allRides, ride } from '../app/ride';
+import { distAt, formatGap, ghostGap, ghostTarget, pickGhost, type GhostTrack } from '../app/ghost';
 import { formatDuration, session } from '../app/session';
 import { log, logText } from '../ble/log';
 import type { BleLink } from '../ble/link';
 import { toggleFullscreen } from '../platform/fullscreen';
-import { course, savedCourseId, setCourse, useCourse } from '../scene/course';
+import { course, COURSES, savedCourseId, setCourse, useCourse } from '../scene/course';
 import { loadZone, type Leg } from '../scene/zone';
 import { startAt } from '../app/roam';
 import { Roam } from './roam-view';
@@ -29,12 +30,16 @@ import { simulator } from '../sim/simulator';
 import { coffee, coffeeWaitS } from '../app/coffee';
 import { launch, runupFrom, startLine } from '../app/launch';
 
-import { heroLogo, LOAD_TIPS, progressRing } from './brand';
+import { LOAD_TIPS } from './brand';
+import { introScreen, type IntroInfo } from './intro';
+import { estimateMinutes, formatMinutes } from '../app/estimate';
+import { clock, introTips, type IntroMode } from '../app/intro-tips';
+import { courseTrace } from './course-cards';
 import { formatClock, KIND_LABEL, totalDuration, zoneColor } from '../workout/model';
 import { fmt, h } from './dom';
 import { beep, say, shout } from '../app/speech';
 import { findClimbs } from '../app/climbs';
-import { LEVELS, placePrimes, Race, wbalStep, type RaceLevel } from '../app/race';
+import { LEVELS, placePrimes, Race, wbalStep, type RaceLevel, type RaceSetup } from '../app/race';
 import { Speaker } from '../app/commentary';
 import { addPalmares, fieldSize, RaceHud, type RaceChoice } from './race-view';
 
@@ -147,6 +152,74 @@ function drawProfile(cv: HTMLCanvasElement): void {
   g.stroke();
 }
 
+/** Contenu de l'écran de présentation (0.13.0) selon le parcours et le mode. */
+function introInfo(ctx: WorldCtx, o: { flying: boolean; roam: { zone: string; depart: string } | null; rc: Race | null; setup: RaceSetup | null; laps: number }): IntroInfo {
+  const c = course();
+  const info = COURSES.find((k) => k.id === c.real?.id) ?? (c.real ? null : COURSES[0]);
+  const w = ride.workout;
+  const mode: IntroMode = o.flying ? 'survol' : o.roam ? 'balade' : o.rc ? (o.rc.clm ? 'clm' : 'course') : w && ride.active ? 'seance' : 'libre';
+  const laps = Math.max(1, o.laps);
+  const span = c.closed ? c.length : c.length - 1;
+  const km = (mode === 'course' || mode === 'clm' ? laps : 1) * span / 1000;
+  const dplus = c.climb * (mode === 'course' || mode === 'clm' ? laps : 1);
+  const minutes = estimateMinutes(km, dplus, profile.ftp, profile.weightKg + 9);
+  const climbs = findClimbs(Float32Array.from(c.y, (v) => v / c.vis), c.ds, c.closed, 30, 3);
+  // Pente max sur 100 m (les pentes point par point ont des pics isolés).
+  let maxGrade = 0;
+  for (let d = 50; d < span - 50; d += 25) maxGrade = Math.max(maxGrade, c.alt(d + 50) - c.alt(d - 50));
+  // Lieux traversés, dans l'ordre du tracé (importance ≤ 4, sans les châteaux, à moins de 500 m de la route).
+  const places: string[] = [];
+  const near: { name: string; i: number }[] = [];
+  for (const [name, x, z, imp] of c.real?.lieux ?? []) {
+    if (imp > 4 || /^ch[âa]teau\b/i.test(name)) continue;
+    let best = Infinity;
+    let bi = 0;
+    for (let i = 0; i < c.n; i += 4) {
+      const d = Math.hypot(c.x[i] - x, c.z[i] - z);
+      if (d < best) {
+        best = d;
+        bi = i;
+      }
+    }
+    if (best < 500) near.push({ name, i: bi });
+  }
+  near.sort((a, b) => a.i - b.i);
+  for (const p of near) if (!places.includes(p.name)) places.push(p.name);
+  const kicker =
+    mode === 'survol'
+      ? 'Survol du parcours'
+      : mode === 'balade'
+        ? `Balade libre · ${o.roam?.zone ?? ''}`
+        : mode === 'clm'
+          ? `Contre-la-montre · ${LEVELS[o.setup?.level ?? 'moyen'].label}`
+          : mode === 'course'
+            ? `Course · ${laps} tour${laps > 1 ? 's' : ''} · ${LEVELS[o.setup?.level ?? 'moyen'].label}`
+            : mode === 'seance'
+              ? `Séance · ${w?.name ?? ''}`
+              : 'Parcours';
+  const fmtKm = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: x < 10 ? 1 : 0 });
+  const stats = [
+    { icon: 'route', text: `${fmtKm(km)} km` },
+    { icon: 'climb', text: `${Math.round(dplus)} m D+` },
+    { icon: 'peak', text: `${Math.round(maxGrade)} % max` },
+  ];
+  if (mode !== 'survol' && mode !== 'balade') stats.push({ icon: 'gauge', text: `≈ ${formatMinutes(minutes)}` });
+  const sub = o.roam ? `Départ de ${o.roam.depart} · tournez le guidon aux carrefours` : info ? info.lieu.charAt(0).toUpperCase() + info.lieu.slice(1) : '';
+  const sensors = h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout'));
+  return {
+    kicker,
+    title: o.roam ? `${o.roam.zone}` : c.name,
+    sub,
+    course: c,
+    trace: c.real && !o.roam && info ? courseTrace(info.id) : c.real ? null : courseTrace('collines'),
+    stats,
+    tips: introTips({ mode, km, dplus, climbs, maxGrade, places, piste: !!c.real?.piste, minutes, laps, lapM: c.closed ? c.length : 0 }),
+    more: LOAD_TIPS,
+    credit: c.real ? 'Itinéraire, relief et photo aérienne : © IGN (Licence Ouverte) · relief éloigné : Mapzen / EU-DEM' : undefined,
+    extra: sensors,
+  };
+}
+
 export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<void> {
   closeWorld();
   const token = ++opening;
@@ -156,6 +229,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const bal = baladeWanted;
   baladeWanted = null;
   let roam: Roam | null = null;
+  let roamZone = '';
+  let roamDepart = '';
   if (bal) {
     try {
       const zone = await loadZone(bal.zone);
@@ -164,6 +239,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       motion.reset();
       motion.distance = 3;
       log(`Balade libre : ${zone.nom}, départ ${bal.at[0]}`);
+      roamZone = zone.nom;
+      roamDepart = bal.at[0];
     } catch (e) {
       log(`Balade libre indisponible (${(e as Error).message})`);
     }
@@ -217,6 +294,22 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     launch.arm(c.closed, c.length);
     launch.onStart = () => ride.markStart();
   }
+  // Fantôme (0.13.0) : sortie neuve sur un parcours déjà roulé depuis la ligne → la meilleure sortie
+  // y est rejouée (cycliste translucide) et l'écart s'affiche en direct.
+  let ghost: GhostTrack | null = null;
+  let ghostTarget0 = 0;
+  let introGhost = (_g: GhostTrack) => {};
+  if (rolling) {
+    const c = course();
+    const id = c.real?.id ?? 'collines';
+    const line = startLine(c.closed);
+    ghostTarget0 = ghostTarget(c.closed, c.length, line);
+    void allRides().then((rs) => {
+      ghost = pickGhost(rs, id, c.closed, c.length, line);
+      if (ghost) introGhost(ghost);
+      if (ghost) log(`Fantôme : sortie du ${new Date(ghost.startedAt).toLocaleDateString('fr-FR')}${ghost.timeS ? ` (${formatGap(ghost.timeS).replace('+', '')})` : ''}`);
+    });
+  }
   const userRaced = () => {
     const c = course();
     return c.closed ? motion.laps * c.length + motion.distance - raceStart : motion.distance - raceStart;
@@ -224,32 +317,9 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const auto = !qName && !savedQuality();
   const q = QUALITIES[qName ?? savedQuality() ?? 'moyenne'];
   const canvas = h('canvas', { class: 'scene-canvas' });
-  const ring = progressRing();
-  const stepEl = h('div', { class: 'load-step' }, '');
-  const tipEl = h('div', { class: 'load-tip' });
-  const tips = [...LOAD_TIPS].sort(() => Math.random() - 0.5);
-  let tipN = 0;
-  const nextTip = () => {
-    if (!tipEl.isConnected && tipN > 0) return clearInterval(tipTimer);
-    tipEl.classList.remove('in');
-    setTimeout(() => {
-      tipEl.textContent = tips[tipN++ % tips.length];
-      tipEl.classList.add('in');
-    }, tipN ? 350 : 0);
-  };
-  const tipTimer = setInterval(nextTip, 4200);
-  nextTip();
-  const loader = h(
-    'div',
-    { class: 'loader' },
-    heroLogo(Math.min(300, Math.round(window.innerWidth * 0.66))),
-    h('div', { class: 'load-sub' }, `${course().name} · ${fmt(course().length / 1000, 1)} km · ${Math.round(course().climb)} m de dénivelé`),
-    ring.el,
-    stepEl,
-    h('div', { class: 'load-sensors' }, ...ctx.links.map((l) => h('button', { class: 'chip', onclick: () => void l.choose() }, ctx.stateDot(l), l.name)), h('button', { class: 'chip', onclick: () => ctx.reconnectAll() }, '↻ Reconnecter tout')),
-    tipEl,
-    course().real ? h('div', { class: 'load-credit' }, 'Itinéraire, relief et photo aérienne : © IGN (Licence Ouverte) · relief éloigné : Mapzen / EU-DEM') : null,
-  );
+  const intro = introScreen(introInfo(ctx, { flying, roam: roam ? { zone: roamZone, depart: roamDepart } : null, rc, setup, laps: rc ? (course().closed ? setup?.laps ?? 1 : 1) : 0 }));
+  introGhost = (g) => intro.ghost(g.timeS ? `Fantôme : record de ${clock(g.timeS)} à battre` : `Fantôme : sortie du ${new Date(g.startedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`);
+  if (ghost) introGhost(ghost);
   // --- surimpression, mise en page proche de Rouvy (idées seulement) : bloc de chiffres
   // en bas à gauche (puissance, barre de zone, moyenne, puis cardio, cadence, vitesse,
   // % FTP…), profil long en bas, pente en bas à droite, temps et Menu en haut à droite,
@@ -297,6 +367,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     ask: h('div', { class: 'w-ask' }),
     coffee: h('div', { class: 'w-coffee' }),
     launch: h('div', { class: 'w-launch' }),
+    ghost: h('div', { class: 'w-ghost' }),
     finish: h('div', { class: 'w-finish' }),
   };
   const statsBox = h(
@@ -559,6 +630,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.ask,
     el.coffee,
     el.launch,
+    el.ghost,
     el.finish,
     el.stats,
     el.go,
@@ -576,7 +648,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     hud.classList.add('racing');
   }
   let lastGear = session.gear;
-  root = h('div', { class: 'scene-root' }, canvas, hud, loader);
+  root = h('div', { class: 'scene-root' }, canvas, hud, intro.el);
   document.body.append(root);
 
   let lastNumbers = -Infinity;
@@ -754,8 +826,49 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       saidLaunch = n;
     }
   }
+  // Fantôme : écart en secondes (et en mètres), annonce quand on passe devant ou derrière, record à l'arrivée.
+  let ghostSide = 0;
+  let ghostSaidAt = -1e9;
+  let ghostDone = false;
+  function paintGhost(): void {
+    if (!ghost || !world || world.fly || launch.active) {
+      el.ghost.style.display = 'none';
+      return;
+    }
+    const myT = session.elapsedS;
+    // Position réelle du vélo depuis la ligne (la distance de la sortie, intégrée à part, dérive).
+    const c = course();
+    const myD = Math.max(0, motion.laps * c.length + motion.distance - startLine(c.closed));
+    const g = ghostGap(ghost, myT, myD);
+    if (g.s === null && g.m === null) {
+      el.ghost.style.display = 'none';
+      return;
+    }
+    const s = g.s ?? 0;
+    const ahead = s < 0;
+    const m = g.m === null ? '' : `${Math.abs(Math.round(g.m))} m ${g.m > 0 ? 'devant vous' : 'derrière vous'}`;
+    el.ghost.style.display = 'flex';
+    el.ghost.className = `w-ghost ${Math.abs(s) < 1 ? '' : ahead ? 'ahead' : 'behind'}`;
+    const date = new Date(ghost.startedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    el.ghost.innerHTML = `<div class="wg-t">Fantôme · ${ghost.timeS ? 'record' : 'sortie'} du ${date}</div><div class="wg-n">${g.s === null ? '—' : formatGap(s)}</div><div class="wg-s">${m}</div>`;
+    // Annonces : dépassement (écart d'au moins 3 s, une toutes les 30 s au plus).
+    const side = s <= -3 ? 1 : s >= 3 ? -1 : 0;
+    if (side && side !== ghostSide && myT - ghostSaidAt > 30) {
+      if (ghostSide !== 0 || myT > 60) say(side > 0 ? 'Vous passez devant votre fantôme !' : 'Votre fantôme repasse devant.', true);
+      ghostSaidAt = myT;
+    }
+    if (side) ghostSide = side;
+    // Arrivée : nouveau record ?
+    if (!ghostDone && ghost.timeS && myD >= ghostTarget0) {
+      ghostDone = true;
+      const diff = Math.round(ghost.timeS - myT);
+      say(diff > 0 ? `Nouveau record ! ${diff} secondes de mieux que votre fantôme.` : `Votre fantôme garde son record, de ${Math.max(1, -diff)} secondes.`, true);
+      log(`Fantôme : arrivée ${diff > 0 ? 'en avance' : 'en retard'} de ${Math.abs(diff)} s`);
+    }
+  }
   function refresh(): void {
     roamTick();
+    paintGhost();
     if (roam) {
       uturnBtn.classList.toggle('busy', roam.pending);
       const p = course().at(motion.distance);
@@ -1000,6 +1113,17 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   wd.ambiance = amb;
   wd.weather = plan;
   if (!roam) wd.partners = loadPartners();
+  wd.ghostAt = () => {
+    if (!ghost) return null;
+    const c = course();
+    const line = startLine(c.closed);
+    if (launch.active) return { d: line, kmh: 0, cad: 0 };
+    const t = session.elapsedS;
+    const d = distAt(ghost, t);
+    if (d === null) return null;
+    const d1 = distAt(ghost, t + 1) ?? d;
+    return { d: line + d, kmh: (d1 - d) * 3.6, cad: ghost.cad[Math.min(ghost.cad.length - 1, Math.floor(t) + 1)] };
+  };
   if (rc) {
     const race = rc;
     wd.race = race;
@@ -1046,17 +1170,15 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   window.addEventListener('resize', onResize);
   try {
     await wd.build((p, s) => {
-      ring.set(p);
-      stepEl.textContent = s;
+      intro.set(p, s);
     });
   } catch (e) {
-    stepEl.textContent = `Erreur : ${(e as Error).message}`;
+    intro.error(`Erreur : ${(e as Error).message}`);
     log(`Monde 3D : erreur ${(e as Error).message}`);
     return;
   }
   if (world !== wd) return;
-  loader.remove();
-  clearInterval(tipTimer);
+  intro.close();
   log(`Monde 3D : qualité ${q.name}, ${wd.treeCount} arbres proches, ombres ${q.shadows || 'non'}, ${wd.envSource}`);
   const startedAt = performance.now();
   let autoDone = !auto;

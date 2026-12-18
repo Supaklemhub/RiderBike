@@ -1,5 +1,19 @@
 # Journal des versions — RiderBike
 
+## 0.13.0 — 2026-12-18
+
+- **Fantôme** : quand vous refaites un parcours déjà roulé, votre meilleure sortie y est rejouée par un cycliste translucide bleu, sur la voie de gauche.
+  - En haut de l'écran, l'écart en direct en secondes et en mètres, devant ou derrière vous.
+  - Une annonce vocale quand vous le dépassez ou qu'il repasse devant.
+  - À l'arrivée : « Nouveau record ! » ou l'écart restant.
+  - Seules les sorties parties de la ligne de départ comptent. Rien n'est modifié dans vos sorties enregistrées.
+- **Écran de présentation** : pendant le chargement d'un parcours, d'une course, d'un contre-la-montre, d'une balade ou d'un survol.
+  - La photo aérienne du parcours en fondu, avec le tracé qui se dessine puis un point lumineux qui le parcourt.
+  - Le titre, la distance, le dénivelé, la pente maximale et la durée estimée.
+  - Le profil coloré par zones d'effort, qui se remplit au fil du chargement, avec les montées repérées.
+  - Le logo qui tourne dans l'anneau de progression.
+  - Des conseils propres au parcours : grosse difficulté et son kilomètre, villages traversés, bidons à prévoir, consignes de course ou de contre-la-montre, temps du fantôme à battre.
+
 ## 0.12.0 — 2026-12-18
 
 - **Balade libre terminée** :

@@ -7,7 +7,7 @@ import { estimateMinutes, formatMinutes } from '../app/estimate';
 import { profile } from '../app/profile';
 import { h } from './dom';
 
-interface Trace {
+export interface Trace {
   /** Points du tracé en pixels de l'aperçu (0–1). */
   u: number[];
   v: number[];
@@ -38,7 +38,7 @@ function loadImage(src: string): Promise<HTMLImageElement | undefined> {
 }
 
 /** Tracé d'un parcours, ramené dans le cadre de son aperçu (ou de sa propre emprise). */
-function trace(id: string): Promise<Trace | null> {
+export function courseTrace(id: string): Promise<Trace | null> {
   let t = traces.get(id);
   if (t) return t;
   t = (async () => {
@@ -196,7 +196,7 @@ export function courseCards(current: string, choose: (id: string) => void, grid 
     { class: `course-cards ${grid ? 'grid-mode' : ''}` },
     ...list.map((c) => {
       const cv = h('canvas', { width: 440, height: 300 }) as HTMLCanvasElement;
-      void trace(c.id).then((t) => drawCard(cv, t));
+      void courseTrace(c.id).then((t) => drawCard(cv, t));
       const b: HTMLElement = h(
         'button',
         { class: `course-card ${c.id === current ? 'on' : ''}`, onclick: () => pick(c.id, b) },
@@ -239,7 +239,7 @@ export function rideMap(id: string, cps: number[], width: number, height: number
   cv.height = Math.round(height * dpr);
   cv.style.width = '100%';
   cv.style.aspectRatio = `${width} / ${height}`;
-  void trace(id).then((t) => {
+  void courseTrace(id).then((t) => {
     const g = cv.getContext('2d');
     if (!g || !t) return;
     const W = cv.width;
