@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
-import { facadeLook, facadeMaterial, facadeRegion, type WallSets } from './facade';
+import { facadeLook, facadeMaterial, facadeRegion, wallTint, type WallSets } from './facade';
 import type { Building, Course } from './course';
 import { fbm, mulberry32 } from './noise';
 
@@ -786,6 +786,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const rcol = new THREE.Color();
   const hsl = { h: 0, s: 0, l: 0 };
   let count = 0;
+  let prevWall = -1;
   for (const b of list) {
     const p = b.pts;
     const np = p.length / 2;
@@ -847,6 +848,14 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     }
     // 0.7.0 : aspect tiré par bâtiment (travées, fenêtres, volets, matériau) hors Bordeaux.
     const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city, region: style });
+    // 0.13.7 : couleur propre à chaque maison (pas deux voisines pareilles, teinte, saturation et
+    // clarté décalées, quelques enduits d'accent) ; tirages à part, d'après la position.
+    if (!ind && !mon && !brick) {
+      const own = mulberry32((Math.round(mx * 7) * 73856093) ^ (Math.round(mz * 7) * 19349663));
+      const t = wallTint(walls, prevWall, own, { accent: !city && !bdx && look.material === 0 });
+      prevWall = t.index;
+      col.setHex(t.hex);
+    }
     const bay = bdx ? 3.6 : look.bay;
     const floor = bdx ? 3.6 : look.floor;
     const fseed = rnd();

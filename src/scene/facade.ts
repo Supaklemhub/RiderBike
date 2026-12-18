@@ -28,6 +28,63 @@ export interface WallSets {
 /** Couleurs de volets (sRGB) : bleu charrette, vert, gris clair, rouge basque, blanc, brun, vert d'eau, lavande. */
 export const SHUTTERS = [0x4a6f8a, 0x4f6b4a, 0xb9bcb8, 0x8a2f2a, 0xe8e6df, 0x6a4a35, 0x7fa39a, 0x8f8fb0];
 
+/** Enduits d'accent (0.13.7) : quelques maisons d'une autre teinte dans les villages (sRGB). */
+export const WALL_ACCENTS = [0xdcab64, 0xdc9f88, 0xaec4a4, 0xa8bacb, 0xe8cf80, 0xc98a62, 0xbdb8ad, 0xe2b0b0];
+
+function toHsl(hex: number): [number, number, number] {
+  const r = ((hex >> 16) & 255) / 255;
+  const g = ((hex >> 8) & 255) / 255;
+  const b = (hex & 255) / 255;
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn;
+  const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+function fromHsl(h: number, s: number, l: number): number {
+  const f = (n: number) => {
+    const k = (n + h * 12) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255);
+  };
+  return (f(0) << 16) | (f(8) << 8) | f(4);
+}
+
+/** Écart moyen entre canaux d'une palette (0 = gris ou blanc) : une palette de blancs garde peu d'accents. */
+export function paletteSaturation(pal: number[]): number {
+  const chroma = (c: number) => {
+    const v = [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+    return (Math.max(...v) - Math.min(...v)) / 255;
+  };
+  return pal.reduce((t, c) => t + chroma(c), 0) / Math.max(1, pal.length);
+}
+
+/**
+ * Couleur du mur d'un bâtiment (0.13.7, logique pure, testée) : teinte de la palette régionale,
+ * jamais la même que le bâtiment précédent (souvent son voisin), légèrement décalée en teinte,
+ * saturation et clarté ; quelques enduits d'accent hors ville (moins dans une région aux murs blancs).
+ * `rnd` : tirages propres au bâtiment. Rend la couleur (sRGB) et l'indice choisi dans la palette.
+ */
+export function wallTint(pal: number[], prev: number, rnd: () => number, opts: { accent: boolean }): { hex: number; index: number } {
+  let index = Math.floor(rnd() * pal.length) % pal.length;
+  if (index === prev && pal.length > 1) index = (index + 1 + Math.floor(rnd() * (pal.length - 1))) % pal.length;
+  let base = pal[index];
+  const accentRate = paletteSaturation(pal) < 0.06 ? 0.06 : 0.28;
+  if (opts.accent && rnd() < accentRate) {
+    base = WALL_ACCENTS[Math.floor(rnd() * WALL_ACCENTS.length) % WALL_ACCENTS.length];
+    index = -1;
+  }
+  const [h, s, l] = toHsl(base);
+  const h2 = (h + (rnd() - 0.5) * 0.06 + 1) % 1;
+  const s2 = Math.min(0.75, s * (0.55 + rnd() * 1.05) + (rnd() < 0.5 ? 0 : 0.04));
+  const l2 = Math.max(0.5, Math.min(0.95, l + (rnd() - 0.6) * 0.2));
+  return { hex: fromHsl(h2, s2, l2), index };
+}
+
 /** Réglages tirés au sort pour un bâtiment (logique pure, testée). */
 export interface FacadeLook {
   bay: number;
@@ -207,7 +264,22 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float isGround = 1.0 - step(0.5, cell.y);
           float door = isGround * step(h, 0.2) * step(fcSh, 2.5);
           float garage = isGround * step(0.2, h) * step(h, 0.3) * step(2.4, bay) * step(fcSh, 2.5);
-          float win = fits * (1.0 - door) * (1.0 - garage) * step(0.1, h);
+          // 0.13.7 : rythme propre au bâtiment. Travées aveugles (même colonne à tous les étages :
+          // 0, 22 ou 40 % selon la maison), petite fenêtre (salle d'eau), fenêtres jumelées dans
+          // les travées larges, portes-fenêtres à garde-corps aux étages.
+          float fcHouse = step(fcSh, 2.5);
+          float fcB1 = fcH(vec2(fcSd * 13.7, 2.3));
+          float fcB2 = fcH(vec2(fcSd * 7.1, 9.4));
+          float blankR = fcB1 < 0.3 ? 0.0 : (fcB1 < 0.7 ? 0.22 : 0.4);
+          float colH = fcH(vec2(cell.x, fcSd * 23.0 + 0.7));
+          float blankCol = step(colH, blankR) * fcHouse;
+          float small = step(0.9, colH) * fcHouse * (1.0 - door);
+          float pair = step(fcB2, 0.22) * step(3.2, bay) * fcHouse * (1.0 - small) * (1.0 - door) * (1.0 - garage);
+          float tall = step(0.7, fcB2) * step(0.5, cell.y) * fcHouse * (1.0 - small);
+          if (small > 0.5) { ww *= 0.42; wh *= 0.45; sill += vF.z * 0.42; }
+          if (pair > 0.5) { lx = abs(lx) - bay * 0.23; ww = min(ww * 0.6, bay * 0.17); }
+          if (tall > 0.5) { wh = sill + wh - 0.12; sill = 0.12; }
+          float win = fits * (1.0 - door) * (1.0 - garage) * step(0.1, h) * (1.0 - blankCol);
           if (door > 0.5) {
             vec2 lo = vec2(-0.48, 0.0); vec2 hi = vec2(0.48, 2.15);
             float fr = box(vec2(lx, ly), lo - vec2(0.12, 0.0), hi + vec2(0.12, 0.12));
@@ -246,7 +318,13 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
               if (closed > 0.5) { fcCol = shutCol(fcSw) * (0.85 + 0.15 * slat(ly * 9.0, lyW * 9.0, 0.5)); fcGlass = 0.0; }
             }
             // Volets battants ouverts de part et d'autre.
-            if (fcSh > 0.5 && fcSh < 1.5 && closed < 0.5) {
+            if (tall > 0.5 && glass > 0.5 && ly < 1.0) {
+              // Garde-corps : lisse haute, barreaux fins (fondus au loin).
+              float rail = step(0.92, ly) + slat(lx / 0.11, fwidth(lx) / 0.11, 0.8) * step(0.12, ly);
+              fcCol = mix(fcCol, vec3(0.13, 0.13, 0.14), min(1.0, rail) * (1.0 - smoothstep(0.02, 0.05, pW)));
+              fcGlass *= 0.6;
+            }
+            if (fcSh > 0.5 && fcSh < 1.5 && closed < 0.5 && pair < 0.5 && small < 0.5) {
               float sh = box(vec2(abs(lx), ly), vec2(ww + 0.1, sill), vec2(2.0 * ww + 0.1, sill + wh));
               if (sh > 0.5) { fcCol = shutCol(fcSw) * (0.82 + 0.18 * slat(ly * 7.0, lyW * 7.0, 0.3)); fcPaint = 1.0; }
             }
@@ -256,7 +334,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           // Au loin : couleur moyenne de la travée (mur assombri par la part de fenêtre), sans
           // détails plus fins qu'un pixel qui clignotent d'une image à l'autre.
           if (fcFar > 0.0) {
-            float cov = clamp((2.0 * ww + 0.2) * (wh + 0.2) / max(0.5, bay * flo), 0.0, 0.55) * fits;
+            float cov = clamp((2.0 * ww + 0.2) * (wh + 0.2) * (1.0 + pair) / max(0.5, bay * flo), 0.0, 0.55) * fits * (1.0 - blankCol);
             vec3 farWall = fcBrd > 0.5 ? fcWood : wall;
             vec3 farCol = farWall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
             if (fcTim > 0.5) farCol = mix(farCol, fcBeam, 0.22);
@@ -286,6 +364,6 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v5t' : 'facade-v5');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v6t' : 'facade-v6');
   return mat;
 }

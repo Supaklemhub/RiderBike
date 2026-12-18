@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.7 — Maisons plus variées
+
+- Chaque maison a sa propre teinte de mur : deux voisines n'ont jamais la même couleur, et environ une maison sur quatre (hors ville) reçoit un enduit coloré (ocre, rose, vert d'eau, bleu-gris, jaune paille…). Les régions aux murs de pierre restent sobres.
+- Fenêtres et portes tirées au hasard pour chaque maison : travées sans fenêtre, petites fenêtres de salle de bains, fenêtres jumelées, portes-fenêtres avec garde-corps aux étages.
+
 ## 0.13.6
 
 - Le coach vocal dit quand boire : quelques gorgées toutes les 15 minutes, et plus souvent (12 puis 10 minutes) quand l'effort est soutenu.
