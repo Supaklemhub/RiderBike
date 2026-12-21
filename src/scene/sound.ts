@@ -20,6 +20,8 @@ export interface SoundInput {
   forest?: number;
   town?: number;
   bridge?: number;
+  /** Revêtement (0.13.9) : bruit des pneus. */
+  surface?: 'route' | 'petite' | 'bourg' | 'pont';
 }
 
 /** Houle (0–1) : vague qui monte lentement puis déferle, période ≈ 7–9 s (pure, testée). */
@@ -56,6 +58,9 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private windGain: GainNode | null = null;
+  private tyreGain: GainNode | null = null;
+  private tyreFilter: BiquadFilterNode | null = null;
+  private gritT = 0;
   private windFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
   private crowdGain: GainNode | null = null;
@@ -194,6 +199,20 @@ export class Sounds {
     this.crowdGain.gain.value = 0;
     csrc.connect(cf).connect(this.crowdGain).connect(this.master);
     csrc.start();
+    // Pneus (0.13.9) : chuintement du bruit filtré autour de 300–900 Hz selon la vitesse, plus fort
+    // et plus grenu sur une petite route (gravillons), martelé sur les pavés.
+    const tsrc = ctx.createBufferSource();
+    tsrc.buffer = this.noise;
+    tsrc.loop = true;
+    tsrc.playbackRate.value = 1.05;
+    this.tyreFilter = ctx.createBiquadFilter();
+    this.tyreFilter.type = 'bandpass';
+    this.tyreFilter.frequency.value = 400;
+    this.tyreFilter.Q.value = 0.8;
+    this.tyreGain = ctx.createGain();
+    this.tyreGain.gain.value = 0;
+    tsrc.connect(this.tyreFilter).connect(this.tyreGain).connect(this.bus);
+    tsrc.start(0, 0.4);
     // Voiture qui passe : grondement (bruit passe-bas) selon la distance.
     const vsrc = ctx.createBufferSource();
     vsrc.buffer = this.noise;
@@ -249,6 +268,24 @@ export class Sounds {
         if (Math.random() < 0.55) this.whistle(t + 0.05, crowd);
         else this.cowbell(t + 0.05, crowd);
         this.crowdT = 0.5 + Math.random() * 1.6;
+      }
+    }
+    // Pneus sur la route.
+    if (this.tyreGain && this.tyreFilter) {
+      const v = s.speedKmh;
+      const surf = s.surface ?? 'route';
+      const wet = s.ambiance === 'pluie';
+      const lvl = Math.min(1, Math.max(0, (v - 3) / 40)) * (surf === 'petite' ? 0.2 : surf === 'bourg' ? 0.17 : 0.11) * (wet ? 1.7 : 1);
+      const am = surf === 'bourg' ? 0.75 + 0.25 * Math.sin(t * Math.PI * 2 * (v / 3.6 / 0.14)) : 1;
+      this.tyreGain.gain.setTargetAtTime(lvl * am, t, 0.08);
+      this.tyreFilter.frequency.setTargetAtTime((wet ? 1400 : surf === 'petite' ? 520 : 330) + v * (wet ? 30 : 12), t, 0.2);
+      // Gravillons qui craquent sous les pneus.
+      if (surf === 'petite' && v > 6) {
+        this.gritT -= dt * (v / 10);
+        while (this.gritT <= 0) {
+          this.click(t + Math.random() * 0.05, 0.012 + Math.random() * 0.02);
+          this.gritT += 0.05 + Math.random() * 0.25;
+        }
       }
     }
     // Roue libre : on roule sans pédaler.

@@ -34,6 +34,8 @@ import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
 import { buildCols, type ColSet, type FinishMark } from './col';
 import { loadSpectators } from './spectator';
+import { cloudLayer } from './clouds';
+import { SunFlare } from './sunflare';
 import { OPEN_START_M } from '../app/launch';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
@@ -945,6 +947,141 @@ function grassGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Sous-bois (0.13.9) : fronde de fougère (0) ou rameau de ronce (1), dessinés debout (pied en bas).
+ * Mis en cache entre les mondes.
+ */
+const underMemo = new Map<number, THREE.Texture>();
+function underTexture(kind: number): THREE.Texture {
+  let t = underMemo.get(kind);
+  if (!t) underMemo.set(kind, (t = makeUnderTexture(kind)));
+  return t;
+}
+function makeUnderTexture(kind: number): THREE.Texture {
+  const rnd = mulberry32(kind ? 61 : 59);
+  return cutoutTexture(256, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    if (kind === 0) {
+      // Fougère : rachis courbe, pinnules opposées de plus en plus courtes vers la pointe, chacune
+      // découpée en lobes.
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        pts.push([s * 0.5 + Math.sin(t * 2.2) * s * 0.05, s * (1 - t * 0.97)]);
+      }
+      ctx.strokeStyle = 'rgb(110,140,60)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.stroke();
+      for (let i = 4; i < 40; i += 2) {
+        const t = i / 40;
+        const [x, y] = pts[i];
+        const L = s * 0.46 * Math.sin(Math.min(1, t * 1.25) * Math.PI) * (0.85 + rnd() * 0.15) * (1 - t * 0.35);
+        for (const sd of [-1, 1]) {
+          const g = 120 + rnd() * 60;
+          ctx.fillStyle = `rgb(${g * 0.62},${g},${g * 0.36})`;
+          const lobes = Math.max(3, Math.round(L / 7));
+          for (let k = 0; k < lobes; k++) {
+            const u = k / lobes;
+            const lx = x + sd * (u * L + 3);
+            const ly = y - u * L * 0.32;
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, Math.max(1.5, (1 - u) * 4.2 + 1.2), Math.max(1.6, (1 - u) * 3 + 1.4), sd * -0.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    } else {
+      // Ronce : tige arquée rougeâtre, feuilles composées sombres et dentées, quelques mûres.
+      for (let st = 0; st < 3; st++) {
+        const x0 = s * (0.3 + st * 0.2 + (rnd() - 0.5) * 0.1);
+        const bend = (rnd() - 0.5) * s * 0.5;
+        ctx.strokeStyle = 'rgb(105,55,50)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x0, s);
+        ctx.quadraticCurveTo(x0 + bend * 0.3, s * 0.2, x0 + bend, s * (0.12 + rnd() * 0.2));
+        ctx.stroke();
+        for (let k = 0; k < 7; k++) {
+          const t = 0.2 + k * 0.12;
+          const x = x0 + bend * (t * t) + (1 - t) * 0;
+          const y = s * (1 - t * 0.8);
+          for (let f = 0; f < 3; f++) {
+            const a = -Math.PI / 2 + (f - 1) * 0.9 + (rnd() - 0.5) * 0.4;
+            const g = 70 + rnd() * 50;
+            ctx.fillStyle = `rgb(${g * 0.55},${g},${g * 0.42})`;
+            ctx.beginPath();
+            ctx.ellipse(x + Math.cos(a) * 11, y + Math.sin(a) * 11, 9, 5.5, a, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (rnd() < 0.25) {
+            ctx.fillStyle = rnd() < 0.5 ? 'rgb(40,18,40)' : 'rgb(150,40,45)';
+            ctx.beginPath();
+            ctx.arc(x + (rnd() - 0.5) * 12, y + 8, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  });
+}
+
+/**
+ * Touffe de sous-bois : frondes en éventail (8 pour la fougère, 5 longues pour la ronce), chacune
+ * en ruban de 4 segments qui monte puis retombe ; doublées comme les herbes, normales vers le haut.
+ */
+function underGeometry(kind: number): THREE.BufferGeometry {
+  const rnd = mulberry32(kind ? 7 : 5);
+  const parts: THREE.BufferGeometry[] = [];
+  const n = kind ? 5 : 8;
+  for (let f = 0; f < n; f++) {
+    const yaw = (f / n) * Math.PI * 2 + rnd() * 0.5;
+    const L = kind ? 0.9 + rnd() * 0.4 : 0.7 + rnd() * 0.35;
+    const W = kind ? 0.42 : 0.34;
+    const rise = kind ? 0.9 : 1.05 + rnd() * 0.25;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const S = 4;
+    let x = 0;
+    let y = 0;
+    for (let j = 0; j <= S; j++) {
+      const t = j / S;
+      const a = rise - t * (kind ? 1.6 : 1.5);
+      if (j) {
+        x += Math.cos(a) * (L / S);
+        y += Math.sin(a) * (L / S);
+      }
+      const w = W * (j === 0 ? 0.35 : 1 - t * 0.25);
+      pos.push(x, Math.max(0, y), -w / 2, x, Math.max(0, y), w / 2);
+      uv.push(0.5 - 0.5 * (w / W), t, 0.5 + 0.5 * (w / W), t);
+      if (j) {
+        const b = (j - 1) * 2;
+        idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3, b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.rotateZ((rnd() - 0.5) * 0.15).rotateY(yaw);
+    parts.push(g);
+  }
+  const g = mergeGeometries(parts)!;
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const nrm = new Float32Array(pos.count * 3);
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    nrm.set([0, 1, 0], i * 3);
+    const k = 0.55 + 0.6 * Math.min(1, pos.getY(i) / 0.5);
+    col.set([k, k, k], i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** Paille enroulée. */
 /** Pierres sèches : assises irrégulières de moellons calcaires, joints sombres (u : 1,6 m). */
 let stoneTextureMemo: THREE.CanvasTexture | null = null;
@@ -1604,13 +1741,14 @@ function skyDome(): THREE.Mesh {
       uSunCol: { value: new THREE.Color(0xff9548) },
       uSun: { value: new THREE.Vector3(0, 0.1, 1) },
       uOpacity: { value: 0 },
+      uVeil: { value: 1 },
     },
     vertexShader: `varying vec3 vDir;
       void main() {
         vDir = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
-    fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunCol; uniform vec3 uSun; uniform float uOpacity;
+    fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunCol; uniform vec3 uSun; uniform float uOpacity; uniform float uVeil;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -1622,7 +1760,7 @@ function skyDome(): THREE.Mesh {
         float h = max(d.y, 0.0);
         vec3 sd3 = normalize(vec3(uSun.x, max(uSun.y, 0.0), uSun.z));
         float sd = max(dot(d, sd3), 0.0);
-        vec3 col = mix(uHor, uZen, pow(h, 0.5));
+        vec3 col = mix(uHor, uZen, pow(h, 0.38));
         // Horizon embrasé du côté du soleil.
         col = mix(col, uSunCol, pow(sd, 5.0) * (1.0 - smoothstep(0.0, 0.45, h)) * 0.75);
         // Nuages en voile, éclairés par en dessous côté soleil.
@@ -1630,7 +1768,7 @@ function skyDome(): THREE.Mesh {
         float n = noise(q) * 0.6 + noise(q * 2.3 + 7.0) * 0.3 + noise(q * 5.1) * 0.1;
         float cl = smoothstep(0.55, 0.85, n) * smoothstep(0.02, 0.18, h) * (1.0 - smoothstep(0.5, 0.9, h));
         vec3 cloud = mix(uZen * 0.75 + uHor * 0.35, uSunCol * 1.25 + vec3(0.12), pow(sd, 3.0));
-        col = mix(col, cloud, cl * 0.65);
+        col = mix(col, cloud, cl * 0.65 * uVeil);
         // Soleil : disque et halo.
         col += uSunCol * (smoothstep(0.9993, 0.9997, sd) * 4.0 + pow(sd, 60.0) * 0.6 + pow(sd, 8.0) * 0.12);
         if (d.y < 0.0) col = uHor * 0.9;
@@ -1986,7 +2124,7 @@ export class World {
       this.scene.environmentIntensity = memo.hdr ? 0.8 : 0.35;
       this.envSource = memo.source;
       sky.material.fog = false;
-      if (memo.hdr) {
+      if (memo.hdr && !this.ownSky) {
         this.scene.background = memo.hdr;
         this.scene.backgroundIntensity = 0.95;
         this.skyMesh = null;
@@ -2008,17 +2146,33 @@ export class World {
         const hdr = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}hdri/ciel.hdr`);
         hdr.mapping = THREE.EquirectangularReflectionMapping;
         this.scene.environment = pmrem.fromEquirectangular(hdr).texture;
-        this.scene.background = hdr;
         this.scene.environmentIntensity = 0.8;
-        this.scene.backgroundIntensity = 0.95;
-        this.scene.remove(sky);
-        this.skyMesh = null;
         this.envSource = 'HDRI Poly Haven';
+        // 0.13.9 : la photo sert aux reflets ; en qualité moyenne et haute, le fond est le ciel
+        // calculé (soleil à la place de la lumière) avec des nuages qui bougent (`cloudLayer`).
+        if (!this.ownSky) {
+          this.scene.background = hdr;
+          this.scene.backgroundIntensity = 0.95;
+          this.scene.remove(sky);
+          this.skyMesh = null;
+        }
       } catch {
         this.envSource = 'ciel calculé (HDRI absent)';
       }
       pmrem.dispose();
       skyMemo = { renderer: this.renderer, env: this.scene.environment as THREE.Texture, hdr: (this.scene.background as THREE.Texture | null) ?? null, source: this.envSource };
+    }
+    if (this.ownSky) {
+      // Dôme dégradé à la place du ciel calculé de three (trop pâle) ; son voile de nuages laisse
+      // la place à la couche de nuages.
+      if (this.skyMesh === sky) this.scene.remove(sky);
+      this.skyMesh = null;
+      this.scene.background = null;
+      (this.dome.material as THREE.ShaderMaterial).uniforms.uVeil.value = 0;
+      this.clouds = cloudLayer();
+      this.scene.add(this.clouds);
+      this.sunFlare = new SunFlare();
+      this.scene.add(this.sunFlare.object);
     }
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.scene.add(this.sun, this.sun.target);
@@ -3688,11 +3842,16 @@ export class World {
         sh.uniforms.uBloom = this.bloom;
         sh.uniforms.uBare = this.bare;
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;')
+          .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;\nvarying vec3 vLfW;')
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
             vSp = aSp;
+            #ifdef USE_INSTANCING
+              vLfW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+            #else
+              vLfW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            #endif
             #ifdef USE_INSTANCING
               vTreeH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
             #else
@@ -3700,7 +3859,7 @@ export class World {
             #endif`,
           );
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying float vTreeH;\nvarying float vSp;')
+          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying float vTreeH;\nvarying float vSp;\nvarying vec3 vLfW;')
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
@@ -3711,6 +3870,12 @@ export class World {
             else if (vSp > 1.5) tint = mix(uLeafTint, vec3(1.8, 1.5, 0.38), autumn);
             else if (vSp > 0.5) tint = mix(uLeafTint, mix(vec3(1.55, 0.92, 0.4), vec3(1.25, 1.05, 0.55), vTreeH), autumn);
             diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), tint, 0.5 + 0.8 * vTreeH));
+            // Bouquets de feuilles (0.13.9) : clarté et teinte par cellule de 60 cm (jeunes pousses
+            // jaune-vert, feuilles anciennes bleu-vert), le houppier n'est plus d'un seul vert.
+            {
+              float lfC = fract(sin(dot(floor(vLfW * 1.65), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+              diffuseColor.rgb *= (0.84 + 0.3 * lfC) * mix(vec3(1.07, 1.05, 0.86), vec3(0.93, 0.99, 1.07), fract(lfC * 7.31));
+            }
             // Printemps : un arbre sur huit en fleurs (blanc rosé), ombré d'après le feuillage.
             float bl = uBloom * step(0.875, vTreeH);
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -3735,12 +3900,16 @@ export class World {
               float lfRim = 1.0 - abs(dot(normalize(normal), lfV));
               float lfLit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(1e-3, dot(diffuseColor.rgb * directionalLights[0].color, vec3(0.333))) * 1.6, 0.25, 1.0);
               outgoingLight += diffuseColor.rgb * vec3(1.05, 1.15, 0.45) * directionalLights[0].color * lfBack * (0.25 + 0.45 * lfRim) * lfLit;
+              // Reflet cireux des feuilles au soleil (0.13.9).
+              vec3 lfH = normalize(directionalLights[0].direction - lfV);
+              float lfSp = pow(max(0.0, dot(normalize(normal), lfH)), 14.0);
+              outgoingLight += directionalLights[0].color * vec3(0.85, 0.95, 0.75) * lfSp * 0.07 * lfLit * (uBare > 0.5 ? 0.3 : 1.0);
             }
             #endif
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season4';
+      leafMat.customProgramCacheKey = () => 'leaf-season5';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
@@ -4618,10 +4787,68 @@ export class World {
         };
         mt.customProgramCacheKey = () => 'tuft2';
       }
-      const chunk = 300;
+      // Sous-bois (0.13.9) : fougères et ronces en forêt et en lisière, mêmes règles d'affichage que
+      // les herbes. Fougères rousses en hiver, ronces vertes toute l'année.
+      const unders = [0, 1].map((kd) => {
+        const mt = new THREE.MeshLambertMaterial({ map: underTexture(kd), alphaTest: 0.5, vertexColors: true });
+        windSway(mt, this.wind, 0.05, 0.08);
+        const sway = mt.onBeforeCompile.bind(mt);
+        mt.onBeforeCompile = (sh, r) => {
+          sway(sh, r);
+          sh.uniforms.uBare = this.bare;
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uBare;')
+            .replace(
+              '#include <alphatest_fragment>',
+              `if (diffuseColor.a < 0.5 + 0.4 * smoothstep(14.0, 60.0, length(vViewPosition))) discard;
+              ${kd === 0 ? 'if (uBare > 0.5) diffuseColor.rgb = vec3(0.62, 0.36, 0.17) * dot(diffuseColor.rgb, vec3(0.5, 0.9, 0.2));' : ''}`,
+            );
+        };
+        mt.customProgramCacheKey = () => `under${kd}`;
+        return { mat: mt, geo: underGeometry(kd) };
+      });
+            const chunk = 300;
       const per = Math.ceil(q.grass / Math.ceil(n / chunk));
       const tint = new THREE.Color();
       for (let start = 0; start < n; start += chunk) {
+        const ul: THREE.Matrix4[][] = [[], []];
+        const ut: THREE.Color[][] = [[], []];
+        for (let k = 0; k < per * 0.45; k++) {
+          const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
+          c.at(i * c.ds, this.pt);
+          const side = rnd() < 0.5 ? -1 : 1;
+          const off = 4.6 + Math.pow(rnd(), 1.4) * 20;
+          const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5) * 2;
+          const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5) * 2;
+          const near = road(x, z);
+          if (near.d < 4.6 || near.i < 0 || c.bridge[near.i] === 1 || town[near.i] > 0.3) continue;
+          const wood = isForest(x, z);
+          // Hors forêt : quelques ronces seulement, au pied des haies et des clôtures (bord de champ).
+          if (!wood && (near.d > 9 || rnd() > 0.12)) continue;
+          if (c.real && !wood && c.surface(x, z) !== 'champ') continue;
+          if (onStreet(x, z)) continue;
+          const kd = wood ? (rnd() < 0.78 ? 0 : 1) : 1;
+          const sc = (kd ? 0.7 : 0.75) + rnd() * 0.55;
+          const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.4 * sc));
+          quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+          ul[kd].push(m.compose(p.set(x, y - 0.03, z), quat, scl.set(sc, sc * (0.8 + rnd() * 0.4), sc)).clone());
+          colorAt(x, z, near.d, tint);
+          const lu = (tint.r + tint.g + tint.b) / 3;
+          tint.setRGB(0.55 + lu * 0.6, 0.62 + lu * 0.6, 0.5 + lu * 0.5).multiplyScalar(0.75 + rnd() * 0.25);
+          ut[kd].push(tint.clone());
+        }
+        for (const kd of [0, 1]) {
+          if (!ul[kd].length) continue;
+          const mesh = new THREE.InstancedMesh(unders[kd].geo, unders[kd].mat, ul[kd].length);
+          ul[kd].forEach((mt, j) => {
+            mesh.setMatrixAt(j, mt);
+            mesh.setColorAt(j, ut[kd][j]);
+          });
+          mesh.computeBoundingSphere();
+          mesh.name = 'sous-bois';
+          this.scene.add(mesh);
+          this.grassMeshes.push(mesh);
+        }
         const lists: THREE.Matrix4[][] = [[], []];
         const tints: THREE.Color[][] = [[], []];
         for (let k = 0; k < per; k++) {
@@ -4890,6 +5117,14 @@ export class World {
   private skyMesh: THREE.Object3D | null = null;
   /** Ciel d'aube et de soir : horizon chaud côté soleil, halo, nuages en voile (0.6.7). */
   private dome = skyDome();
+  /** Ciel calculé et nuages animés (0.13.9) : hors qualité basse, sauf `?ciel=photo`. */
+  private get ownSky(): boolean {
+    return this.quality.name !== 'basse' && !location.search.includes('ciel=photo');
+  }
+  private clouds: THREE.Mesh | null = null;
+  private sunFlare: SunFlare | null = null;
+  private flarePower = 0;
+  private flareDir = new THREE.Vector3();
   private windowGlow: THREE.Color | null = null;
   private windowSky: THREE.Color | null = null;
   private envs: Partial<Record<Ambiance, THREE.Texture>> = {};
@@ -4925,7 +5160,7 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 64, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 0, zen: 0x6f9fd8, hor: 0xdfe8ef },
+    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 64, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 0, zen: 0x2f6cc4, hor: 0xbfd5ea },
     soir: { sun: 3.4, sunCol: 0xff9548, elev: 79, hemi: 0.3, sky: 0xffb98a, bg: 0.5, bgCol: 0xc89a7a, env: 0.25, fog: 0xe6aa80, near: 0.2, far: 0.85, exp: 1.1, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x3e5d94, hor: 0xffaa66 },
     nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 , dome: 0, zen: 0x0a1020, hor: 0x1a2030 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
@@ -5048,13 +5283,23 @@ export class World {
     this.renderer.toneMappingExposure = P.exp;
     if (this.dome) {
       const u = (this.dome.material as THREE.ShaderMaterial).uniforms;
-      u.uOpacity.value = P.dome;
+      // Ciel propre (0.13.9) : dôme plein de jour, effacé par la pluie et la nuit.
+      u.uOpacity.value = this.ownSky ? (1 - Math.min(1, P.rain / 0.35)) * (1 - Math.min(1, P.stars / 0.85)) : P.dome;
       u.uZen.value.setHex(P.zen);
       u.uHor.value.setHex(P.hor);
       u.uSunCol.value.setHex(P.sunCol);
       u.uSun.value.copy(this.sunOffset).normalize();
-      this.dome.visible = P.dome > 0.01;
+      this.dome.visible = u.uOpacity.value > 0.01;
     }
+    if (this.clouds) {
+      const u = (this.clouds.material as THREE.ShaderMaterial).uniforms;
+      u.uSun.value.copy(this.sunOffset).normalize();
+      u.uSunCol.value.setHex(P.sunCol);
+      u.uZen.value.setHex(P.zen);
+      u.uHor.value.setHex(P.hor);
+      u.uLight.value = Math.min(1.2, P.sun / 2.6);
+    }
+    this.flarePower = (1 - Math.min(1, P.rain / 0.35)) * (1 - Math.min(1, P.stars / 0.85)) * Math.min(1, P.sun / 3);
     this.mountainMat.color.setScalar(P.mnt);
     // Route mouillée : plus lisse (reflets du ciel), plus sombre.
     this.roadMat.roughness = P.road;
@@ -5090,6 +5335,7 @@ export class World {
     // La nuit, plus de reflet du ciel (les Lambert l'ignorent dans environmentIntensity).
     this.scene.environment = a === 'nuit' ? this.flatEnv('nuit', 0x0c1428) : a === 'pluie' ? this.flatEnv('pluie', 0x9aa3ab) : this.skyEnv ?? null;
     if (this.skyMesh) this.skyMesh.visible = a === 'jour' || a === 'soir' || a === 'aube';
+    if (this.clouds) this.clouds.visible = a === 'jour' || a === 'soir' || a === 'aube';
     this.scene.background = a === 'pluie' || a === 'nuit' ? new THREE.Color(this.ambNow.bgCol) : this.skyBg;
     this.spray.setKind(a === 'pluie' ? 'water' : this.isCity ? 'none' : 'dust');
     for (const o of this.nightGlow) o.visible = a === 'nuit' || a === 'soir';
@@ -5715,7 +5961,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz));
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz), this.shown, kind);
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;
@@ -5747,11 +5993,16 @@ export class World {
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();
-        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear(), ...this.placeAt(st.distance, dt) });
+        this.sound.update(dt, { speedKmh: st.speedKmh, cadenceRpm: st.cadenceRpm, ambiance: this.ambiance, city: this.isCity, surface: this.roadKindAt(st.distance), crowd: this.crowdLevel(st.distance), car: this.traffic?.nearest ?? Infinity, herd: this.herdNear(), ...this.placeAt(st.distance, dt) });
       }
       this.dome.position.copy(this.camera.position);
       // Ciel calculé (sans HDRI) : boîte de 13 km qui suit la caméra (parcours de plus de 6 km de rayon).
       if (this.skyMesh) this.skyMesh.position.copy(this.camera.position);
+      if (this.clouds) {
+        this.clouds.position.copy(this.camera.position);
+        (this.clouds.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(this.camera.position);
+      }
+      this.sunFlare?.update(this.camera, this.flareDir.copy(this.sunOffset).normalize(), this.flarePower);
       this.watchSummit();
       const t1 = performance.now();
       this.renderer.render(this.scene, this.camera);

@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.13.9 — Végétation, nuages, soleil et roulage
+
+- Sous-bois : fougères et ronces dans les forêts, ronces en bord de champ (rousses en hiver).
+- Feuillage plus vivant : nuances par touffe et léger reflet cireux au soleil.
+- Ciel bleu profond et vrais nuages qui avancent, blancs au soleil, gris au ventre, liseré lumineux à contre-jour. Ils passent au-dessus de leur ombre au sol. Qualités moyenne et haute ; la basse garde l'ancien ciel.
+- Soleil : halo qui éblouit quand on roule face à lui, caché par les arbres et les maisons, reflets d'objectif.
+- Effet de roulage : vibration qui suit la distance parcourue et le revêtement (grain de l'asphalte, gravillons sur les petites routes, pavés dans les bourgs, joints de la route et des ponts) ; bruit des pneus et craquement des gravillons.
+
 ## 0.13.8 — Façades, toits et public
 
 - Façades plus vraies (qualités moyenne et haute) : fenêtres en retrait avec tableau et appui, reflet du ciel dans les vitres, traces d'humidité au pied des murs et coulures sous les toits, pierres d'angle sur une partie des maisons, ombre sous l'avant-toit et dans les angles rentrants.

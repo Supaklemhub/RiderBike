@@ -39,7 +39,7 @@ export function hazeFactor(depth: number, relHeight: number, near: number, far: 
  */
 export const CLOUD = { x: 0, y: 0, z: 0 };
 /** Taille des nuages : une maille de bruit tous les `CLOUD_CELL` m. */
-export const CLOUD_CELL = 340;
+export const CLOUD_CELL = 620;
 
 let installed = false;
 

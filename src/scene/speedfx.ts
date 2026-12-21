@@ -28,6 +28,43 @@ export function shakeAmp(speedKmh: number, rough: boolean): number {
   return smooth(12, 60, speedKmh) * (rough ? 0.007 : 0.0035);
 }
 
+/** Revêtement sous les roues, pour l'effet de roulage (0.13.9). */
+export type RollSurface = 'route' | 'petite' | 'bourg' | 'pont';
+
+function vnoise(x: number): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const h = (n: number) => {
+    const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return (v - Math.floor(v)) * 2 - 1;
+  };
+  const u = f * f * (3 - 2 * f);
+  return h(i) * (1 - u) + h(i + 1) * u;
+}
+
+/**
+ * Effet de roulage (0.13.9, pur) : déplacement de la caméra (x latéral, y vertical, en unités de
+ * `shakeAmp`) d'après la distance parcourue, pas le temps : la vibration accélère avec la vitesse et
+ * s'arrête avec le vélo. Grain de la route (bruit sur 6 et 15 cm), petit choc sur les joints (route :
+ * tous les 11,5 m ; pont : joints de dilatation tous les 25 m), pavés du bourg (tous les 14 cm).
+ */
+export function rollShake(dist: number, surface: RollSurface): [number, number] {
+  const grain = surface === 'petite' ? 1.25 : 1;
+  let y = (vnoise(dist / 0.15) * 0.6 + vnoise(dist / 0.06 + 31) * 0.4) * grain;
+  let x = vnoise(dist / 0.22 + 7) * 0.45 * grain;
+  const joint = surface === 'pont' ? 25 : surface === 'route' ? 11.5 : 0;
+  if (joint) {
+    const a = ((dist % joint) + joint) % joint;
+    // Les deux roues (empattement ≈ 1 m) : deux petits coups.
+    for (const o of [0, 1]) {
+      const k = (a - o) / 0.12;
+      if (k > 0 && k < 6) y -= Math.exp(-k) * Math.sin(k * 2.4) * (surface === 'pont' ? 2.6 : 1.4);
+    }
+  }
+  if (surface === 'bourg') y += Math.abs(Math.sin((dist / 0.14) * Math.PI)) * 1.1 - 0.7;
+  return [x, y];
+}
+
 export class SpeedFx {
   /** Poussières et vignette, à ajouter à la scène. */
   readonly group = new THREE.Group();
@@ -163,16 +200,21 @@ export class SpeedFx {
    * @param at position du cycliste (sur la route) et `dir` sa direction (horizontale) : les poussières
    *   sont dans l'air autour de lui et filent vers l'arrière, quelle que soit la caméra.
    */
-  update(dt: number, cam: THREE.PerspectiveCamera, speedKmh: number, grade: number, rain: number, rough: boolean, fly: boolean, time: number, pixelsHigh = 900, at: THREE.Vector3 | null = null, dir: THREE.Vector3 | null = null): void {
-    // Vibration : somme de sinus à 11, 17 et 23 Hz, plus marquée sur les petites routes.
-    const amp = fly ? 0 : shakeAmp(speedKmh, rough);
+  update(dt: number, cam: THREE.PerspectiveCamera, speedKmh: number, grade: number, rain: number, rough: boolean, fly: boolean, time: number, pixelsHigh = 900, at: THREE.Vector3 | null = null, dir: THREE.Vector3 | null = null, dist = -1, surface: RollSurface = 'route'): void {
+    // Vibration : d'après la distance parcourue et le revêtement (0.13.9) ; sinon sinus à 11–23 Hz.
+    const amp = fly ? 0 : shakeAmp(speedKmh, rough) * (dist >= 0 ? 1.35 : 1);
     cam.updateMatrixWorld();
     if (amp > 0) {
-      this.shake.set(
-        Math.sin(time * 71) * 0.5 + Math.sin(time * 107) * 0.5,
-        Math.sin(time * 89 + 1.3) * 0.6 + Math.sin(time * 144 + 0.4) * 0.4,
-        0,
-      ).multiplyScalar(amp).applyQuaternion(cam.quaternion);
+      if (dist >= 0) {
+        const [rx, ry] = rollShake(dist, surface);
+        this.shake.set(rx, ry, 0);
+      } else
+        this.shake.set(
+          Math.sin(time * 71) * 0.5 + Math.sin(time * 107) * 0.5,
+          Math.sin(time * 89 + 1.3) * 0.6 + Math.sin(time * 144 + 0.4) * 0.4,
+          0,
+        );
+      this.shake.multiplyScalar(amp).applyQuaternion(cam.quaternion);
       cam.position.add(this.shake);
       cam.updateMatrixWorld();
     }
