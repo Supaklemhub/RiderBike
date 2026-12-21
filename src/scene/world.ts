@@ -32,7 +32,8 @@ import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
-import { buildCols, type FinishMark } from './col';
+import { buildCols, type ColSet, type FinishMark } from './col';
+import { loadSpectators } from './spectator';
 import { OPEN_START_M } from '../app/launch';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
@@ -3413,6 +3414,7 @@ export class World {
         }
         this.buildingMeshes = set.meshes;
         this.windowGlow = set.glow;
+        this.windowSky = set.sky;
         this.buildingCount = set.count;
       }
       if (c.real.fences?.length) {
@@ -4514,6 +4516,7 @@ export class World {
         ];
     {
       await step(80, 'Public des cols');
+      const people = await loadSpectators();
       const cols = buildCols(
         {
           c,
@@ -4529,12 +4532,14 @@ export class World {
           shadows: q.shadows > 0,
           time: this.wind,
           rider: this.colRider,
+          people,
         },
         city ? [] : this.climbs,
         marks,
       );
       if (cols) {
         this.scene.add(cols.group);
+        this.cols = cols;
         log(`Cols : ${this.climbs.map((k) => `${Math.round(k.gain)} m à ${k.avg.toFixed(1)} %`).join(', ')} ; ${cols.spectators} spectateurs`);
       }
     }
@@ -4886,6 +4891,7 @@ export class World {
   /** Ciel d'aube et de soir : horizon chaud côté soleil, halo, nuages en voile (0.6.7). */
   private dome = skyDome();
   private windowGlow: THREE.Color | null = null;
+  private windowSky: THREE.Color | null = null;
   private envs: Partial<Record<Ambiance, THREE.Texture>> = {};
 
   /**
@@ -5055,6 +5061,8 @@ export class World {
     this.roadMat.color.setHex(P.roadCol);
     this.roadMat.metalness = P.metal;
     this.windowGlow?.setHex(P.win);
+    // Reflet du ciel dans les vitres (0.13.8) : entre horizon et zénith, selon la lumière du jour.
+    if (this.windowSky) this.windowSky.setHex(P.hor).lerp(new THREE.Color(P.zen), 0.35).multiplyScalar(0.55 * Math.min(1, 0.25 + P.sun / 3.2));
     this.traffic?.setNight(Math.min(1, P.head / 60));
     this.poolMat.color.setHex(P.pool);
     this.haloMat.color.setHex(P.halo);
@@ -5191,6 +5199,7 @@ export class World {
   climbs: Climb[] = [];
   /** Position du cycliste pour l'animation du public. */
   private colRider = { value: new THREE.Vector3(1e9, 0, 0) };
+  private cols: ColSet | null = null;
   /** Montée en cours : distance au sommet (m), ou null. */
   climbAt(distance: number): { toTop: number; climb: Climb } | null {
     const L = this.course.length;
@@ -5821,6 +5830,7 @@ export class World {
     CLOUD.x = (t * 4.4) % 1e5;
     CLOUD.y = (t * 1.9) % 1e5;
     this.water?.tick(t);
+    this.cols?.update?.(this.camera.position, t);
     // Les distances changent peu d'une image à l'autre : une image sur trois suffit
     // (≈ 4 000 objets parcourus sinon à chaque image).
     if (this.cullTick++ % 3 !== 0) return;

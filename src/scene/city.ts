@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
-import { facadeLook, facadeMaterial, facadeRegion, wallTint, type WallSets } from './facade';
+import { facadeLook, facadeMaterial, facadeRegion, roofMaterial, wallTint, type WallSets } from './facade';
 import type { Building, Course } from './course';
 import { fbm, mulberry32 } from './noise';
 
@@ -405,6 +405,8 @@ export interface BuildingSet {
   count: number;
   /** Couleur des fenêtres allumées (noir le jour). */
   glow: THREE.Color;
+  /** Reflet du ciel dans les vitres (0.13.8), posé selon l'ambiance. */
+  sky: THREE.Color;
 }
 
 // Enduits de ville (pierre claire). Villages : couleurs par région dans regions.ts.
@@ -780,7 +782,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
   const cell = 260;
-  type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; wf: number[]; wg: number[]; rp: number[]; rc: number[] };
+  type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; wf: number[]; wg: number[]; wq: number[]; rp: number[]; rc: number[] };
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();
   const rcol = new THREE.Color();
@@ -826,7 +828,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const top = Math.min(high, base + 12) + (lid ? Math.max(2.2, b.eave!) : b.h);
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
-    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], rp: [], rc: [] }));
+    if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], wq: [], rp: [], rc: [] }));
     // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
     const ind = b.kind === 1 && !bdx;
     const mon = b.kind === 2;
@@ -906,6 +908,22 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const wallTop = top + para;
     // Murs : une bande par arête, u le long du périmètre (travées), v en étages depuis le point bas.
     let per = Math.floor(rnd() * 3) * bay;
+    // 0.13.8 : coin saillant ou rentrant à chaque sommet (chaînages d'angle, ombre des angles
+    // rentrants) ; sens du contour parcouru donné par l'aire signée.
+    const ord = (k: number) => (ccw ? k : (np - k) % np);
+    let turn = 0;
+    for (let k = 0; k < np; k++) {
+      const a = ord(k);
+      const b2 = ord((k + 1) % np);
+      turn += p[a * 2] * p[b2 * 2 + 1] - p[b2 * 2] * p[a * 2 + 1];
+    }
+    const convexAt = (k: number): number => {
+      const a = ord((k - 1 + np) % np);
+      const b2 = ord(k);
+      const c3 = ord((k + 1) % np);
+      const cr = (p[b2 * 2] - p[a * 2]) * (p[c3 * 2 + 1] - p[b2 * 2 + 1]) - (p[b2 * 2 + 1] - p[a * 2 + 1]) * (p[c3 * 2] - p[b2 * 2]);
+      return cr * turn >= 0 ? 1 : 0;
+    };
     for (let k = 0; k < np; k++) {
       const a = ccw ? k : (np - k) % np;
       const c2 = ccw ? (k + 1) % np : (np - k - 1 + np) % np;
@@ -927,6 +945,11 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
       for (let q = 0; q < 6; q++) A.wf.push(fseed, look.winW, look.winH, look.shutter);
       for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material, look.shutterColor);
+      {
+        const c0 = convexAt(k);
+        const c1 = convexAt((k + 1) % np);
+        for (const t of [0, 1, 1, 0, 1, 0]) A.wq.push(t * len, len, c0, c1);
+      }
       if (para > 0) {
         // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.
         const l = len || 1;
@@ -1088,9 +1111,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         totalEmissiveRadiance += uGlow * on * (1.0 - smoothstep(0.16, 0.3, wl));`,
       );
   };
-  const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const roofMat = roofMaterial(!!walls && !bdx);
   const meshes: THREE.Mesh[] = [];
-  const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow);
+  const sky = new THREE.Color(0.55, 0.62, 0.7);
+  const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow, sky);
   for (const A of cells.values()) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(A.wp, 3));
@@ -1099,6 +1123,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     wg.setAttribute('aStyle', new THREE.Float32BufferAttribute(A.ws, 3));
     wg.setAttribute('aFac', new THREE.Float32BufferAttribute(A.wf, 4));
     wg.setAttribute('aFac2', new THREE.Float32BufferAttribute(A.wg, 4));
+    wg.setAttribute('aSeg', new THREE.Float32BufferAttribute(A.wq, 4));
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
     meshes.push(new THREE.Mesh(wg, mat));
@@ -1111,7 +1136,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       meshes.push(new THREE.Mesh(rg, roofMat));
     }
   }
-  return { meshes, count, glow };
+  return { meshes, count, glow, sky };
 }
 
 // ------------------------------------------------------------------ ponts

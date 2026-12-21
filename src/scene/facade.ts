@@ -128,12 +128,13 @@ export function facadeLook(seed: number, opts: { industrial: boolean; monument: 
   return { bay, floor, winW, winH, shutter, shutterColor: pal[Math.floor(r() * pal.length)], material };
 }
 
-export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, glow: THREE.Color): THREE.MeshLambertMaterial {
+export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, glow: THREE.Color, sky: THREE.Color = new THREE.Color(0.55, 0.62, 0.7)): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const white = new THREE.Vector3(1, 1, 1);
   const uniforms = {
     uLit: { value: litTex },
     uGlow: { value: glow },
+    uSky: { value: sky },
     uW0: { value: walls?.enduit.c ?? null },
     uW1: { value: walls?.pierre.c ?? null },
     uW2: { value: walls?.moellon.c ?? null },
@@ -147,13 +148,15 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nattribute vec4 aFac;\nattribute vec4 aFac2;\nvarying vec3 vStyle;\nvarying vec4 vF;\nvarying vec4 vG;\nvarying vec2 vFUv;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;\nvF = aFac;\nvG = aFac2;\nvFUv = uv;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nattribute vec4 aFac;\nattribute vec4 aFac2;\nattribute vec4 aSeg;\nvarying vec3 vStyle;\nvarying vec4 vF;\nvarying vec4 vG;\nvarying vec2 vFUv;\nvarying vec4 vSg;\nvarying vec3 vWp;\nvarying vec3 vWn;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;\nvF = aFac;\nvG = aFac2;\nvFUv = uv;\nvSg = aSeg;\nvWp = (modelMatrix * vec4(position, 1.0)).xyz;\nvWn = normalize(mat3(modelMatrix) * normal);');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D uLit; uniform vec3 uGlow;
+        ${walls ? '#define FC_RICH' : ''}
+        uniform sampler2D uLit; uniform vec3 uGlow; uniform vec3 uSky;
+        varying vec4 vSg; varying vec3 vWp; varying vec3 vWn;
         ${walls ? 'uniform sampler2D uW0; uniform sampler2D uW1; uniform sampler2D uW2; uniform sampler2D uW3;' : ''}
         uniform vec3 uM0; uniform vec3 uM1; uniform vec3 uM2; uniform vec3 uM3;
         varying vec3 vStyle; varying vec4 vF; varying vec4 vG; varying vec2 vFUv;
@@ -176,6 +179,8 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         `float fcPaint = 0.0; // 1 : élément peint (fenêtre, volet, porte) : pas de teinte du mur
         vec3 fcCol = vec3(1.0);
         float fcGlass = 0.0;
+        float fcRefl = 0.0; // reflet du ciel dans les vitres (ajouté comme lumière émise)
+        float fcAO = 1.0;   // occlusion : pied du mur, sous le débord, angles rentrants
         {
           // Graine du bâtiment arrondie : l'interpolation d'une valeur constante n'est pas exacte sur
           // l'iPad, et le hachage amplifiait l'écart d'un pixel à l'autre (porte, volet ou vitre tirés
@@ -209,11 +214,39 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           // Salissures : bas des murs, coulures, taches lentes.
           float grime = (1.0 - smoothstep(0.0, 1.1, mw.y)) * 0.22 + smoothstep(0.55, 0.85, fcN(mw * vec2(0.6, 0.15) + fcSd * 9.0)) * 0.12;
           wall *= 1.0 - grime;
+          #ifdef FC_RICH
+          // 0.13.8 : vieillissement. Remontées d'humidité à bord ondulé (0,45–0,8 m), coulures sous
+          // la toiture, patine lente par plaques.
+          float fcTopM = (vStyle.y - vFUv.y) * flo;
+          float damp = 1.0 - smoothstep(0.0, 0.14, mw.y - (0.42 + 0.38 * fcN(vec2(mw.x * 0.7, fcSd * 11.0))));
+          float runs = smoothstep(0.5, 0.82, fcN(vec2(mw.x * 2.3, fcSd * 3.0))) * (1.0 - smoothstep(0.2, 2.8, fcTopM));
+          float age = fcN(mw * 0.33 + fcSd * 7.0);
+          wall *= (1.0 - 0.15 * damp) * (1.0 - 0.16 * runs * (0.55 + 0.45 * fcN(vec2(mw.x * 11.0, mw.y * 0.5)))) * (0.93 + 0.09 * age);
+          wall = mix(wall, wall * vec3(0.9, 0.95, 0.86), damp * 0.55);
+          // Occlusion : contact avec le sol, sous le débord du toit (maisons), angles rentrants.
+          fcAO *= 0.6 + 0.4 * smoothstep(0.0, 0.55, mw.y);
+          if (fcSh < 2.5) fcAO *= 0.7 + 0.3 * smoothstep(0.0, 0.75, fcTopM);
+          float dS = vSg.x; float dE = vSg.y - vSg.x;
+          if (vSg.z < 0.5) fcAO *= 0.68 + 0.32 * smoothstep(0.0, 1.0, dS);
+          if (vSg.w < 0.5) fcAO *= 0.68 + 0.32 * smoothstep(0.0, 1.0, dE);
+          #endif
           fcCol = wall;
           float lx = (f.x - 0.5) * bay;
           float ly = f.y * flo;
           float lyW = fwidth(mw.y);
           float pW = max(fwidth(mw.x), lyW); // taille d'un pixel sur le mur (m)
+          #ifdef FC_RICH
+          // Regard dans le repère du mur (x le long de u, y vertical, z sortant), dérivées hors de
+          // toute condition.
+          vec3 fcVl;
+          {
+            vec3 Vw = normalize(cameraPosition - vWp);
+            vec3 Nw = normalize(vWn);
+            vec3 Tw = normalize(vec3(-Nw.z, 0.0, Nw.x) + 1e-5);
+            float tsg = dot(dFdx(vWp), Tw) * dFdx(mw.x) + dot(dFdy(vWp), Tw) * dFdy(mw.x) < 0.0 ? -1.0 : 1.0;
+            fcVl = vec3(dot(Vw, Tw) * tsg, Vw.y, max(0.14, dot(Vw, Nw)));
+          }
+          #endif
           // Bois des colombages : sombre, ou couleur des volets un peu passée (Pays basque).
           vec3 fcBeam = vStyle.z > 0.5 ? shutCol(fcSw) * 0.78 : vec3(0.22, 0.14, 0.09);
           vec3 fcWood = vec3(0.4, 0.27, 0.16);
@@ -277,6 +310,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float pair = step(fcB2, 0.22) * step(3.2, bay) * fcHouse * (1.0 - small) * (1.0 - door) * (1.0 - garage);
           float tall = step(0.7, fcB2) * step(0.5, cell.y) * fcHouse * (1.0 - small);
           if (small > 0.5) { ww *= 0.42; wh *= 0.45; sill += vF.z * 0.42; }
+          float fcSx = pair > 0.5 && lx < 0.0 ? -1.0 : 1.0;
           if (pair > 0.5) { lx = abs(lx) - bay * 0.23; ww = min(ww * 0.6, bay * 0.17); }
           if (tall > 0.5) { wh = sill + wh - 0.12; sill = 0.12; }
           float win = fits * (1.0 - door) * (1.0 - garage) * step(0.1, h) * (1.0 - blankCol);
@@ -302,20 +336,45 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             if (sillB > 0.5) { fcCol = vec3(0.86, 0.84, 0.8) * (vG.z > 0.5 && vG.z < 1.5 ? 1.0 : 0.95); fcPaint = 1.0; }
             if (frame > 0.5 && fcM < 2.5) { fcCol = mix(fcCol, vec3(0.88, 0.86, 0.82), fcM < 0.5 ? 0.7 : 0.35); fcPaint = max(fcPaint, fcM < 0.5 ? 0.6 : 0.0); }
             float closed = step(h2, 0.18) * step(0.5, fcSh) * step(fcSh, 1.5);
+            vec2 gq = vec2(lx, ly);
+            float fcRev = 0.0;
+            #ifdef FC_RICH
             if (glass > 0.5) {
+              // 0.13.8 : fenêtre en creux (vitre 16 cm derrière le nu du mur). Point de la vitre vu à
+              // travers ce pixel ; hors de la baie, on voit l'embrasure (tableau, linteau, appui).
+              vec3 vl = vec3(fcVl.x * fcSx, fcVl.yz);
+              vec2 off = 0.16 * vl.xy / vl.z;
+              gq = vec2(lx, ly) - off;
+              vec2 oLo = lo + 0.05; vec2 oHi = hi - 0.05;
+              if (box(gq, oLo, oHi) < 0.5) {
+                fcRev = gq.y > oHi.y ? 0.5 : (gq.y < oLo.y ? 0.92 : 0.7);
+              }
+              // Reflet : Fresnel, ciel si l'on regarde la vitre d'en dessous, sol plus sombre sinon.
+              float fr = 0.1 + 0.55 * pow(1.0 - vl.z, 3.0);
+              fcRefl = fr * mix(1.0, 0.35, smoothstep(0.0, 0.45, vl.y)) * (0.75 + 0.25 * smoothstep(0.0, 0.3, oHi.y - gq.y));
+            }
+            #endif
+            if (glass > 0.5 && fcRev > 0.0) {
+              fcCol = wall * fcRev; fcPaint = 0.0; fcRefl = 0.0;
+            } else if (glass > 0.5) {
               // Vitre : reflet du ciel en haut, intérieur sombre, rideau parfois ; croisée blanche.
+              float lx = gq.x; float ly = gq.y;
               float gy = (ly - sill) / wh;
               vec3 gc = mix(vec3(0.05, 0.06, 0.07), vec3(0.42, 0.5, 0.58), smoothstep(0.35, 1.0, gy) * 0.8 + 0.1 * fcN(vec2(lx, ly) * 3.0));
               if (h2 > 0.7) gc = mix(gc, vec3(0.75, 0.72, 0.66), 0.55 * step(0.25, gy));
               float bar = 1.0 - step(0.03, abs(lx)) * step(0.03, abs(gy - 0.62) * wh);
               gc = mix(gc, vec3(0.9, 0.9, 0.88), bar * step(fcSh, 2.5));
+              #ifdef FC_RICH
+              gc *= 0.62 * (0.7 + 0.3 * smoothstep(0.0, 0.35, hi.y - 0.05 - ly));
+              #endif
               fcCol = gc; fcPaint = 1.0; fcGlass = 1.0 - bar;
+              fcRefl *= 1.0 - bar;
               // Volet roulant : coffre et lames à moitié baissées.
               if (fcSh > 1.5 && fcSh < 2.5) {
                 float down = 0.15 + 0.6 * h2 * h2;
-                if (gy > 1.0 - down) { fcCol = vec3(0.78, 0.77, 0.74) * (0.9 + 0.1 * slat(ly * 14.0, lyW * 14.0, 0.5)); fcGlass = 0.0; }
+                if (gy > 1.0 - down) { fcCol = vec3(0.78, 0.77, 0.74) * (0.9 + 0.1 * slat(ly * 14.0, lyW * 14.0, 0.5)); fcGlass = 0.0; fcRefl = 0.0; }
               }
-              if (closed > 0.5) { fcCol = shutCol(fcSw) * (0.85 + 0.15 * slat(ly * 9.0, lyW * 9.0, 0.5)); fcGlass = 0.0; }
+              if (closed > 0.5) { fcCol = shutCol(fcSw) * (0.85 + 0.15 * slat(ly * 9.0, lyW * 9.0, 0.5)); fcGlass = 0.0; fcRefl = 0.0; }
             }
             // Volets battants ouverts de part et d'autre.
             if (tall > 0.5 && glass > 0.5 && ly < 1.0) {
@@ -323,14 +382,39 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
               float rail = step(0.92, ly) + slat(lx / 0.11, fwidth(lx) / 0.11, 0.8) * step(0.12, ly);
               fcCol = mix(fcCol, vec3(0.13, 0.13, 0.14), min(1.0, rail) * (1.0 - smoothstep(0.02, 0.05, pW)));
               fcGlass *= 0.6;
+              fcRefl *= 0.6;
             }
             if (fcSh > 0.5 && fcSh < 1.5 && closed < 0.5 && pair < 0.5 && small < 0.5) {
               float sh = box(vec2(abs(lx), ly), vec2(ww + 0.1, sill), vec2(2.0 * ww + 0.1, sill + wh));
-              if (sh > 0.5) { fcCol = shutCol(fcSw) * (0.82 + 0.18 * slat(ly * 7.0, lyW * 7.0, 0.3)); fcPaint = 1.0; }
+              if (sh > 0.5) { fcCol = shutCol(fcSw) * (0.82 + 0.18 * slat(ly * 7.0, lyW * 7.0, 0.3)); fcPaint = 1.0; fcRefl = 0.0; }
             }
           }
+          #ifdef FC_RICH
+          // 0.13.8 : chaînages d'angle en pierre (une maison enduite sur deux) : harpes alternées de
+          // 32 et 52 cm par assise de 33 cm, joints fins ; descente d'eau près d'un angle saillant.
+          float fcQ = step(fcH(vec2(fcSd * 3.3, 5.7)), 0.55) * fcHouse * step(fcM, 0.5) * (1.0 - fcTim) * (1.0 - fcBrd);
+          if (fcQ > 0.5) {
+            float crs = floor(mw.y / 0.33);
+            float qw = mod(crs + fcSd * 7.0, 2.0) < 1.0 ? 0.32 : 0.52;
+            float qd = min(vSg.z > 0.5 ? vSg.x : 99.0, vSg.w > 0.5 ? vSg.y - vSg.x : 99.0);
+            if (qd < qw && mw.y > 0.05) {
+              float jt = max(1.0 - smoothstep(0.0, 0.018 + lyW, abs(fract(mw.y / 0.33) - 0.5) * 0.33 - 0.15), 1.0 - smoothstep(0.0, 0.018 + pW, qw - qd));
+              vec3 st = vec3(0.86, 0.82, 0.74) * (0.9 + 0.16 * fcH(vec2(crs, fcSd * 9.0)));
+              ${walls ? 'st *= mix(vec3(1.0), texture2D(uW1, mw / 2.4).rgb / uM1, 0.8);' : ''}
+              fcCol = st * (1.0 - 0.35 * jt * (1.0 - fcFar)) * (0.9 + 0.1 * (1.0 - smoothstep(0.0, 1.0, mw.y)));
+              fcPaint = 1.0;
+            }
+          }
+          float pipeH = fcH(vec2(floor(vSg.y * 3.0), fcSd * 5.3));
+          float pd = vSg.z > 0.5 && pipeH < 0.4 && fcHouse > 0.5 ? abs(vSg.x - 0.22) : 99.0;
+          if (pd < 0.05 && fcTopM > 0.05) {
+            float rnd2 = sqrt(max(0.0, 1.0 - (pd / 0.05) * (pd / 0.05)));
+            fcCol = vec3(0.52, 0.5, 0.47) * (0.55 + 0.5 * rnd2); fcPaint = 1.0; fcRefl = 0.0;
+          }
+          #else
           // Descente d'eau pluviale à un bout de façade (une travée sur six).
           if (mod(cell.x, 6.0) < 0.5 && f.x * bay < 0.1 && vFUv.y < topV - 0.05) { fcCol = vec3(0.45, 0.45, 0.46); fcPaint = 1.0; }
+          #endif
           // Au loin : couleur moyenne de la travée (mur assombri par la part de fenêtre), sans
           // détails plus fins qu'un pixel qui clignotent d'une image à l'autre.
           if (fcFar > 0.0) {
@@ -341,6 +425,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             fcCol = mix(fcCol, farCol, fcFar);
             fcPaint = mix(fcPaint, fcBrd + fcTim * 0.22, fcFar);
             fcGlass *= 1.0 - fcFar;
+            fcRefl *= 1.0 - fcFar;
           }
           // Soubassement plus sombre, filet d'ombre sous la corniche, corniche claire.
           float vv = vFUv.y;
@@ -348,7 +433,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float plinth = vv < 0.145 && fcPaint < 0.5 ? 0.78 : 1.0;
           float cornice = tp < 0.07 ? 1.12 : (tp < 0.1 ? 0.7 : 1.0);
           fcCol *= plinth * cornice;
-          diffuseColor.rgb *= fcCol;
+          diffuseColor.rgb *= fcCol * fcAO;
         }`,
       )
       .replace(
@@ -361,9 +446,93 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float on = texture2D(uLit, (floor(vFUv) + 0.5) / 64.0).r;
-        totalEmissiveRadiance += uGlow * on * fcGlass;`,
+        totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v6t' : 'facade-v6');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v7t' : 'facade-v7');
+  return mat;
+}
+
+/**
+ * Toits (0.13.8) : tuiles canal ou ardoises dessinées au pixel, sans texture. Rangs horizontaux
+ * mesurés le long de la pente (altitude / sinus de la pente), colonnes le long de l'égout ; teinte
+ * par tuile, ombre de recouvrement, lichens. Choix tuile / ardoise d'après la couleur du toit (rouge
+ * à orangé = tuiles). Toits plats : membrane tachée. En qualité basse (`rich` faux) : aplat.
+ */
+export function roofMaterial(rich: boolean): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  if (!rich) return mat;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRw;\nvarying vec3 vRn;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRw = (modelMatrix * vec4(position, 1.0)).xyz;\nvRn = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vRw; varying vec3 vRn;
+        float rfH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rfN(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rfH(i), rfH(i + vec2(1.0, 0.0)), f.x), mix(rfH(i + vec2(0.0, 1.0)), rfH(i + 1.0), f.x), f.y);
+        }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `{
+          vec3 n = normalize(vRn);
+          vec3 rc = vec3(1.0);
+          #ifdef USE_COLOR
+          vec3 base = vColor.rgb;
+          #else
+          vec3 base = vec3(0.6);
+          #endif
+          // Taille d'un pixel (m) : détails fondus au loin, sans scintillement.
+          float px = length(fwidth(vRw));
+          float far = smoothstep(0.012, 0.045, px);
+          if (n.y > 0.2 && n.y < 0.975) {
+            vec2 hz = normalize(n.xz);
+            vec2 tz = vec2(-hz.y, hz.x);
+            float sinA = sqrt(max(0.04, 1.0 - n.y * n.y));
+            float along = -vRw.y / sinA;
+            float across = dot(vRw.xz, tz);
+            bool tile = base.r > base.b * 1.22;
+            if (tile) {
+              // Tuiles canal : 21 cm de large, rangs de 36 cm décalés par colonne.
+              float u = across / 0.21;
+              float col = floor(u);
+              float v = along / 0.36 + rfH(vec2(col, 3.1)) * 0.35;
+              float row = floor(v);
+              float fu = fract(u); float fv = fract(v);
+              float round_ = 0.72 + 0.36 * sin(fu * 3.14159);
+              float lap = 1.0 - 0.32 * smoothstep(0.78, 0.97, fv);
+              float gap = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.09, min(fu, 1.0 - fu)));
+              float own = mix(0.84 + 0.26 * rfH(vec2(col, row)), 0.96, far);
+              vec3 tint = mix(vec3(1.0), vec3(0.86, 0.8, 0.82), step(0.82, rfH(vec2(row, col) + 7.7)) * (1.0 - far));
+              rc = tint * own * mix(round_ * lap * gap, 0.9, far);
+            } else {
+              // Ardoises : 26 × 19 cm, demi-décalage par rang, joints fins.
+              float v = along / 0.19;
+              float row = floor(v);
+              float u = across / 0.26 + 0.5 * mod(row, 2.0);
+              float col = floor(u);
+              float fu = fract(u); float fv = fract(v);
+              float jt = max(1.0 - smoothstep(0.0, 0.05, min(fu, 1.0 - fu)), 1.0 - smoothstep(0.0, 0.08, 1.0 - fv));
+              float own = mix(0.86 + 0.24 * rfH(vec2(col, row)), 0.96, far);
+              rc = vec3(own * mix(1.0 - 0.38 * jt, 0.88, far));
+            }
+            // Lichens et salissures par plaques, plus marqués vers l'égout (bas de pente).
+            float lic = smoothstep(0.58, 0.85, rfN(vRw.xz * 0.9 + 3.0)) * 0.5 + smoothstep(0.5, 0.8, rfN(vRw.xz * 0.25)) * 0.35;
+            rc = mix(rc, rc * vec3(0.78, 0.82, 0.66), lic);
+          } else if (n.y >= 0.975) {
+            // Toit plat : membrane ou gravillons, taches lentes, coulures vers les bords.
+            float g = mix(0.9 + 0.14 * rfN(vRw.xz * 6.0), 0.96, far);
+            rc = vec3(g * (0.86 + 0.18 * rfN(vRw.xz * 0.4 + 9.0)));
+          }
+          diffuseColor.rgb *= rc;
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'roof-v2';
   return mat;
 }

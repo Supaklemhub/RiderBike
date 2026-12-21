@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.13.8 — Façades, toits et public
+
+- Façades plus vraies (qualités moyenne et haute) : fenêtres en retrait avec tableau et appui, reflet du ciel dans les vitres, traces d'humidité au pied des murs et coulures sous les toits, pierres d'angle sur une partie des maisons, ombre sous l'avant-toit et dans les angles rentrants.
+- Toits en tuiles canal ou en ardoises dessinées tuile par tuile, avec mousse et lichen ; toits plats en membrane. La qualité basse ne change pas.
+- Public refait : moins de monde (environ moitié moins), mais de vrais corps (même modèle que les cyclistes, simplifié). Bras animés sur le squelette (applaudir, bras levés, saluer, filmer au téléphone, drapeau), tête tournée vers vous.
+- Les spectateurs sont habillés en tenue de tous les jours : t-shirt, manches longues ou veste ouverte, jean, pantalon ou short, baskets, casquette ou cheveux longs.
+
 ## 0.13.7 — Maisons plus variées
 
 - Chaque maison a sa propre teinte de mur : deux voisines n'ont jamais la même couleur, et environ une maison sur quatre (hors ville) reçoit un enduit coloré (ocre, rose, vert d'eau, bleu-gris, jaune paille…). Les régions aux murs de pierre restent sobres.
