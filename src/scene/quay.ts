@@ -101,7 +101,8 @@ function quayMaterial(): THREE.MeshLambertMaterial {
             float cu = u / 0.15 + qH(vec2(row, 3.0)) * 0.7;
             vec2 c = vec2(floor(cu), row);
             float h = qH(c);
-            col = h < 0.3 ? vec3(0.5, 0.51, 0.53) : h < 0.5 ? vec3(0.6, 0.48, 0.47) : h < 0.75 ? vec3(0.62, 0.58, 0.5) : vec3(0.47, 0.51, 0.57);
+            col = h < 0.35 ? vec3(0.55, 0.55, 0.55) : h < 0.55 ? vec3(0.58, 0.52, 0.5) : h < 0.85 ? vec3(0.6, 0.57, 0.52) : vec3(0.52, 0.54, 0.57);
+            col *= 0.9 + 0.16 * qH(c + 7.0);
             col *= 0.85 + 0.25 * qH(c + 7.1);
             float j = max(1.0 - smoothstep(0.0, 0.12, min(fract(cu), 1.0 - fract(cu))), 1.0 - smoothstep(0.0, 0.12, min(fract(v / 0.14), 1.0 - fract(v / 0.14))));
             col = mix(col * (1.0 - 0.45 * j), vec3(0.54, 0.52, 0.5), far);
@@ -131,7 +132,7 @@ function quayMaterial(): THREE.MeshLambertMaterial {
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'quay5';
+  mat.customProgramCacheKey = () => 'quay6';
   return mat;
 }
 
@@ -427,10 +428,12 @@ function chainPosts(mr: NonNullable<QuayOpts['mirror']>): THREE.Mesh {
 // ------------------------------------------------------------------ tram
 
 /** Rame à plancher bas de 7 caisses (≈ 44 m) : caisse bleu acier métallisé (photo de
- *  l'utilisateur), bas et portes argentés, grandes vitres sombres, toit et équipements. Cabine : avant arrondi et incliné. Repère : z vers l'avant. */
-function tramModule(cab: boolean): THREE.BufferGeometry {
+ *  l'utilisateur), bas et portes argentés, toit arrondi, vitres à part (`glass`, matériau
+ *  réfléchissant). Cabine : avant arrondi et incliné, pantographe replié. Repère : z vers l'avant. */
+function tramModule(cab: boolean): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry } {
   const L = 6.1;
   const parts: THREE.BufferGeometry[] = [];
+  const glass: THREE.BufferGeometry[] = [];
   const paint = (g: THREE.BufferGeometry, hex: number) => {
     const n = g.getAttribute('position').count;
     const c = new THREE.Color(hex);
@@ -440,39 +443,63 @@ function tramModule(cab: boolean): THREE.BufferGeometry {
     g.deleteAttribute('uv');
     return g;
   };
-  const body = (y0: number, y1: number, hw: number, hex: number) => {
-    const g = new THREE.BoxGeometry(hw * 2, y1 - y0, L, 1, 1, cab ? 6 : 1).translate(0, (y0 + y1) / 2, 0);
-    if (cab) {
-      // Nez : resserré et arrondi sur le dernier mètre et demi, pare-brise incliné.
-      const p = g.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        const z = p.getZ(i);
-        const t = THREE.MathUtils.clamp((z - (L / 2 - 1.6)) / 1.6, 0, 1);
-        p.setX(i, p.getX(i) * (1 - 0.22 * t * t));
-        const y = p.getY(i);
-        if (y > 1.2) p.setZ(i, z - 0.55 * t * ((y - 1.2) / 2.2));
-      }
-      g.computeVertexNormals();
+  const nose = (g: THREE.BufferGeometry, from = 1.2) => {
+    // Nez : resserré et arrondi sur le dernier mètre et demi, pare-brise incliné.
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i);
+      const t = THREE.MathUtils.clamp((z - (L / 2 - 1.6)) / 1.6, 0, 1);
+      p.setX(i, p.getX(i) * (1 - 0.22 * t * t));
+      const y = p.getY(i);
+      if (y > from) p.setZ(i, z - 0.55 * t * ((y - from) / 2.2));
     }
+  };
+  const body = (y0: number, y1: number, hw: number, hex: number, top = 0) => {
+    const g = new THREE.BoxGeometry(hw * 2, y1 - y0, L, 1, 1, cab ? 6 : 1).translate(0, (y0 + y1) / 2, 0);
+    // Toit arrondi : arêtes du haut rentrées.
+    if (top) {
+      const p = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > y1 - 0.01) p.setX(i, p.getX(i) * top);
+    }
+    if (cab) nose(g);
+    g.computeVertexNormals();
     return paint(g.toNonIndexed(), hex);
   };
-  parts.push(body(0.32, 0.95, 1.2, 0x8f979e));
-  parts.push(body(0.95, 1.05, 1.205, 0x3c5c78));
-  parts.push(body(1.05, 2.55, 1.2, 0x1a2631));
-  parts.push(body(2.55, 3.3, 1.18, 0x45677f));
-  // Portes (bandes argentées) et soufflet sombre à l'arrière.
-  for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.02, 2.1, 1.3).translate(s * 1.205, 1.4, cab ? -1.2 : 0.4).toNonIndexed(), 0x9ea6ad));
-  // Montants bleus entre les vitres.
-  for (const s of [-1, 1]) for (const z of cab ? [0.6] : [-1.6, 1.6]) parts.push(paint(new THREE.BoxGeometry(0.02, 1.5, 0.12).translate(s * 1.205, 1.8, z).toNonIndexed(), 0x3c5c78));
-  parts.push(paint(new THREE.BoxGeometry(2.2, 2.9, 0.3).translate(0, 1.75, -L / 2 - 0.12).toNonIndexed(), 0x1a1a1c));
-  parts.push(paint(new THREE.BoxGeometry(1.4, 0.35, 2.4).translate(0, 3.45, -0.6).toNonIndexed(), 0xa9afb4));
-  if (cab) {
-    // Feux avant et bandeau de couleur (bleu-gris).
-    for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.28, 0.1, 0.05).translate(s * 0.62, 0.85, L / 2 + 0.02).toNonIndexed(), 0xf2efe0));
-    // Grand pare-brise sombre bordé de bleu, sur le nez incliné.
-    parts.push(paint(new THREE.BoxGeometry(1.7, 1.45, 0.05).rotateX(-0.25).translate(0, 1.95, L / 2 - 0.25).toNonIndexed(), 0x1a2631));
+  parts.push(body(0.32, 0.95, 1.2, 0x9aa2a8));
+  parts.push(body(0.95, 1.08, 1.205, 0x3c5c78));
+  parts.push(body(1.08, 2.5, 1.2, 0x1a2631));
+  parts.push(body(2.5, 3.05, 1.2, 0x45677f, 0.9));
+  parts.push(body(3.05, 3.3, 1.08, 0x8d969c, 0.75));
+  // Vitres latérales : grands panneaux entre les montants, un peu en saillie de la bande sombre.
+  const panes = cab ? [[-2.9, -1.95], [-0.5, 0.5], [0.7, 1.7]] : [[-3.0, -1.7], [-1.5, 0.3], [1.7, 3.0]];
+  for (const s of [-1, 1]) for (const [z0, z1] of panes) {
+    glass.push(paint(new THREE.BoxGeometry(0.02, 1.25, z1 - z0).translate(s * 1.212, 1.8, (z0 + z1) / 2).toNonIndexed(), 0x2a3a48));
   }
-  return mergeGeometries(parts)!;
+  // Portes doubles argentées à hublots vitrés, joint central sombre.
+  const door = cab ? -1.2 : 0.95;
+  for (const s of [-1, 1]) {
+    parts.push(paint(new THREE.BoxGeometry(0.025, 2.2, 1.3).translate(s * 1.21, 1.42, door).toNonIndexed(), 0xa9b0b6));
+    parts.push(paint(new THREE.BoxGeometry(0.03, 2.1, 0.03).translate(s * 1.215, 1.42, door).toNonIndexed(), 0x202428));
+    for (const dz of [-0.33, 0.33]) glass.push(paint(new THREE.BoxGeometry(0.02, 1.15, 0.46).translate(s * 1.226, 1.85, door + dz).toNonIndexed(), 0x2a3a48));
+  }
+  // Soufflet à l'arrière, équipements de toit.
+  parts.push(paint(new THREE.BoxGeometry(2.2, 2.9, 0.3).translate(0, 1.75, -L / 2 - 0.12).toNonIndexed(), 0x1a1a1c));
+  parts.push(paint(new THREE.BoxGeometry(1.4, 0.32, 2.4).translate(0, 3.44, -0.6).toNonIndexed(), 0xa9afb4));
+  if (cab) {
+    // Feux avant, pare-chocs sombre, numéro de ligne lumineux.
+    for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.3, 0.12, 0.05).translate(s * 0.6, 0.82, L / 2 + 0.02).toNonIndexed(), 0xf6f2e2));
+    parts.push(paint(new THREE.BoxGeometry(1.75, 0.3, 0.08).translate(0, 0.45, L / 2 + 0.01).toNonIndexed(), 0x2b2f33));
+    // Grand pare-brise sombre sur le nez incliné, girouette au-dessus.
+    glass.push(paint(new THREE.BoxGeometry(1.72, 1.4, 0.05).rotateX(-0.25).translate(0, 1.88, L / 2 - 0.22).toNonIndexed(), 0x1e2a34));
+    parts.push(paint(new THREE.BoxGeometry(1.0, 0.18, 0.05).rotateX(-0.25).translate(0, 2.72, L / 2 - 0.45).toNonIndexed(), 0xffb347));
+    // Pantographe replié : socle, deux bras en V couchés, archet.
+    parts.push(paint(new THREE.BoxGeometry(0.9, 0.12, 0.9).translate(0, 3.66, 0.6).toNonIndexed(), 0x3b3f44));
+    for (const [zc, rot] of [[0.2, 0.2], [1.0, -0.2]] as const) {
+      parts.push(paint(new THREE.BoxGeometry(0.06, 0.06, 1.0).rotateX(rot).translate(0, 3.8, zc).toNonIndexed(), 0x2a2d31));
+    }
+    parts.push(paint(new THREE.BoxGeometry(1.5, 0.05, 0.08).translate(0, 3.92, 0.6).toNonIndexed(), 0x2a2d31));
+  }
+  return { body: mergeGeometries(parts)!, glass: mergeGeometries(glass)! };
 }
 
 const MODULES = 7;
@@ -490,13 +517,17 @@ export class Trams {
   private y = new THREE.Vector3(0, 1, 0);
 
   constructor(tracks: THREE.Vector3[][], shadows: boolean) {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.35, envMapIntensity: 1 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.45, envMapIntensity: 1 });
+    // Vitres : lisses et métalliques, elles renvoient le ciel et les façades (environnement).
+    const glassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.3 });
     const n = tracks.length;
-    this.meshes = [tramModule(true), tramModule(false)].map((g, k) => {
-      const im = new THREE.InstancedMesh(g, mat, Math.max(1, n * (k === 0 ? 2 : MODULES - 2)));
-      im.castShadow = shadows;
+    const cab = tramModule(true), mid = tramModule(false);
+    // Ordre : cabine, caisse, vitres de cabine, vitres de caisse (indices pairs/impairs = cabine/caisse).
+    this.meshes = [cab.body, mid.body, cab.glass, mid.glass].map((g, k) => {
+      const im = new THREE.InstancedMesh(g, k < 2 ? mat : glassMat, Math.max(1, n * (k % 2 === 0 ? 2 : MODULES - 2)));
+      im.castShadow = shadows && k < 2;
       im.frustumCulled = false;
-      im.name = 'tram';
+      im.name = k < 2 ? 'tram' : 'tram-vitres';
       return im;
     });
     tracks.forEach((pts, k) => {
@@ -546,12 +577,14 @@ export class Trams {
         const cab = k === 0 || k === MODULES - 1;
         this.q.setFromAxisAngle(this.y, yaw + (k === MODULES - 1 ? Math.PI : 0));
         this.m.compose(this.p, this.q, this.one);
-        const mesh = this.meshes[cab ? 0 : 1];
-        mesh.setMatrixAt(counts[cab ? 0 : 1]++, this.m);
+        const j = cab ? 0 : 1;
+        this.meshes[j].setMatrixAt(counts[j], this.m);
+        this.meshes[j + 2].setMatrixAt(counts[j], this.m);
+        counts[j]++;
       }
     }
     this.meshes.forEach((mesh, k) => {
-      mesh.count = counts[k];
+      mesh.count = counts[k % 2];
       mesh.instanceMatrix.needsUpdate = true;
     });
   }

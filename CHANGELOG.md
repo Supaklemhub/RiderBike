@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.18.1 — Quais de Bordeaux
+
+- Tram refait : toit arrondi, vraies vitres qui reflètent le ciel et les façades, portes doubles à hublots, pare-chocs, girouette, pantographe replié.
+- Façades des quais et de Paris : étages de 4,2 m et travées de 3,3 m. Les immeubles comptent 4 à 5 niveaux sous la mansarde au lieu de 6 à 7 : fenêtres hautes, rez-de-chaussée à arcades plus haut.
+- Pavés de granit des quais moins bariolés.
+
 ## 0.18.0 — Réglages façon application
 
 - Réglages : liste des sections à gauche (Capteurs, Profil, Monde 3D, Voix et coach, Intervals.icu, Sauvegarde, Outils), chacune avec son icône de couleur et son état du moment (capteurs connectés, FTP et poids, qualité, annonces, liaison Intervals.icu) ; la section choisie s'ouvre à droite en glissant.

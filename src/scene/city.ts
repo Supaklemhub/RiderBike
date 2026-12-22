@@ -27,6 +27,11 @@ function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) =
  * du bâtiment : enduit (ou pierre de taille à Bordeaux) | brique | rez-de-chaussée bordelais
  * (bossages, arcade vitrée). Fenêtre à encadrement, tableau ombré, châssis, appui ; ville : garde-corps.
  */
+/** Bordeaux et Paris : étages XVIIIe et haussmanniens hauts (fenêtres en hauteur, rez-de-chaussée
+ *  à arcades plus haut) ; à 3,6 m les quais comptaient 6 à 7 étages au lieu de 4 à 5. */
+const BDX_FLOOR = 4.2;
+const BDX_BAY = 3.3;
+
 export function facadeTexture(city: boolean, bdx = false): THREE.CanvasTexture {
   const rnd = mulberry32(city ? 31 : 37);
   const S = 256;
@@ -998,8 +1003,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       prevWall = t.index;
       col.setHex(t.hex);
     }
-    const bay = bdx ? 3.6 : look.bay;
-    const floor = bdx ? 3.6 : look.floor;
+    const bay = bdx ? BDX_BAY : look.bay;
+    const floor = bdx ? BDX_FLOOR : look.floor;
     const fseed = rnd();
     // Bordeaux : toit mansardé (brisis de 2,6 m rentré de 1,1 m) sur les immeubles d'habitation.
     const mans = bdx && !ind && !mon && b.h >= 7 && Math.abs(area) / 2 > 50;
@@ -1220,7 +1225,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = { RB_RICH: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? 'facade4r' : 'facade3');
+  wallMat.customProgramCacheKey = () => (bdxRich ? 'facade5r' : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1254,8 +1259,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         float wl = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         #ifdef RB_RICH
         {
-          float hM = vv * 3.6;
-          float top = (vStyle.y - vv) * 3.6;
+          float hM = vv * ${BDX_FLOOR.toFixed(1)};
+          float top = (vStyle.y - vv) * ${BDX_FLOOR.toFixed(1)};
           float along = vBw.x + vBw.z;
           float px = length(fwidth(vBw));
           float near_ = 1.0 - smoothstep(0.05, 0.25, px);
