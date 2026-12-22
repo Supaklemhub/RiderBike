@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.14.0 — Tour à étapes
+
+- Page Course : nouvelle carte « Tour à étapes ». On choisit 3, 5 ou 7 étapes et leur longueur (courtes ~15 km, moyennes ~25 km, longues ~40 km) ; le niveau et le peloton sont ceux des réglages.
+- Chaque étape se court sur un parcours différent : plaine, vallonnée, contre-la-montre au milieu, et la montagne pour finir (la dernière est l'étape reine, celle qui a le plus de dénivelé).
+- Toujours le même peloton d'une étape à l'autre. Les adversaires se fatiguent au fil des jours (plus après la montagne) et peuvent avoir un jour sans ou un bon jour.
+- Classement général au temps : les coureurs d'un même groupe prennent le même temps, avec des bonifications de 10, 6 et 4 s à l'arrivée des étapes en ligne.
+- Classements par points (arrivées et sprints) et de la montagne cumulés. Les maillots jaune, vert et à pois sont portés en course et affichés dans le classement en direct.
+- À l'arrivée : général après l'étape sous le podium, annonce du commentateur (« Vous prenez le maillot jaune ! »), et le général dans la page Bravo. Le tour terminé entre au palmarès.
+- Une étape par sortie : le tour reste en cours entre deux sorties, et on peut l'abandonner (confirmation).
+
 ## 0.13.27 — Neige, talus rocheux, ponts, prés
 
 - Neige : sapins, toits et silhouettes d'arbres enneigés au-dessus de la limite de la neige ; au sol, congères, grain, herbes et pierres qui percent, neige salie au bord de la route.

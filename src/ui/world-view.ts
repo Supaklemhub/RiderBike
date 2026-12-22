@@ -41,7 +41,8 @@ import { beep, say, shout } from '../app/speech';
 import { findClimbs } from '../app/climbs';
 import { LEVELS, placePrimes, Race, wbalStep, type RaceLevel, type RaceSetup } from '../app/race';
 import { Speaker } from '../app/commentary';
-import { addPalmares, fieldSize, RaceHud, type RaceChoice } from './race-view';
+import { addPalmares, fieldSize, gcTable, loadTour, RaceHud, saveTour, type RaceChoice } from './race-view';
+import { addResult, jerseys as tourJerseys, stageResult, STAGE_LABEL, tourDone, userGc, type Tour } from '../app/tour';
 
 export interface WorldCtx {
   links: BleLink[];
@@ -185,8 +186,11 @@ function introInfo(ctx: WorldCtx, o: { flying: boolean; roam: { zone: string; de
   }
   near.sort((a, b) => a.i - b.i);
   for (const p of near) if (!places.includes(p.name)) places.push(p.name);
-  const kicker =
-    mode === 'survol'
+  const st = (o.setup as RaceChoice | null)?.stage;
+  const tour = st !== undefined ? loadTour() : null;
+  const kicker = tour && st !== undefined && tour.stages[st]
+    ? `Tour · étape ${st + 1}/${tour.stages.length} · ${STAGE_LABEL[tour.stages[st].kind].toLowerCase()}`
+    : mode === 'survol'
       ? 'Survol du parcours'
       : mode === 'balade'
         ? `Balade libre · ${o.roam?.zone ?? ''}`
@@ -267,6 +271,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   let levelTimer = 0;
   let rhud: RaceHud | null = null;
   let raceStart = 0;
+  let stageTour: Tour | null = null;
   if (setup && ride.active) {
     const c = course();
     lastRace = setup;
@@ -282,6 +287,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     motion.distance = raceStart;
     ride.racing = true;
     ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name}`;
+    // Tour à étapes : maillots portés depuis l'étape précédente (jaune, vert, à pois).
+    if (setup.stage !== undefined) {
+      stageTour = loadTour();
+      if (stageTour && stageTour.results.length !== setup.stage) stageTour = null;
+      if (stageTour) ride.label = `Tour · étape ${setup.stage + 1}/${stageTour.stages.length} · ${c.name}`;
+      if (stageTour?.results.length) rhud.tour = tourJerseys(stageTour);
+    }
     log(`${rc.clm ? 'Contre-la-montre' : 'Course simulée'} : ${c.name}, ${laps} tour(s), ${(total / 1000).toFixed(1)} km, ${rc.racers.length} adversaires (${setup.level})`);
   }
   // Départ lancé (0.10.0) : sortie toute neuve sur un parcours (ni course, ni balade, ni survol) →
@@ -728,7 +740,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const toGo = Math.max(0, rc.total - raced);
     const lap = c.closed ? Math.floor(Math.max(0, raced) / c.length) + 1 : 1;
     rhud.update(rank, toGo, lap, rc.setup.laps);
-    if (!rc.clm) world?.setRaceJerseys(rc.leaderOf('sprint'), rc.leaderOf('kom'));
+    if (stageTour && stageTour.results.length) {
+      const j = tourJerseys(stageTour);
+      world?.setRaceJerseys(j.green, j.kom, j.yellow);
+    } else if (!rc.clm) world?.setRaceJerseys(rc.leaderOf('sprint'), rc.leaderOf('kom'));
     if (rc.t < 0) return;
     if (!done) wbal = wbalStep(wbal, live.stale ? 0 : live.powerW, profile.ftp, 1);
     rhud.setReserve(wbal / (80 * profile.ftp));
@@ -778,12 +793,33 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       pending.race = { rank: pos, field: final.length, green: !rc.clm && rc.leaderOf('sprint') === 'user', kom: !rc.clm && rc.leaderOf('kom') === 'user' };
       if (!ride.demo) addPalmares({ at: Date.now(), course: c.name, rank: pos, field: final.length, km: rc.total / 1000, level: rc.setup.level, mode: rc.clm ? 'clm' : undefined, green: rc.leaderOf('sprint') === 'user', kom: rc.leaderOf('kom') === 'user' });
       ride.label = `${rc.clm ? 'Contre-la-montre' : 'Course'} · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`}/${final.length}`;
+      // Tour à étapes : résultat de l'étape ajouté, général et maillots à jour.
+      let gc: HTMLElement | null = null;
+      if (stageTour) {
+        const k = stageTour.results.length;
+        const t: Tour = addResult(stageTour, stageResult(final, stageTour.stages[k], rc.points('sprint'), rc.points('kom'), rc.total / 1000));
+        saveTour(t);
+        stageTour = null;
+        const g = userGc(t);
+        const j = tourJerseys(t);
+        const last = tourDone(t);
+        ride.label = `Tour · étape ${k + 1}/${t.stages.length} · ${c.name} · ${pos === 1 ? '1er' : `${pos}e`} · ${g === 1 ? '1er' : `${g}e`} au général`;
+        log(`Tour : étape ${k + 1}/${t.stages.length}, ${pos}e de l'étape, ${g}e au général${last ? ' (tour terminé)' : ''}`);
+        if (last && !ride.demo) addPalmares({ at: Date.now(), course: `${t.stages.length} étapes`, rank: g, field: final.length, km: t.results.reduce((a, r) => a + r.km, 0), level: t.level, tour: t.stages.length, yellow: j.yellow === 'user', green: j.green === 'user', kom: j.kom === 'user' });
+        if (last && g <= 3) pending.race = { ...pending.race!, rank: Math.min(pending.race!.rank, g) };
+        gc = h('div', { class: 'rr-gc' }, h('div', { class: 'sec-sub' }, last ? (g === 1 ? 'Vous gagnez le tour !' : 'Classement général final') : `Classement général après l'étape ${k + 1}`), gcTable(t, 3));
+        const say = last ? (g === 1 ? 'Et c’est la victoire finale ! Vous remportez le tour !' : `Tour terminé : ${g === 1 ? 'premier' : `${g}e`} au classement général.`) : j.yellow === 'user' ? 'Vous prenez le maillot jaune !' : `Vous êtes ${g}e au classement général.`;
+        window.setTimeout(() => shout(say, true), 4000);
+      }
       resultUntil = performance.now() + 25000;
       rhud.showResult(final, c.name, () => {
         if (resultDone) return;
         resultDone = true;
-        void ctx.finish(true, RaceHud.summary(final, rc ?? undefined));
+        const sum = RaceHud.summary(final, rc ?? undefined);
+        if (gc) sum.append(gc.cloneNode(true));
+        void ctx.finish(true, sum);
       });
+      if (gc) rhud.result.querySelector('.rr-jerseys, .rr-n')?.before(gc);
     }
     if (resultUntil && !resultDone) {
       const rest = resultUntil - performance.now();
@@ -1060,7 +1096,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     snd.unlock();
     root?.addEventListener('pointerdown', () => snd.unlock());
   }
-  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbLaunch: launch, rbRide: ride, rbSession: session, rbCloud: CLOUD, rbRoam: roam, rbLog: logText });
+  if (location.search.includes('debug')) Object.assign(window as unknown as Record<string, unknown>, { rbWorld: wd, rbCoffee: coffee, rbMotion: motion, rbLaunch: launch, rbRide: ride, rbSession: session, rbCloud: CLOUD, rbRoam: roam, rbRace: rc, rbLog: logText });
   // Un doigt : tourner autour du cycliste ; deux doigts : zoom (écartement).
   {
     const pts = new Map<number, { x: number; y: number }>();

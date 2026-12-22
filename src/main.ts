@@ -28,7 +28,8 @@ import { logoMark, splash, wordmark } from './ui/brand';
 import { loadAvatarData } from './scene/avatar';
 import { pairingScreen } from './ui/pairing';
 import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, requestBalade, worldOpen, type WorldCtx } from './ui/world-view';
-import { raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
+import { loadRaceSetup, raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
+import { formFor, nextStage } from './app/tour';
 import { baladeView, type BaladeCtx } from './ui/balade-view';
 import { coffee, coffeeWaitS } from './app/coffee';
 import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
@@ -621,6 +622,18 @@ const raceCtx: RaceCtx = {
     saveRaceSetup(s);
     requestRace(s);
     startRide(seanceCtx, null, true);
+  },
+  startStage: (t) => {
+    const st = nextStage(t);
+    if (!st || ride.active) return;
+    // Tour à étapes : parcours de l'étape, même peloton (tirage, taille, niveau), forme du jour.
+    void (async () => {
+      if (savedCourseId() !== st.course || (course().real?.id ?? 'collines') !== st.course) await selectCourse(st.course);
+      if ((course().real?.id ?? 'collines') !== st.course) return;
+      const s = loadRaceSetup();
+      requestRace({ ...s, laps: st.laps, count: t.count, level: t.level, seed: t.seed, mode: st.mode, form: formFor(t), stage: t.results.length });
+      startRide(seanceCtx, null, true);
+    })();
   },
   resume: () => setTab('scene'),
   rideActive: () => ride.active,

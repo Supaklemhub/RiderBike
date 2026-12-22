@@ -560,6 +560,8 @@ export interface CourseInfo {
   /** Longueur du tour (km) et dénivelé positif (m), pour la durée estimée et les filtres. */
   km: number;
   dplus: number;
+  /** Aller simple (pas de tours possibles). */
+  aller?: boolean;
 }
 
 export const COURSES: CourseInfo[] = [
@@ -574,16 +576,16 @@ export const COURSES: CourseInfo[] = [
   { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 250 m D+ · col', km: 44.5, dplus: 1250 },
   { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
   // 0.7.0 (relais) : parcours accessibles, surtout plats ou vallonnés.
-  { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 85 m D+', km: 10.8, dplus: 85 },
+  { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 85 m D+', km: 10.8, dplus: 85, aller: true },
   { id: 'saint-emilion', nom: 'Saint-Émilion et ses coteaux', lieu: 'Gironde', meta: 'Gironde · vignes · 17,3 km · 135 m D+', km: 17.3, dplus: 135 },
-  { id: 'lacanau', nom: 'Lacanau et Carcans, lacs et forêt de pins', lieu: 'Gironde', meta: 'Gironde · lacs et pins · 40,5 km · 70 m D+', km: 40.5, dplus: 70 },
+  { id: 'lacanau', nom: 'Lacanau et Carcans, lacs et forêt de pins', lieu: 'Gironde', meta: 'Gironde · lacs et pins · 40,5 km · 70 m D+', km: 40.5, dplus: 70, aller: true },
   { id: 'medoc', nom: 'Médoc, la route des châteaux', lieu: 'Gironde', meta: 'Gironde · vignes et châteaux · 58,6 km · 205 m D+', km: 58.6, dplus: 205 },
   { id: 'loire', nom: 'Amboise et Chenonceau, bords de Loire', lieu: 'Indre-et-Loire', meta: 'Indre-et-Loire · forêt et châteaux · 28,3 km · 265 m D+', km: 28.3, dplus: 265 },
-  { id: 'alsace', nom: "Route des vins d'Alsace, de Ribeauvillé à Kaysersberg", lieu: 'Haut-Rhin', meta: 'Haut-Rhin · vignes et villages · 17,6 km · 240 m D+', km: 17.6, dplus: 240 },
+  { id: 'alsace', nom: "Route des vins d'Alsace, de Ribeauvillé à Kaysersberg", lieu: 'Haut-Rhin', meta: 'Haut-Rhin · vignes et villages · 17,6 km · 240 m D+', km: 17.6, dplus: 240, aller: true },
   { id: 'luberon', nom: 'Luberon : Gordes, Roussillon, Goult', lieu: 'Vaucluse', meta: 'Vaucluse · villages perchés · 24,1 km · 445 m D+', km: 24.1, dplus: 445 },
-  { id: 'cote-basque', nom: 'Côte basque, de Biarritz à Guéthary', lieu: 'Pyrénées-Atlantiques', meta: 'Pyrénées-Atlantiques · bord de mer · 12,8 km · 205 m D+', km: 12.8, dplus: 205 },
-  { id: 'camargue', nom: "Camargue, des Saintes-Maries aux étangs", lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · étangs · 16,2 km · plat', km: 16.2, dplus: 5 },
-  { id: 'piste-arcachon', nom: 'Piste cyclable de Saint-Selve à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 88,9 km · 195 m D+', km: 88.9, dplus: 195 },
+  { id: 'cote-basque', nom: 'Côte basque, de Biarritz à Guéthary', lieu: 'Pyrénées-Atlantiques', meta: 'Pyrénées-Atlantiques · bord de mer · 12,8 km · 205 m D+', km: 12.8, dplus: 205, aller: true },
+  { id: 'camargue', nom: "Camargue, des Saintes-Maries aux étangs", lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · étangs · 16,2 km · plat', km: 16.2, dplus: 5, aller: true },
+  { id: 'piste-arcachon', nom: 'Piste cyclable de Saint-Selve à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 88,9 km · 195 m D+', km: 88.9, dplus: 195, aller: true },
   { id: 'dordogne', nom: 'Vallée de la Dordogne, Beynac et La Roque-Gageac', lieu: 'Dordogne', meta: 'Dordogne · rivière et châteaux · 18,4 km · 165 m D+', km: 18.4, dplus: 165 },
 ];
 

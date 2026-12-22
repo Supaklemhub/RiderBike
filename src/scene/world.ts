@@ -6234,10 +6234,12 @@ export class World {
    * Maillots distinctifs de course : vert (sprints) et à pois (sommets) portés par les avatars,
    * l'utilisateur compris. Un coureur qui a les deux porte le vert.
    */
-  setRaceJerseys(green: number | 'user' | null, kom: number | 'user' | null): void {
+  setRaceJerseys(green: number | 'user' | null, kom: number | 'user' | null, yellow: number | 'user' | null = null): void {
     const want = new Map<number | 'user', { color: string; pattern: string; color2: string }>();
+    // Ordre de priorité : jaune, puis vert, puis à pois (un coureur ne porte qu'un maillot).
     if (kom !== null) want.set(kom, { color: '#f6f6f2', pattern: 'pois', color2: '#d4202a' });
     if (green !== null) want.set(green, { color: '#22a84a', pattern: 'uni', color2: '#f2f2f2' });
+    if (yellow !== null) want.set(yellow, { color: '#f5c518', pattern: 'uni', color2: '#f2f2f2' });
     const key = (id: number | 'user') => String(id);
     const riderOf = (id: number | 'user') => (id === 'user' ? this.rider : this.bots?.riders[id] ?? null);
     // Rendre leur tenue à ceux qui ne portent plus de maillot ou en changent.

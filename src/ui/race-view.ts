@@ -11,6 +11,7 @@ import { courseCards, courseMeta } from './course-cards';
 import { fmt, h } from './dom';
 import { savedQuality } from '../scene/quality';
 import { voicePicker } from './voice-card';
+import { generalClassification, jerseys, makeTour, nextStage, pointsClassification, STAGE_COUNTS, STAGE_LABEL, TOUR_KM, tourDone, type TourId, type Tour, type TourLength } from '../app/tour';
 
 const KEY = 'riderbike.course-simulee';
 const PALMARES = 'riderbike.course-palmares';
@@ -18,6 +19,8 @@ const PALMARES = 'riderbike.course-palmares';
 export interface RaceChoice extends RaceSetup {
   /** Tirage du peloton (noms, profils) : gardé jusqu'à « Autre peloton ». */
   seed: number;
+  /** Tour à étapes : numéro de l'étape (0 = première). */
+  stage?: number;
 }
 
 export function loadRaceSetup(): RaceChoice {
@@ -56,6 +59,166 @@ export interface RaceResult {
   /** Maillots gardés jusqu'à l'arrivée (0.8.4). */
   green?: boolean;
   kom?: boolean;
+  /** Tour à étapes terminé (0.14.0) : nombre d'étapes ; `rank` = place au général. */
+  tour?: number;
+  yellow?: boolean;
+}
+
+// ------------------------------------------------------------------ tour à étapes (0.14.0)
+
+const TOUR = 'riderbike.tour';
+const TOUR_SETUP = 'riderbike.tour-reglages';
+
+export function loadTour(): Tour | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOUR) ?? 'null') as Tour | null;
+    return v && v.v === 1 && Array.isArray(v.stages) && Array.isArray(v.results) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTour(t: Tour | null): void {
+  if (t) localStorage.setItem(TOUR, JSON.stringify(t));
+  else localStorage.removeItem(TOUR);
+}
+
+function loadTourSetup(): { n: number; length: TourLength } {
+  try {
+    const v = JSON.parse(localStorage.getItem(TOUR_SETUP) ?? '{}') as { n?: number; length?: TourLength };
+    return { n: STAGE_COUNTS.includes(v.n ?? 0) ? v.n! : 3, length: v.length && v.length in TOUR_KM ? v.length : 'moyen' };
+  } catch {
+    return { n: 3, length: 'moyen' };
+  }
+}
+
+/** Noms et maillots du peloton d'un tour (même tirage à chaque étape). */
+export function tourNames(t: Tour): (id: TourId) => { name: string; jersey: string } {
+  const field = makeField({ laps: 1, count: t.count, level: t.level }, t.seed);
+  return (id) => (id === 'user' ? { name: 'Vous', jersey: '' } : { name: field[id]?.name ?? '?', jersey: field[id]?.jersey ?? '#888' });
+}
+
+function courseName(id: string): string {
+  return COURSES.find((c) => c.id === id)?.nom ?? id;
+}
+
+/** Temps de tour : « 1 h 02 min 05 » ou « 42 min 10 ». */
+function longClock(s: number): string {
+  const t = Math.max(0, Math.round(s));
+  const hh = Math.floor(t / 3600);
+  const mm = Math.floor((t % 3600) / 60);
+  const ss = String(t % 60).padStart(2, '0');
+  return hh ? `${hh} h ${String(mm).padStart(2, '0')} min ${ss}` : `${mm} min ${ss}`;
+}
+
+/** Classement général (les premiers et l'utilisateur), avec maillots. */
+export function gcTable(t: Tour, top = 5): HTMLElement {
+  const gc = generalClassification(t);
+  const who = tourNames(t);
+  const j = jerseys(t);
+  const me = gc.findIndex((e) => e.id === 'user');
+  const rows = gc.map((e, k) => ({ e, k })).filter(({ k }) => k < top || k === me);
+  return h(
+    'div',
+    { class: 'tour-gc' },
+    ...rows.map(({ e, k }) =>
+      h(
+        'div',
+        { class: `rr-row ${e.id === 'user' ? 'you' : ''}` },
+        h('b', {}, String(k + 1)),
+        h('i', { style: e.id === 'user' ? '' : `background:${who(e.id).jersey}` }),
+        h('span', {}, who(e.id).name, e.id === j.yellow ? h('i', { class: 'rj y', title: 'maillot jaune' }) : null, e.id === j.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, e.id === j.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null),
+        h('small', {}, k === 0 ? longClock(e.time) : formatGap(e.gapS) || 'm.t.'),
+      ),
+    ),
+  );
+}
+
+/** Maillots du tour : porteurs et points. */
+function tourJerseys(t: Tour): HTMLElement | null {
+  const who = tourNames(t);
+  const line = (cls: string, label: string, list: [TourId, number][]) =>
+    list.length ? h('div', { class: `rr-jersey ${list[0][0] === 'user' ? 'you' : ''}` }, h('i', { class: `rj ${cls}` }), h('span', {}, `${label} : ${who(list[0][0]).name} (${list[0][1]} pts)`)) : null;
+  const g = line('g', 'Maillot vert', pointsClassification(t, 'points'));
+  const k = line('k', 'Maillot à pois', pointsClassification(t, 'kom'));
+  return g || k ? h('div', { class: 'rr-jerseys' }, g, k) : null;
+}
+
+function tourCard(ctx: RaceCtx, s: RaceChoice): HTMLElement {
+  const t = loadTour();
+  if (!t) {
+    const ts = loadTourSetup();
+    const set = (q: Partial<typeof ts>) => {
+      localStorage.setItem(TOUR_SETUP, JSON.stringify({ ...ts, ...q }));
+      ctx.render(true);
+    };
+    const create = () => {
+      saveTour(makeTour(ts.n, ts.length, s.level, fieldSize(s), s.seed, COURSES.filter((c) => c.id !== 'collines')));
+      ctx.render(true);
+    };
+    return h(
+      'div',
+      { class: 'card tour-card' },
+      h('div', { class: 'eyebrow' }, 'Tour à étapes'),
+      h('h3', {}, 'Plusieurs jours, un seul vainqueur'),
+      h('p', { class: 'hint' }, 'Une étape par sortie, sur des parcours différents, contre le même peloton. Classement général au temps (bonifications de 10, 6 et 4 s à l’arrivée), maillots jaune, vert et à pois, fatigue qui s’accumule chez les adversaires. Le niveau et le peloton sont ceux des réglages ci-dessous.'),
+      h('div', { class: 'field' }, h('span', {}, 'Étapes'), h('div', { class: 'row' }, ...STAGE_COUNTS.map((n) => h('button', { class: `chip ${n === ts.n ? 'on' : ''}`, onclick: () => set({ n }) }, String(n))))),
+      h(
+        'div',
+        { class: 'field' },
+        h('span', {}, 'Longueur des étapes'),
+        h('div', { class: 'row' }, ...(Object.keys(TOUR_KM) as TourLength[]).map((l) => h('button', { class: `chip ${l === ts.length ? 'on' : ''}`, onclick: () => set({ length: l }) }, `${l === 'court' ? 'Courtes' : l === 'moyen' ? 'Moyennes' : 'Longues'} · ~${TOUR_KM[l]} km`))),
+      ),
+      h('div', { class: 'card-foot' }, h('button', { class: 'btn', onclick: create }, 'Créer le tour')),
+    );
+  }
+  const done = tourDone(t);
+  const next = nextStage(t);
+  const k = t.results.length;
+  let abandon = false;
+  const quit = h('button', {
+    class: 'btn ghost',
+    onclick: () => {
+      if (done || abandon) {
+        saveTour(null);
+        ctx.render(true);
+        return;
+      }
+      abandon = true;
+      quit.textContent = 'Confirmer l’abandon';
+      window.setTimeout(() => {
+        abandon = false;
+        quit.textContent = 'Abandonner le tour';
+      }, 6000);
+    },
+  }, done ? 'Nouveau tour' : 'Abandonner le tour');
+  const me = generalClassification(t).findIndex((e) => e.id === 'user') + 1;
+  const title = done ? (me === 1 ? 'Vous remportez le tour !' : `Tour terminé : ${ordinalShort(me)} au général`) : `Étape ${k + 1} sur ${t.stages.length}`;
+  return h(
+    'div',
+    { class: `card tour-card ${done ? 'done' : ''}` },
+    h('div', { class: 'eyebrow' }, `Tour à étapes · ${LEVELS[t.level].label.toLowerCase()} · ${t.count + 1} coureurs`),
+    h('h3', {}, title),
+    h(
+      'div',
+      { class: 'tour-stages' },
+      ...t.stages.map((st, i) => {
+        const r = t.results[i];
+        const place = r ? r.order.indexOf('user') + 1 : 0;
+        return h(
+          'div',
+          { class: `ts-item ${i === k ? 'next' : r ? 'done' : ''}` },
+          h('b', {}, String(i + 1)),
+          h('span', {}, h('em', {}, STAGE_LABEL[st.kind]), courseName(st.course)),
+          h('small', {}, r ? `${ordinalShort(place)}` : `${fmt(st.km, 0)} km${st.laps > 1 ? ` · ${st.laps} tours` : ''}`),
+        );
+      }),
+    ),
+    k ? h('div', { class: 'sec-sub' }, done ? 'Classement général final' : 'Classement général') : null,
+    k ? gcTable(t) : null,
+    k ? tourJerseys(t) : null,
+    h('div', { class: 'card-foot' }, next ? h('button', { class: 'btn big', onclick: () => ctx.startStage(t) }, `▶ Étape ${k + 1} : ${STAGE_LABEL[next.kind].toLowerCase()}`) : null, quit),
+  );
 }
 
 export function loadPalmares(): RaceResult[] {
@@ -76,6 +239,8 @@ export interface RaceCtx {
   render: (now?: boolean) => void;
   chooseCourse: (id: string) => void;
   start: (s: RaceChoice) => void;
+  /** Départ de l'étape suivante du tour (parcours de l'étape chargé d'abord). */
+  startStage: (t: Tour) => void;
   /** Revenir à la sortie en cours (monde 3D). */
   resume: () => void;
   rideActive: () => boolean;
@@ -125,6 +290,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
       h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt ?'), h('h3', {}, `${info.nom}`), h('div', { class: 'hint' }, `${courseMeta(info)} · ${LEVELS[s.level].label.toLowerCase()} · ${clm ? 'contre-la-montre, départs toutes les 30 s' : 'départ arrêté, compte à rebours'}`)),
       h('button', { class: 'btn big', onclick: () => ctx.start({ ...s, laps }) }, '▶ Prendre le départ'),
     ),
+    tourCard(ctx, s),
     h('div', { class: 'sec-head' }, h('h2', {}, 'Réglages de la course')),
     h(
       'div',
@@ -161,7 +327,7 @@ export function raceView(ctx: RaceCtx): HTMLElement {
           { class: 'card race-pal' },
           h('h3', {}, 'Palmarès'),
           h('div', { class: 'rp-tiles' }, h('div', {}, h('b', {}, String(pal.length)), h('small', {}, pal.length > 1 ? 'courses' : 'course')), h('div', {}, h('b', {}, String(wins)), h('small', {}, wins > 1 ? 'victoires' : 'victoire')), h('div', {}, h('b', {}, String(podiums)), h('small', {}, podiums > 1 ? 'podiums' : 'podium'))),
-          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.mode === 'clm' ? 'CLM · ' : ''}${r.course} · ${fmt(r.km, 1)} km`, r.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, r.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
+          ...pal.slice(0, 5).map((r) => h('div', { class: 'rp-line' }, h('b', { class: r.rank <= 3 ? `med m${r.rank}` : '' }, ordinalShort(r.rank)), h('span', {}, `/${r.field} · ${r.tour ? `Tour (${r.tour} étapes), général · ` : r.mode === 'clm' ? 'CLM · ' : ''}${r.course} · ${fmt(r.km, 1)} km`, r.yellow ? h('i', { class: 'rj y', title: 'maillot jaune' }) : null, r.green ? h('i', { class: 'rj g', title: 'maillot vert' }) : null, r.kom ? h('i', { class: 'rj k', title: 'maillot à pois' }) : null), h('small', {}, new Date(r.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })))),
         )
       : null,
     h('div', { class: 'sec-head' }, h('h2', {}, 'Changer de parcours')),
@@ -180,6 +346,8 @@ export class RaceHud {
   readonly reserve = h('div', { class: 'w-draft r-reserve' }, h('span', {}, 'Réserve'), h('i', {}));
   private speakerTimer = 0;
   private lastCount = '';
+  /** Tour à étapes : porteurs des maillots du tour (au lieu de ceux de la course du jour). */
+  tour: { yellow: number | 'user' | null; green: number | 'user' | null; kom: number | 'user' | null } | null = null;
 
   constructor(private race: Race) {
     this.result.style.display = 'none';
@@ -196,8 +364,9 @@ export class RaceHud {
     const around = compact ? 1 : 2;
     for (let k = me - around; k <= me + around; k++) if (k >= 0 && k < rank.length) show.add(k);
     const rows: HTMLElement[] = [];
-    const green = this.race.leaderOf('sprint');
-    const kom = this.race.leaderOf('kom');
+    const green = this.tour ? this.tour.green : this.race.leaderOf('sprint');
+    const kom = this.tour ? this.tour.kom : this.race.leaderOf('kom');
+    const yellow = this.tour?.yellow ?? null;
     let prev = -1;
     for (const k of [...show].sort((a, b) => a - b).slice(0, 8)) {
       if (prev >= 0 && k > prev + 1) rows.push(h('div', { class: 'rb-gap' }, '···'));
@@ -210,7 +379,7 @@ export class RaceHud {
           { class: `rb-row ${you ? 'you' : ''} ${k < 3 ? `p${k + 1}` : ''}` },
           h('b', {}, String(k + 1)),
           h('i', { style: you ? '' : `background:${e.jersey}` }),
-          h('span', {}, you ? 'Vous' : e.name, e.id === green ? h('i', { class: 'rj g' }) : null, e.id === kom ? h('i', { class: 'rj k' }) : null),
+          h('span', {}, you ? 'Vous' : e.name, e.id === yellow ? h('i', { class: 'rj y' }) : null, e.id === green ? h('i', { class: 'rj g' }) : null, e.id === kom ? h('i', { class: 'rj k' }) : null),
           h('small', {}, e.pending ? '…' : e.finishT !== null ? '🏁' : k === 0 ? '' : formatGap(e.gapS) || 'm.t.'),
         ),
       );

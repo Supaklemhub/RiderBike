@@ -37,6 +37,8 @@ export interface RaceSetup {
   level: RaceLevel;
   /** Course en ligne (défaut) ou contre-la-montre (0.8.5). */
   mode?: RaceMode;
+  /** Tour à étapes (0.14.0) : forme de chaque coureur (multiplicateur de sa part de FTP, fatigue). */
+  form?: number[];
 }
 
 export type RaceMode = 'ligne' | 'clm';
@@ -349,6 +351,7 @@ export class Race {
     seed = 1,
   ) {
     this.racers = makeField(setup, seed);
+    if (setup.form) this.racers.forEach((b, k) => (b.share *= setup.form![k] ?? 1));
     this.rand = rng(seed * 7 + 3);
     this.clm = setup.mode === 'clm';
     if (this.clm) {

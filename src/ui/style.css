@@ -840,6 +840,7 @@ body { background: transparent; }
 /* 0.8.4 : maillots vert (sprints) et à pois (sommets) */
 .rj { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-left: 5px; vertical-align: -1px; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .rj.g { background: #2fbf5b; }
+.rj.y { background: #f5c518; }
 .rj.k { background-color: #fff; background-image: radial-gradient(circle, #d8232a 34%, transparent 38%); background-size: 5px 5px; background-position: 0 0; }
 .rb-prime { display: flex; align-items: center; gap: 2px; font-weight: 600; color: #b9f0c8; }
 .rb-prime.kom { color: #ffd0d0; }
@@ -1055,3 +1056,24 @@ body { background: transparent; }
   .in-prof { left: calc(20px + var(--sal)); right: calc(20px + var(--sar)); }
 }
 @media (prefers-reduced-motion: reduce) { .in-map, .in-spin, .in-info > *, .in-prof { animation: none; } }
+
+/* Tour à étapes (0.14.0) */
+.tour-card { border-color: #f5c518; }
+.tour-card h3 { margin: 4px 0 8px; }
+.tour-card .field { margin-top: 10px; }
+.tour-stages { display: grid; gap: 4px; margin: 8px 0 4px; }
+.ts-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; background: var(--card2); font-size: 14px; }
+.ts-item b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--line); font-size: 13px; }
+.ts-item span { display: grid; min-width: 0; }
+.ts-item em { font-style: normal; font-size: 12px; color: var(--muted); }
+.ts-item small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ts-item.done { opacity: .72; }
+.ts-item.done b { background: #2fbf5b; color: #0b0b0e; }
+.ts-item.next { box-shadow: inset 0 0 0 1.5px #f5c518; }
+.ts-item.next b { background: #f5c518; color: #0b0b0e; }
+.sec-sub { margin: 12px 0 4px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.tour-gc { font-size: 14px; }
+.tour-gc .rr-row i.rj { width: 11px; height: 11px; }
+.tour-card .card-foot .btn.big { background: linear-gradient(135deg, #f5c518, #ffa477); color: #0b0b0e; }
+.rr-gc { margin-top: 10px; text-align: left; }
+.rr-gc .sec-sub { margin-top: 6px; }
