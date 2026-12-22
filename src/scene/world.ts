@@ -1300,6 +1300,9 @@ function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy
  * doublée (deux faces avec les mêmes normales « de volume ») : éclairage doux des deux côtés
  * sans `DoubleSide`, qui inverserait la normale au dos.
  */
+/** Part des cartes de feuilles gardées (0.13.16). */
+const LEAF_CARDS = 0.75;
+
 function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, count: number, size: number, green: THREE.Color, rnd: () => number, sp = 0): THREE.BufferGeometry {
   const pos: number[] = [];
   const nrm: number[] = [];
@@ -1311,6 +1314,10 @@ function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, co
   const nv = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
+  // 0.13.16 : 25 % de cartes en moins, 15 % plus grandes (même couverture, 794 k → ≈ 600 k
+  // triangles de feuilles à Aiguebelette).
+  count = Math.max(4, Math.round(count * LEAF_CARDS));
+  size *= 1.15;
   for (let k = 0; k < count; k++) {
     // Direction un peu plus fréquente vers le haut et les côtés.
     dir.set(rnd() * 2 - 1, rnd() * 2 - 0.7, rnd() * 2 - 1);
@@ -4359,7 +4366,7 @@ export class World {
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
     const simpleGeo = [cachedFar(false), cachedFar(true), cachedFar('pinmar')];
     const simpleLow = [cachedFar(false, true), cachedFar(true, true), cachedFar('pinmar', true)];
-    const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 230 : 300 };
+    const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 220 : 240 };
     this.lodNear = lodNear.value;
     // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
     // `lodNear`, les silhouettes en deçà (avant, les deux se superposaient entre 200 et 300 m).
@@ -6053,7 +6060,7 @@ export class World {
   private fenceMeshes: THREE.Mesh[] = [];
   /** Voitures garées par cases (0.13.15) : cachées au-delà de `PARKED_FAR`. */
   private parkedMeshes: THREE.Mesh[] = [];
-  private lodNear = 300;
+  private lodNear = 240;
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
   /** Caméra : 0 derrière, 1 côté, 2 face, 3 haute, 4 cockpit (yeux du cycliste). */

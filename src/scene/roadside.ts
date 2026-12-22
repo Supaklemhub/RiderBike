@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { VEHICLES, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
+import { VEHICLES, parkedGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
 
 /**
  * Vie au bord de la route (0.13.10) : objets du quotidien devant les maisons et dans les bourgs,
@@ -115,7 +115,7 @@ export class Roadside {
     items.bin.forEach((l, k) => add(binGeometry(LIDS[k % LIDS.length]), l, 'poubelles'));
     items.terrace.forEach((l, k) => add(terraceGeometry(CLOTH[k % CLOTH.length]), l, 'terrasses'));
     if (!cars.length) return;
-    const geos = vehicleGeometries();
+    const geos = parkedGeometries();
     const m = new THREE.Matrix4(), w = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const yA = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();

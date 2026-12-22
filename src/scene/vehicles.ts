@@ -263,6 +263,9 @@ function chaikin(pts: number[][], it: number): number[][] {
   return p;
 }
 
+/** Variante allégée (voitures garées, 0.13.16) : moins de sections et de points par section. */
+let LITE = false;
+
 /** Section arrondie : galbe des flancs, ceinture, vitres rentrées, pavillon bombé. */
 function ring(k: Key, counts: number[]): number[][] {
   const [z, yb, ybelt, ytop0, wb, wbelt, wtop0] = k;
@@ -275,11 +278,11 @@ function ring(k: Key, counts: number[]): number[][] {
     [-(wbelt * 0.35 + wtop * 0.65), ybelt + (ytop - ybelt) * 0.55], [-wtop, ytop - 0.04], [-wtop * 0.6, ytop + 0.015],
   ];
   const closed = [[0, yb], ...half, [0, ytop + 0.02], ...half.slice().reverse().map(([x, y]) => [-x, y])];
-  const sm0 = chaikin(closed, 2);
+  const sm0 = chaikin(closed, LITE ? 1 : 2);
   // Points ajoutés sur les longs segments (bords nets des passages de roue et des joints).
   const sm: number[][] = [];
   // `counts` vide : calculé sur cette section (référence), puis réutilisé (même nombre de points).
-  const maxSeg = wb > 1.1 ? 0.1 : 0.045;
+  const maxSeg = LITE ? 0.22 : wb > 1.1 ? 0.1 : 0.045;
   const fill = counts.length === 0;
   for (let i = 0; i < sm0.length; i++) {
     const a = sm0[i];
@@ -298,11 +301,11 @@ function buildBody(m: VehicleModel): THREE.BufferGeometry {
   const z1 = m.keys[m.keys.length - 1][0];
   const e = m.name === 'autocar' ? 0.22 : 0.32;
   const zs: number[] = [];
-  for (let z = z0; z > z1; z -= m.step) zs.push(z);
-  for (const t of [0.004, 0.015, 0.035, 0.065, 0.1, 0.15, 0.21, 0.27]) zs.push(z0 - t * (e / 0.32), z1 + t * (e / 0.32));
+  for (let z = z0; z > z1; z -= m.step * (LITE ? 2.5 : 1)) zs.push(z);
+  for (const t of LITE ? [0.015, 0.065, 0.15, 0.27] : [0.004, 0.015, 0.035, 0.065, 0.1, 0.15, 0.21, 0.27]) zs.push(z0 - t * (e / 0.32), z1 + t * (e / 0.32));
   for (const k of m.keys) zs.push(k[0]);
   // Sections serrées autour des roues : bord des passages de roue net.
-  for (const az of m.axles) for (let dz = -m.wheelR - 0.12; dz <= m.wheelR + 0.12; dz += 0.03) zs.push(az + dz);
+  for (const az of m.axles) for (let dz = -m.wheelR - 0.12; dz <= m.wheelR + 0.12; dz += LITE ? 0.07 : 0.03) zs.push(az + dz);
   zs.push(z1);
   zs.sort((a, c) => c - a);
   const uniq = zs.filter((z, i) => i === 0 || Math.abs(z - zs[i - 1]) > 1e-4);
@@ -527,6 +530,20 @@ export function wheelGeometry(hubcap = false): THREE.BufferGeometry {
 let cache: THREE.BufferGeometry[] | null = null;
 export function vehicleGeometries(): THREE.BufferGeometry[] {
   return (cache ??= VEHICLES.map(buildBody));
+}
+
+let liteCache: THREE.BufferGeometry[] | null = null;
+/** Carrosseries allégées (≈ 6 à 8 fois moins de triangles) pour les voitures garées. */
+export function parkedGeometries(): THREE.BufferGeometry[] {
+  if (!liteCache) {
+    LITE = true;
+    try {
+      liteCache = VEHICLES.map(buildBody);
+    } finally {
+      LITE = false;
+    }
+  }
+  return liteCache;
 }
 
 /** Rugosité / métal / vernis par matière (attribut aMat) et feux allumés la nuit (`uNight`). */

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.13.16 — Vignes dans le bon sens, voitures et arbres allégés
+
+- Les rangs de vigne suivent maintenant ceux de la photo aérienne IGN, parcelle par parcelle (jusqu'ici, ils suivaient le plus long côté de la parcelle et étaient souvent à l'envers). Graves, Saint-Émilion, Médoc, Alsace, Loire, Luberon, piste d'Arcachon.
+- Voitures garées 6 fois plus légères (même allure).
+- Arbres : 25 % de feuilles en moins (plus grandes, même volume) ; en qualité haute, arbres détaillés jusqu'à 240 m au lieu de 300 m. À Aiguebelette : 2,5 → 2,1 millions de triangles par image.
+
 ## 0.13.15 — Départ dégagé et fluidité
 
 - Plus de demi-tour sous l'arche : sur Aiguebelette, Cap Ferrat et le Médoc, le tracé commençait au bout d'un petit aller-retour (jusqu'à 160 m). Il est retiré, la ligne est maintenant sur la route elle-même. Les Graves gardent leur départ dans l'allée.
