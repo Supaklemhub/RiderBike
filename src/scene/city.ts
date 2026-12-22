@@ -286,7 +286,7 @@ export interface Water {
  * Plans d'eau d'un parcours réel : grille posée 0,35 m sous le relief mesuré (plat sur les lacs),
  * limitée aux cases qui touchent de l'eau, découpée au pixel près par le masque (bord adouci).
  */
-/** `flat` : niveau fixe de l'eau (Bordeaux : Garonne à marée haute, 2,6 m sous les quais). */
+/** `flat` : niveau fixe de l'eau (Bordeaux : Garonne 4,2 m sous les quais). */
 export function buildWater(c: Course, flat?: number): Water | null {
   const r = c.real;
   if (!r?.mask) return null;

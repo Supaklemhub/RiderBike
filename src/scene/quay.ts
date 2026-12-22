@@ -89,11 +89,12 @@ function quayMaterial(): THREE.MeshLambertMaterial {
             float row = floor(u / 0.42);
             float cu = v / 1.1 + 0.5 * mod(row, 2.0);
             vec2 c = vec2(floor(cu), row);
-            col = vec3(0.6, 0.56, 0.48) * (0.82 + 0.25 * qH(c));
+            col = vec3(0.74, 0.69, 0.58) * (0.85 + 0.22 * qH(c));
             float j = max(1.0 - smoothstep(0.0, 0.05, min(fract(cu), 1.0 - fract(cu))), 1.0 - smoothstep(0.0, 0.1, min(fract(u / 0.42), 1.0 - fract(u / 0.42))));
             col *= 1.0 - 0.35 * j * (1.0 - far);
             col *= 1.0 - 0.3 * smoothstep(0.4, 0.8, qN(vec2(v * 0.6, u * 0.12)));
-            col = mix(col, vec3(0.18, 0.2, 0.12), smoothstep(3.2, 4.6, u + qN(vec2(v * 0.3, 1.0)) * 0.8));
+            // Marque de marée verdâtre juste au-dessus de l'eau (4,2 m sous le quai).
+            col = mix(col, vec3(0.36, 0.38, 0.27), smoothstep(3.0, 4.0, u + qN(vec2(v * 0.3, 1.0)) * 0.6));
           } else if (u < 6.0) {
             // Pavés de granit multicolores (gris, rose, beige, bleuté), en rangs décalés.
             float row = floor(v / 0.14);
@@ -130,7 +131,17 @@ function quayMaterial(): THREE.MeshLambertMaterial {
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'quay4';
+  mat.customProgramCacheKey = () => 'quay5';
+  return mat;
+}
+
+/** Objets fins (câbles, poteaux) : effacés au-delà de 170 m, où ils se cassent en pointillés
+ *  sombres (capture de l'utilisateur, garde-corps de la rive d'en face). */
+function nearOnly<M extends THREE.Material>(mat: M): M {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (length(vViewPosition) > 170.0) discard;');
+  };
+  mat.customProgramCacheKey = () => 'near-only1';
   return mat;
 }
 
@@ -216,7 +227,8 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
           const t = k / 4;
           const d = r.w + (far - r.w) * t;
           const x = r.x + r.ox * d, z = r.z + r.oz * d;
-          bank.pos.push(x, r.wl + 0.02, z);
+          // Sous le niveau du fleuve : là où l'eau de la Garonne existe, elle passe devant.
+          bank.pos.push(x, r.wl - 0.06, z);
         }
       }
       for (let j = 0; j + 1 < run.length; j++) for (let k = 0; k < 4; k++) {
@@ -293,7 +305,7 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
     g.setAttribute('color', new THREE.Float32BufferAttribute(rail.col, 3));
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(g, nearOnly(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     mesh.castShadow = o.shadows;
     mesh.name = 'garde-corps';
     out.push(mesh);
@@ -307,7 +319,7 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
     im.name = name;
     out.push(im);
   };
-  inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), new THREE.MeshLambertMaterial({ color: 0x3e4247 }), posts, 'garde-corps-poteaux');
+  inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), nearOnly(new THREE.MeshLambertMaterial({ color: 0x3e4247 })), posts, 'garde-corps-poteaux');
   const bitt = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.17, 0.08], [0.13, 0.12], [0.11, 0.42], [0.2, 0.5], [0.21, 0.58], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
   inst(bitt, new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.4 }), bitts, 'bittes');
   if (o.mirror) out.push(mirrorMesh(o.mirror, o.reflect));
@@ -330,7 +342,7 @@ function mirrorMesh(mr: NonNullable<QuayOpts['mirror']>, reflect: number): THREE
     };
     r.name = 'miroir-eau';
     const grp = new THREE.Group();
-    grp.add(r, slab(mr));
+    grp.add(r, slab(mr), chainPosts(mr));
     return grp;
   }
   const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3d444b, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.3 }));
@@ -338,18 +350,74 @@ function mirrorMesh(mr: NonNullable<QuayOpts['mirror']>, reflect: number): THREE
   mesh.position.set(mr.x, mr.y + 0.2, mr.z);
   mesh.name = 'miroir-eau';
   const grp = new THREE.Group();
-  grp.add(mesh, slab(mr));
+  grp.add(mesh, slab(mr), chainPosts(mr));
   return grp;
 }
 
 /** Dalle de granit sombre sous le miroir, un peu plus grande (bord de 1 m). */
 function slab(mr: NonNullable<QuayOpts['mirror']>): THREE.Mesh {
   const g = new THREE.BoxGeometry(mr.hl * 2 + 2, 0.22, mr.hw * 2 + 2);
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x55575a }));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x9c978d }));
   m.rotation.y = mr.yaw;
   m.position.set(mr.x, mr.y + 0.08, mr.z);
   m.receiveShadow = true;
   return m;
+}
+
+/** Potelets de pierre reliés par des chaînes autour du miroir (photo de l'utilisateur), à 2,2 m du
+ *  bord de la dalle, tous les 3,6 m, avec un passage de 7 m tous les 30 m environ. Pied prolongé
+ *  d'un mètre sous le sol (la dalle est posée au point le plus haut). */
+function chainPosts(mr: NonNullable<QuayOpts['mirror']>): THREE.Mesh {
+  const post = new THREE.LatheGeometry([[0, -1], [0.14, -1], [0.14, 0.42], [0.12, 0.52], [0.07, 0.6], [0, 0.62]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, hex: number) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    const c = new THREE.Color(hex);
+    const n = ng.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    ng.deleteAttribute('uv');
+    return ng;
+  };
+  const A = mr.hl + 2.2, B = mr.hw + 2.2;
+  // Contour fermé, parcouru par pas de 3,6 m ; un passage tous les 8 intervalles.
+  const corners: [number, number][] = [[-A, -B], [A, -B], [A, B], [-A, B], [-A, -B]];
+  const pts: ([number, number] | null)[] = [];
+  let k = 0;
+  for (let e = 0; e < 4; e++) {
+    const [x0, z0] = corners[e], [x1, z1] = corners[e + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    const m = Math.max(1, Math.round(L / 3.6));
+    for (let j = 0; j < m; j++, k++) {
+      const t = j / m;
+      pts.push(k % 8 === 4 ? null : [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+  pts.forEach((p) => { if (p) parts.push(paint(post.clone().translate(p[0], 0, p[1]), 0xcfc3a6)); });
+  // Chaîne : 6 segments en chaînette entre deux potelets voisins (pas de part et d'autre d'un passage).
+  for (let j = 0; j < pts.length; j++) {
+    const a = pts[j], b = pts[(j + 1) % pts.length];
+    if (!a || !b) continue;
+    let prev: THREE.Vector3 | null = null;
+    for (let t = 0; t <= 6; t++) {
+      const u = t / 6;
+      const cur = new THREE.Vector3(a[0] + (b[0] - a[0]) * u, 0.5 - 0.22 * 4 * u * (1 - u), a[1] + (b[1] - a[1]) * u);
+      if (prev) {
+        const len = cur.distanceTo(prev);
+        const g = new THREE.BoxGeometry(0.035, 0.035, len);
+        g.lookAt(cur.clone().sub(prev));
+        g.translate((cur.x + prev.x) / 2, (cur.y + prev.y) / 2, (cur.z + prev.z) / 2);
+        parts.push(paint(g, 0x1d1e20));
+      }
+      prev = cur;
+    }
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.rotation.y = mr.yaw;
+  mesh.position.set(mr.x, mr.y, mr.z);
+  mesh.name = 'potelets-chaines';
+  return mesh;
 }
 
 // ------------------------------------------------------------------ tram

@@ -3600,7 +3600,7 @@ export class World {
           for (const sg of [-1, 1]) for (const d of [40, 80, 120]) if (c.surface(this.pt.x - this.pt.dz * d * sg, this.pt.z + this.pt.dx * d * sg) === 'eau') { ys.push(c.y[i]); break; }
         }
         ys.sort((a, b) => a - b);
-        if (ys.length > 10) flat = ys[Math.floor(ys.length * 0.3)] - 2.6;
+        if (ys.length > 10) flat = ys[Math.floor(ys.length * 0.3)] - 4.2;
       }
       this.riverLevel = flat;
       const w = buildWater(c, flat);
@@ -3921,11 +3921,34 @@ export class World {
           // Hauteur : au-dessus du sol du quai le plus haut sous la dalle (le sol suit le relief).
           let gy = best.y;
           for (const u of [-60, 0, 60]) for (const v of [-hw, 0, hw]) gy = Math.max(gy, groundAt(mx2 + best.oz * u + best.ox * v, mz2 - best.ox * u + best.oz * v) + 0.04);
+          for (const side of quays) for (const r of side) if (Math.abs(r.s - best.s) < 72 && r.ox * best.ox + r.oz * best.oz > 0) gy = Math.max(gy, r.y);
           mirror = { x: mx2, z: mz2, y: gy, hl: 65, hw, yaw: Math.atan2(best.ox, best.oz) };
           mirrorXZ = [mx2, mz2];
           // Pas de parterres autour du miroir (largeur ramenée sous le seuil des jardins).
           for (const side of quays) for (const r of side) if (Math.abs(r.s - best.s) < 90 && Math.sign(r.ox * best.ox + r.oz * best.oz) > 0) r.gardens = false;
         }
+      }
+      // Le sol des quais (ruban) est plus haut que le relief : tout ce qui est posé ensuite
+      // (public, barrières, arche) lit sa hauteur ici.
+      {
+        const byI = new Map<number, QuayRow[]>();
+        for (const side of quays) for (const r of side) {
+          const k = Math.round(r.s / c.ds / stepQ);
+          const l = byI.get(k);
+          if (l) l.push(r); else byI.set(k, [r]);
+        }
+        const base = groundAt;
+        groundAt = (x, z, near = road(x, z)) => {
+          const g = base(x, z, near);
+          if (near.i < 0) return g;
+          const l = byI.get(Math.round(near.i / stepQ));
+          if (!l) return g;
+          for (const r of l) {
+            const d = (x - r.x) * r.ox + (z - r.z) * r.oz;
+            if (d >= r.a - 0.3 && d <= r.w) return Math.max(g, r.y);
+          }
+          return g;
+        };
       }
       const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'haute' ? 768 : 512 });
       for (const m of qs) this.scene.add(m);

@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.13.12 — Miroir d'eau et quais (suite)
+
+- Potelets de pierre reliés par des chaînes autour du miroir d'eau, avec des passages.
+- Le public, les barrières et l'arche se posent sur le sol des quais (les spectateurs étaient enfoncés jusqu'aux genoux).
+- Garonne 1,6 m plus bas : les arches du pont de pierre ressortent, le mur de quai se voit avec sa marque de marée ; mur plus clair.
+- Garde-corps des quais effacé au loin (il formait des pointillés sombres sur l'eau).
+- Miroir d'eau calé sur le point le plus haut du quai (le sol passait par-dessus une partie).
+
 ## 0.13.11 — Quais de Bordeaux reconnaissables
 
 - Façades de Bordeaux en pierre blonde, claire et presque uniforme d'un immeuble à l'autre (elles sortaient orange ou rouges).
