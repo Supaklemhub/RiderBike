@@ -26,7 +26,14 @@ const f = (v: number) => v.toFixed(4);
 export function hazeFactor(depth: number, relHeight: number, near: number, far: number): number {
   const hk = Math.min(HAZE.high, Math.max(HAZE.low, Math.exp(-relHeight / HAZE.scale)));
   const hz = Math.min(HAZE.max, (1 - Math.exp(-depth / Math.max(1, near))) * HAZE.max * hk);
-  const t = Math.min(1, Math.max(0, (depth - far * HAZE.cut) / (far * (1 - HAZE.cut))));
+  const sm = (e0: number, e1: number, x: number) => {
+    const u = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return u * u * (3 - 2 * u);
+  };
+  const up = sm(40, 420, relHeight);
+  const lo = far * (HAZE.cut + (0.86 - HAZE.cut) * up);
+  const hi = far * (1 + 0.12 * up);
+  const t = Math.min(1, Math.max(0, (depth - lo) / (hi - lo)));
   const cut = t * t * (3 - 2 * t);
   return 1 - (1 - hz) * (1 - cut);
 }
@@ -38,6 +45,8 @@ export function hazeFactor(depth: number, relHeight: number, near: number, far: 
  * (`cloneUniforms` ne copie que les objets three).
  */
 export const CLOUD = { x: 0, y: 0, z: 0 };
+/** Brume au sol (0.13.10) : `x` force (0–1, aube), `y` dérive lente des nappes. Objet partagé. */
+export const MIST = { x: 0, y: 0 };
 /** Taille des nuages : une maille de bruit tous les `CLOUD_CELL` m. */
 export const CLOUD_CELL = 620;
 
@@ -62,6 +71,7 @@ export function installHaze(): void {
 #endif`;
   C.fog_pars_fragment = `#ifdef USE_FOG
   uniform vec3 fogColor;
+  uniform vec2 rbMist;
   varying float vFogDepth;
   varying float vFogH;
   varying vec2 vRbW;
@@ -78,10 +88,27 @@ export function installHaze(): void {
   #else
     float hzK = clamp( exp( - vFogH / ${f(HAZE.scale)} ), ${f(HAZE.low)}, ${f(HAZE.high)} );
     float hzA = min( ${f(HAZE.max)}, ( 1.0 - exp( - vFogDepth / max( fogNear, 1.0 ) ) ) * ${f(HAZE.max)} * hzK );
-    float hzC = smoothstep( fogFar * ${f(HAZE.cut)}, fogFar, vFogDepth );
+    // Sommets (0.13.10) : ce qui dépasse nettement la caméra garde sa silhouette un peu plus
+    // loin (le terrain est construit jusqu'à 1,15 × la vue + 300 m), et la brume y tire sur le bleu.
+    float hzUp = smoothstep( 40.0, 420.0, vFogH );
+    float hzC = smoothstep( fogFar * mix( ${f(HAZE.cut)}, 0.86, hzUp ), fogFar * mix( 1.0, 1.12, hzUp ), vFogDepth );
     float fogFactor = 1.0 - ( 1.0 - hzA ) * ( 1.0 - hzC );
+    vec3 rbFogC = mix( fogColor, fogColor * vec3( 0.8, 0.9, 1.05 ), hzUp * ( 1.0 - hzC ) * 0.85 );
+    // Brume au ras du sol (aube surtout) : sous la caméra, au-delà de 15 m, en nappes, plus
+    // épaisse dans les creux (vFogH très négatif) ; claire, un peu plus blanche que le brouillard.
+    if ( rbMist.x > 0.0 ) {
+      float rbM = rbMist.x * smoothstep( 15.0, 180.0, vFogDepth ) * ( 1.0 - smoothstep( -1.5, 9.0, vFogH ) );
+      rbM *= 0.55 + 0.45 * rbNoise( vRbW * 0.011 + rbMist.y );
+      rbM = min( 0.8, rbM * ( 1.0 + 0.6 * ( 1.0 - smoothstep( -30.0, -4.0, vFogH ) ) ) );
+      fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - rbM );
+      rbFogC = mix( rbFogC, min( vec3( 1.0 ), fogColor * 1.08 + 0.04 ), rbM );
+    }
   #endif
+  #ifdef FOG_EXP2
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  #else
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, rbFogC, fogFactor );
+  #endif
 #endif`;
   installClouds(C);
 }
@@ -91,6 +118,7 @@ function installClouds(C: Record<string, string>): void {
   // Uniforme ajouté aux matériaux éclairés de three (copié à la création de chaque programme).
   const L = THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, THREE.IUniform> }>;
   for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) L[k].uniforms.rbCloud = { value: CLOUD };
+  for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) L[k].uniforms.rbMist = { value: MIST };
   C.fog_pars_fragment += `
 #ifdef USE_FOG
   uniform vec3 rbCloud;

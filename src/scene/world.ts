@@ -14,12 +14,14 @@ import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
-import { installHaze, CLOUD } from './haze';
+import { installHaze, CLOUD, MIST } from './haze';
 import { roadPbr } from './road';
 import { poleGeometry, sharpBends, signGeometry, signTexture, townSignAtlas, TOWN_SLOT, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
+import { pickModel, VEHICLES } from './vehicles';
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
@@ -328,6 +330,10 @@ const SEASON_U = {
   uSeaTint: { value: new THREE.Vector3(1, 1, 1) },
   uSnowY: { value: 1e9 },
   uLitter: { value: 0 },
+  /** Cultures (0.13.10) : 0 hiver (labours), 1 printemps (jeunes pousses), 2 été (blés mûrs,
+   *  lavande en fleur), 3 automne (chaumes). `uLav` : 1 en Provence (champs de lavande). */
+  uCrop: { value: 2 },
+  uLav: { value: 0 },
 };
 
 function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: GroundPbr | null): void {
@@ -372,6 +378,41 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         vec3 gVar = mix(vec3(0.8, 0.9, 0.84), vec3(1.12, 1.05, 0.78), gV1) * (0.86 + 0.28 * gV2);
         gBase *= mix(gVar, vec3(1.0), gLit);
         gBase = mix(vec3(dot(gBase, vec3(0.3, 0.59, 0.11))), gBase, 0.86);
+        // Champs cultivés (0.13.10) : parcelles d'environ 170 m (bords ondulés), rangs ou sillons
+        // orientés au hasard, seulement sur les teintes de terre ou de culture de la photo, loin de
+        // la route ; blés dorés l'été, lavande en Provence. Fondus quand les rangs deviennent trop fins.
+        {
+          float gFar = ${useCm ? 'vBlend' : '1.0'};
+          vec2 cpP = vRkP.xz / 170.0 + vec2(rkN(vRkP.xz * 0.004), rkN(vRkP.xz * 0.004 + 5.3)) * 0.8;
+          vec2 ci = floor(cpP);
+          float ch = rkH(ci + 0.37);
+          float ratio = gBase.g / max(0.02, gBase.r);
+          float lav = step(0.5, uLav) * step(0.6, rkH(ci + 4.4));
+          float tilled = max(smoothstep(1.36, 1.12, ratio), lav);
+          float gCrop = step(0.3, ch) * tilled * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
+          if (gCrop > 0.01) {
+            float ang = rkH(ci + 1.7) * 3.14159;
+            vec2 dir = vec2(cos(ang), sin(ang));
+            float pitch = lav > 0.5 ? 1.5 : (ch > 0.75 ? 0.8 : 0.42);
+            float tt = dot(vRkP.xz, dir) / pitch;
+            float fade = 1.0 - smoothstep(0.18, 0.5, fwidth(tt));
+            float row = 0.5 + 0.5 * cos(6.2832 * tt);
+            float kind = rkH(ci + 9.1);
+            vec3 col = gBase;
+            if (lav > 0.5) {
+              // Lavande : touffes gris-vert en rangs, violettes en été, terre claire entre les rangs.
+              vec3 bush = mix(vec3(0.3, 0.34, 0.27), vec3(0.36, 0.22, 0.52), step(1.5, uCrop) * step(uCrop, 2.5));
+              col = mix(vec3(0.45, 0.38, 0.28), bush, smoothstep(0.35, 0.75, row));
+              gBase = mix(gBase, col, gCrop * mix(0.55, 0.95, fade));
+            } else {
+              if (uCrop > 1.5 && uCrop < 2.5 && kind < 0.45) col = mix(gBase, vec3(0.58, 0.46, 0.22), 0.55);
+              else if (uCrop > 0.5 && uCrop < 1.5 && kind < 0.5) col = mix(gBase, vec3(0.3, 0.42, 0.16), 0.4 * row);
+              else if (uCrop < 0.5 || uCrop > 2.5) col = mix(gBase, vec3(0.32, 0.25, 0.18), 0.35);
+              gBase = mix(gBase, col, gCrop * 0.8);
+              gBase *= mix(1.0, 0.8 + 0.28 * row, gCrop * fade);
+            }
+          }
+        }
         vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
         vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
         vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
@@ -414,6 +455,8 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         uniform vec3 uSeaTint;
         uniform float uSnowY;
         uniform float uLitter;
+        uniform float uCrop;
+        uniform float uLav;
         varying vec3 vRkN;
         varying vec3 vRkP;
         float rkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -453,7 +496,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk3' : 'ground-rk3') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk4' : 'ground-rk4') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1412,9 +1455,10 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   if (kind === 'pin') {
     // Sapin : tronc, cœur conique sombre (bouche les trous), branches d'aiguilles en verticilles.
     parts.push(trunk(0.26, 0.1, 10.5, rnd, bark));
-    const green = new THREE.Color(0x2f5a32);
+    // 0.13.10 : un peu plus clair (les sapins sortaient presque noirs, cœur en aplat sombre).
+    const green = new THREE.Color(0x36673a);
     const core = new THREE.ConeGeometry(1.15, 8.6, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
-    parts.push(soft(paint(core, green.clone().multiplyScalar(0.42), 0.2, rnd), new THREE.Vector3(0, 6, 0), 0.4));
+    parts.push(soft(paint(core, green.clone().multiplyScalar(0.6), 0.2, rnd), new THREE.Vector3(0, 6, 0), 0.4));
     needles = needleBranches(11, 10.6, 2.2, 2.7, green, rnd);
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
@@ -2590,6 +2634,7 @@ export class World {
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
     // Litière : aiguilles de pin (Landes, Méditerranée), sous-bois feuillu ailleurs.
+    SEASON_U.uLav.value = ['provence'].includes(regionOf(c.real?.id, c.real?.style).id) ? 1 : 0;
     const pineLand = c.real?.style === 'gironde' || ['provence', 'azur', 'camargue', 'charente'].includes(regionOf(c.real?.id, c.real?.style).id);
     const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], this.quality.name === 'haute' ? 8 : 4);
     const groundPbr = gSets ? { g: gSets.prairie, l: pineLand ? gSets.aiguilles! : gSets.terre! } : null;
@@ -2723,7 +2768,8 @@ export class World {
             const da = edgeShift(i, d);
             pos.push(c.x[i] + rx * da * sg, y, c.z[i] + rz * da * sg);
             offE.push(foreign(i, c.x[i] + rx * da * sg, c.z[i] + rz * da * sg, da + 0.4));
-            uv.push(paved && !city ? (d - D[0]) * 0.9 : (d - D[0]) / (D[D.length - 1] - D[0]), paved && !city ? (k * c.ds) / 2.2 : v);
+            // Dalles en mètres en ville aussi (0.13.10 : v sur 48 m étirait les dalles en « planches »).
+            uv.push(paved ? (d - D[0]) * 0.9 : (d - D[0]) / (D[D.length - 1] - D[0]), paved ? (k * c.ds) / 2.2 : v);
           });
           if (rowsDone > 0 && ok && prevOk && (closed || k < n) && !c.bridge[i] && !c.bridge[Math.max(0, k - step) % n]) {
             const a = base0 + (rowsDone - 1) * D.length;
@@ -2740,10 +2786,6 @@ export class World {
         }
       }
       if (!idx.length) return;
-      if (city) {
-        // Uv du trottoir : en mètres (dalles de 0,5 m).
-        for (let k = 0; k < uv.length; k += 2) uv[k] *= 0.9;
-      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -3687,6 +3729,149 @@ export class World {
       }
     }
 
+    // ---------------- vie au bord de la route (0.13.10) : boîtes aux lettres, poubelles, voitures
+    // garées à cheval sur le trottoir hors cœur de bourg, terrasses de café au cœur des bourgs.
+    if (!city && c.real && town.some((v) => v >= 0.5)) {
+      await this.slice();
+      const rm = new THREE.Matrix4(), rq = new THREE.Quaternion(), rp = new THREE.Vector3(), rs = new THREE.Vector3(1, 1, 1);
+      const yA = new THREE.Vector3(0, 1, 0);
+      const items = { letter: [[], [], [], []] as THREE.Matrix4[][], bin: [[], [], []] as THREE.Matrix4[][], terrace: [[], [], [], []] as THREE.Matrix4[][] };
+      const cars: Parked[] = [];
+      const low = q.name === 'basse';
+      // Points des clôtures du cadastre tous les 0,5 m, en cases de 1 m : rien dans une haie ou un mur.
+      const fenceCells = new Set<number>();
+      for (const f of c.real.fences ?? []) {
+        const L = Math.hypot(f.x2 - f.x1, f.z2 - f.z1);
+        for (let t = 0; t <= L; t += 0.5) {
+          const k = t / Math.max(L, 1e-6);
+          fenceCells.add(Math.floor(f.x1 + (f.x2 - f.x1) * k) * 65536 + Math.floor(f.z1 + (f.z2 - f.z1) * k));
+        }
+      }
+      const nearFence = (x: number, z: number, r: number) => {
+        for (let a = Math.floor(x - r); a <= Math.floor(x + r); a++) for (let b = Math.floor(z - r); b <= Math.floor(z + r); b++) if (fenceCells.has(a * 65536 + b)) return true;
+        return false;
+      };
+      const ok = (i: number) => (closed || (i > 10 && i < n - 10)) && !c.bridge[i] && town[i] >= 0.5;
+      // Orientation : x local vers l'extérieur (dos à la route).
+      const face = (sg: number) => Math.atan2(-this.pt.dx * sg, -this.pt.dz * sg);
+      const put = (list: THREE.Matrix4[], off: number, along: number, y: number, yaw: number, sg: number) => {
+        const x = this.pt.x - this.pt.dz * off * sg + this.pt.dx * along;
+        const z = this.pt.z + this.pt.dx * off * sg + this.pt.dz * along;
+        list.push(rm.compose(rp.set(x, y ?? groundAt(x, z), z), rq.setFromAxisAngle(yA, yaw), rs).clone());
+      };
+      for (const sg of [-1, 1]) {
+        await this.slice();
+        // Boîtes aux lettres et poubelles devant les maisons (lotissements et rues de bourg).
+        if (!low) for (let d = 6; d < c.length - 6; d += 17) {
+          const i = Math.round(d / c.ds) % n;
+          if (!ok(i) || isCore(i, sg) || hash01(Math.floor(d) * 3 + (sg > 0 ? 1 : 0)) > 0.42) continue;
+          const off = this.halfW[i] + (isLot(i) ? 1.75 : 2.35);
+          if (frontAt(i, sg) < off + 1.2) continue;
+          c.at(d, this.pt);
+          const x = this.pt.x - this.pt.dz * off * sg, z = this.pt.z + this.pt.dx * off * sg;
+          if (onStreet(x, z) || c.surface(x, z) === 'eau' || nearFence(x, z, 0.6)) continue;
+          const h = hash01(Math.floor(d) * 7 + 11);
+          const y = isLot(i) ? groundAt(x, z) : c.y[i] + 0.17;
+          put(items.letter[Math.floor(h * 4)], off, 0, y, face(sg), sg);
+          if (h < 0.6) put(items.bin[Math.floor(hash01(Math.floor(d) * 5 + 2) * 3)], off + 0.15, 0.85 + h * 0.6, y, face(sg) + (h - 0.3), sg);
+        }
+        // Voitures garées à cheval sur le trottoir, par séries.
+        for (let d = 8; d < c.length - 8; d += 5.8) {
+          const i = Math.round(d / c.ds) % n;
+          if (!ok(i) || isCore(i, sg) || isLot(i) || this.halfW[i] < ROAD_WIDTH / 2 - 0.05) continue;
+          if (valueNoise(d / 90, 23.7 + sg) < (low ? 0.66 : 0.56) || hash01(Math.floor(d / 5.8) * 9 + (sg > 0 ? 4 : 0)) < 0.28) continue;
+          const off = edgeShift(i, 4.15);
+          if (frontAt(i, sg) < off + 1.6) continue;
+          c.at(d, this.pt);
+          const bad = [-2.4, 0, 2.4].some((a) => {
+            const x = this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, z = this.pt.z + this.pt.dx * off * sg + this.pt.dz * a;
+            return onStreet(x, z) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati' || nearFence(x, z, 1.4);
+          });
+          if (bad) continue;
+          const r = hash01(Math.floor(d) * 13 + (sg > 0 ? 7 : 3));
+          const kind = pickModel(r, false);
+          const md = VEHICLES[kind];
+          if (md.length > 5) continue;
+          cars.push({
+            x: this.pt.x - this.pt.dz * off * sg, y: c.y[i] + 0.17, z: this.pt.z + this.pt.dx * off * sg,
+            yaw: Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? 0 : Math.PI) + (r - 0.5) * 0.06,
+            kind, color: md.colors[Math.floor(hash01(Math.floor(d) * 17) * md.colors.length)],
+          });
+        }
+        // Terrasses de café : une par série de cœur de bourg d'au moins 60 m, là où le trottoir est large.
+        if (!low) for (let d = 30; d < c.length - 30; d += 6) {
+          const i = Math.round(d / c.ds) % n;
+          if (!ok(i) || !isCore(i, sg) || hash01(Math.floor(d / 6) * 19 + (sg > 0 ? 2 : 0)) > 0.12) continue;
+          const f = frontAt(i, sg);
+          if (f - edgeShift(i, 3.65) < 3.6) continue;
+          const off = f - 1.55;
+          c.at(d, this.pt);
+          const bad = [-3, 0, 3].some((a) => nearFence(this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, this.pt.z + this.pt.dx * off * sg + this.pt.dz * a, 1.6) || onStreet(this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, this.pt.z + this.pt.dx * off * sg + this.pt.dz * a));
+          if (bad) continue;
+          put(items.terrace[Math.floor(hash01(Math.floor(d) * 29) * 4)], off, 0, c.y[i] + 0.17, face(sg), sg);
+          d += 140;
+        }
+      }
+      const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
+      this.parked = rs2;
+      for (const m of rs2.meshes) this.scene.add(m);
+    }
+
+    // ---------------- glissières et parapets (0.13.10) : là où le terrain plonge à côté de la
+    // route (relief ≥ 5 m sous la chaussée à 12 m du bord), hors bourg et ponts ; parapet de pierre
+    // dans les épingles des régions de montagne, sinon glissière.
+    if (c.real && !city) {
+      await this.slice();
+      const dxs = new Float32Array(n), dzs = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        c.at(i * c.ds, this.pt);
+        dxs[i] = this.pt.dx;
+        dzs[i] = this.pt.dz;
+      }
+      const bends = sharpBends(dxs, dzs, c.ds, 40, 70, 60);
+      const nearBend = new Uint8Array(n);
+      for (const b of bends) for (let k = -Math.round(20 / c.ds); k <= Math.round(70 / c.ds); k++) nearBend[(b + k + n) % n] = 1;
+      const look = regionOf(c.real.id, c.real.style);
+      const stoneLand = ['alpes', 'provence', 'azur', 'basque', 'perigord'].includes(look.id);
+      const runs: { pts: RailPoint[]; stone: boolean }[] = [];
+      const step2 = Math.max(1, Math.round(2 / c.ds));
+      for (const sg of [-1, 1]) {
+        await this.slice();
+        // Rangées « à protéger », lissées : on comble les trous de moins de 16 m.
+        const want = new Uint8Array(n);
+        for (let i = 0; i < n; i += step2) {
+          if (town[i] > 0.3 || c.bridge[i] || c.bridge[(i + 8) % n] || c.bridge[(i - 8 + n) % n]) continue;
+          if (!closed && (i < 15 || i > n - 15)) continue;
+          c.at(i * c.ds, this.pt);
+          const o = halfW[i] + 12;
+          const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
+          if (c.y[i] - c.terrain(x, z) > 5 && !onStreet(x, z) && !foreign(i, x, z, o)) for (let k = 0; k < step2; k++) want[(i + k) % n] = 1;
+        }
+        const gapMax = Math.round(16 / c.ds);
+        for (let i = 0, last = -1; i < n; i++) {
+          if (!want[i]) continue;
+          if (last >= 0 && i - last > 1 && i - last <= gapMax) for (let k = last + 1; k < i; k++) want[k] = 1;
+          last = i;
+        }
+        let cur: RailPoint[] = [];
+        let stone = false;
+        const flush = () => {
+          if (cur.length * step2 * c.ds >= 24) runs.push({ pts: cur, stone });
+          cur = [];
+        };
+        for (let i = 0; i < n; i += step2) {
+          if (!want[i]) { flush(); continue; }
+          if (!cur.length) stone = stoneLand && nearBend[i] === 1 && hash01(i * 3 + (sg > 0 ? 1 : 0)) < 0.7;
+          c.at(i * c.ds, this.pt);
+          const o = halfW[i] + 0.75;
+          const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
+          cur.push({ x, y: c.y[i], z, ground: groundAt(x, z), ox: -this.pt.dz * sg, oz: this.pt.dx * sg });
+        }
+        flush();
+      }
+      for (const m of railMeshes(runs, q.shadows > 0)) this.scene.add(m);
+    }
+
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
     await step(47, 'Montagnes');
     {
@@ -4206,6 +4391,29 @@ export class World {
             const s = 0.9 + rnd() * 0.25;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
             lists.platane.push(m.compose(p.set(x, groundAt(x, z) - 0.2, z), quat, scl.set(s, s * (0.92 + rnd() * 0.16), s)).clone());
+            placed++;
+          }
+        }
+      } else if (c.real?.style === 'bordeaux') {
+        // Bordeaux (0.13.10) : alignements de platanes le long des quais et des cours, à 7,5 m de
+        // l'axe (au-delà du trottoir), par séries ; jamais sur l'eau, un bâtiment ou une rue.
+        const step = Math.max(1, Math.round(11 / c.ds));
+        await this.slice();
+        for (let i = start - (start % step); i < Math.min(n, start + chunkLen); i += step) {
+          if (i < start || c.bridge[i] || c.bridge[(i + 6) % n] || c.bridge[(i - 6 + n) % n]) continue;
+          const d = i * c.ds;
+          if (valueNoise(d / 420, 12.9) < 0.32) continue;
+          c.at(d, this.pt);
+          for (const sg of [-1, 1]) {
+            const off = 7.5 * sg;
+            const x = c.x[i] - this.pt.dz * off;
+            const z = c.z[i] + this.pt.dx * off;
+            const x2 = c.x[i] - this.pt.dz * off * 1.6;
+            const z2 = c.z[i] + this.pt.dx * off * 1.6;
+            if (onStreet(x, z) || c.surface(x, z) !== 'champ' || c.surface(x2, z2) === 'bati') continue;
+            const s = 1 + rnd() * 0.25;
+            quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+            lists.platane.push(m.compose(p.set(x, groundAt(x, z) - 0.2, z), quat, scl.set(s, s * (0.95 + rnd() * 0.2), s)).clone());
             placed++;
           }
         }
@@ -5124,6 +5332,10 @@ export class World {
   private clouds: THREE.Mesh | null = null;
   private sunFlare: SunFlare | null = null;
   private flarePower = 0;
+  /** Objets des abords (0.13.10), feux des voitures garées éteints. */
+  private parked: Roadside | null = null;
+  private skyZen = new THREE.Color();
+  private skyHor = new THREE.Color();
   private flareDir = new THREE.Vector3();
   private windowGlow: THREE.Color | null = null;
   private windowSky: THREE.Color | null = null;
@@ -5160,12 +5372,12 @@ export class World {
 
   /** Réglages chiffrés de chaque ambiance (mélangés pendant les transitions). */
   private static readonly AMB: Record<Ambiance, AmbParams> = {
-    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 64, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 0, zen: 0x2f6cc4, hor: 0xbfd5ea },
-    soir: { sun: 3.4, sunCol: 0xff9548, elev: 79, hemi: 0.3, sky: 0xffb98a, bg: 0.5, bgCol: 0xc89a7a, env: 0.25, fog: 0xe6aa80, near: 0.2, far: 0.85, exp: 1.1, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x3e5d94, hor: 0xffaa66 },
-    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 , dome: 0, zen: 0x0a1020, hor: 0x1a2030 },
+    jour: { sun: 3.1, sunCol: 0xffe6c2, elev: 64, hemi: 0.55, sky: 0xe2e8ee, bg: 0.95, bgCol: 0xa9c2dc, env: 0.6, fog: 0xbfcddb, near: 0.3, far: 1, exp: 0.95, mnt: 1, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 0, zen: 0x2f6cc4, hor: 0xbfd5ea, mist: 0 },
+    soir: { sun: 3.4, sunCol: 0xff9548, elev: 79, hemi: 0.3, sky: 0xffb98a, bg: 0.5, bgCol: 0xc89a7a, env: 0.25, fog: 0xe6aa80, near: 0.2, far: 0.85, exp: 1.1, mnt: 0.75, road: 0.9, roadCol: 0x8b8985, metal: 0, win: 0x2a1a0a, pool: 0x1a120a, halo: 0x40301c, lamp: 0x553a20, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x3e5d94, hor: 0xffaa66, mist: 0.4 },
+    nuit: { sun: 0.45, sunCol: 0x9db4ff, elev: 40, hemi: 0.3, sky: 0x2a3a66, bg: 0.035, bgCol: 0x05070d, env: 0.5, fog: 0x0a0e1a, near: 0.15, far: 0.75, exp: 1.35, mnt: 0.12, road: 0.8, roadCol: 0x8b8985, metal: 0, win: 0xffc278, pool: 0x8a6a40, halo: 0xffc890, lamp: 0xffd9a0, stars: 0.85, rain: 0, head: 60 , dome: 0, zen: 0x0a1020, hor: 0x1a2030, mist: 0.5 },
     // Lever du jour : soleil bas et doré, brume rosée qui s'étire au loin.
-    aube: { sun: 3.0, sunCol: 0xffb685, elev: 79, hemi: 0.36, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.3, fog: 0xe8c6bc, near: 0.08, far: 0.72, exp: 1.05, mnt: 0.8, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x6d84bf, hor: 0xffc4a0 },
-    pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 , dome: 0, zen: 0x8a939c, hor: 0xa0a8b0 },
+    aube: { sun: 3.0, sunCol: 0xffb685, elev: 79, hemi: 0.36, sky: 0xcfd6f2, bg: 0.7, bgCol: 0xb9b2cc, env: 0.3, fog: 0xe8c6bc, near: 0.08, far: 0.72, exp: 1.05, mnt: 0.8, road: 0.93, roadCol: 0x8b8985, metal: 0, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0, head: 0 , dome: 1, zen: 0x6d84bf, hor: 0xffc4a0, mist: 1 },
+    pluie: { sun: 0.55, sunCol: 0xe8eef5, elev: 50, hemi: 0.95, sky: 0xc9d2dc, bg: 0.32, bgCol: 0x8a939c, env: 0.6, fog: 0x8f99a3, near: 0.05, far: 0.5, exp: 1.0, mnt: 0.55, road: 0.28, roadCol: 0x5c5f63, metal: 0.15, win: 0x000000, pool: 0x000000, halo: 0x000000, lamp: 0x000000, stars: 0, rain: 0.35, head: 0 , dome: 0, zen: 0x8a939c, hor: 0xa0a8b0, mist: 0.25 },
   };
   private ambNow: AmbParams = { ...World.AMB.jour };
   private trans: { from: AmbParams; to: Ambiance; t: number; dur: number; swapped: boolean } | null = null;
@@ -5267,6 +5479,7 @@ export class World {
     if (this.sun.castShadow) this.sun.shadow.intensity = 0.85 * (1 - Math.min(1, P.rain / 0.35) * 0.75);
     this.sun.color.setHex(P.sunCol);
     // Ombres de nuages (0.8.38) : seulement avec un vrai soleil, effacées par la pluie.
+    MIST.x = P.mist * 0.8;
     CLOUD.z = Math.min(1, Math.max(0, (P.sun - 1.2) / 1.5)) * (1 - Math.min(1, P.rain / 0.35)) * 0.75;
     this.sunOffset.setFromSphericalCoords(150, THREE.MathUtils.degToRad(P.elev), THREE.MathUtils.degToRad(210));
     this.hemi.intensity = P.hemi;
@@ -5300,6 +5513,7 @@ export class World {
       u.uLight.value = Math.min(1.2, P.sun / 2.6);
     }
     this.flarePower = (1 - Math.min(1, P.rain / 0.35)) * (1 - Math.min(1, P.stars / 0.85)) * Math.min(1, P.sun / 3);
+    this.water?.sky?.(this.skyZen.setHex(P.zen), this.skyHor.setHex(P.hor), Math.min(1, P.sun / 3));
     this.mountainMat.color.setScalar(P.mnt);
     // Route mouillée : plus lisse (reflets du ciel), plus sombre.
     this.roadMat.roughness = P.road;
@@ -5480,6 +5694,7 @@ export class World {
     SEASON_U.uSeaTint.value.set(...L.ground);
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
+    SEASON_U.uCrop.value = s === 'hiver' ? 0 : s === 'printemps' ? 1 : s === 'ete' ? 2 : 3;
   }
   /** Lieu autour du cycliste pour les sons (0.8.38), relevé deux fois par seconde. */
   private spot = { sea: 0, forest: 0, town: 0, bridge: 0, t: 0 };
@@ -6080,6 +6295,7 @@ export class World {
     // Les nuages glissent avec le vent (≈ 18 km/h, direction fixe).
     CLOUD.x = (t * 4.4) % 1e5;
     CLOUD.y = (t * 1.9) % 1e5;
+    MIST.y = (t * 0.02) % 1e4;
     this.water?.tick(t);
     this.cols?.update?.(this.camera.position, t);
     // Les distances changent peu d'une image à l'autre : une image sur trois suffit
@@ -6301,6 +6517,8 @@ interface AmbParams {
   win: number; pool: number; halo: number; lamp: number; stars: number; rain: number; head: number;
   /** Dôme de ciel calculé (0 : ciel HDRI) ; couleurs du zénith et de l'horizon. */
   dome: number; zen: number; hor: number;
+  /** Brume au ras du sol, plus dense dans les creux (0.13.10) : 1 à l'aube. */
+  mist: number;
 }
 const AMB_COLORS = new Set(['sunCol', 'sky', 'bgCol', 'fog', 'roadCol', 'win', 'pool', 'halo', 'lamp', 'zen', 'hor']);
 const cA = new THREE.Color();

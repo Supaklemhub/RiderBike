@@ -1,5 +1,16 @@
 # Journal des versions — RiderBike
 
+## 0.13.10 — Eau, Bordeaux, montagnes, champs, abords, aube et glissières
+
+- Eau : les lacs et la mer reflètent le ciel selon l'angle de vue, avec des vaguelettes, une teinte plus claire près des rives et une frange d'écume animée au bord.
+- Bordeaux au niveau des autres cartes : pierre patinée (coulures, pied humide, occlusion), reflet du ciel dans les vitres, toits en zinc à joints debout, platanes en alignement sur les quais et les cours, trottoirs en dalles (ils faisaient des « planches »).
+- Montagnes au loin : les sommets gardent leur silhouette un peu plus loin et prennent une brume bleutée.
+- Champs : parcelles cultivées avec rangs ou sillons selon la saison (blés dorés l'été, labours l'hiver, chaumes l'automne), champs de lavande en Provence (violets l'été).
+- Abords des bourgs : boîtes aux lettres, poubelles, voitures garées sur le trottoir, terrasses de café au cœur des villages (pas en qualité basse, sauf les voitures).
+- Aube : brume au ras du sol, plus épaisse dans les creux et en forêt ; un peu le soir et la nuit.
+- Mobilier : glissières de sécurité là où le terrain plonge à côté de la route, parapets en pierre dans les épingles en montagne.
+- Sapins un peu plus clairs (ils sortaient presque noirs).
+
 ## 0.13.9 — Végétation, nuages, soleil et roulage
 
 - Sous-bois : fougères et ronces dans les forêts, ronces en bord de champ (rousses en hiver).

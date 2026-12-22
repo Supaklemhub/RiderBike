@@ -278,6 +278,8 @@ export function waterNormalTexture(): THREE.CanvasTexture {
 export interface Water {
   mesh: THREE.Mesh;
   tick(t: number): void;
+  /** Couleurs du ciel (zénith, horizon) et force du soleil, posées par l'ambiance (0.13.10). */
+  sky?(zen: THREE.Color, hor: THREE.Color, sun: number): void;
 }
 
 /**
@@ -376,6 +378,10 @@ export function buildWater(c: Course): Water | null {
     uMask: { value: maskTex },
     uMaskO: { value: new THREE.Vector2(g.x0, g.z0) },
     uMaskS: { value: new THREE.Vector2(W, H) },
+    uZen: { value: new THREE.Color(0x2f6cc4) },
+    uHor: { value: new THREE.Color(0xbfd5ea) },
+    uSunK: { value: 1 },
+    uMuddy: { value: muddy ? 1 : 0 },
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -383,19 +389,54 @@ export function buildWater(c: Course): Water | null {
       .replace('#include <common>', '#include <common>\nuniform vec2 uMaskO;\nuniform vec2 uMaskS;\nvarying vec2 vMaskUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaskUv = (position.xz - uMaskO) / uMaskS;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nvarying vec2 vMaskUv;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (texture2D(uMask, vMaskUv).r < 0.5) discard;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nuniform vec3 uZen;\nuniform vec3 uHor;\nuniform float uSunK;\nuniform float uMuddy;\nvarying vec2 vMaskUv;\nfloat wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat wNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat wM = texture2D(uMask, vMaskUv).r;\nif (wM < 0.5) discard;')
       .replace(
         '#include <normal_fragment_maps>',
         `vec3 n1 = texture2D(normalMap, vNormalMapUv + vec2(uTime * 0.013, uTime * 0.006)).xyz * 2.0 - 1.0;
          vec3 n2 = texture2D(normalMap, vNormalMapUv * 0.31 + vec2(-uTime * 0.006, uTime * 0.009)).xyz * 2.0 - 1.0;
          vec3 mapN = normalize(vec3((n1.xy + n2.xy) * normalScale, 1.0));
          normal = normalize(tbn * mapN);`,
+      )
+      // Eau vivante (0.13.10) : reflet du ciel selon l'angle (Fresnel), eau claire près des
+      // rives (turquoise sur le sable, brune dans un fleuve), écume qui bat sur la rive.
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+          vec3 wV = normalize(vViewPosition);
+          float wCos = clamp(dot(normalize(normal), -wV), 0.0, 1.0);
+          float wF = 0.02 + 0.98 * pow(1.0 - wCos, 5.0);
+          // Reflet du ciel : plutôt le bleu du zénith (l'horizon pur fait une nappe blanche
+          // qu'on confond avec la brume), avec des risées plus sombres qui gardent l'eau lisible au loin.
+          vec3 wSky = mix(uZen * 0.9, uHor * 0.82, pow(1.0 - wCos, 6.0) * 0.6) * (0.5 + 0.45 * uSunK);
+          vec2 wQ = vMaskUv * vec2(5200.0, 5200.0);
+          float wRip = wNoise(wQ * 0.08 + vec2(uTime * 0.05, -uTime * 0.03)) * 0.6 + wNoise(wQ * 0.3 - uTime * 0.11) * 0.4;
+          float wK = wF * (1.0 - 0.5 * uMuddy) * 0.78 * (0.55 + 0.7 * wRip);
+          outgoingLight = mix(outgoingLight, wSky, clamp(wK, 0.0, 0.85));
+          float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
+          vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
+          outgoingLight = mix(outgoingLight, wClear, wShallow * 0.55);
+          vec2 wP = vMaskUv * 900.0;
+          float wWave = sin(uTime * 1.3 + wNoise(wP * 0.7) * 6.0);
+          float wBand = smoothstep(0.5, 0.56, wM) * (1.0 - smoothstep(0.56 + 0.05 * wWave, 0.68 + 0.05 * wWave, wM));
+          float wFoam = wBand * smoothstep(0.35, 0.75, wNoise(wP * 3.0 + vec2(uTime * 0.4, 0.0))) * (1.0 - 0.7 * uMuddy);
+          outgoingLight = mix(outgoingLight, vec3(0.92, 0.94, 0.95) * (0.45 + 0.55 * uSunK), wFoam * 0.8);
+        }
+        #include <opaque_fragment>`,
       );
   };
+  mat.customProgramCacheKey = () => 'water3';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
-  return { mesh, tick: (t) => (uniforms.uTime.value = t) };
+  return {
+    mesh,
+    tick: (t) => (uniforms.uTime.value = t),
+    sky: (zen, hor, sun) => {
+      uniforms.uZen.value.copy(zen);
+      uniforms.uHor.value.copy(hor);
+      uniforms.uSunK.value = sun;
+    },
+  };
 }
 
 // ------------------------------------------------------------------ bâtiments
@@ -1075,7 +1116,12 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     count++;
   }
   const wallMat = new THREE.MeshLambertMaterial({ map: bdx ? facadeTexture(city, bdx) : null, vertexColors: true });
-  wallMat.customProgramCacheKey = () => 'facade3';
+  // Bordeaux (0.13.10) : en qualité moyenne et haute, pierre patinée, pied humide, occlusion et
+  // reflet du ciel dans les vitres, comme les façades des autres cartes.
+  const bdxRich = bdx && !!walls;
+  const sky = new THREE.Color(0.55, 0.62, 0.7);
+  if (bdxRich) wallMat.defines = { RB_RICH: '' };
+  wallMat.customProgramCacheKey = () => (bdxRich ? 'facade4r' : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1087,11 +1133,12 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   wallMat.onBeforeCompile = (sh) => {
     sh.uniforms.uLit = { value: litTex };
     sh.uniforms.uGlow = { value: glow };
+    sh.uniforms.uSky = { value: sky };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nvarying vec3 vStyle;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nvarying vec3 vStyle;\nvarying vec3 vBw;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;\nvBw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;\nvarying vec3 vStyle;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;\nuniform vec3 uSky;\nvarying vec3 vStyle;\nvarying vec3 vBw;\nfloat bxH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat bxN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bxH(i), bxH(i + vec2(1.0, 0.0)), f.x), mix(bxH(i + vec2(0.0, 1.0)), bxH(i + vec2(1.0, 1.0)), f.x), f.y); }')
       .replace(
         '#include <map_fragment>',
         `// Atlas enduit | brique : u ramené dans la bonne moitié, dérivées continues (pas de couture).
@@ -1105,15 +1152,41 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         float tp = vStyle.y - vv;
         float cornice = tp < 0.07 ? 1.12 : (tp < 0.1 ? 0.7 : 1.0);
         sampledDiffuseColor.rgb *= plinth * cornice;
-        diffuseColor *= sampledDiffuseColor;
         float wl = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        #ifdef RB_RICH
+        {
+          float hM = vv * 3.6;
+          float top = (vStyle.y - vv) * 3.6;
+          float along = vBw.x + vBw.z;
+          float px = length(fwidth(vBw));
+          float near_ = 1.0 - smoothstep(0.05, 0.25, px);
+          // Patine de la pierre : coulures verticales grises sous les corniches et appuis, plaques.
+          float streak = bxN(vec2(along * 1.7, hM * 0.12)) * 0.6 + bxN(vec2(along * 5.3, hM * 0.35)) * 0.4;
+          float soot = smoothstep(0.45, 0.85, streak) * (0.5 + 0.5 * (1.0 - smoothstep(0.0, 4.5, top)));
+          float patch_ = bxN(vec2(along, hM) * 0.45);
+          sampledDiffuseColor.rgb *= 1.0 - 0.22 * soot * near_ - 0.08 * patch_;
+          sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sampledDiffuseColor.rgb * vec3(0.92, 0.95, 0.9), soot * 0.5);
+          // Pied humide et sombre, bord irrégulier ; occlusion au sol et sous l'avant-toit.
+          float wet = 1.0 - smoothstep(0.35, 0.9 + 0.35 * bxN(vec2(along * 2.1, 3.0)), hM);
+          sampledDiffuseColor.rgb *= (1.0 - 0.28 * wet) * (0.78 + 0.22 * smoothstep(0.0, 1.4, hM)) * (0.8 + 0.2 * smoothstep(0.0, 0.9, top));
+        }
+        #endif
+        diffuseColor *= sampledDiffuseColor;
+        #ifdef RB_RICH
+        {
+          // Vitres (pixels sombres de l'atlas) : reflet du ciel selon l'angle (Fresnel).
+          float glass = 1.0 - smoothstep(0.14, 0.26, wl);
+          vec3 vd = normalize(vViewPosition);
+          float fres = pow(1.0 - clamp(abs(dot(normalize(vNormal), vd)), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += uSky * glass * (0.12 + 0.6 * fres);
+        }
+        #endif
         float on = texture2D(uLit, (floor(vMapUv) + 0.5) / 64.0).r;
         totalEmissiveRadiance += uGlow * on * (1.0 - smoothstep(0.16, 0.3, wl));`,
       );
   };
-  const roofMat = roofMaterial(!!walls && !bdx);
+  const roofMat = roofMaterial(!!walls, bdx);
   const meshes: THREE.Mesh[] = [];
-  const sky = new THREE.Color(0.55, 0.62, 0.7);
   const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow, sky);
   for (const A of cells.values()) {
     const wg = new THREE.BufferGeometry();

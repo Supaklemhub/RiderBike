@@ -459,9 +459,11 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
  * par tuile, ombre de recouvrement, lichens. Choix tuile / ardoise d'après la couleur du toit (rouge
  * à orangé = tuiles). Toits plats : membrane tachée. En qualité basse (`rich` faux) : aplat.
  */
-export function roofMaterial(rich: boolean): THREE.MeshLambertMaterial {
+export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   if (!rich) return mat;
+  // Bordeaux (0.13.10) : couvertures en zinc à joints debout (bandes de 43 cm) au lieu des ardoises.
+  if (zinc) mat.defines = { RB_ZINC: '' };
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRw;\nvarying vec3 vRn;')
@@ -511,6 +513,16 @@ export function roofMaterial(rich: boolean): THREE.MeshLambertMaterial {
               vec3 tint = mix(vec3(1.0), vec3(0.86, 0.8, 0.82), step(0.82, rfH(vec2(row, col) + 7.7)) * (1.0 - far));
               rc = tint * own * mix(round_ * lap * gap, 0.9, far);
             } else {
+              #ifdef RB_ZINC
+              float u = across / 0.43;
+              float col = floor(u);
+              float fu = fract(u);
+              float seam = 1.0 - smoothstep(0.0, 0.05, min(fu, 1.0 - fu));
+              float lit_ = smoothstep(0.0, 0.05, fu) * (1.0 - smoothstep(0.05, 0.1, fu));
+              float own = mix(0.9 + 0.16 * rfH(vec2(col, 2.7)), 0.97, far);
+              float stain = rfN(vec2(across * 0.6, along * 0.15));
+              rc = vec3(own * mix(1.0 - 0.3 * seam + 0.25 * lit_, 0.94, far) * (0.92 + 0.12 * stain));
+              #else
               // Ardoises : 26 × 19 cm, demi-décalage par rang, joints fins.
               float v = along / 0.19;
               float row = floor(v);
@@ -520,6 +532,7 @@ export function roofMaterial(rich: boolean): THREE.MeshLambertMaterial {
               float jt = max(1.0 - smoothstep(0.0, 0.05, min(fu, 1.0 - fu)), 1.0 - smoothstep(0.0, 0.08, 1.0 - fv));
               float own = mix(0.86 + 0.24 * rfH(vec2(col, row)), 0.96, far);
               rc = vec3(own * mix(1.0 - 0.38 * jt, 0.88, far));
+              #endif
             }
             // Lichens et salissures par plaques, plus marqués vers l'égout (bas de pente).
             float lic = smoothstep(0.58, 0.85, rfN(vRw.xz * 0.9 + 3.0)) * 0.5 + smoothstep(0.5, 0.8, rfN(vRw.xz * 0.25)) * 0.35;
@@ -533,6 +546,6 @@ export function roofMaterial(rich: boolean): THREE.MeshLambertMaterial {
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'roof-v2';
+  mat.customProgramCacheKey = () => (zinc ? 'roof-v3z' : 'roof-v2');
   return mat;
 }

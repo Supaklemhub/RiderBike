@@ -15,6 +15,9 @@ describe('brume', () => {
     expect(hazeFactor(500, 300, 1000, 1400)).toBeLessThan(hazeFactor(500, 0, 1000, 1400));
   });
   it('cache le bout du monde', () => {
-    expect(hazeFactor(1400, 500, 1000, 1400)).toBeCloseTo(1, 5);
+    expect(hazeFactor(1400, 0, 1000, 1400)).toBeCloseTo(1, 5);
+    // Sommets : silhouette gardée un peu plus loin, cachée à 1,12 × la limite.
+    expect(hazeFactor(1400, 500, 1000, 1400)).toBeLessThan(1);
+    expect(hazeFactor(1400 * 1.12, 500, 1000, 1400)).toBeCloseTo(1, 5);
   });
 });
