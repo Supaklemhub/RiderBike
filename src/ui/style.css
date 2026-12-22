@@ -1162,3 +1162,38 @@ body { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .page-out, .curtain img, .pc-hero.enter .ph-text > *, .course-card.loading .cc-pic::after, .tab-pill.moving, .seg-pill { animation: none !important; transition: none !important; }
 }
+
+/* ===== 0.17.0 : en-têtes de page et accueil ===== */
+.ph-sub { margin: -6px 0 14px; color: rgba(238,243,248,.78); max-width: 520px; font-size: 14.5px; line-height: 1.45; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.pc-hero.enter .ph-text > :nth-child(5) { animation-delay: .22s; }
+.pc-hero.enter .ph-text > :nth-child(6) { animation-delay: .26s; }
+.pc-hero .acc-xp { max-width: 380px; margin: 0 0 16px; }
+.home.home2 { display: flex; flex-direction: column; gap: 18px; align-items: stretch; }
+.home2 .pc-hero .ph-name { font-size: clamp(24px, 3.4vw, 38px); margin: 6px 0 12px; }
+.home2 > .pc-hero { margin: 0; }
+.home2 .today-line { margin-top: -6px; }
+.home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .home-cols { grid-template-columns: 1fr; } }
+.acc-new .course-cards { margin-top: 4px; }
+/* Tuiles d'accès rapide. */
+.qtiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .qtiles { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; } .qtiles::-webkit-scrollbar { display: none; } .qtile { flex: 0 0 150px; scroll-snap-align: start; } }
+.qtile { position: relative; overflow: hidden; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 14px 14px 13px; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.09); color: var(--text); background: rgba(255,255,255,.05); background: linear-gradient(160deg, color-mix(in srgb, var(--sc) 22%, transparent), rgba(255,255,255,.03) 70%);
+  transition: transform .22s cubic-bezier(.3,1.4,.5,1), box-shadow .25s; animation: slide-kid .5s cubic-bezier(.2,1.2,.35,1) both; }
+.qtile:nth-child(2) { animation-delay: .04s; } .qtile:nth-child(3) { animation-delay: .08s; } .qtile:nth-child(4) { animation-delay: .12s; } .qtile:nth-child(5) { animation-delay: .16s; }
+.qtile:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0,0,0,.35); }
+.qtile:active { transform: scale(.96); }
+.qtile .qt-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 6px; color: #17120a; background: var(--sc); box-shadow: 0 6px 18px color-mix(in srgb, var(--sc) 40%, transparent); }
+.qtile b { font-size: 15.5px; }
+.qtile span:last-child { font-size: 12.5px; color: var(--muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Pages Entraînement, Course, Balade : l'en-tête en tête de page. */
+.seance-page > .pc-hero, .race-page > .pc-hero, .balade-page > .pc-hero { margin-bottom: 16px; }
+.race-poster .ph-name { font-size: clamp(26px, 3.8vw, 42px); }
+.race-poster::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(242,163,179,.05) 0 2px, transparent 2px 14px); }
+/* Bibliothèque : cartes plus vivantes. */
+.lib-item { transition: transform .2s cubic-bezier(.3,1.4,.5,1), background .2s, border-color .2s; }
+.lib-item:hover { transform: translateY(-2px); border-color: rgba(142,201,240,.35); }
+.lib-item:active { transform: scale(.97); }
+.lib-item .zbars i { transition: height .4s; }
+@media (prefers-reduced-motion: reduce) { .qtile { animation: none; transition: none; } }

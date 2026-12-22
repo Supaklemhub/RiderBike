@@ -2,6 +2,8 @@
 // à chaque carrefour (guidon de RiderBike Control, ou flèches touchées à l'écran).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { pageHero } from './hero';
+import { courseHero } from './course-cards';
 import { loadZone, ZONES, type Zone } from '../scene/zone';
 import { h } from './dom';
 
@@ -100,19 +102,15 @@ export function baladeView(ctx: BaladeCtx): HTMLElement {
   return h(
     'div',
     { class: 'balade-page' },
-    h(
-      'div',
-      { class: 'card hero' },
-      h('div', { class: 'eyebrow' }, 'Balade libre · essai'),
-      h('h2', {}, 'Roulez où vous voulez'),
-      h('p', { class: 'hint' }, 'Toutes les routes et tous les chemins de la zone. À l’approche d’un carrefour, des flèches montrent les directions : tournez le guidon (RiderBike Control, téléphone fixé au cintre) ou touchez une flèche. Sans choix, vous continuez tout droit. Le choix est validé à environ 120 m du carrefour, le temps de préparer la route suivante.'),
-    ),
-    h(
-      'div',
-      { class: 'card go-card' },
-      h('div', {}, h('div', { class: 'eyebrow' }, info.lieu), h('h3', {}, `${info.nom}${z ? ` · départ ${z.departs[pick][0]}` : ''}`), h('div', { class: 'hint' }, 'Sortie libre ; pas de ligne d’arrivée : terminez quand vous voulez (☰ › Terminer).')),
-      h('button', { class: 'btn big', disabled: !z, onclick: () => z && ctx.start(info.id, z.departs[pick]) }, '▶ Partir en balade'),
-    ),
+    pageHero('balade', {
+      key: info.id,
+      eyebrow: `Balade libre · ${info.lieu}`,
+      title: `${info.nom}${z ? ` · départ ${z.departs[pick][0]}` : ''}`,
+      sub: 'Toutes les routes et tous les chemins de la zone. Avant un carrefour, des flèches montrent les directions : tournez le guidon (RiderBike Control) ou touchez une flèche ; sans choix, tout droit. Pas de ligne d’arrivée : terminez quand vous voulez (☰ › Terminer).',
+      art: courseHero(info.id),
+      color: '#9fdcb0',
+      actions: [h('button', { class: 'btn big', disabled: !z, onclick: () => z && ctx.start(info.id, z.departs[pick]) }, z ? '▶ Partir en balade' : 'Préparation de la zone…')],
+    }),
     z
       ? h(
           'div',

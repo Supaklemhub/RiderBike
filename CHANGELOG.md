@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.17.0 — Toutes les pages en mode application
+
+- Accueil : grande image du parcours choisi (salutation selon l'heure, distance, dénivelé, durée, niveau), puis cinq tuiles d'accès rapide (Parcours, Entraînement, Course, Balade, Mon cycliste) et « À découvrir » : les nouveaux parcours, ceux pas encore roulés d'abord. Semaine, dernière sortie et chiffres restent à droite.
+- Entraînement : en-tête avec la séance choisie dessinée en grand (blocs aux couleurs des zones), durée, TSS, blocs, et départ direct dans le monde 3D ou sur l'écran simple ; sans séance, la bibliothèque.
+- Course : affiche de la course sur la photo du parcours (en ligne ou contre-la-montre, distance, coureurs, niveau, palmarès) avec le départ.
+- Balade : en-tête sur la photo des Graves avec le point de départ et le bouton de départ.
+- Même en-tête animé partout ; les textes n'entrent en glissant qu'au changement de parcours ou de séance.
+
 ## 0.16.0 — Interface d'application
 
 - Page Parcours refaite : le parcours choisi en grand (photo aérienne nette, tracé, point de départ, distance, dénivelé, durée estimée, dernière sortie) avec Rouler, Survoler et Écran simple.

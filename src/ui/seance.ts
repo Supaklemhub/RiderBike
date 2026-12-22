@@ -11,6 +11,7 @@ import { courseCards, courseHero, courseMeta, courseMinutes, DISTANCE_FILTERS, D
 import { agoLabel, groupBySector, lastRidden, sectorOf, SORT_LABEL, sortCourses, type SortMode } from '../app/catalog';
 import { formatMinutes } from '../app/estimate';
 import { slider } from './slide';
+import { pageHero, workoutArt } from './hero';
 import { rideDetail } from './ride-detail';
 import { showCongrats } from './congrats';
 import type { PartnerSetup } from '../scene/bots';
@@ -449,9 +450,23 @@ function chooser(ctx: SeanceCtx): HTMLElement {
     const f = fileInput.files?.[0];
     if (f) void importFile(ctx, f);
   });
+  const next = selected ?? null;
+  const top = pageHero('seance', {
+    key: next?.name ?? '-',
+    eyebrow: next ? `Séance choisie · ${next.source}` : 'Entraînement',
+    title: next ? next.name : 'Séances guidées',
+    sub: next ? undefined : 'Le home trainer tient la puissance de chaque bloc (ERG) ; le coach vous parle, le parcours défile.',
+    art: workoutArt(next),
+    color: '#8ec9f0',
+    stats: next ? [[formatClock(totalDuration(next)), 'durée'], [String(Math.round(workoutTss(next))), 'TSS'], [String(next.steps.length), 'blocs'], [`${profile.ftp} W`, 'FTP']] : [[String(LIBRARY.reduce((n, g) => n + g.workouts.length, 0)), 'séances'], [String(LIBRARY.length), 'familles'], [`${profile.ftp} W`, 'FTP']],
+    actions: next
+      ? [h('button', { class: 'btn big', onclick: () => startRide(ctx, next, true) }, '▶ Démarrer dans le monde 3D'), h('button', { class: 'btn ghost', onclick: () => startRide(ctx, next) }, 'Écran simple')]
+      : [h('button', { class: 'btn ghost', onclick: () => document.querySelector('.lib-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'Voir la bibliothèque')],
+  });
   return h(
     'div',
-    {},
+    { class: 'seance-page' },
+    top,
     lastRide ? rideSummary(ctx, lastRide) : null,
     lastSummary ? h('div', { class: 'card accent' }, h('p', {}, lastSummary)) : null,
     pending ? pendingCard(ctx, pending) : null,
@@ -494,7 +509,7 @@ function library(ctx: SeanceCtx): HTMLElement {
   const g = LIBRARY.find((x) => x.id === libGroup) ?? LIBRARY[0];
   return h(
     'div',
-    { class: 'card' },
+    { class: 'card lib-card' },
     h('h3', {}, 'Bibliothèque de séances'),
     h('div', { class: 'row lib-tabs' }, ...LIBRARY.map((x) => h('button', { class: `chip ${x.id === g.id ? 'on' : ''}`, onclick: () => { libGroup = x.id; ctx.render(true); } }, x.name))),
     h('p', { class: 'hint' }, g.about),

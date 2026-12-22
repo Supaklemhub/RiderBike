@@ -7,8 +7,9 @@ import { COUNTS, formatGap, KIND_LABEL, LEVELS, makeField, ordinalShort, type Pr
 import type { SpeakerLine } from '../app/commentary';
 import { profile } from '../app/profile';
 import { course, COURSES, savedCourseId } from '../scene/course';
-import { courseCards, courseMeta } from './course-cards';
+import { courseCards, courseHero, courseMeta } from './course-cards';
 import { fmt, h } from './dom';
+import { pageHero } from './hero';
 import { savedQuality } from '../scene/quality';
 import { voicePicker } from './voice-card';
 import { generalClassification, jerseys, makeTour, nextStage, pointsClassification, STAGE_COUNTS, STAGE_LABEL, TOUR_KM, tourDone, type TourId, type Tour, type TourLength } from '../app/tour';
@@ -275,21 +276,22 @@ export function raceView(ctx: RaceCtx): HTMLElement {
   return h(
     'div',
     { class: 'race-page' },
-    h(
-      'div',
-      { class: 'card hero race-hero' },
-      h('div', { class: 'eyebrow' }, 'Course simulée'),
-      h('h2', {}, 'Prenez le départ !'),
-      h('p', { class: 'hint' }, clm
-        ? 'Contre-la-montre : départs toutes les 30 secondes, seul face au chrono, sans aspiration. La moitié des coureurs est déjà en route devant vous ; temps comparés aux pointages.'
-        : 'Un peloton de coureurs fictifs, chacun avec son profil : ça frotte, ça attaque dans les côtes, ça sprinte pour la gagne. Sprints intermédiaires, sommets à points, classement en direct et commentateur au micro.'),
-    ),
-    h(
-      'div',
-      { class: 'card go-card race-go' },
-      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt ?'), h('h3', {}, `${info.nom}`), h('div', { class: 'hint' }, `${courseMeta(info)} · ${LEVELS[s.level].label.toLowerCase()} · ${clm ? 'contre-la-montre, départs toutes les 30 s' : 'départ arrêté, compte à rebours'}`)),
-      h('button', { class: 'btn big', onclick: () => ctx.start({ ...s, laps }) }, '▶ Prendre le départ'),
-    ),
+    pageHero('course', {
+      key: `${info.id}|${s.mode}`,
+      eyebrow: clm ? 'Contre-la-montre' : 'Course en ligne',
+      title: info.nom,
+      sub: clm
+        ? 'Départs toutes les 30 secondes, seul face au chrono, sans aspiration. Temps comparés aux pointages.'
+        : 'Un peloton de coureurs fictifs : ça frotte, ça attaque dans les côtes, ça sprinte pour la gagne. Commentateur au micro.',
+      art: courseHero(info.id),
+      color: '#f2a3b3',
+      cls: 'race-poster',
+      stats: [[fmt(km, 1), 'km'], [String(n + 1), 'coureurs'], [LEVELS[s.level].label, 'niveau'], [`${wins} · ${podiums}`, 'victoires · podiums']],
+      actions: [
+        h('button', { class: 'btn big', onclick: () => ctx.start({ ...s, laps }) }, '▶ Prendre le départ'),
+        h('button', { class: 'btn ghost', onclick: () => document.querySelector('.race-page .course-cards')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 'Changer de parcours'),
+      ],
+    }),
     tourCard(ctx, s),
     h('div', { class: 'sec-head' }, h('h2', {}, 'Réglages de la course')),
     h(

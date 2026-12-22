@@ -6,7 +6,11 @@ import { xpBar } from './xp';
 import { allRides, type RideRecord } from '../app/ride';
 import { loadIntervals, loadPlanned, plannedWorkouts, type PlannedWorkout } from '../net/intervals';
 import { COURSES, course, savedCourseId } from '../scene/course';
-import { courseMeta } from './course-cards';
+import { courseCards, courseHero, courseMinutes } from './course-cards';
+import { pageHero, quickTile } from './hero';
+import { ico } from './icons';
+import { NEW_IDS, sectorOf } from '../app/catalog';
+import { formatMinutes } from '../app/estimate';
 import { BUILTIN } from '../workout/builtin';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
@@ -22,7 +26,8 @@ export interface AccueilCtx {
   startFree: () => void;
   /** Choisit le parcours (chargé en arrière-plan). */
   chooseCourse: (id: string) => void;
-  go: (tab: 'seance' | 'reglages' | 'scene' | 'parcours' | 'cycliste') => void;
+  go: (tab: 'seance' | 'reglages' | 'scene' | 'parcours' | 'cycliste' | 'balade' | 'course') => void;
+  flyover?: () => void;
 }
 
 // ------------------------------------------------------------------ données (chargées une fois, en arrière-plan)
@@ -203,55 +208,42 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
             : h('button', { class: 'link', onclick: () => { localStorage.removeItem(answerKey); askLater = false; ctx.render(true); } }, 'Finalement, je la fais ›'),
       )
     : null;
-  const hero = h(
-    'section',
-    { class: 'card hero ready' },
-    h(
-      'div',
-      { class: 'hero-top' },
-      h(
-        'div',
-        {},
-        h('div', { class: 'eyebrow' }, date),
-        h('h1', {}, 'Prêt à rouler ?'),
-        h('span', { class: 'src muted-src' }, `${cc.name} · ${fmt(cc.length / 1000, 1)} km · ↑ ${Math.round(cc.climb)} m`),
-      ),
-    ),
-    courseProfile(THEME.butter),
-    h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true)),
-    h(
-      'div',
-      { class: 'btns' },
-      h('button', { class: 'btn big', onclick: () => ctx.startFree() }, `▶ Rouler sur ${cc.name}`),
-      h('button', { class: 'btn ghost', onclick: () => ctx.go('seance') }, 'Entraînements'),
+  const info = COURSES.find((r) => r.id === savedCourseId()) ?? COURSES[0];
+  const hour = new Date().getHours();
+  const hello = hour < 6 ? 'Bonne nuit' : hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir';
+  const hero = pageHero('accueil', {
+    key: info.id,
+    eyebrow: `${date} · ${sectorOf(info.id).label}`,
+    title: `${hello}, prêt à rouler ?`,
+    sub: `${info.nom}${cc.real?.id === info.id || info.id === 'collines' ? '' : ' (chargement…)'}`,
+    color: sectorOf(info.id).color,
+    art: courseHero(info.id),
+    stats: [[fmt(info.km, 1), 'km'], [String(info.dplus), 'm D+'], [formatMinutes(courseMinutes(info)), info.aller ? 'aller' : 'le tour']],
+    extra: h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true)),
+    actions: [
+      h('button', { class: 'btn big', onclick: () => ctx.startFree() }, '▶ Rouler'),
       h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer de parcours'),
-    ),
-    todayLine,
+    ],
+  });
+
+  // --- accès rapide : une tuile par façon de rouler
+  const tiles = h('section', { class: 'qtiles' },
+    quickTile(ico('route', 22), 'Parcours', `${COURSES.length} routes de France`, '#ffa477', () => ctx.go('parcours')),
+    quickTile(ico('coach', 22), 'Entraînement', today?.p ? today.p.name : 'Séances guidées en ERG', '#8ec9f0', () => ctx.go('seance')),
+    quickTile(ico('flag', 22), 'Course', 'Peloton, CLM, tour à étapes', '#f2a3b3', () => ctx.go('course')),
+    quickTile(ico('compass', 22), 'Balade', 'Routes libres des Graves', '#9fdcb0', () => ctx.go('balade')),
+    quickTile(ico('jersey', 22), 'Mon cycliste', 'Tenues, casques, vélos', '#f3d37a', () => ctx.go('cycliste')),
   );
 
-  // --- parcours
-  const c = course();
-  const curId = savedCourseId();
-  const shown = [...COURSES.filter((r) => r.id === curId), ...COURSES.filter((r) => r.id !== curId)];
+  // --- parcours à découvrir : les nouveautés pas encore roulées, puis le reste des nouveautés
+  const done = new Set((rides ?? []).map((r) => r.courseId));
+  const fresh = COURSES.filter((r) => NEW_IDS.has(r.id));
+  fresh.sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id)));
   const routes = h(
     'section',
-    {},
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Parcours'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, 'Filtrer par durée ›')),
-    h(
-      'div',
-      { class: 'routes' },
-      ...shown.map((r) => {
-        const on = r.id === curId && (course().real?.id ?? 'collines') === r.id;
-        const pic = r.id === 'collines' ? landscape(1, THEME.sky) : h('div', { class: 'rpic photo', style: `background-image:url(${import.meta.env.BASE_URL}parcours/${r.id}/apercu.jpg)` });
-        return h(
-          'button',
-          { class: `card route ${on ? 'on' : ''}`, onclick: () => { if (!on) ctx.chooseCourse(r.id); ctx.go('parcours'); } },
-          pic,
-          h('span', { class: 'rtag' }, on ? '✓ Choisi' : r.id === 'collines' ? 'Inventé' : 'Réel · IGN'),
-          h('div', { class: 'rbody' }, h('b', {}, r.nom), h('div', { class: 'rmeta' }, courseMeta(r)), on ? courseProfile(THEME.butter) : null),
-        );
-      }),
-    ),
+    { class: 'acc-new' },
+    h('div', { class: 'sec-head' }, h('h2', {}, 'À découvrir'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, 'Tous les parcours ›')),
+    courseCards(savedCourseId(), (id) => { ctx.chooseCourse(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }, false, fresh),
   );
 
   // --- entraînements
@@ -405,5 +397,5 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
         )
       : null;
 
-  return h('div', { class: 'home' }, h('div', { class: 'home-main' }, hero, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard), modal);
+  return h('div', { class: 'home home2' }, hero, todayLine, tiles, h('div', { class: 'home-cols' }, h('div', { class: 'home-main' }, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard)), modal);
 }
