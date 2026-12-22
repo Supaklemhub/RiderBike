@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.17 — Montagnes lointaines et abords de l'arche
+
+- Les montagnes au bout de la vue ne forment plus des aplats bleu pâle plus clairs que le ciel : la brume y prend la teinte du ciel dans leur direction (reliefs bleutés, comme dans la réalité).
+- Plus d'arbres plantés à travers les barrières près des lignes de départ et d'arrivée.
+
 ## 0.13.16 — Vignes dans le bon sens, voitures et arbres allégés
 
 - Les rangs de vigne suivent maintenant ceux de la photo aérienne IGN, parcelle par parcelle (jusqu'ici, ils suivaient le plus long côté de la parcelle et étaient souvent à l'envers). Graves, Saint-Émilion, Médoc, Alsace, Loire, Luberon, piste d'Arcachon.

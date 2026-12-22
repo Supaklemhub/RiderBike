@@ -47,6 +47,11 @@ export function hazeFactor(depth: number, relHeight: number, near: number, far: 
 export const CLOUD = { x: 0, y: 0, z: 0 };
 /** Brume au sol (0.13.10) : `x` force (0–1, aube), `y` dérive lente des nappes. Objet partagé. */
 export const MIST = { x: 0, y: 0 };
+/** Couleurs du dôme du ciel (0.13.17), espace linéaire : zénith (`w` = part du dôme visible, 0 à 1)
+ *  et horizon. Le relief que la brume efface au loin en prend la couleur dans sa direction (avant :
+ *  silhouettes bleu pâle, plus claires que le ciel derrière elles). Objets partagés. */
+export const SKY_ZEN = { x: 0, y: 0, z: 0, w: 0 };
+export const SKY_HOR = { x: 0, y: 0, z: 0 };
 /** Taille des nuages : une maille de bruit tous les `CLOUD_CELL` m. */
 export const CLOUD_CELL = 620;
 
@@ -72,6 +77,8 @@ export function installHaze(): void {
   C.fog_pars_fragment = `#ifdef USE_FOG
   uniform vec3 fogColor;
   uniform vec2 rbMist;
+  uniform vec4 rbSkyZ;
+  uniform vec3 rbSkyH;
   varying float vFogDepth;
   varying float vFogH;
   varying vec2 vRbW;
@@ -94,6 +101,13 @@ export function installHaze(): void {
     float hzC = smoothstep( fogFar * mix( ${f(HAZE.cut)}, 0.86, hzUp ), fogFar * mix( 1.0, 1.12, hzUp ), vFogDepth );
     float fogFactor = 1.0 - ( 1.0 - hzA ) * ( 1.0 - hzC );
     vec3 rbFogC = mix( fogColor, fogColor * vec3( 0.8, 0.9, 1.05 ), hzUp * ( 1.0 - hzC ) * 0.85 );
+    // Au bout de la vue : couleur du dôme du ciel dans cette direction (même dégradé que skyDome).
+    if ( rbSkyZ.w > 0.0 ) {
+      float rbHd = length( vRbW - cameraPosition.xz );
+      float rbEl = clamp( vFogH / max( 1.0, length( vec2( rbHd, vFogH ) ) ), 0.0, 1.0 );
+      vec3 rbSk = mix( rbSkyH, rbSkyZ.xyz, pow( rbEl, 0.38 ) * 0.45 );
+      rbFogC = mix( rbFogC, rbSk, hzC * rbSkyZ.w );
+    }
     // Brume au ras du sol (aube surtout) : sous la caméra, au-delà de 15 m, en nappes, plus
     // épaisse dans les creux (vFogH très négatif) ; claire, un peu plus blanche que le brouillard.
     if ( rbMist.x > 0.0 ) {
@@ -118,7 +132,11 @@ function installClouds(C: Record<string, string>): void {
   // Uniforme ajouté aux matériaux éclairés de three (copié à la création de chaque programme).
   const L = THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, THREE.IUniform> }>;
   for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) L[k].uniforms.rbCloud = { value: CLOUD };
-  for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) L[k].uniforms.rbMist = { value: MIST };
+  for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) {
+    L[k].uniforms.rbMist = { value: MIST };
+    L[k].uniforms.rbSkyZ = { value: SKY_ZEN };
+    L[k].uniforms.rbSkyH = { value: SKY_HOR };
+  }
   C.fog_pars_fragment += `
 #ifdef USE_FOG
   uniform vec3 rbCloud;

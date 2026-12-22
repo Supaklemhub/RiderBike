@@ -14,7 +14,7 @@ import { screenRate } from '../platform/display';
 import * as THREE from 'three';
 import { loadPbr, loadPbrs, type PbrSet } from './pbr';
 import { gradeReady } from './grade';
-import { installHaze, CLOUD, MIST } from './haze';
+import { installHaze, CLOUD, MIST, SKY_ZEN, SKY_HOR } from './haze';
 import { roadPbr } from './road';
 import { poleGeometry, sharpBends, signGeometry, signTexture, townSignAtlas, TOWN_SLOT, WIRES } from './furniture';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -4465,6 +4465,8 @@ export class World {
           const cr = lt[k * 4 + 3];
           if (c.surface(x, z) === 'eau' || onStreet(x, z)) continue;
           const near = road(x, z);
+          // Près des arches : pas de couronne dans les barrières (capture : sapin à travers).
+          if (nearLine(near.i, 70) && near.d < halfW[near.i] + 3 + cr) continue;
           const g0 = groundAt(x, z, near);
           let kind: Kind;
           if (h < 3.2) kind = 'buisson';
@@ -5745,7 +5747,11 @@ export class World {
       u.uSunCol.value.setHex(P.sunCol);
       u.uSun.value.copy(this.sunOffset).normalize();
       this.dome.visible = u.uOpacity.value > 0.01;
-    }
+      // Brume lointaine à la couleur du ciel (0.13.17), seulement avec le ciel propre.
+      const zc = u.uZen.value as THREE.Color, hc = u.uHor.value as THREE.Color;
+      Object.assign(SKY_ZEN, { x: zc.r, y: zc.g, z: zc.b, w: this.ownSky && this.dome.visible ? u.uOpacity.value : 0 });
+      Object.assign(SKY_HOR, { x: hc.r, y: hc.g, z: hc.b });
+    } else SKY_ZEN.w = 0;
     if (this.clouds) {
       const u = (this.clouds.material as THREE.ShaderMaterial).uniforms;
       u.uSun.value.copy(this.sunOffset).normalize();
