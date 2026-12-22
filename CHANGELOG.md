@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.23 — Vignes selon la saison
+
+- Vignes : feuillage plus clair et plus aéré (fini les haies vert sombre en bloc), sarments le long du fil.
+- L'hiver, plus de feuilles : il ne reste que les ceps, le fil et les sarments (ombres comprises). L'automne, les rangs virent du jaune au rouge selon la parcelle.
+
 ## 0.13.22 — Plus fluide, ponts en pierre, sapins verts
 
 - Fluidité : les bas-côtés ne sont plus dessinés au-delà du brouillard (une longue ligne droite les dessinait sur des kilomètres), les rues voisines au-delà de 600 m, le public et les barrières au-delà de 350 m. Mesuré : piste d'Arcachon 1,56 → 1,28 million de triangles, Dordogne 1,20 → 0,76 million, Aiguebelette 0,76 → 0,68 million ; un tiers d'appels de dessin en moins.

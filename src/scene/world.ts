@@ -5242,7 +5242,7 @@ export class World {
     if (c.real && !city) {
       await step(81, 'Vignes');
       const maxD = q.name === 'basse' ? 40 : q.name === 'moyenne' ? 65 : 90;
-      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint);
+      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint, this.bare);
       for (const mesh of vines.meshes) this.scene.add(mesh);
       for (const mt of vines.mats) this.leafMats.push(mt);
       if (vines.count) log(`Monde 3D : ${vines.count} tronçons de vigne`);

@@ -47,16 +47,37 @@ function vineTexture(): THREE.CanvasTexture {
   }
   g.fillStyle = '#6b6a66';
   g.fillRect(0, Math.round(H * 0.62), W, 1);
-  // Feuilles : petites ellipses de verts variés, plus serrées au milieu de la haie.
-  const greens = ['#3c5521', '#465f26', '#33491c', '#52692c', '#405a24', '#2c4119', '#5a6f33'];
-  for (let k = 0; k < 2600; k++) {
-    const x = rnd() * W;
-    const top = H * (0.04 + 0.1 * (0.5 + 0.5 * Math.sin(x * 0.09) * Math.sin(x * 0.023 + 1))) + rnd() * 8;
-    const y = top + Math.pow(rnd(), 0.8) * (H * 0.66 - top);
-    g.fillStyle = greens[Math.floor(rnd() * greens.length)];
-    g.beginPath();
-    g.ellipse(x, y, 3 + rnd() * 3, 2 + rnd() * 2.5, rnd() * Math.PI, 0, Math.PI * 2);
-    g.fill();
+  g.fillRect(0, Math.round(H * 0.36), W, 1);
+  // Sarments (bois de l'année, 0.13.23) : visibles l'hiver, une fois les feuilles tombées. Le
+  // shader reconnaît le bois (rouge ≥ vert / 1,15) et les feuilles (nettement plus vertes).
+  g.strokeStyle = '#6e5238';
+  g.lineWidth = 1.4;
+  for (let k = 0; k < 3; k++) {
+    const x0 = (k + 0.5) * (W / 3);
+    for (let j = 0; j < 7; j++) {
+      const x = x0 + (rnd() - 0.5) * 40;
+      g.beginPath();
+      g.moveTo(x0 + (rnd() - 0.5) * 10, H * 0.62);
+      g.quadraticCurveTo(x + (rnd() - 0.5) * 20, H * 0.4, x + (rnd() - 0.5) * 24, H * (0.12 + rnd() * 0.18));
+      g.stroke();
+    }
+  }
+  // Feuilles : ellipses de verts variés (plus clairs qu'avant 0.13.23, la haie sortait vert
+  // sombre en bloc), en touffes autour des sarments, avec des jours entre elles.
+  const greens = ['#557a2c', '#5f8433', '#4a6c27', '#6c8f3a', '#4f7029', '#46652a', '#7a9645'];
+  for (let k = 0; k < 140; k++) {
+    const cx = rnd() * W;
+    const cy = H * (0.1 + rnd() * 0.45);
+    const r = 9 + rnd() * 12;
+    const n = 10 + Math.floor(rnd() * 10);
+    for (let j = 0; j < n; j++) {
+      const a = rnd() * Math.PI * 2;
+      const d = Math.sqrt(rnd()) * r;
+      g.fillStyle = greens[Math.floor(rnd() * greens.length)];
+      g.beginPath();
+      g.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, 3 + rnd() * 3, 2.2 + rnd() * 2.5, rnd() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -126,6 +147,7 @@ export function buildVines(
   maxD: number,
   minD: number,
   tint: { value: THREE.Vector3 },
+  bare: { value: number } = { value: 0 },
 ): VineSet {
   const seen = new Set<string>();
   const byChunk = new Map<number, THREE.Matrix4[]>();
@@ -173,14 +195,57 @@ export function buildVines(
   }
   const tex = vineTexture();
   const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true });
+  // Saisons (0.13.23) : feuilles jetées l'hiver (ceps, fil et sarments restent) ; à l'automne, du
+  // jaune au rouge selon le rang. Une feuille = vert nettement au-dessus du rouge dans la texture.
+  const LEAF = 'float vnLeaf = step(texelColor.r * 1.15, texelColor.g);';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLeafTint = tint;
+    sh.uniforms.uBare = bare;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vVnR;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvVnR = fract(sin(dot(instanceMatrix[3].xz, vec2(0.0731, 0.0217))) * 43758.5453);\n#else\nvVnR = 0.5;\n#endif',
+      );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(vec3(1.0), uLeafTint, 0.85);');
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBare;\nvarying float vVnR;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec4 texelColor = texture2D( map, vMapUv );
+  ${LEAF}
+  if (uBare > 0.5 && vnLeaf > 0.5) discard;
+  diffuseColor *= texelColor;
+#endif`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    float autumn = step(1.5, uLeafTint.r);
+    vec3 au = mix(vec3(1.75, 1.45, 0.4), vec3(1.7, 0.62, 0.38), smoothstep(0.35, 0.95, vVnR));
+    vec3 tint = mix(mix(vec3(1.0), uLeafTint, 0.85), au, autumn);
+    diffuseColor.rgb *= mix(vec3(1.0), tint, vnLeaf);
+  }`,
+      );
   };
-  mat.customProgramCacheKey = () => 'vine-season';
+  mat.customProgramCacheKey = () => 'vine-season2';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
+  depth.onBeforeCompile = (sh) => {
+    sh.uniforms.uBare = bare;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uBare;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec4 texelColor = texture2D( map, vMapUv );
+  ${LEAF}
+  if (uBare > 0.5 && vnLeaf > 0.5) discard;
+  diffuseColor *= texelColor;
+#endif`,
+      );
+  };
+  depth.customProgramCacheKey = () => 'vine-depth2';
   const geo = vineGeometry();
   const meshes: THREE.InstancedMesh[] = [];
   for (const list of byChunk.values()) {
