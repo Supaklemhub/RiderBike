@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.19 — Talus sous les routes en surplomb
+
+- Plus de paroi rocheuse au bord du lac d'Aiguebelette : quand la route domine nettement le terrain (plus de 6 m), le sol descend en talus depuis le fossé au lieu de rester à plat jusqu'à l'eau puis de tomber d'un coup.
+- Même effet dans les lacets de montagne (Alpe d'Huez, Ventoux) : le flanc aval descend en pente au lieu de former une terrasse.
+
 ## 0.13.18 — Montagnes au bord des lacs
 
 - Le relief n'est plus exagéré autant autour des lacs de montagne : il était amplifié ×2,1 parce que la route y est plate, et la montagne d'en face devenait une paroi verticale (Aiguebelette). L'accentuation tient maintenant compte du relief à moins de 1,2 km du tracé : Aiguebelette ×1,2, Annecy ×1,25, Alsace ×1,7, Cap Ferrat ×1,9, Paladru ×2. Pentes de la route, dénivelé et résistance inchangés.

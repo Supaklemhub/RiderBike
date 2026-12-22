@@ -2536,7 +2536,14 @@ export class World {
       const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
       const latH = c.real ? 0 : slope * latEff * (1 - smooth(d, 150, 235));
       const base = c.y[i] + ditchAt(i, nominal(i, d));
-      return base + (far - base) * (wet ? smooth(d, 6, 26) : smooth(d, 40, 235)) + latH + hh;
+      const h = base + (far - base) * (wet ? smooth(d, 6, 26) : smooth(d, 40, 235)) + latH + hh;
+      // Route nettement au-dessus du relief (0.13.19, rive d'Aiguebelette : 25 m au-dessus du lac) :
+      // talus à 45° depuis le fossé, sinon le sol restait à plat jusqu'au bord de l'eau puis tombait
+      // d'un coup (paroi). Sans effet sous 6 m d'écart.
+      const drop = c.y[i] - far;
+      if (!c.real || drop < 6) return h;
+      const talus = Math.max(far, Math.min(h, c.y[i] - 0.3 - Math.max(0, d - 5)));
+      return h + (talus - h) * smooth(drop, 6, 12);
     };
     this.heightAt = (x, z) => groundAt(x, z);
 
