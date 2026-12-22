@@ -3640,10 +3640,18 @@ export class World {
         if (ys.length > 10) flat = ys[Math.floor(ys.length * 0.3)] - 4.2;
       }
       this.riverLevel = flat;
-      const w = buildWater(c, flat);
+      // Reflet des rives dans les lacs (0.13.24) : image miroir de 512 px une image sur deux en
+      // haute, 256 px une sur trois en moyenne, rien en basse ; sans herbes ni voitures garées.
+      const mirrorOpts = q.name === 'basse' ? null : {
+        size: q.name === 'haute' ? 512 : 256,
+        every: q.name === 'haute' ? 2 : 3,
+        hide: () => [...this.grassMeshes, ...this.parkedMeshes],
+      };
+      const w = buildWater(c, flat, mirrorOpts);
       if (w) {
         this.water = w;
         this.scene.add(w.mesh);
+        if (w.mirror) this.scene.add(w.mirror);
       }
       const br = buildBridges(c, ROAD_WIDTH, city, (x, z) => c.terrain(x, z) - (c.surface(x, z) === 'eau' ? 2.5 : 0));
       if (br) {
@@ -6796,6 +6804,8 @@ export class World {
     }
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
+      // Miroirs (lacs 0.13.24, miroir d'eau) : leur image (render target) en plus.
+      if ((o as { isReflector?: boolean }).isReflector) (o as unknown as { dispose(): void }).dispose();
       free(mesh.geometry);
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
       for (const mt of Array.isArray(mat) ? mat : mat ? [mat] : []) {

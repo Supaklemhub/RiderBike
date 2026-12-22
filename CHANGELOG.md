@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.24 — Reflets des rives dans les lacs
+
+- Lacs et mer : les rives, les arbres, les montagnes et les nuages se reflètent dans l'eau, avec des vaguelettes qui troublent l'image ; le reflet est plus net quand on regarde loin (regard rasant).
+- Qualités haute et moyenne seulement (image plus petite et moins souvent rafraîchie en moyenne), rien quand aucun lac n'est en vue. Les fleuves boueux (Garonne) gardent leur reflet du ciel.
+
 ## 0.13.23 — Vignes selon la saison
 
 - Vignes : feuillage plus clair et plus aéré (fini les haies vert sombre en bloc), sarments le long du fil.

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { facadeLook, facadeMaterial, facadeRegion, roofMaterial, wallTint, type WallSets } from './facade';
 import type { Building, Course } from './course';
 import { fbm, mulberry32 } from './noise';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void, srgb = true): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -278,6 +279,8 @@ export function waterNormalTexture(): THREE.CanvasTexture {
 export interface Water {
   mesh: THREE.Mesh;
   tick(t: number): void;
+  /** Reflet des rives (0.13.24) : sonde invisible à ajouter à la scène, ou null (pas de lac). */
+  mirror?: THREE.Mesh | null;
   /** Couleurs du ciel (zénith, horizon) et force du soleil, posées par l'ambiance (0.13.10). */
   sky?(zen: THREE.Color, hor: THREE.Color, sun: number): void;
 }
@@ -287,7 +290,14 @@ export interface Water {
  * limitée aux cases qui touchent de l'eau, découpée au pixel près par le masque (bord adouci).
  */
 /** `flat` : niveau fixe de l'eau (Bordeaux : Garonne 4,2 m sous les quais). */
-export function buildWater(c: Course, flat?: number): Water | null {
+/** Options du reflet des lacs : taille de l'image (px), une image sur `every`, objets à masquer. */
+export interface MirrorOpts {
+  size: number;
+  every: number;
+  hide: () => THREE.Object3D[];
+}
+
+export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | null): Water | null {
   const r = c.real;
   if (!r?.mask) return null;
   const { w, h, data } = r.mask;
@@ -383,14 +393,87 @@ export function buildWater(c: Course, flat?: number): Water | null {
     uHor: { value: new THREE.Color(0xbfd5ea) },
     uSunK: { value: 1 },
     uMuddy: { value: muddy ? 1 : 0 },
+    uRefl: { value: null as THREE.Texture | null },
+    uReflM: { value: new THREE.Matrix4() },
+    uReflY: { value: 0 },
+    uReflOn: { value: 0 },
   };
+  // Reflet des rives (0.13.24) : niveau le plus fréquent de la nappe (le lac ou la mer ; un fleuve
+  // à un autre niveau garde le seul reflet du ciel). Sonde = `Reflector` de three dont le matériau
+  // n'écrit rien : son rendu miroir (sans recalcul des ombres) sert de texture à l'eau.
+  let mirror: THREE.Mesh | null = null;
+  if (mirrorOpts && !muddy && pos.length >= 600) {
+    const bins = new Map<number, number>();
+    for (let k = 1; k < pos.length; k += 3) {
+      const b = Math.round(pos[k] * 2);
+      bins.set(b, (bins.get(b) ?? 0) + 1);
+    }
+    let best = 0;
+    let bestN = 0;
+    for (const [b, nb] of bins) if (nb > bestN) [best, bestN] = [b, nb];
+    if (bestN >= (pos.length / 3) * 0.25) {
+      // Niveau : moyenne des sommets de la classe et de ses voisines (±0,5 m).
+      let sy = 0;
+      let ny = 0;
+      for (let k = 1; k < pos.length; k += 3) if (Math.abs(pos[k] * 2 - best) <= 1) (sy += pos[k], ny++);
+      const yL = sy / ny;
+      const probe = new Reflector(new THREE.PlaneGeometry(1, 1), {
+        textureWidth: mirrorOpts.size,
+        textureHeight: mirrorOpts.size,
+        clipBias: 0.02,
+        multisample: 0,
+      });
+      probe.rotation.x = -Math.PI / 2;
+      probe.position.set(g.x0 + W / 2, yL, g.z0 + H / 2);
+      probe.updateMatrixWorld();
+      const pm = probe.material as THREE.ShaderMaterial;
+      pm.colorWrite = false;
+      pm.depthWrite = false;
+      pm.depthTest = false;
+      probe.frustumCulled = false;
+      probe.renderOrder = -1000;
+      probe.name = 'reflet-lac';
+      const inv = probe.matrixWorld.clone().invert();
+      const texM = pm.uniforms.textureMatrix.value as THREE.Matrix4;
+      const draw = probe.onBeforeRender.bind(probe);
+      let frame = 0;
+      const fr = new THREE.Frustum();
+      const pv = new THREE.Matrix4();
+      probe.onBeforeRender = (renderer, scene, camera, ...rest) => {
+        // Caméra au-dessus de la nappe, et pas trop haut (survol) : sinon rien.
+        if (camera.position.y < yL + 0.3 || camera.position.y > yL + 900) {
+          uniforms.uReflOn.value = 0;
+          return;
+        }
+        // Lac hors du champ : pas de rendu miroir (le décor serait dessiné deux fois pour rien).
+        fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        if (!fr.intersectsSphere(geo.boundingSphere!)) {
+          uniforms.uReflOn.value = 0;
+          return;
+        }
+        if (frame++ % mirrorOpts.every === 0) {
+          const hidden = mirrorOpts.hide().filter((o) => o.visible);
+          mesh.visible = false;
+          for (const o of hidden) o.visible = false;
+          draw(renderer, scene, camera, ...rest);
+          mesh.visible = true;
+          for (const o of hidden) o.visible = true;
+          uniforms.uReflM.value.copy(texM).multiply(inv);
+        }
+        uniforms.uReflOn.value = 1;
+      };
+      uniforms.uRefl.value = probe.getRenderTarget().texture;
+      uniforms.uReflY.value = yL;
+      mirror = probe;
+    }
+  }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec2 uMaskO;\nuniform vec2 uMaskS;\nvarying vec2 vMaskUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaskUv = (position.xz - uMaskO) / uMaskS;');
+      .replace('#include <common>', '#include <common>\nuniform vec2 uMaskO;\nuniform vec2 uMaskS;\nuniform mat4 uReflM;\nvarying vec2 vMaskUv;\nvarying vec4 vReflP;\nvarying float vWy;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaskUv = (position.xz - uMaskO) / uMaskS;\nvReflP = uReflM * modelMatrix * vec4(position, 1.0);\nvWy = (modelMatrix * vec4(position, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nuniform vec3 uZen;\nuniform vec3 uHor;\nuniform float uSunK;\nuniform float uMuddy;\nvarying vec2 vMaskUv;\nfloat wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat wNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nuniform vec3 uZen;\nuniform vec3 uHor;\nuniform float uSunK;\nuniform float uMuddy;\nuniform sampler2D uRefl;\nuniform float uReflY;\nuniform float uReflOn;\nvarying vec2 vMaskUv;\nvarying vec4 vReflP;\nvarying float vWy;\nfloat wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat wNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }')
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat wM = texture2D(uMask, vMaskUv).r;\nif (wM < 0.5) discard;')
       .replace(
         '#include <normal_fragment_maps>',
@@ -414,6 +497,14 @@ export function buildWater(c: Course, flat?: number): Water | null {
           float wRip = wNoise(wQ * 0.08 + vec2(uTime * 0.05, -uTime * 0.03)) * 0.6 + wNoise(wQ * 0.3 - uTime * 0.11) * 0.4;
           float wK = wF * (1.0 - 0.5 * uMuddy) * 0.78 * (0.55 + 0.7 * wRip);
           outgoingLight = mix(outgoingLight, wSky, clamp(wK, 0.0, 0.85));
+          // Reflet des rives (0.13.24) : image miroir déformée par les vaguelettes, d'autant plus
+          // forte que le regard est rasant ; seulement sur la nappe au niveau du miroir.
+          if (uReflOn > 0.5 && abs(vWy - uReflY) < 1.2) {
+            vec2 wRuv = vReflP.xy / vReflP.w + mapN.xy * 0.035;
+            vec3 wRef = texture2D(uRefl, clamp(wRuv, 0.002, 0.998)).rgb;
+            float wRk = mix(0.3, 0.92, pow(1.0 - wCos, 2.5)) * (0.75 + 0.25 * wRip);
+            outgoingLight = mix(outgoingLight, wRef, wRk);
+          }
           float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
           vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
           outgoingLight = mix(outgoingLight, wClear, wShallow * 0.55);
@@ -426,11 +517,12 @@ export function buildWater(c: Course, flat?: number): Water | null {
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'water3';
+  mat.customProgramCacheKey = () => 'water4';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return {
     mesh,
+    mirror,
     tick: (t) => (uniforms.uTime.value = t),
     sky: (zen, hor, sun) => {
       uniforms.uZen.value.copy(zen);
