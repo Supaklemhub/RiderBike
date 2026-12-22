@@ -32,7 +32,7 @@ import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
-import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, pavingTexture, windSway, type Water } from './city';
+import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, windSway, type Water } from './city';
 import type { Quality } from './quality';
 import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
 import type { Race } from '../app/race';
@@ -2207,7 +2207,19 @@ export class World {
       stepAt = now;
       stepLabel = label;
     };
+    // Compilation anticipée (0.18.2) : `compile` ne fait que soumettre les programmes (le pilote
+    // les compile dans le processus graphique pendant que la construction continue) ; seuls les
+    // nouveaux matériaux sont soumis à chaque fois. Le premier rendu n'attend plus que la fin.
+    const warm = () => {
+      if (this.background) return;
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        /* sans gravité : le rendu compilera */
+      }
+    };
     const step = async (pct: number, label: string) => {
+      if (pct >= 28 && pct < 100 && pct !== 90) warm();
       lap(label);
       progress(pct, label);
       if (this.background) this.noteSlice(performance.now());
@@ -2216,6 +2228,8 @@ export class World {
       this.sliceAt = performance.now();
     };
 
+    // Reflets retenus jusqu'au départ (voir `MIRROR_HOLD`), sauf tronçon de balade construit en roulant.
+    if (!this.background) MIRROR_HOLD.until = Infinity;
     // Photo aérienne demandée dès le départ (0.18.2) : elle arrive pendant le ciel et la route.
     const pixKey = c.real ? c.real.emprise.join(',') : '';
     const orthoP = c.real && orthoPix?.key !== pixKey ? loadOrtho(c.real, 2048, 1) : null;
@@ -6645,6 +6659,7 @@ export class World {
   }
 
   start(onStats?: (s: WorldStats) => void): void {
+    if (!this.background) MIRROR_HOLD.until = performance.now() + 2500;
     this.running = true;
     this.startedAt = performance.now();
     // Shaders compilés tout de suite (sinon saccades des premières secondes).

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MIRROR_HOLD } from './city';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
@@ -343,7 +344,7 @@ function mirrorMesh(mr: NonNullable<QuayOpts['mirror']>, reflect: number): THREE
     // Le reflet refait un rendu de la scène : seulement à moins de 320 m.
     const base = r.onBeforeRender;
     r.onBeforeRender = function (renderer, scene, camera, ...rest) {
-      if (camera.position.distanceTo(center) < 320) base.call(this, renderer, scene, camera, ...rest);
+      if (performance.now() >= MIRROR_HOLD.until && camera.position.distanceTo(center) < 320) base.call(this, renderer, scene, camera, ...rest);
     };
     r.name = 'miroir-eau';
     const grp = new THREE.Group();

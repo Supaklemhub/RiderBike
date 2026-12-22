@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.18.3 — 2026-12-22
+- Premier rendu plus rapide : les shaders sont préparés pendant le chargement, au fur et à mesure que le décor se construit, au lieu de tous à la fin.
+- Les reflets des lacs et du miroir d'eau de Bordeaux apparaissent 2 à 3 secondes après l'ouverture (pendant le compte à rebours) au lieu de retarder l'écran de chargement.
+- Mesures sur ordinateur sans carte graphique : Aiguebelette 22 → 13,5 s, Graves 18,6 → 17,5 s, Bordeaux 15,2 → 9,9 s.
+- RiderBike Control 0.6.1 : nouvelle icône, le logo RiderBike.
+
 ## 0.18.2 — Chargement plus rapide
 
 - La photo aérienne qui colore le sol vient maintenant du parcours lui-même, au lieu d'être redemandée à l'IGN à chaque ouverture (7 à 21 s gagnées).

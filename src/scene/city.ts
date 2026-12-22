@@ -296,6 +296,11 @@ export interface Water {
  * limitée aux cases qui touchent de l'eau, découpée au pixel près par le masque (bord adouci).
  */
 /** `flat` : niveau fixe de l'eau (Bordeaux : Garonne 4,2 m sous les quais). */
+/** Reflets (lacs, miroir d'eau) retenus jusqu'à cette date (ms, `performance.now`) : le rendu
+ *  dans une image à part (sans tonalité) compile une seconde série de shaders ; World la pose
+ *  quelques secondes après le départ pour que l'écran de chargement n'attende pas (0.18.2). */
+export const MIRROR_HOLD = { until: 0 };
+
 /** Options du reflet des lacs : taille de l'image (px), une image sur `every`, objets à masquer. */
 export interface MirrorOpts {
   size: number;
@@ -446,8 +451,9 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       const fr = new THREE.Frustum();
       const pv = new THREE.Matrix4();
       probe.onBeforeRender = (renderer, scene, camera, ...rest) => {
-        // Caméra au-dessus de la nappe, et pas trop haut (survol) : sinon rien.
-        if (camera.position.y < yL + 0.3 || camera.position.y > yL + 900) {
+        // Caméra au-dessus de la nappe, et pas trop haut (survol) : sinon rien. Pas de reflet
+        // avant `MIRROR_HOLD.until` (0.18.2 : le premier reflet compile ses propres shaders).
+        if (performance.now() < MIRROR_HOLD.until || camera.position.y < yL + 0.3 || camera.position.y > yL + 900) {
           uniforms.uReflOn.value = 0;
           return;
         }
