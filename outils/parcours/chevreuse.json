@@ -1,0 +1,30 @@
+{
+  "id": "chevreuse",
+  "nom": "Vallée de Chevreuse",
+  "lieu": "Yvelines",
+  "description": "Les petites routes de la haute vallée de Chevreuse : Chevreuse et son château de la Madeleine, Dampierre, Cernay-la-Ville, Senlisse.",
+  "waypoints": [
+    [
+      2.0405,
+      48.7068
+    ],
+    [
+      1.9855,
+      48.7052
+    ],
+    [
+      1.9741,
+      48.6738
+    ],
+    [
+      2.0068,
+      48.685
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220
+}

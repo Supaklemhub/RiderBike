@@ -20,10 +20,12 @@ export const BIKES: Record<BikeType, BikeSpec> = {
   clm: { label: 'Contre-la-montre (prolongateurs)', kg: 9.0, cda: 0.25 },
 };
 
-export type RoadKind = 'route' | 'petite' | 'bourg' | 'pont';
+export type RoadKind = 'route' | 'petite' | 'bourg' | 'pont' | 'paves';
 
 /** Coefficient de roulement : pneus de route 25 mm. Route mouillée : un peu plus. */
 export function crrFor(kind: RoadKind, wet = false): number {
+  // Pavés du Nord (0.15.0) : environ deux fois l'asphalte, davantage mouillés.
+  if (kind === 'paves') return 0.0095 + (wet ? 0.0015 : 0);
   const base = kind === 'petite' ? 0.0052 : kind === 'bourg' ? 0.0045 : 0.004;
   return base + (wet ? 0.0006 : 0);
 }

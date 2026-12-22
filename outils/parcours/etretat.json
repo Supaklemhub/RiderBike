@@ -1,0 +1,31 @@
+{
+  "id": "etretat",
+  "nom": "Étretat et ses falaises",
+  "lieu": "Seine-Maritime",
+  "description": "Les falaises d'Aval et d'Amont, Bénouville, Bordeaux-Saint-Clair et le plateau du pays de Caux.",
+  "waypoints": [
+    [
+      0.205,
+      49.707
+    ],
+    [
+      0.242,
+      49.697
+    ],
+    [
+      0.248,
+      49.718
+    ],
+    [
+      0.22,
+      49.712
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "normandie"
+}

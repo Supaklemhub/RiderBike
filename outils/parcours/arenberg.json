@@ -1,0 +1,36 @@
+{
+  "id": "arenberg",
+  "nom": "Trouée d'Arenberg, les pavés du Nord",
+  "lieu": "Nord",
+  "description": "La tranchée pavée de la forêt de Raismes-Saint-Amand-Wallers, entre le chevalement de la fosse d'Arenberg et Wallers.",
+  "waypoints": [
+    [
+      3.393,
+      50.377
+    ],
+    [
+      3.4239,
+      50.3884
+    ],
+    [
+      3.41,
+      50.402
+    ],
+    [
+      3.4061,
+      50.4056
+    ],
+    [
+      3.387,
+      50.395
+    ]
+  ],
+  "profil": "pedestrian",
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "nord"
+}

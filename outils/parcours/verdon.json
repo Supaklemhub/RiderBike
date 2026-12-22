@@ -1,0 +1,26 @@
+{
+  "id": "verdon",
+  "nom": "Gorges du Verdon, la route des Crêtes",
+  "lieu": "Alpes-de-Haute-Provence",
+  "description": "Boucle des belvédères au-dessus du Grand Canyon du Verdon depuis La Palud-sur-Verdon.",
+  "waypoints": [
+    [
+      6.342,
+      43.781
+    ],
+    [
+      6.329,
+      43.768
+    ],
+    [
+      6.37,
+      43.762
+    ]
+  ],
+  "pas": 10,
+  "marge": 2200,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

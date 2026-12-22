@@ -7,7 +7,8 @@
 /** Essences d'arbres du monde 3D (voir `objectGeometry` dans world.ts). */
 export type TreeKind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane' | 'parasol' | 'cedre';
 
-export type RegionId = 'tempere' | 'graves' | 'landes' | 'basque' | 'provence' | 'azur' | 'camargue' | 'charente' | 'alpes' | 'alsace' | 'loire' | 'perigord';
+export type RegionId = 'tempere' | 'graves' | 'landes' | 'basque' | 'provence' | 'azur' | 'camargue' | 'charente' | 'alpes' | 'alsace' | 'loire' | 'perigord'
+  | 'paris' | 'idf' | 'bretagne' | 'nord' | 'normandie' | 'champagne' | 'bourgogne' | 'pyrenees' | 'vosges' | 'lyon' | 'corse';
 
 export interface RegionLook {
   id: RegionId;
@@ -157,6 +158,106 @@ export const REGIONS: Record<RegionId, RegionLook> = {
     lonely: [['chene', 35], ['feuillu', 35], ['peuplier', 15], ['feuillu2', 15]],
     farConifer: 0.1, farConKind: 'sapin',
   },
+  // 0.15.0 : régions des nouveaux parcours.
+  paris: {
+    ...BASE, id: 'paris', label: 'Paris', cypress: false,
+    walls: [0xe9dfc9, 0xe3d7bd, 0xefe6d2, 0xdcd0b6, 0xe6dcc5, 0xd8cbb0],
+    roofs: [0x7d8790, 0x6f7982, 0x8a939b, 0x666f78, 0x5d4a40],
+    pitch: [0.8, 1.0], material: [0.3, 0.7, 0, 0], shutters: [2, 4, 0],
+    forest: [['feuillu', 35], ['platane', 30], ['chene', 20], ['feuillu2', 15]],
+    lonely: [['platane', 50], ['feuillu', 30], ['feuillu2', 20]],
+    farConifer: 0.05, farConKind: 'sapin',
+  },
+  idf: {
+    ...BASE, id: 'idf', label: 'Île-de-France', cypress: false, brick: 0.15,
+    walls: [0xeadfc8, 0xdcc9a6, 0xc9a77e, 0xf0e8d6, 0xd7c2a0, 0xe4d5b8],
+    roofs: [0x8b4f3a, 0x7a4636, 0x4a4f56, 0x9a5a42, 0x5a5550],
+    pitch: [0.7, 0.95], material: [0.55, 0.15, 0.3, 0], shutters: [2, 4, 0, 1, 5],
+    forest: [['chene', 40], ['feuillu2', 30], ['feuillu', 20], ['pin', 4], ['buisson', 6]],
+    lonely: [['chene', 35], ['feuillu', 30], ['peuplier', 15], ['feuillu2', 20]],
+    farConifer: 0.08, farConKind: 'sapin',
+  },
+  bretagne: {
+    ...BASE, id: 'bretagne', label: 'Bretagne', cypress: false,
+    walls: [0xf4f2ec, 0xefece4, 0xd6d0c4, 0xc7c0b2, 0xf0ebdf, 0xe4ddd0],
+    roofs: [0x3d4248, 0x464b52, 0x363a40, 0x4f545b, 0x41464d],
+    pitch: [0.9, 1.15], material: [0.5, 0.25, 0.25, 0], shutters: [0, 4, 1, 3, 6],
+    forest: [['chene', 35], ['pinmar', 25], ['feuillu2', 20], ['buisson', 20]],
+    lonely: [['pinmar', 30], ['chene', 30], ['feuillu', 25], ['buisson', 15]],
+    farConifer: 0.3, farConKind: 'pinmar',
+  },
+  nord: {
+    ...BASE, id: 'nord', label: 'Hauts-de-France', cypress: false, brick: 0.7,
+    walls: [0x9c4f3a, 0x8e4634, 0xa85c44, 0xb36a4f, 0xefe9dc, 0x7f4030],
+    roofs: [0x8a4032, 0x7a382c, 0x4a4f56, 0x96483a, 0x3f444b],
+    pitch: [0.8, 1.0], material: [0.2, 0.05, 0, 0.75], shutters: [4, 0, 2, 1],
+    forest: [['chene', 30], ['feuillu2', 30], ['feuillu', 20], ['peuplier', 12], ['buisson', 8]],
+    lonely: [['peuplier', 35], ['feuillu', 30], ['chene', 20], ['feuillu2', 15]],
+    farConifer: 0.05, farConKind: 'sapin',
+  },
+  normandie: {
+    ...BASE, id: 'normandie', label: 'Normandie', cypress: false, timber: 0.4, brick: 0.2,
+    walls: [0xf2ecdf, 0xeee3cc, 0xe6dbc6, 0xf5f1e8, 0xd9cbb0, 0xe9dfca],
+    roofs: [0x3e4349, 0x4a4f56, 0x7a4a3a, 0x8a5a44, 0x52575e],
+    pitch: [1.0, 1.3], material: [0.55, 0.15, 0.15, 0.15], shutters: [0, 4, 2, 1, 3],
+    forest: [['chene', 40], ['feuillu2', 30], ['feuillu', 20], ['buisson', 10]],
+    lonely: [['chene', 30], ['feuillu', 30], ['peuplier', 20], ['feuillu2', 20]],
+    farConifer: 0.05, farConKind: 'sapin',
+  },
+  champagne: {
+    ...BASE, id: 'champagne', label: 'Champagne', cypress: false, brick: 0.12,
+    walls: [0xefe7d4, 0xe7dcc2, 0xf3ede0, 0xdccfb2, 0xe9e0cc],
+    roofs: [0x8c5440, 0x7e4a38, 0x4a4f56, 0x9a6048, 0x55595f],
+    pitch: [0.8, 1.0], material: [0.55, 0.3, 0.05, 0.1], shutters: [2, 4, 0, 5],
+    forest: [['chene', 40], ['feuillu2', 30], ['feuillu', 20], ['buisson', 10]],
+    lonely: [['feuillu', 35], ['chene', 30], ['peuplier', 20], ['feuillu2', 15]],
+    farConifer: 0.05, farConKind: 'sapin',
+  },
+  bourgogne: {
+    ...BASE, id: 'bourgogne', label: 'Bourgogne', cypress: false,
+    walls: [0xe7dcc4, 0xdccfb0, 0xd4c3a0, 0xeee5d2, 0xc9b892, 0xe2d4b6],
+    roofs: [0x8a4e3a, 0x7c4432, 0x9a5a40, 0x6a5a4e, 0x8c6a3a],
+    pitch: [0.9, 1.2], material: [0.3, 0.45, 0.25, 0], shutters: [2, 5, 4, 0],
+    forest: [['chene', 45], ['feuillu2', 30], ['feuillu', 15], ['buisson', 10]],
+    lonely: [['chene', 35], ['feuillu', 30], ['peuplier', 15], ['feuillu2', 20]],
+    farConifer: 0.06, farConKind: 'sapin',
+  },
+  pyrenees: {
+    ...BASE, id: 'pyrenees', label: 'Pyrénées', cypress: false, boards: 0.05,
+    walls: [0xe6e2da, 0xcfcac0, 0xbdb6aa, 0xeeeae2, 0xd8d0c2],
+    roofs: [0x3a3e44, 0x43474d, 0x34383d, 0x4d5157, 0x3f4349],
+    pitch: [0.8, 1.05], material: [0.35, 0.25, 0.4, 0], shutters: [5, 2, 1, 4],
+    forest: [['feuillu2', 35], ['pin', 30], ['feuillu', 15], ['chene', 10], ['buisson', 10]],
+    lonely: [['feuillu', 30], ['pin', 30], ['feuillu2', 25], ['chene', 15]],
+    farConifer: 0.4, farConKind: 'sapin',
+  },
+  vosges: {
+    ...BASE, id: 'vosges', label: 'Vosges saônoises', cypress: false, boards: 0.08,
+    walls: [0xf0e6d4, 0xe8dcc4, 0xd9e0e4, 0xefe0c8, 0xe4d6bd, 0xf3ede2],
+    roofs: [0x8a4a36, 0x7a4232, 0x9a5640, 0x5a5550, 0x6e4a3c],
+    pitch: [0.75, 1.0], material: [0.8, 0.1, 0.1, 0], shutters: [5, 1, 2, 0, 4],
+    forest: [['pin', 40], ['feuillu2', 30], ['feuillu', 15], ['chene', 8], ['buisson', 7]],
+    lonely: [['feuillu', 30], ['pin', 30], ['feuillu2', 25], ['peuplier', 15]],
+    farConifer: 0.6, farConKind: 'sapin',
+  },
+  lyon: {
+    ...BASE, id: 'lyon', label: 'Lyon', cypress: false,
+    walls: [0xe8c89a, 0xdcae86, 0xf0d9b0, 0xe6b8a0, 0xd9a274, 0xf2e2c4, 0xe9cfa8],
+    roofs: [0xb06a4c, 0xa45e44, 0xbc7a58, 0x985640, 0xb27458],
+    pitch: [0.3, 0.42], material: [0.85, 0.15, 0, 0], shutters: [2, 0, 1, 6, 4],
+    forest: [['feuillu', 35], ['chene', 25], ['feuillu2', 25], ['platane', 15]],
+    lonely: [['platane', 40], ['feuillu', 30], ['feuillu2', 20], ['peuplier', 10]],
+    farConifer: 0.06, farConKind: 'sapin',
+  },
+  corse: {
+    ...BASE, id: 'corse', label: 'Corse', slender: 'cypres', gardenPines: true,
+    walls: [0xbdb2a2, 0xd8c7a8, 0xc9b79c, 0xe3d4b8, 0xa9a090, 0xd2b48e],
+    roofs: [0x7c7268, 0x8a7e70, 0xae6a4c, 0x6e655c, 0xa46448],
+    pitch: [0.3, 0.45], material: [0.3, 0.4, 0.3, 0], shutters: [1, 5, 2, 6],
+    forest: [['chene', 30], ['pinmar', 25], ['buisson', 35], ['parasol', 10]],
+    lonely: [['buisson', 30], ['chene', 25], ['pinmar', 20], ['cypres', 15], ['parasol', 10]],
+    farConifer: 0.4, farConKind: 'pinmar',
+  },
 };
 
 /** Région d'un parcours réel (par identifiant, sinon d'après son style). */
@@ -172,6 +273,13 @@ const BY_ID: Record<string, RegionId> = {
   alsace: 'alsace',
   loire: 'loire',
   dordogne: 'perigord',
+  paris: 'paris', chevreuse: 'idf',
+  'granit-rose': 'bretagne', carnac: 'bretagne',
+  arenberg: 'nord', 'cote-opale': 'nord',
+  'mont-saint-michel': 'normandie', etretat: 'normandie',
+  champagne: 'champagne', bourgogne: 'bourgogne',
+  tourmalet: 'pyrenees', 'planche-belles-filles': 'vosges',
+  lyon: 'lyon', verdon: 'provence', piana: 'corse',
 };
 
 export function regionOf(id: string | undefined, style?: string): RegionLook {

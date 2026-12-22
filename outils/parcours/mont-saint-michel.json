@@ -1,0 +1,36 @@
+{
+  "id": "mont-saint-michel",
+  "nom": "Le Mont-Saint-Michel par les polders",
+  "lieu": "Manche",
+  "description": "De Pontorson à la passerelle du Mont par le Couesnon, retour par les polders et Ardevon.",
+  "waypoints": [
+    [
+      -1.508,
+      48.553
+    ],
+    [
+      -1.511,
+      48.598
+    ],
+    [
+      -1.509,
+      48.615
+    ],
+    [
+      -1.511,
+      48.629
+    ],
+    [
+      -1.479,
+      48.61
+    ]
+  ],
+  "profil": "pedestrian",
+  "pas": 10,
+  "marge": 2200,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "normandie"
+}

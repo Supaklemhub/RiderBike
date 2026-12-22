@@ -1,0 +1,35 @@
+{
+  "id": "granit-rose",
+  "nom": "Côte de Granit rose, Perros-Guirec et Ploumanac'h",
+  "lieu": "Côtes-d'Armor",
+  "description": "Chaos de granit rose, phare de Ploumanac'h, plages de Trégastel et retour par les terres.",
+  "waypoints": [
+    [
+      -3.443,
+      48.814
+    ],
+    [
+      -3.4757,
+      48.829
+    ],
+    [
+      -3.508,
+      48.827
+    ],
+    [
+      -3.511,
+      48.814
+    ],
+    [
+      -3.46,
+      48.808
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "bretagne"
+}

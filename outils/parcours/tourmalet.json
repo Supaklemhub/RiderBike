@@ -1,0 +1,28 @@
+{
+  "id": "tourmalet",
+  "nom": "Col du Tourmalet par Barèges",
+  "lieu": "Hautes-Pyrénées",
+  "description": "De Luz-Saint-Sauveur au col du Tourmalet (2 115 m) par Barèges et le Super-Barèges : le versant ouest, l'un des cols les plus courus du Tour de France.",
+  "waypoints": [
+    [
+      -0.003,
+      42.873
+    ],
+    [
+      0.064,
+      42.896
+    ],
+    [
+      0.145,
+      42.908
+    ]
+  ],
+  "boucle": false,
+  "pas": 10,
+  "marge": 2200,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220,
+  "style": "pyrenees"
+}

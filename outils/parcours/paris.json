@@ -1,0 +1,73 @@
+{
+  "id": "paris",
+  "nom": "Paris, de l'Arc de Triomphe à la tour Eiffel",
+  "lieu": "Paris",
+  "description": "Les Champs-Élysées, la Concorde, les quais de la Seine, la tour Eiffel, le pont de Grenelle et sa statue de la Liberté, le Trocadéro.",
+  "waypoints": [
+    [
+      2.2983,
+      48.8727
+    ],
+    [
+      2.3105,
+      48.8697
+    ],
+    [
+      2.321,
+      48.866
+    ],
+    [
+      2.313,
+      48.864
+    ],
+    [
+      2.301,
+      48.863
+    ],
+    [
+      2.2925,
+      48.858
+    ],
+    [
+      2.2865,
+      48.854
+    ],
+    [
+      2.284,
+      48.8525
+    ],
+    [
+      2.28,
+      48.8503
+    ],
+    [
+      2.2775,
+      48.853
+    ],
+    [
+      2.283,
+      48.8565
+    ],
+    [
+      2.2875,
+      48.8635
+    ],
+    [
+      2.2925,
+      48.869
+    ],
+    [
+      2.2945,
+      48.8722
+    ]
+  ],
+  "profil": "pedestrian",
+  "ville": true,
+  "pas": 10,
+  "marge": 1500,
+  "maille": 10,
+  "zoom_relief": 14,
+  "masque": 2048,
+  "rayon_bati": 420,
+  "style": "paris"
+}

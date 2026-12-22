@@ -1,0 +1,35 @@
+{
+  "id": "champagne",
+  "nom": "Champagne : Épernay, Hautvillers et Aÿ",
+  "lieu": "Marne",
+  "description": "L'avenue de Champagne à Épernay, l'abbaye de Hautvillers où vécut dom Pérignon, les coteaux de Dizy, Aÿ et Mareuil-sur-Aÿ.",
+  "waypoints": [
+    [
+      3.954,
+      49.043
+    ],
+    [
+      3.942,
+      49.08
+    ],
+    [
+      3.962,
+      49.065
+    ],
+    [
+      4.0,
+      49.055
+    ],
+    [
+      4.035,
+      49.045
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "champagne"
+}

@@ -40,7 +40,7 @@ export interface RealCourseData {
   /** Parcours en ville : trottoirs, pas d'herbe ni de bornes en bord de route. */
   ville?: boolean;
   /** Style des façades et des toits (Bordeaux : pierre blonde, toits mansardés). */
-  style?: 'bordeaux' | 'gironde' | 'basque';
+  style?: 'bordeaux' | 'gironde' | 'basque' | 'paris' | 'bretagne' | 'nord' | 'normandie' | 'champagne' | 'bourgogne' | 'pyrenees' | 'vosges' | 'lyon' | 'corse';
   /** Voie verte (piste cyclable) : chaussée étroite sans marquage, pas de voitures (0.7.0). */
   piste?: boolean;
   /** Teinte de l'eau : 'limon' = fleuve chargé (Garonne). */
@@ -54,6 +54,10 @@ export interface RealCourseData {
   lidar?: number;
   /** Repères (0.8.44) : clochers, mairies, châteaux d'eau (voir `landmarks.ts`). */
   reperes?: (string | number)[][];
+  /** Ouvrages BD TOPO (0.15.0, `outils/parcours/ouvrages.py`) : [genre, x, z, hauteur]. */
+  ouvrages?: (string | number)[][];
+  /** Secteurs pavés (0.15.0, `outils/parcours/paves.py`) : plages d'indices de la route. */
+  paves?: [number, number][];
   /** 1 si rues.bin existe (0.8.46, `outils/parcours/rues.py`) : rues voisines BD TOPO. */
   rues?: number;
   /** 1 si clotures.bin existe (0.8.47, `outils/parcours/clotures.py`) : clôtures d'après le cadastre. */
@@ -239,6 +243,8 @@ export class Course {
   readonly grade: Float32Array;
   /** 1 si l'échantillon est sur un pont (parcours réel). */
   readonly bridge: Uint8Array;
+  /** Secteurs pavés (0.15.0, `paves` de parcours.json) : 1 par échantillon. */
+  readonly cobbles: Uint8Array;
   /** Facteur appliqué au relief pour obtenir des pentes réalistes. */
   readonly heightScale: number;
   readonly climb: number;
@@ -307,6 +313,11 @@ export class Course {
         const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
         for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.bridge[i] = 1;
       }
+      this.cobbles = new Uint8Array(this.n);
+      for (const [a, b] of real.paves ?? []) {
+        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
+        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.cobbles[i] = 1;
+      }
       this.matchOverlaps();
       this.smooth(5);
       this.matchOverlaps();
@@ -318,6 +329,7 @@ export class Course {
       for (let i = 0; i < this.n; i++) mg = Math.max(mg, Math.abs(this.rawGrade(i)));
       this.heightScale = mg > 0 ? maxGrade / mg : 1;
       this.bridge = new Uint8Array(this.n);
+      this.cobbles = new Uint8Array(this.n);
     }
     let minY = Infinity;
     let maxY = -Infinity;
@@ -587,6 +599,22 @@ export const COURSES: CourseInfo[] = [
   { id: 'camargue', nom: "Camargue, des Saintes-Maries aux étangs", lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · étangs · 16,2 km · plat', km: 16.2, dplus: 5, aller: true },
   { id: 'piste-arcachon', nom: 'Piste cyclable de Saint-Selve à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 88,9 km · 195 m D+', km: 88.9, dplus: 195, aller: true },
   { id: 'dordogne', nom: 'Vallée de la Dordogne, Beynac et La Roque-Gageac', lieu: 'Dordogne', meta: 'Dordogne · rivière et châteaux · 18,4 km · 165 m D+', km: 18.4, dplus: 165 },
+  // 0.15.0 : quinze parcours de plus, partout en France.
+  { id: 'paris', nom: 'Paris, de l\'Arc de Triomphe à la tour Eiffel', lieu: 'Paris', meta: 'Paris · Champs-Élysées, Concorde, quais de Seine · 9,5 km · 65 m D+', km: 9.5, dplus: 65 },
+  { id: 'chevreuse', nom: 'Vallée de Chevreuse', lieu: 'Yvelines', meta: 'Yvelines · châteaux et forêts · 16,6 km · 180 m D+', km: 16.6, dplus: 180 },
+  { id: 'granit-rose', nom: 'Côte de Granit rose, Ploumanac\'h', lieu: 'Côtes-d\'Armor', meta: 'Côtes-d\'Armor · rochers roses et phare · 16,8 km · 195 m D+', km: 16.8, dplus: 195 },
+  { id: 'carnac', nom: 'Carnac et La Trinité-sur-Mer', lieu: 'Morbihan', meta: 'Morbihan · menhirs et plages · 17,1 km · 120 m D+', km: 17.1, dplus: 120 },
+  { id: 'arenberg', nom: 'Trouée d\'Arenberg', lieu: 'Nord', meta: 'Nord · pavés et chevalements · 11,2 km · 35 m D+', km: 11.2, dplus: 35 },
+  { id: 'cote-opale', nom: 'Côte d\'Opale, cap Blanc-Nez et cap Gris-Nez', lieu: 'Pas-de-Calais', meta: 'Pas-de-Calais · falaises · 20,1 km · 315 m D+', km: 20.1, dplus: 315, aller: true },
+  { id: 'mont-saint-michel', nom: 'Baie du Mont-Saint-Michel', lieu: 'Manche', meta: 'Manche · polders et abbaye · 18,5 km · 70 m D+', km: 18.5, dplus: 70 },
+  { id: 'etretat', nom: 'Falaises d\'Étretat', lieu: 'Seine-Maritime', meta: 'Seine-Maritime · falaises et valleuses · 13,4 km · 155 m D+', km: 13.4, dplus: 155 },
+  { id: 'champagne', nom: 'Montagne de Reims, coteaux d\'Aÿ', lieu: 'Marne', meta: 'Marne · vignes de Champagne · 21,6 km · 205 m D+', km: 21.6, dplus: 205 },
+  { id: 'bourgogne', nom: 'Route des Grands Crus', lieu: 'Côte-d\'Or', meta: 'Côte-d\'Or · vignes de Bourgogne · 12,2 km · 70 m D+', km: 12.2, dplus: 70, aller: true },
+  { id: 'tourmalet', nom: 'Col du Tourmalet par Barèges', lieu: 'Hautes-Pyrénées', meta: 'Hautes-Pyrénées · col mythique · 19,4 km · 1420 m D+', km: 19.4, dplus: 1420, aller: true },
+  { id: 'planche-belles-filles', nom: 'La Planche des Belles Filles', lieu: 'Haute-Saône', meta: 'Haute-Saône · arrivée au sommet · 22,2 km · 645 m D+', km: 22.2, dplus: 645, aller: true },
+  { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 275 m D+', km: 13.9, dplus: 275 },
+  { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 810 m D+', km: 28.4, dplus: 810 },
+  { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
 ];
 
 const KEY = 'riderbike.parcours';
@@ -686,7 +714,7 @@ export const SPUR_MAX = 16;
  * Retire ce crochet (au plus `SPUR_MAX` points) et décale `ponts` et `etroit` (indices de la route).
  * Rend le nombre de points retirés au début.
  */
-export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit' | 'ouvert'>): number {
+export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit' | 'ouvert' | 'paves'>): number {
   const r = real.route;
   const n = r.x.length;
   if (real.ouvert || n < 40) return 0;
@@ -707,5 +735,6 @@ export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit'
   const shift = (rs?: [number, number][]) => rs?.map(([a, b]) => [Math.max(0, a - k), Math.max(0, Math.min(m - 1, b - k))] as [number, number]);
   if (real.ponts) real.ponts = shift(real.ponts);
   if (real.etroit) real.etroit = shift(real.etroit);
+  if (real.paves) real.paves = shift(real.paves);
   return k;
 }

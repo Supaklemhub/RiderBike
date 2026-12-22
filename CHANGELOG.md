@@ -1,5 +1,21 @@
 # Journal des versions — RiderBike
 
+## 0.15.0 — Quinze parcours de plus, partout en France
+
+- Nouveaux parcours, préparés comme les autres (itinéraire, relief et bâtiments IGN, vrais toits et vrais arbres du LiDAR, rues voisines, clôtures, clochers et mairies, carte HD) :
+  - Paris, de l'Arc de Triomphe à la tour Eiffel (Champs-Élysées, Concorde, quais, pont de Grenelle et sa statue de la Liberté, Trocadéro) ;
+  - vallée de Chevreuse ;
+  - Bretagne : côte de Granit rose (Ploumanac'h), Carnac et ses alignements de menhirs ;
+  - Hauts-de-France : Trouée d'Arenberg et ses pavés, caps Blanc-Nez et Gris-Nez ;
+  - Normandie : baie du Mont-Saint-Michel, falaises d'Étretat ;
+  - Champagne (coteaux d'Aÿ), Bourgogne (route des Grands Crus) ;
+  - montagne : col du Tourmalet par Barèges, La Planche des Belles Filles, route des Crêtes des gorges du Verdon ;
+  - Lyon (Fourvière, Croix-Rousse) et les calanches de Piana en Corse.
+- Monuments dessinés à leur vraie place : Arc de Triomphe, tour Eiffel, statue de la Liberté, basilique et tour métallique de Fourvière, flèche du Mont-Saint-Michel, menhirs de Carnac.
+- Partout : phares, chevalements de mines, cheminées d'usine et calvaires de bord de route, d'après les cartes de l'IGN.
+- Pavés : sur les secteurs pavés d'Arenberg, la route est dessinée en pavés, roule plus dur, secoue la caméra et gronde sous les pneus.
+- Styles des maisons propres à chaque région : granit et ardoise en Bretagne, brique rouge dans le Nord, colombages normands, pierre de Bourgogne et de Champagne, façades ocre de Lyon, granit et lauzes en Corse, immeubles haussmanniens à Paris.
+
 ## 0.14.0 — Tour à étapes
 
 - Page Course : nouvelle carte « Tour à étapes ». On choisit 3, 5 ou 7 étapes et leur longueur (courtes ~15 km, moyennes ~25 km, longues ~40 km) ; le niveau et le peloton sont ceux des réglages.

@@ -46,14 +46,15 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nvarying float vNarrow;\nvarying float vTown;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;');
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nattribute float aCobble;\nvarying float vNarrow;\nvarying float vTown;\nvarying float vCobble;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;\nvCobble = aCobble;');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying float vNarrow;
         varying float vTown;
+        varying float vCobble;
         uniform sampler2D uAsC; uniform vec3 uAsM;
         uniform sampler2D uGrC; uniform sampler2D uGrN; uniform sampler2D uGrR; uniform vec3 uGrM;
         uniform sampler2D uDiC; uniform vec3 uDiM;
@@ -183,6 +184,41 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           float ring = sin((d - ph * 0.45) * 70.0) * exp(-pow((d - ph * 0.45) * 14.0, 2.0)) * (1.0 - ph);
           rdRip = normalize(o + 1e-4) * ring * rdPuddle;
         }
+        // ---- pavés du Nord (0.15.0) : rangées de 16 cm en travers, pavés de 12–20 cm décalés,
+        // bombés, joints de terre et d'herbe, bande de terre au milieu par endroits ----
+        vec2 cbDir = vec2(0.0);
+        float cbOn = smoothstep(0.2, 0.8, vCobble);
+        if (cbOn > 0.0) {
+          float row = floor(rdM.y / 0.16);
+          float fy = fract(rdM.y / 0.16);
+          float off = rdH(vec2(row, 3.1)) * 0.2;
+          float wx = 0.12 + 0.08 * rdH(vec2(row, 7.7));
+          float colx = floor((rdM.x + off) / wx);
+          float fx = fract((rdM.x + off) / wx);
+          vec2 cid = vec2(colx, row);
+          float hb = rdH(cid);
+          // Pavé arrondi et irrégulier : distance à une super-ellipse déformée par pavé.
+          vec2 pc = vec2((fx - 0.5) * wx, (fy - 0.5) * 0.16);
+          vec2 hs = vec2(wx, 0.16) * 0.5 * (0.88 + 0.1 * vec2(rdH(cid + 1.7), rdH(cid + 2.9)));
+          pc += (vec2(rdN(rdM * 22.0), rdN(rdM * 22.0 + 5.0)) - 0.5) * 0.025;
+          vec2 q = abs(pc) / hs;
+          float sq = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
+          float jo = (1.0 - sq) * min(hs.x, hs.y);
+          float joint = 1.0 - smoothstep(0.0, 0.012, jo);
+          // Grès gris-bleu sombre, quelques roux, usé et poli au milieu des traces de roues.
+          vec3 st = mix(vec3(0.11, 0.11, 0.12), vec3(0.15, 0.11, 0.08), step(0.8, hb)) * (0.55 + 0.9 * rdH(cid + 4.4));
+          st *= 0.8 + 0.4 * rdN(rdM * 16.0);
+          float crown = smoothstep(0.0, 0.045, jo);
+          vec3 jc = mix(vec3(0.035, 0.028, 0.02), vec3(0.045, 0.055, 0.025), smoothstep(0.6, 0.85, rdN(rdM * 3.0)) * rdRural * 0.6);
+          vec3 cb = mix(st * (0.55 + 0.45 * crown), jc, joint);
+          // Terre et boue au centre de la chaussée (partie la plus abîmée).
+          float mid = (1.0 - smoothstep(0.25, 0.7, abs(vMapUv.x - 0.5) * 2.0 * rdHw)) * smoothstep(0.5, 0.75, rdN(vec2(rdM.y / 30.0, 9.0)));
+          cb = mix(cb, rdDirt * 0.7, mid * 0.7 * smoothstep(0.3, 0.7, rdN(rdM * 2.0)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cb, cbOn * (1.0 - rdEdge));
+          // Normale : chaque pavé bombé (pente vers ses bords).
+          cbDir = clamp(pc / hs, -1.0, 1.0) * (1.0 - crown * 0.5) * cbOn;
+          rdLine = mix(rdLine, 0.0, cbOn);
+        }
         // ---- fin chaussée ----`,
       )
       .replace(
@@ -193,6 +229,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           float rg = texture2D(uGrR, rdM / ${TILE_GRAV.toFixed(2)}).g;
           roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown));
           roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
+          roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.2, 0.8, vCobble));
           roughnessFactor = mix(roughnessFactor, 0.26, rdWet);
           roughnessFactor = mix(roughnessFactor, 0.03, rdPuddle);
         }`,
@@ -211,8 +248,9 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy *= 1.0 - rdLine * 0.6 - rdPuddle * 0.9;
         mapN.xy += rdRip * 0.6;
         // Bord du nid-de-poule : pente vers le centre ; fond un peu plus rugueux.
-        mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);`,
+        mapN.xy -= rdDir * (rdRim * 0.9 - rdPot * 0.25) * (1.0 - rdPuddle);
+        mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr8';
+  mat.customProgramCacheKey = () => 'road-pbr10';
 }

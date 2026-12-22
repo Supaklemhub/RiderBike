@@ -1,0 +1,41 @@
+{
+  "id": "lyon",
+  "nom": "Lyon, de Bellecour à Fourvière et la Croix-Rousse",
+  "lieu": "Rhône",
+  "description": "La place Bellecour, le Vieux-Lyon, la montée de Fourvière, les quais de Saône, la Croix-Rousse et les quais du Rhône.",
+  "waypoints": [
+    [
+      4.832,
+      45.7578
+    ],
+    [
+      4.827,
+      45.7575
+    ],
+    [
+      4.8228,
+      45.7625
+    ],
+    [
+      4.8215,
+      45.77
+    ],
+    [
+      4.832,
+      45.7748
+    ],
+    [
+      4.8398,
+      45.764
+    ]
+  ],
+  "profil": "car",
+  "ville": true,
+  "pas": 10,
+  "marge": 1500,
+  "maille": 10,
+  "zoom_relief": 14,
+  "masque": 2048,
+  "rayon_bati": 420,
+  "style": "lyon"
+}

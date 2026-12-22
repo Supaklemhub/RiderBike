@@ -21,7 +21,7 @@ export interface SoundInput {
   town?: number;
   bridge?: number;
   /** Revêtement (0.13.9) : bruit des pneus. */
-  surface?: 'route' | 'petite' | 'bourg' | 'pont';
+  surface?: 'route' | 'petite' | 'bourg' | 'pont' | 'paves';
 }
 
 /** Houle (0–1) : vague qui monte lentement puis déferle, période ≈ 7–9 s (pure, testée). */
@@ -275,12 +275,12 @@ export class Sounds {
       const v = s.speedKmh;
       const surf = s.surface ?? 'route';
       const wet = s.ambiance === 'pluie';
-      const lvl = Math.min(1, Math.max(0, (v - 3) / 40)) * (surf === 'petite' ? 0.2 : surf === 'bourg' ? 0.17 : 0.11) * (wet ? 1.7 : 1);
-      const am = surf === 'bourg' ? 0.75 + 0.25 * Math.sin(t * Math.PI * 2 * (v / 3.6 / 0.14)) : 1;
+      const lvl = Math.min(1, Math.max(0, (v - 3) / 40)) * (surf === 'paves' ? 0.34 : surf === 'petite' ? 0.2 : surf === 'bourg' ? 0.17 : 0.11) * (wet ? 1.7 : 1);
+      const am = surf === 'paves' ? 0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * (v / 3.6 / 0.16))) : surf === 'bourg' ? 0.75 + 0.25 * Math.sin(t * Math.PI * 2 * (v / 3.6 / 0.14)) : 1;
       this.tyreGain.gain.setTargetAtTime(lvl * am, t, 0.08);
-      this.tyreFilter.frequency.setTargetAtTime((wet ? 1400 : surf === 'petite' ? 520 : 330) + v * (wet ? 30 : 12), t, 0.2);
+      this.tyreFilter.frequency.setTargetAtTime((wet ? 1400 : surf === 'paves' ? 210 : surf === 'petite' ? 520 : 330) + v * (wet ? 30 : 12), t, 0.2);
       // Gravillons qui craquent sous les pneus.
-      if (surf === 'petite' && v > 6) {
+      if ((surf === 'petite' || surf === 'paves') && v > 6) {
         this.gritT -= dt * (v / 10);
         while (this.gritT <= 0) {
           this.click(t + Math.random() * 0.05, 0.012 + Math.random() * 0.02);

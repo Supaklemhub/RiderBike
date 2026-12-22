@@ -4,6 +4,7 @@
 
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
+import { buildMonuments, monumentClearings } from './monuments';
 import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
 import { buildBumps, placeBumps } from './bumps';
@@ -2057,6 +2058,11 @@ async function loadOrtho(r: RealCourse, size: number, anisotropy: number): Promi
   }
 }
 
+/** Ville haussmannienne (Bordeaux, Paris) : pierre de taille, combles à la Mansard en zinc, sol dallé, platanes. */
+function haussmann(c: Course): boolean {
+  return c.real?.style === 'bordeaux' || c.real?.style === 'paris';
+}
+
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -2495,6 +2501,7 @@ export class World {
       const idx: number[] = [];
       const narrow: number[] = [];
       const townA: number[] = [];
+      const cob: number[] = [];
       await this.slice();
       for (let k = 0; k <= n; k++) {
         const i = k % n;
@@ -2509,6 +2516,7 @@ export class World {
         const nar = (ROAD_WIDTH / 2 - hw) / NARROW;
         narrow.push(nar, nar);
         townA.push(town[i], town[i]);
+        cob.push(c.cobbles[i], c.cobbles[i]);
         if (k < n && (closed || k < n - 1)) {
           const b = k * 2;
           idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -2519,6 +2527,7 @@ export class World {
       roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       roadGeo.setAttribute('aNarrow', new THREE.Float32BufferAttribute(narrow, 1));
       roadGeo.setAttribute('aTown', new THREE.Float32BufferAttribute(c.real?.ville ? townA.map(() => 1) : townA, 1));
+      roadGeo.setAttribute('aCobble', new THREE.Float32BufferAttribute(cob, 1));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
@@ -2744,7 +2753,7 @@ export class World {
       photoGrass.repeat.set(2, 2);
       this.envSource += ' · herbe : photo Poly Haven';
     }
-    const ground = city ? pavingTexture(c.real?.style === 'bordeaux') : photoGrass ?? groundTexture();
+    const ground = city ? pavingTexture(haussmann(c)) : photoGrass ?? groundTexture();
     // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) ground.repeat.set(1.6, 1.6);
@@ -2891,7 +2900,7 @@ export class World {
       g.setIndex(idx);
       g.computeVertexNormals();
       const mat = paved
-        ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'bordeaux'), color: c.real?.style === 'bordeaux' ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
+        ? new THREE.MeshLambertMaterial({ map: pavingTexture(haussmann(c)), color: haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
       const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
@@ -3689,7 +3698,7 @@ export class World {
       await step(45.5, 'Lacs et rivières');
       // Bordeaux : Garonne à niveau fixe sous les quais (le relief grossier y fait un talus).
       let flat: number | undefined;
-      if (c.real?.style === 'bordeaux') {
+      if (haussmann(c)) {
         const ys: number[] = [];
         for (let i = 0; i < n; i += 5) {
           if (c.bridge[i]) continue;
@@ -3722,7 +3731,15 @@ export class World {
         await step(46, 'Bâtiments');
         // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
         const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
-        const set = buildBuildings(c.real.buildings, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, c.real.style === 'bordeaux' ? 'bordeaux' : regionOf(c.real.id, c.real.style).id, walls);
+        const clear = monumentClearings(c.real.id, c.real.origine);
+        const kept = clear.length ? c.real.buildings.filter((b) => {
+          const m = b.pts.length / 2;
+          let sx = 0, sz = 0;
+          for (let k = 0; k < m; k++) { sx += b.pts[2 * k]; sz += b.pts[2 * k + 1]; }
+          sx /= m; sz /= m;
+          return !clear.some(([x, z, r]) => Math.hypot(sx - x, sz - z) < r);
+        }) : c.real.buildings;
+        const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? 'bordeaux' : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
@@ -3748,6 +3765,19 @@ export class World {
         for (const o of buildLandmarks(c.real.reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
           o.castShadow = q.shadows > 0;
           o.receiveShadow = true;
+          this.scene.add(o);
+        }
+      }
+      {
+        // Monuments et ouvrages (0.15.0) : Arc de Triomphe, tour Eiffel, Fourvière, phares, chevalements…
+        const mons = buildMonuments({
+          id: c.real.id, origine: c.real.origine, buildings: c.real.buildings, ouvrages: c.real.ouvrages,
+          groundAt: (x, z) => groundAt(x, z),
+          nearRoad: (x, z, m) => road(x, z).d < ROAD_WIDTH / 2 + m,
+          free: (x, z) => { const s = c.surface(x, z); return s !== 'eau' && s !== 'bati'; },
+        });
+        for (const o of mons) {
+          if (q.shadows <= 0) o.castShadow = false;
           this.scene.add(o);
         }
       }
@@ -3943,7 +3973,7 @@ export class World {
 
     // ---------------- rochers dans les prés de montagne (0.13.26) : blocs épars à demi enterrés,
     // entre 6 et 70 m du bord, dans les régions de montagne et de garrigue ; cases de 400 m.
-    if (c.real && !city && ['alpes', 'provence', 'azur', 'basque'].includes(regionOf(c.real.id, c.real.style).id)) {
+    if (c.real && !city && ['alpes', 'provence', 'azur', 'basque', 'pyrenees', 'corse', 'bretagne', 'vosges'].includes(regionOf(c.real.id, c.real.style).id)) {
       await this.slice();
       const rr = mulberry32(977);
       const rockGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -4229,7 +4259,7 @@ export class World {
       const nearBend = new Uint8Array(n);
       for (const b of bends) for (let k = -Math.round(20 / c.ds); k <= Math.round(70 / c.ds); k++) nearBend[(b + k + n) % n] = 1;
       const look = regionOf(c.real.id, c.real.style);
-      const stoneLand = ['alpes', 'provence', 'azur', 'basque', 'perigord'].includes(look.id);
+      const stoneLand = ['alpes', 'provence', 'azur', 'basque', 'perigord', 'pyrenees', 'corse', 'vosges', 'bretagne'].includes(look.id);
       const runs: { pts: RailPoint[]; stone: boolean }[] = [];
       const step2 = Math.max(1, Math.round(2 / c.ds));
       for (const sg of [-1, 1]) {
@@ -4844,7 +4874,7 @@ export class World {
             placed++;
           }
         }
-      } else if (c.real?.style === 'bordeaux') {
+      } else if (haussmann(c)) {
         // Bordeaux (0.13.10) : alignements de platanes le long des quais et des cours, à 7,5 m de
         // l'axe (au-delà du trottoir), par séries ; jamais sur l'eau, un bâtiment ou une rue.
         const step = Math.max(1, Math.round(11 / c.ds));
@@ -6203,6 +6233,7 @@ export class World {
     if (!this.halfW.length) return this.isCity ? 'bourg' : 'route';
     const i = ((Math.round(distance / c.ds) % c.n) + c.n) % c.n;
     if (c.bridge[i]) return 'pont';
+    if (c.cobbles[i]) return 'paves';
     if (this.isCity || this.town[i] >= 0.5) return 'bourg';
     if (this.halfW[i] < 3) return 'petite';
     return 'route';
@@ -6643,7 +6674,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz), this.shown, kind);
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite' || kind === 'paves', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz), this.shown, kind);
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;

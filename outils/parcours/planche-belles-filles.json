@@ -1,0 +1,36 @@
+{
+  "id": "planche-belles-filles",
+  "nom": "La Planche des Belles Filles",
+  "lieu": "Haute-Saône",
+  "description": "De Ronchamp et sa chapelle à Champagney, Plancher-Bas et Plancher-les-Mines, puis la montée finale aux pentes à 20 %.",
+  "waypoints": [
+    [
+      6.64,
+      47.7
+    ],
+    [
+      6.682,
+      47.706
+    ],
+    [
+      6.733,
+      47.72
+    ],
+    [
+      6.743,
+      47.762
+    ],
+    [
+      6.7764,
+      47.7726
+    ]
+  ],
+  "boucle": false,
+  "pas": 10,
+  "marge": 2200,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220,
+  "style": "vosges"
+}

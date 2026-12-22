@@ -1,0 +1,28 @@
+{
+  "id": "piana",
+  "nom": "Les calanches de Piana",
+  "lieu": "Corse-du-Sud",
+  "description": "Montée en corniche du golfe de Porto à Piana, entre les aiguilles de granit rouge des calanches.",
+  "waypoints": [
+    [
+      8.693,
+      42.265
+    ],
+    [
+      8.66,
+      42.25
+    ],
+    [
+      8.635,
+      42.237
+    ]
+  ],
+  "boucle": false,
+  "pas": 10,
+  "marge": 2200,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220,
+  "style": "corse"
+}

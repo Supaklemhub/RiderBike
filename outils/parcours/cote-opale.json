@@ -1,0 +1,36 @@
+{
+  "id": "cote-opale",
+  "nom": "Côte d'Opale, du cap Blanc-Nez au cap Gris-Nez",
+  "lieu": "Pas-de-Calais",
+  "description": "Falaises de craie et de grès face à l'Angleterre : Sangatte, le cap Blanc-Nez, Escalles, Wissant, Audinghen et le cap Gris-Nez.",
+  "waypoints": [
+    [
+      1.756,
+      50.944
+    ],
+    [
+      1.713,
+      50.92
+    ],
+    [
+      1.663,
+      50.886
+    ],
+    [
+      1.61,
+      50.86
+    ],
+    [
+      1.588,
+      50.87
+    ]
+  ],
+  "boucle": false,
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "nord"
+}

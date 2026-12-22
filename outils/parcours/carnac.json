@@ -1,0 +1,39 @@
+{
+  "id": "carnac",
+  "nom": "Carnac, les alignements et La Trinité-sur-Mer",
+  "lieu": "Morbihan",
+  "description": "Entre les menhirs du Ménec, de Kermario et de Kerlescan, le port de La Trinité-sur-Mer et la plage de Carnac.",
+  "waypoints": [
+    [
+      -3.079,
+      47.584
+    ],
+    [
+      -3.083,
+      47.5955
+    ],
+    [
+      -3.07,
+      47.5995
+    ],
+    [
+      -3.0545,
+      47.6015
+    ],
+    [
+      -3.029,
+      47.587
+    ],
+    [
+      -3.073,
+      47.575
+    ]
+  ],
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "bretagne"
+}

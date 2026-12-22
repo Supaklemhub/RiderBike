@@ -1,0 +1,40 @@
+{
+  "id": "bourgogne",
+  "nom": "Route des Grands Crus, de Gevrey à Nuits",
+  "lieu": "Côte-d'Or",
+  "description": "Gevrey-Chambertin, Morey-Saint-Denis, Chambolle-Musigny, le clos de Vougeot, Vosne-Romanée et Nuits-Saint-Georges.",
+  "waypoints": [
+    [
+      4.968,
+      47.226
+    ],
+    [
+      4.964,
+      47.196
+    ],
+    [
+      4.953,
+      47.185
+    ],
+    [
+      4.962,
+      47.174
+    ],
+    [
+      4.956,
+      47.16
+    ],
+    [
+      4.95,
+      47.137
+    ]
+  ],
+  "boucle": false,
+  "pas": 10,
+  "marge": 2000,
+  "maille": 20,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220,
+  "style": "bourgogne"
+}

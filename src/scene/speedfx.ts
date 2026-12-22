@@ -29,7 +29,7 @@ export function shakeAmp(speedKmh: number, rough: boolean): number {
 }
 
 /** Revêtement sous les roues, pour l'effet de roulage (0.13.9). */
-export type RollSurface = 'route' | 'petite' | 'bourg' | 'pont';
+export type RollSurface = 'route' | 'petite' | 'bourg' | 'pont' | 'paves';
 
 function vnoise(x: number): number {
   const i = Math.floor(x);
@@ -62,6 +62,14 @@ export function rollShake(dist: number, surface: RollSurface): [number, number] 
     }
   }
   if (surface === 'bourg') y += Math.abs(Math.sin((dist / 0.14) * Math.PI)) * 1.1 - 0.7;
+  if (surface === 'paves') {
+    // Pavés du Nord : un choc par pavé (≈ 16 cm), hauteur et dévers irréguliers, très secoué.
+    const k = Math.floor(dist / 0.16);
+    const f = dist / 0.16 - k;
+    const h = vnoise(k * 1.37 + 0.5) * 0.5 + 0.5;
+    y += (Math.abs(Math.sin(f * Math.PI)) * (1.6 + 2.4 * h) - 1.8) * 1.6;
+    x += vnoise(k * 0.71 + 3.3) * 1.6;
+  }
   return [x, y];
 }
 
