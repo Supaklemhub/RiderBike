@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.13.20 — Moins de voitures garées
+
+- Environ deux fois moins de voitures garées le long des routes (séries plus rares et moins remplies) : décor moins chargé et un peu plus fluide.
+
 ## 0.13.19 — Talus sous les routes en surplomb
 
 - Plus de paroi rocheuse au bord du lac d'Aiguebelette : quand la route domine nettement le terrain (plus de 6 m), le sol descend en talus depuis le fossé au lieu de rester à plat jusqu'à l'eau puis de tomber d'un coup.

@@ -3818,7 +3818,7 @@ export class World {
         for (let d = 8; d < c.length - 8; d += 5.8) {
           const i = Math.round(d / c.ds) % n;
           if (!ok(i) || isCore(i, sg) || isLot(i) || this.halfW[i] < ROAD_WIDTH / 2 - 0.05) continue;
-          if (valueNoise(d / 90, 23.7 + sg) < (low ? 0.66 : 0.56) || hash01(Math.floor(d / 5.8) * 9 + (sg > 0 ? 4 : 0)) < 0.28) continue;
+          if (valueNoise(d / 90, 23.7 + sg) < (low ? 0.72 : 0.64) || hash01(Math.floor(d / 5.8) * 9 + (sg > 0 ? 4 : 0)) < 0.45) continue;
           const off = edgeShift(i, 4.15);
           if (frontAt(i, sg) < off + 1.6) continue;
           c.at(d, this.pt);
