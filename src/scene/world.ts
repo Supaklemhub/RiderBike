@@ -42,6 +42,7 @@ import { loadSpectators } from './spectator';
 import { cloudLayer } from './clouds';
 import { SunFlare } from './sunflare';
 import { OPEN_START_M } from '../app/launch';
+import { addSnow, SNOW_Y } from './snow';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -331,7 +332,7 @@ type GroundPbr = { g: PbrSet; l: PbrSet };
 /** Réglages de saison du sol (0.6.16) : teinte, limite de la neige (hauteur affichée), feuilles mortes. */
 const SEASON_U = {
   uSeaTint: { value: new THREE.Vector3(1, 1, 1) },
-  uSnowY: { value: 1e9 },
+  uSnowY: SNOW_Y,
   uLitter: { value: 0 },
   /** Cultures (0.13.10) : 0 hiver (labours), 1 printemps (jeunes pousses), 2 été (blés mûrs,
    *  lavande en fleur), 3 automne (chaumes). `uLav` : 1 en Provence (champs de lavande). */
@@ -391,8 +392,10 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           float ch = rkH(ci + 0.37);
           float ratio = gBase.g / max(0.02, gBase.r);
           float lav = step(0.5, uLav) * step(0.6, rkH(ci + 4.4));
-          float tilled = max(smoothstep(1.36, 1.12, ratio), lav);
-          float gCrop = step(0.3, ch) * tilled * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
+          // 0.13.27 : seulement les teintes franchement terre ou paille (des prés clairs de Dordogne
+          // se couvraient de rangs) ; une parcelle sur deux au plus.
+          float tilled = max(1.0 - smoothstep(1.04, 1.2, ratio), lav);
+          float gCrop = step(0.5, ch) * tilled * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
           if (gCrop > 0.01) {
             float ang = rkH(ci + 1.7) * 3.14159;
             vec2 dir = vec2(cos(ang), sin(ang));
@@ -453,7 +456,8 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           vec3 gNg = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
           vec3 gNl = texture2D(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0;
           vec3 mapN = mix(gNg, gNl, gLit);
-          mapN.xy *= normalScale;
+          // Herbe projetée de haut : sur les talus raides elle s'étirait en traits verticaux (0.13.27).
+          mapN.xy *= normalScale * smoothstep(0.55, 0.85, vRkN.y);
           normal = normalize(tbn * mapN);
           #endif`,
         );
@@ -493,17 +497,36 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.085, 0.03) * (0.6 + 0.7 * rkN(vRkP.xz * 31.0)), clamp(lf * 1.3, 0.0, 0.6));
         }
         // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
-        float rk = smoothstep(0.84, 0.66, vRkN.y) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
+        float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
           // 0.13.26 : calcaire gris (les talus taillés sortaient presque noirs).
           vec3 rc = mix(vec3(0.075, 0.072, 0.066), vec3(0.2, 0.19, 0.17), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
+          // 0.13.27 : bancs horizontaux (épaisseurs inégales), fissures verticales et blocs, éboulis
+          // clairs au pied des talus (pente moins forte) : fini les grandes dalles lisses.
+          float hz = (vRkP.x * an.z + vRkP.z * an.x) / max(0.001, an.x + an.z);
+          float bank = rkN(vec2(hz * 0.04, vRkP.y * 0.55 + rkN(vec2(hz * 0.02, 1.3)) * 2.0));
+          rc *= 0.78 + 0.4 * smoothstep(0.25, 0.75, bank);
+          float crack = smoothstep(0.86, 0.95, rkN(vec2(hz * 1.6, vRkP.y * 0.25)));
+          float seam = 1.0 - smoothstep(0.0, 0.08, abs(fract(vRkP.y * 0.55 + rkN(vec2(hz * 0.05, 0.0)) * 1.5) - 0.5) - 0.42);
+          rc *= 1.0 - 0.4 * max(crack, seam * 0.4);
+          float scree = smoothstep(0.62, 0.78, vRkN.y) * smoothstep(0.35, 0.7, rkN(vRkP.xz * 1.8));
+          rc = mix(rc, vec3(0.23, 0.22, 0.2) * (0.8 + 0.4 * rkN(vRkP.xz * 6.0)), scree * 0.6);
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
         float sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y + (rkN(vRkP.xz * 0.02) - 0.5) * 70.0) * smoothstep(0.55, 0.78, vRkN.y);
-        if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.48, 0.52) * (0.9 + 0.1 * rkN(vRkP.xz * 1.7)), sn);`,
+        // 0.13.27 : neige moins plate : congères (ondulations de 6–20 m), grain, herbes et pierres qui
+        // percent en bord de couche, neige tassée et salie près de la route (accotements).
+        if (sn > 0.0) {
+          float drift = rkN(vRkP.xz * 0.09 + vec2(4.2, 1.7)) * 0.6 + rkN(vRkP.xz * 0.33) * 0.4;
+          vec3 snc = vec3(0.46, 0.48, 0.52) * (0.86 + 0.16 * drift) * (0.95 + 0.05 * rkN(vRkP.xz * 7.0));
+          snc = mix(snc, snc * vec3(0.86, 0.9, 1.0), (1.0 - smoothstep(0.3, 0.55, drift)) * 0.6);
+          float pierce = smoothstep(0.62, 0.8, rkN(vRkP.xz * 2.3)) * (1.0 - smoothstep(0.6, 1.0, sn)) + smoothstep(0.82, 0.95, rkN(vRkP.xz * 4.1)) * 0.35;
+          ${useCm ? 'float slush = (1.0 - vBlend) * smoothstep(0.4, 0.8, rkN(vRkP.xz * 0.7));\n          snc = mix(snc, vec3(0.2, 0.19, 0.17), slush * 0.55);' : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, snc, sn * (1.0 - pierce * 0.7));
+        }`,
       );
     if (!pbr) sh.fragmentShader = sh.fragmentShader.replace(
       '#include <map_fragment>',
@@ -515,7 +538,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk6' : 'ground-rk6') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk8' : 'ground-rk8') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1498,6 +1521,26 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
     parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd), 2.2));
     parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd), 2.2));
+    // 0.13.27 : charpentières et rameaux en plus (l'hiver, la ramure n'était qu'un Y de deux bâtons).
+    for (let k = 0; k < 5; k++) {
+      const ay = (k / 5) * Math.PI * 2 + rnd() * 0.9;
+      const tilt = 0.45 + rnd() * 0.5;
+      const len = 1.6 + rnd() * 1.2;
+      const y0 = 3.6 + rnd() * 1.4;
+      const dx = Math.sin(tilt) * Math.cos(ay);
+      const dz = Math.sin(tilt) * Math.sin(ay);
+      const dy = Math.cos(tilt);
+      const br = new THREE.CylinderGeometry(0.035, 0.08, len, 4).translate(0, len / 2, 0).rotateZ(-tilt).rotateY(-ay).translate(0, y0, 0);
+      parts.push(barkUv(paint(br.toNonIndexed(), bark, 0.2, rnd), len));
+      // Deux rameaux au bout, plus redressés.
+      for (let j = 0; j < 2; j++) {
+        const l2 = 0.8 + rnd() * 0.7;
+        const a2 = ay + (j ? 0.6 : -0.6) + (rnd() - 0.5) * 0.4;
+        const t2 = tilt * 0.6;
+        const tw = new THREE.CylinderGeometry(0.015, 0.035, l2, 3).translate(0, l2 / 2, 0).rotateZ(-t2).rotateY(-a2).translate(dx * len * 0.85, y0 + dy * len * 0.85, dz * len * 0.85);
+        parts.push(barkUv(paint(tw.toNonIndexed(), bark, 0.2, rnd), l2));
+      }
+    }
     const tones = [0x43652b, 0x4d7031, 0x3b5a27];
     const green = new THREE.Color(tones[seed % tones.length]);
     const leafy = green.clone().multiplyScalar(1.25);
@@ -4467,6 +4510,8 @@ export class World {
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
     windSway(needleMat, this.wind, 0.008, 2);
+    // Neige sur les branches des sapins au-dessus de la limite (0.13.27).
+    addSnow(needleMat, 0.75, 0.1);
     // Ombres découpées (sinon chaque carte projette un carré).
     // Ombres des feuilles en taches (0.8.13) : une version 8 × 8 de la carte, sinon chaque brin fait
     // un grain de 4 cm qui scintille sur les façades et la route en roulant.
@@ -4544,6 +4589,10 @@ export class World {
     lodCull(vegNear, true, vegMat);
     lodCull(leafMat, true);
     lodCull(needleMat, true);
+    // Neige sur les silhouettes et les cœurs (sapins lointains blancs en haut, 0.13.27).
+    addSnow(lodMat, 0.35, 0.4);
+    addSnow(farMat, 0.35, 0.4);
+    addSnow(vegNear, 0.7, 0.35);
     const rnd = mulberry32(42);
     const tilt = new THREE.Quaternion();
     const axis = new THREE.Vector3();

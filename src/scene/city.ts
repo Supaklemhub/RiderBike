@@ -7,6 +7,7 @@ import { facadeLook, facadeMaterial, facadeRegion, roofMaterial, wallTint, type 
 import type { Building, Course } from './course';
 import { fbm, mulberry32 } from './noise';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { addSnow } from './snow';
 
 function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void, srgb = true): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -503,7 +504,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
             vec2 wRuv = vReflP.xy / vReflP.w + mapN.xy * 0.035;
             vec3 wRef = texture2D(uRefl, clamp(wRuv, 0.002, 0.998)).rgb;
             // 0.13.25 : reflet un peu assombri (l'eau absorbe) : le lac sortait laiteux.
-            float wRk = mix(0.25, 0.8, pow(1.0 - wCos, 2.5)) * (0.75 + 0.25 * wRip);
+            float wRk = mix(0.38, 0.85, pow(1.0 - wCos, 2.0)) * (0.75 + 0.25 * wRip);
             outgoingLight = mix(outgoingLight, wRef * vec3(0.66, 0.74, 0.78), wRk);
           }
           float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
@@ -518,7 +519,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'water5';
+  mat.customProgramCacheKey = () => 'water6';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return {
@@ -1284,6 +1285,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       );
   };
   const roofMat = roofMaterial(!!walls, bdx);
+  // Toits enneigés au-dessus de la limite de la neige (0.13.27).
+  addSnow(roofMat, 0.95, 0.3);
   const meshes: THREE.Mesh[] = [];
   const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow, sky);
   for (const A of cells.values()) {
@@ -1425,13 +1428,16 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
     return best < 300 ? t : '';
   };
   const half = roadWidth / 2;
-  const side = 1.8;
+  // 0.13.27 : hors ville, simple bande de 0,9 m (les trottoirs de 1,8 m paraissaient vides).
+  const side = city ? 1.8 : 0.9;
   const par = 1.05;
   const deck = 1.6;
   const pt = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
   const STONE = new THREE.Color(0xbba684);
   const BRICK = new THREE.Color(0x6e3526);
   const CONCRETE = new THREE.Color(0xc9cbcb);
+  const WALK = new THREE.Color(0x8e8c88);
+  const COPING = new THREE.Color(0xb9b3a6);
   const STEEL = new THREE.Color(0x5f6b75);
   const IRON = new THREE.Color(0x1f2a24);
   const LANTERN = new THREE.Color(0xfff2cf);
@@ -1506,7 +1512,9 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
           const Q = curP[k];
           for (let s2 = 0; s2 < P.length - 1; s2++) {
             // Parapet du tablier levant en acier ; corniche en pierre sur les arches.
-            const kc = inLift && s2 >= 2 && s2 <= 4 ? STEEL : arches && s2 >= 2 ? STONE : base;
+            let kc = inLift && s2 >= 2 && s2 <= 4 ? STEEL : arches && s2 >= 2 ? STONE : base;
+            // Bande de trottoir gris béton et couvertine plus claire du parapet (0.13.27).
+            if (!city && !inLift && !arches) kc = s2 === 1 ? WALK : s2 === 3 ? COPING : base;
             if (k === 'R') quad(P[s2], P[s2 + 1], Q[s2 + 1], Q[s2], kc);
             else quad(P[s2], Q[s2], Q[s2 + 1], P[s2 + 1], kc);
           }

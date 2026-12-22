@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.13.27 — Neige, talus rocheux, ponts, prés
+
+- Neige : sapins, toits et silhouettes d'arbres enneigés au-dessus de la limite de la neige ; au sol, congères, grain, herbes et pierres qui percent, neige salie au bord de la route.
+- Talus rocheux : bancs horizontaux, fissures, éboulis clairs au pied ; l'herbe ne s'étire plus en traits verticaux sur les pentes raides.
+- Prés : les rangs de cultures n'apparaissent plus que sur les teintes de terre ou de paille (les prés clairs de Dordogne se couvraient de bandes).
+- Feuillus : cinq charpentières et leurs rameaux en plus (l'hiver, la ramure n'était qu'un Y).
+- Lacs : reflet des rives un peu plus présent.
+- Ponts hors ville : bande de 0,9 m au lieu d'un trottoir de 1,8 m, bande grise et couvertine claire sur le parapet.
+
 ## 0.13.26 — Collines à l'horizon, moellons, rochers
 
 - Horizon : collines boisées douces sur les parcours de collines (Dordogne, Luberon, Paladru, Alsace, Cap Ferrat) au lieu de pics alpins enneigés.
