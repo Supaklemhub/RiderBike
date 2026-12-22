@@ -642,7 +642,7 @@ window.setInterval(() => {
 
 /** Filtre du Journal (0.8.35) : tout, ou seulement la performance du monde 3D (une photo suffit). */
 let logFilter: 'tout' | 'perf' = 'tout';
-const PERF_LINE = /Perf 30 s|Monde 3D :|Qualité automatique|Affichage :/;
+const PERF_LINE = /Perf 30 s|Chargement :|Monde 3D :|Qualité automatique|Affichage :/;
 
 function journal(): HTMLElement {
   const all = logLines();
@@ -903,5 +903,5 @@ void (async () => {
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js?v=${__APP_VERSION__}`).catch(() => undefined);
 }

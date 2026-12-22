@@ -225,9 +225,17 @@ function introInfo(ctx: WorldCtx, o: { flying: boolean; roam: { zone: string; de
   };
 }
 
+/** Ligne du Journal (0.18.2) : durée totale, données, puis les étapes de plus de 0,15 s. */
+export function loadLine(dataMs: number, totalMs: number, steps: { label: string; ms: number }[]): string {
+  const s = (ms: number) => (ms / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const parts = steps.filter((t) => t.ms >= 150).map((t) => `${t.label} ${s(t.ms)}`);
+  return `Chargement : ${s(totalMs)} s · données ${s(dataMs)}${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+}
+
 export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<void> {
   closeWorld();
   const token = ++opening;
+  const openedAt = performance.now();
   const flying = flyWanted;
   flyWanted = false;
   let roamReady = false;
@@ -1207,9 +1215,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops });
   window.addEventListener('resize', onResize);
   try {
+    const buildAt = performance.now();
     await wd.build((p, s) => {
       intro.set(p, s);
     });
+    log(loadLine(buildAt - openedAt, performance.now() - openedAt, wd.buildTimes));
   } catch (e) {
     intro.error(`Erreur : ${(e as Error).message}`);
     log(`Monde 3D : erreur ${(e as Error).message}`);

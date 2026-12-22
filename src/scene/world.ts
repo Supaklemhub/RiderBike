@@ -22,6 +22,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
+import { RoadIndex } from './road-index';
 import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
 import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, spireGeometry } from './spires';
 import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
@@ -1972,45 +1973,6 @@ function postGeometry(): THREE.BufferGeometry {
 
 // ------------------------------------------------------------------ recherche de la route la plus proche
 
-class RoadIndex {
-  private grid = new Map<string, number[]>();
-  constructor(
-    private c: Course,
-    private cell = 60,
-  ) {
-    for (let i = 0; i < c.n; i += 2) {
-      const k = this.key(c.x[i], c.z[i]);
-      let a = this.grid.get(k);
-      if (!a) this.grid.set(k, (a = []));
-      a.push(i);
-    }
-  }
-  private key(x: number, z: number): string {
-    return `${Math.floor(x / this.cell)},${Math.floor(z / this.cell)}`;
-  }
-  /** Distance au point de route le plus proche (≤ portée) et son indice ; Infinity au-delà. */
-  nearest(x: number, z: number, range = 4): { d: number; i: number } {
-    const cx = Math.floor(x / this.cell);
-    const cz = Math.floor(z / this.cell);
-    let best = Infinity;
-    let bi = -1;
-    for (let a = -range; a <= range; a++) {
-      for (let b = -range; b <= range; b++) {
-        const list = this.grid.get(`${cx + a},${cz + b}`);
-        if (!list) continue;
-        for (const i of list) {
-          const d = (this.c.x[i] - x) ** 2 + (this.c.z[i] - z) ** 2;
-          if (d < best) {
-            best = d;
-            bi = i;
-          }
-        }
-      }
-    }
-    return { d: Math.sqrt(best), i: bi };
-  }
-}
-
 // ------------------------------------------------------------------ monde
 
 export interface WorldStats {
@@ -2037,6 +1999,19 @@ export interface RideState {
 let orthoPix: { key: string; pix: { w: number; h: number; data: Uint8ClampedArray } } | null = null;
 
 async function loadOrtho(r: RealCourse, size: number, anisotropy: number): Promise<THREE.Texture | null> {
+  // 0.18.2 : d'abord la photo livrée avec le parcours (apercu-hd.webp : même emprise, BD ORTHO
+  // 2048 px, déjà en cache après l'écran de présentation). Le WMS en direct prenait 7 à 21 s.
+  try {
+    const tex = await Promise.race([
+      new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}parcours/${r.id}/apercu-hd.webp`),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('délai dépassé')), 15000)),
+    ]);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    log('Monde 3D : photo aérienne du parcours chargée');
+    return tex;
+  } catch {
+    /* repli : WMS IGN en direct */
+  }
   const [lon1, lat1, lon2, lat2] = r.emprise;
   const url =
     'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=' +
@@ -2191,6 +2166,8 @@ export class World {
   private sliceLabel = '';
   /** Plus longs calculs d'un seul tenant pendant la construction en arrière-plan (ms, étape). */
   longestSlices: { ms: number; label: string }[] = [];
+  /** Durée de chaque étape de `build` (ms), dans l'ordre. */
+  buildTimes: { label: string; ms: number }[] = [];
   /** Rend la main au navigateur si le calcul dure depuis plus de 10 ms (arrière-plan seulement). */
   private async slice(): Promise<void> {
     // Premier plan (0.13.3) : rend aussi la main toutes les 30 ms (écran de présentation fluide).
@@ -2216,13 +2193,32 @@ export class World {
     const c = this.course;
     c.bumps = [];
     this.wallLanterns = []; // remis à zéro à chaque construction (posés plus loin)
+    // Chronométrage (0.18.2) : temps passé dans chaque étape, noté au Journal par world-view.
+    this.buildTimes = [];
+    let stepAt = performance.now();
+    let stepLabel = '';
+    const lap = (label: string) => {
+      const now = performance.now();
+      if (stepLabel) {
+        const last = this.buildTimes[this.buildTimes.length - 1];
+        if (last && last.label === stepLabel) last.ms += now - stepAt;
+        else this.buildTimes.push({ label: stepLabel, ms: now - stepAt });
+      }
+      stepAt = now;
+      stepLabel = label;
+    };
     const step = async (pct: number, label: string) => {
+      lap(label);
       progress(pct, label);
       if (this.background) this.noteSlice(performance.now());
       this.sliceLabel = label;
       await new Promise((r) => setTimeout(r, 0));
       this.sliceAt = performance.now();
     };
+
+    // Photo aérienne demandée dès le départ (0.18.2) : elle arrive pendant le ciel et la route.
+    const pixKey = c.real ? c.real.emprise.join(',') : '';
+    const orthoP = c.real && orthoPix?.key !== pixKey ? loadOrtho(c.real, 2048, 1) : null;
 
     // ---------------- ciel et lumière
     await step(4, 'Préparation du ciel');
@@ -2654,11 +2650,10 @@ export class World {
     // à ≈ 8 m près) ; le grain vient de la texture de sol habituelle, éclairée normalement.
     // (Plaquée telle quelle, une photo vue d'avion est floue et étirée au ras du sol.)
     let pix: { w: number; h: number; data: Uint8ClampedArray } | null = null;
-    const pixKey = c.real ? c.real.emprise.join(',') : '';
     if (c.real && orthoPix?.key === pixKey) pix = orthoPix.pix; // Balade libre : même zone à chaque tronçon
     else if (c.real) {
       await step(20, 'Photo aérienne IGN');
-      const tex = await loadOrtho(c.real, 2048, 1);
+      const tex = await (orthoP ?? loadOrtho(c.real, 2048, 1));
       if (tex) {
         const n = 1024;
         const cv = document.createElement('canvas');
@@ -2760,6 +2755,7 @@ export class World {
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
     if (!city) detailGround(groundMat, colourMap, groundPbr);
+    await step(22, 'Bas-côtés et talus');
 
     /**
      * Point plus proche d'un autre passage de la route (lacets, aller-retour, port) : l'accotement
@@ -5767,8 +5763,10 @@ export class World {
     await step(90, 'Compilation des shaders');
     this.place(0);
     await this.renderer.compileAsync(this.scene, this.camera);
+    lap('Premier rendu');
     this.renderer.render(this.scene, this.camera);
     await step(100, 'Prêt');
+    lap('');
   }
 
   treeCount = 0;

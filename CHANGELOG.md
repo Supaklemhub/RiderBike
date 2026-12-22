@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.18.2 — Chargement plus rapide
+
+- La photo aérienne qui colore le sol vient maintenant du parcours lui-même, au lieu d'être redemandée à l'IGN à chaque ouverture (7 à 21 s gagnées).
+- La recherche du point de route le plus proche a été réécrite : 23 s de calcul en moins sur la piste d'Arcachon.
+- Les données des parcours (relief, bâtiments, LiDAR, photos, textures) restent sur l'appareil après la première ouverture, jusqu'à la version suivante de l'appli.
+- Le Journal donne la durée du chargement, étape par étape (ligne « Chargement : », aussi dans le filtre Perf).
+- Mesures sur ordinateur (affichage 3D logiciel) : Graves 31 → 19 s, Bordeaux 23 → 15 s, Aiguebelette 44 → 22 s, piste d'Arcachon 64 → 37 s.
+
 ## 0.18.1 — Quais de Bordeaux
 
 - Tram refait : toit arrondi, vraies vitres qui reflètent le ciel et les façades, portes doubles à hublots, pare-chocs, girouette, pantographe replié.
