@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.13.21 — Forêts allégées
+
+- En forêt, un arbre sur deux seulement au-delà de 25 m de la route (le bord de route garde tous ses arbres) : environ 17 % de végétation proche et 28 % de silhouettes lointaines en moins à Aiguebelette.
+
 ## 0.13.20 — Moins de voitures garées
 
 - Environ deux fois moins de voitures garées le long des routes (séries plus rares et moins remplies) : décor moins chargé et un peu plus fluide.

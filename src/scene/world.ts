@@ -4418,6 +4418,10 @@ export class World {
     // rangés par tronçon ; au-delà, plantation tirée au hasard comme avant. Pas de lisières ni de
     // haies inventées là où le relevé existe.
     const LIDAR_R = c.real?.lidarR ?? 165;
+    // Forêt éclaircie (0.13.21, demandé) : au-delà de FOREST_KEEP m de la route, un arbre de forêt
+    // sur deux seulement (le sol de forêt et les silhouettes lointaines gardent l'effet de masse).
+    const FOREST_KEEP = 25;
+    const FOREST_THIN = 0.5;
     const churches = (c.real?.reperes ?? []).filter((r) => r[0] === 'eglise').map((r) => [r[2], r[3]] as [number, number]);
     // 0.8.50 : pas d'« arbre » LiDAR sur les châteaux d'eau (le fût, hors bâtiments, était pris pour un arbre).
     const towers = (c.real?.reperes ?? []).filter((r) => r[0] === 'eau') as [string, number, number, number, number][];
@@ -4471,6 +4475,7 @@ export class World {
           const h = lt[k * 4 + 2];
           const cr = lt[k * 4 + 3];
           if (c.surface(x, z) === 'eau' || onStreet(x, z)) continue;
+          if (lidarD[k] > FOREST_KEEP && hash01(k * 7.31 + 0.5) < FOREST_THIN && h >= 3.2 && isForest(x, z)) continue;
           const near = road(x, z);
           // Près des arches : pas de couronne dans les barrières (capture : sapin à travers).
           if (nearLine(near.i, 70) && near.d < halfW[near.i] + 3 + cr) continue;
@@ -4521,6 +4526,11 @@ export class World {
         if (city) {
           // Platanes et tilleuls, quelques massifs.
           lists[rnd() < 0.8 ? (rnd() < 0.5 ? 'feuillu' : 'feuillu2') : 'buisson'].push(m.compose(p.set(x, groundAt(x, z, near) - 0.25, z), quat.setFromAxisAngle(yAxis, rnd() * 6.28), scl.setScalar(0.9 + rnd() * 0.5)).clone());
+          placed++;
+          continue;
+        }
+        // Forêt éclaircie : la place est comptée, sans arbre (sinon le budget serait rempli ailleurs).
+        if (inForest && near.d > FOREST_KEEP && rnd() < FOREST_THIN) {
           placed++;
           continue;
         }
