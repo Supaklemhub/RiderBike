@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.13.26 — Collines à l'horizon, moellons, rochers
+
+- Horizon : collines boisées douces sur les parcours de collines (Dordogne, Luberon, Paladru, Alsace, Cap Ferrat) au lieu de pics alpins enneigés.
+- Ponts et parapets : moellons irréguliers (assises de 32 cm, pierres de longueurs inégales, arêtes plus sombres) au lieu de gros blocs réguliers.
+- Forêts lointaines : arbres fondus vers la teinte de la canopée au loin, les versants sont moins semés de « pois ».
+- Prés de montagne (Alpes, Provence, Côte d'Azur, Pays basque) : rochers épars à demi enterrés, parfois en petits groupes.
+- Bord de route : cassure de l'asphalte moins large, terre moins sombre. Roche des fortes pentes en calcaire gris au lieu de presque noir.
+- Hiver : ramure des feuillus plus chaude et nuancée (moins de cartes grises plates, surtout en qualité basse).
+
 ## 0.13.25 — Versants boisés, lacs, sapins, feuilles mortes
 
 - Versants boisés au loin : le sol des forêts prend la teinte de la canopée (vert sombre en nappes, gris-brun mêlé l'hiver, touches rousses l'automne) ; la roche ne recouvre plus les pentes boisées. Fini les montagnes pelées semées de petits arbres.

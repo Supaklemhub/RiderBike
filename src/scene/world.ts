@@ -497,7 +497,8 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
-          vec3 rc = mix(vec3(0.035, 0.032, 0.028), vec3(0.12, 0.11, 0.095), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
+          // 0.13.26 : calcaire gris (les talus taillés sortaient presque noirs).
+          vec3 rc = mix(vec3(0.075, 0.072, 0.066), vec3(0.2, 0.19, 0.17), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
@@ -514,7 +515,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk5' : 'ground-rk5') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk6' : 'ground-rk6') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -3897,6 +3898,74 @@ export class World {
       this.parkedMeshes.push(...rs2.farMeshes);
     }
 
+    // ---------------- rochers dans les prés de montagne (0.13.26) : blocs épars à demi enterrés,
+    // entre 6 et 70 m du bord, dans les régions de montagne et de garrigue ; cases de 400 m.
+    if (c.real && !city && ['alpes', 'provence', 'azur', 'basque'].includes(regionOf(c.real.id, c.real.style).id)) {
+      await this.slice();
+      const rr = mulberry32(977);
+      const rockGeo = new THREE.IcosahedronGeometry(1, 1);
+      const rp = rockGeo.getAttribute('position');
+      const rc: number[] = [];
+      for (let k = 0; k < rp.count; k++) {
+        const x = rp.getX(k), y = rp.getY(k), z = rp.getZ(k);
+        const f = 0.75 + 0.5 * valueNoise(x * 1.7 + 3.1, z * 1.7 + y * 2.3);
+        rp.setXYZ(k, x * f * 1.15, Math.max(-0.4, y) * f * 0.62, z * f);
+        const g = 0.36 + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
+        rc.push(g * 1.02, g, g * 0.94);
+      }
+      rockGeo.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
+      rockGeo.computeVertexNormals();
+      const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const cells = new Map<string, THREE.Matrix4[]>();
+      const mt = new THREE.Matrix4();
+      const qq = new THREE.Quaternion();
+      const sc = new THREE.Vector3();
+      const ps = new THREE.Vector3();
+      const eu = new THREE.Euler();
+      const budget = q.name === 'basse' ? 250 : 700;
+      let placed = 0;
+      for (let d = 20; d < c.length - 20 && placed < budget; d += 9) {
+        const i = Math.round(d / c.ds) % n;
+        if (c.bridge[i] || nearLine(i, 60)) continue;
+        c.at(d, this.pt);
+        for (const sg of [-1, 1]) {
+          if (rr() > 0.55) continue;
+          const w = halfW[i] + 6 + Math.pow(rr(), 0.7) * 64;
+          const x = this.pt.x - this.pt.dz * w * sg + this.pt.dx * (rr() - 0.5) * 8;
+          const z = this.pt.z + this.pt.dx * w * sg + this.pt.dz * (rr() - 0.5) * 8;
+          if (c.surface(x, z) !== 'champ' || onStreet(x, z) || nearParked(x, z, 1.5) || road(x, z).d < halfW[i] + 4) continue;
+          const s0 = 0.25 + Math.pow(rr(), 2.2) * 1.3;
+          // Petits groupes : un gros bloc et parfois deux ou trois cailloux autour.
+          const group = rr() < 0.35 ? 3 : 1;
+          for (let g = 0; g < group; g++) {
+            const gx = x + (g ? (rr() - 0.5) * 3 : 0);
+            const gz = z + (g ? (rr() - 0.5) * 3 : 0);
+            const sz = g ? s0 * (0.3 + rr() * 0.4) : s0;
+            eu.set((rr() - 0.5) * 0.4, rr() * 6.28, (rr() - 0.5) * 0.4);
+            qq.setFromEuler(eu);
+            sc.set(sz * (0.8 + rr() * 0.5), sz * (0.7 + rr() * 0.5), sz * (0.8 + rr() * 0.5));
+            mt.compose(ps.set(gx, groundAt(gx, gz) - sz * 0.22, gz), qq, sc);
+            const key = `${Math.floor(gx / 400)},${Math.floor(gz / 400)}`;
+            let list = cells.get(key);
+            if (!list) cells.set(key, (list = []));
+            list.push(mt.clone());
+            placed++;
+          }
+        }
+      }
+      for (const list of cells.values()) {
+        const mesh = new THREE.InstancedMesh(rockGeo, rockMat, list.length);
+        list.forEach((x, j) => mesh.setMatrixAt(j, x));
+        mesh.computeBoundingSphere();
+        mesh.castShadow = q.shadows > 0;
+        mesh.receiveShadow = true;
+        mesh.name = 'rochers';
+        this.scene.add(mesh);
+        this.rockMeshes.push(mesh);
+      }
+      if (placed) log(`Monde 3D : ${placed} rochers`);
+    }
+
     // ---------------- quais de Bordeaux (0.13.11) : profil des quais côté Garonne, plateforme et
     // rames du tram côté façades, miroir d'eau devant la Bourse, flèches de l'horizon.
     /** Rangées (indice) et côté de la plateforme du tram : pas de platanes dessus. */
@@ -4176,6 +4245,10 @@ export class World {
       const R = Math.max(sizeX, sizeZ) / 2 + 2600;
       // Pays plat (Graves, île de Ré…) : pas de montagnes inventées, une ligne de bois à l'horizon.
       let flat = false;
+      // Pays de collines (Dordogne, Loire…) : collines douces boisées, ni pics, ni roche, ni neige
+      // (0.13.26 : des pics alpins apparaissaient derrière les collines du Périgord).
+      let hills = false;
+      let span = 0;
       if (c.real) {
         let lo = Infinity;
         let hi = -Infinity;
@@ -4184,7 +4257,9 @@ export class World {
           if (h < lo) lo = h;
           if (h > hi) hi = h;
         }
-        flat = (hi - lo) / 10 < 160;
+        span = (hi - lo) / 10;
+        flat = span < 160;
+        hills = !flat && span < 900;
       }
       await this.slice();
       for (let r = 0; r <= rings; r++) {
@@ -4200,9 +4275,9 @@ export class World {
           // Détail : crêtes et ravines (bruit plus fin, différent pour chaque anneau).
           const fine = fbm(ca * 40 + rr * 0.9, sa * 40 - rr * 0.6, 4);
           const crest = 1 - Math.abs(fbm(ca * 18 + rr * 0.35 + 9, sa * 18 - rr * 0.45, 3) * 2 - 1);
-          const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : 250 + ridge * ridge * 2200;
+          const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : hills ? 40 + ridge * (60 + span * 0.55) : 250 + ridge * ridge * 2200;
           const prof = r === 0 ? 0 : r === rings ? 0.3 : Math.sin((r / rings) * Math.PI * 0.92);
-          const det = city || flat ? 1 : 0.7 + fine * 0.35 + crest * crest * 0.35;
+          const det = city || flat ? 1 : hills ? 0.85 + fine * 0.3 : 0.7 + fine * 0.35 + crest * crest * 0.35;
           const hgt = hmax * prof * det + (r === 0 ? -30 : 0);
           hgts.push(hgt);
           mpos.push(cx + ca * rad, hgt, cz + sa * rad);
@@ -4236,6 +4311,7 @@ export class World {
         let base: THREE.Color;
         if (city) base = meadow;
         else if (flat) base = forestC;
+        else if (hills) base = n > 0.55 && steep < 0.5 ? meadow : forestC;
         else if (hgt > 1500 + n * 500 && steep < 0.75) base = snow;
         else if (hgt > 700 + n * 300 || steep > 0.8) base = rock;
         else if (hgt > 350 + n * 200) base = meadow;
@@ -4358,7 +4434,11 @@ export class World {
             if (uBare > 0.5 && vSp < 2.5) {
               float lw = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 3.4, 0.4, 1.15);
               bool oak = vSp > 0.5 && vSp < 1.5;
-              diffuseColor.rgb = (oak ? mix(vec3(0.34, 0.21, 0.11), vec3(0.42, 0.28, 0.16), vTreeH) : mix(vec3(0.33, 0.28, 0.24), vec3(0.4, 0.35, 0.3), vTreeH)) * lw;
+              diffuseColor.rgb = (oak ? mix(vec3(0.34, 0.21, 0.11), vec3(0.42, 0.28, 0.16), vTreeH) : mix(vec3(0.3, 0.24, 0.19), vec3(0.42, 0.34, 0.26), vTreeH)) * lw;
+              // 0.13.26 : relief de la ramure (rameaux plus sombres vers l'intérieur, par paquets de 70 cm),
+              // la ramure sortait en cartes plates gris uni, surtout en qualité basse (sans ombres).
+              vec3 rmC = floor(vLfW / 0.7);
+              diffuseColor.rgb *= 0.72 + 0.45 * fract(sin(dot(rmC, vec3(12.99, 78.23, 37.71))) * 43758.55);
               if (!oak && diffuseColor.a < 0.66) discard;
             }`,
           )
@@ -4382,7 +4462,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season5';
+      leafMat.customProgramCacheKey = () => 'leaf-season6';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
@@ -4427,6 +4507,13 @@ export class World {
         prev(sh, r);
         sh.uniforms.uLodNear = lodNear;
         if (keepNear) sh.fragmentShader = '#define RB_NEAR\n' + sh.fragmentShader;
+        // Silhouettes lointaines (0.13.26) : fondues vers la teinte de la canopée au loin, pour que les
+        // versants ne soient plus semés de « pois » (surtout l'hiver, feuillus nus gris-brun).
+        else
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <alphamap_fragment>',
+            '#include <alphamap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.068, 0.038), smoothstep(220.0, 750.0, length(vViewPosition)) * 0.6);',
+          );
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLodNear;').replace(
           /}\s*$/,
           `#ifdef USE_INSTANCING
@@ -4439,6 +4526,20 @@ export class World {
     };
     const lodMat = vegMat.clone();
     lodCull(lodMat, false, vegMat);
+    // Masses uniques des forêts lointaines : même fondu vers la canopée que les silhouettes.
+    const farMat = vegMat.clone();
+    {
+      const prev = vegMat.onBeforeCompile.bind(vegMat);
+      const key = vegMat.customProgramCacheKey.bind(vegMat);
+      farMat.onBeforeCompile = (sh, r) => {
+        prev(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <alphamap_fragment>',
+          '#include <alphamap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.068, 0.038), smoothstep(220.0, 750.0, length(vViewPosition)) * 0.6);',
+        );
+      };
+      farMat.customProgramCacheKey = () => `${key()}-farfade`;
+    }
     const vegNear = vegMat.clone();
     lodCull(vegNear, true, vegMat);
     lodCull(leafMat, true);
@@ -4743,7 +4844,7 @@ export class World {
       simple.forEach((list, sk) => {
         if (!list.length) return;
         for (const low of [false, true]) {
-          const mesh = new THREE.InstancedMesh(low ? simpleLow[sk] : simpleGeo[sk], low ? vegMat : lodMat, list.length);
+          const mesh = new THREE.InstancedMesh(low ? simpleLow[sk] : simpleGeo[sk], low ? farMat : lodMat, list.length);
           list.forEach((mt, j) => {
             mesh.setMatrixAt(j, mt);
             mesh.setColorAt(j, treeTone(mt, tone));
@@ -4821,7 +4922,7 @@ export class World {
           if (!list.length) return;
           // Deux versions : silhouette (proche) et masse unique (loin), choisies dans `animate`.
           for (const geo of [farGeo[k], lowGeo[k]]) {
-            const mesh = new THREE.InstancedMesh(geo, vegMat, list.length);
+            const mesh = new THREE.InstancedMesh(geo, farMat, list.length);
             list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
             mesh.computeBoundingSphere();
             mesh.userData.low = geo === lowGeo[k];
@@ -6125,6 +6226,7 @@ export class World {
   private stripMeshes: THREE.Mesh[] = [];
   /** Rues voisines (0.13.22) : masquées au-delà de 600 m. */
   private streetMeshes: THREE.Mesh[] = [];
+  private rockMeshes: THREE.InstancedMesh[] = [];
   private grassMeshes: THREE.InstancedMesh[] = [];
   /** Clôtures (0.8.47) : cachées au-delà de 260 m. */
   private fenceMeshes: THREE.Mesh[] = [];
@@ -6643,6 +6745,10 @@ export class World {
     for (const m of this.stripMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < fogFar;
+    }
+    for (const m of this.rockMeshes) {
+      const bs = m.boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 450;
     }
     for (const m of this.streetMeshes) {
       const bs = m.geometry.boundingSphere;

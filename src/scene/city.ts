@@ -1349,21 +1349,32 @@ float msNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
   if (abs(n.y) < 0.6) {
     vec2 t = normalize(vec2(-n.z, n.x) + 1e-5);
     float u = dot(vMsW.xz, t);
-    float v = vMsW.y / 0.45;
+    // 0.13.26 : moellons irréguliers (assises de 32 cm, longueur des pierres propre à chaque assise
+    // et à chaque pierre), teinte par pierre plus contrastée, arêtes sombres : fini les parpaings.
+    float H = 0.32;
+    float v = vMsW.y / H;
     float row = floor(v);
-    float uu = u / 0.9 + 0.5 * mod(row, 2.0);
+    float L = 0.42 + 0.38 * msHash(vec2(row, 3.7));
+    float uu = u / L + msHash(vec2(row, 9.2));
     vec2 cell = vec2(floor(uu), row);
-    vec2 f = vec2(fract(uu) * 0.9, fract(v) * 0.45);
-    vec2 w = max(fwidth(vec2(uu * 0.9, vMsW.y)), vec2(1e-4));
-    // Distance au joint en pixels (joint de 1,5 cm, au moins un pixel de large, adouci).
-    float jx = (min(f.x, 0.9 - f.x) - 0.0075) / w.x;
-    float jy = (min(f.y, 0.45 - f.y) - 0.0075) / w.y;
+    // Joint vertical décalé au hasard dans la pierre (longueurs inégales).
+    float cut = 0.15 * (msHash(cell + 1.3) - 0.5);
+    float fx = fract(uu + cut);
+    vec2 f = vec2(fx * L, fract(v) * H);
+    vec2 w = max(fwidth(vec2(uu * L, vMsW.y)), vec2(1e-4));
+    float jx = (min(f.x, L - f.x) - 0.009) / w.x;
+    float jy = (min(f.y, H - f.y) - 0.009) / w.y;
     float joint = 1.0 - smoothstep(-0.5, 1.0, min(jx, jy));
-    joint *= 1.0 - smoothstep(0.01, 0.03, max(w.x, w.y));
-    float tint = 0.9 + 0.2 * msHash(cell + 7.1);
-    float grain = 0.92 + 0.16 * msNoise(vec2(u, vMsW.y) * 9.0);
-    float streak = 0.88 + 0.12 * msNoise(vec2(u * 1.7, vMsW.y * 0.25));
-    k = mix(1.0, tint * grain * streak * (1.0 - 0.45 * joint), fade);
+    joint *= 1.0 - smoothstep(0.012, 0.035, max(w.x, w.y));
+    // Arrondi des pierres : bords plus sombres sur 4 cm.
+    float edge = smoothstep(0.0, 0.045, min(min(f.x, L - f.x), min(f.y, H - f.y)));
+    float h1 = msHash(cell + 7.1);
+    vec3 tint = mix(vec3(0.82, 0.8, 0.78), vec3(1.16, 1.06, 0.92), h1) * (0.9 + 0.2 * msHash(cell + 2.9));
+    float grain = 0.88 + 0.24 * msNoise(vec2(u, vMsW.y) * 11.0) * (0.7 + 0.3 * msNoise(vec2(u, vMsW.y) * 2.3));
+    float streak = 0.86 + 0.14 * msNoise(vec2(u * 1.7, vMsW.y * 0.25));
+    vec3 kc = tint * grain * streak * (0.86 + 0.14 * edge) * (1.0 - 0.6 * joint);
+    diffuseColor.rgb *= mix(vec3(1.0), kc, fade);
+    k = 1.0;
   } else {
     float grain = 0.9 + 0.2 * msNoise(vMsW.xz * 6.0) * (0.6 + 0.4 * msNoise(vMsW.xz * 0.7));
     k = mix(1.0, grain, fade);
@@ -1372,7 +1383,7 @@ float msNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 
 }`,
       );
   };
-  mat.customProgramCacheKey = () => 'bridge-masonry1';
+  mat.customProgramCacheKey = () => 'bridge-masonry2';
 }
 
 export function buildBridges(c: Course, roadWidth: number, city: boolean, terrain: (x: number, z: number) => number): THREE.Mesh | null {
