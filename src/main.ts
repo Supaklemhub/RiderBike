@@ -23,7 +23,7 @@ import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
 import { cyclisteView } from './ui/cycliste';
 import { syncXp } from './ui/xp';
-import { checkPending, finishRide, parcoursView, reglagesView, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
+import { checkPending, finishRide, parcoursView, reglagesView, type SetSection, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
 import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { loadAvatarData } from './scene/avatar';
@@ -37,6 +37,8 @@ import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
+import { loadIntervals } from './net/intervals';
+import { savedQuality } from './scene/quality';
 import { fmt, h } from './ui/dom';
 
 const VERSION = __APP_VERSION__;
@@ -245,7 +247,6 @@ const inSettings = (t: Tab) => SETTINGS.some(([x]) => x === t) || TOOLS.some(([x
 
 function tools(): HTMLElement {
   return h('div', {},
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Outils')),
     h(
       'div',
       { class: 'tools' },
@@ -291,6 +292,57 @@ function placePill(i: number, animate: boolean): void {
 }
 window.addEventListener('resize', () => { pillAt = null; render(); });
 
+// ------------------------------------------------------------------ Réglages (0.18.0)
+// Liste des sections à gauche (icône, titre, état actuel), section ouverte à droite ; sur
+// téléphone en portrait, la liste seule, puis la section en plein écran avec « ‹ Réglages ».
+let setSec: SetSection = 'profil';
+/** Téléphone : une section est ouverte (sinon la liste). */
+let setOpen = false;
+const setSlide = slider();
+interface SetItem { tab: Tab; sec?: SetSection; label: string; icon: string; color: string; sub: () => string }
+const SET_ITEMS: SetItem[] = [
+  { tab: 'capteurs', label: 'Capteurs', icon: 'bolt', color: '#ffa477', sub: () => { const n = [trainer, hrm, cad, remote].filter((l) => l.state === 'connected').length; return n ? `${n} connecté${n > 1 ? 's' : ''}` : 'Aucun connecté'; } },
+  { tab: 'reglages', sec: 'profil', label: 'Profil', icon: 'person', color: '#f3d37a', sub: () => `FTP ${profile.ftp} W · ${profile.weightKg} kg` },
+  { tab: 'reglages', sec: 'monde', label: 'Monde 3D', icon: 'gauge', color: '#8ec9f0', sub: () => `Qualité ${({ basse: 'basse', moyenne: 'moyenne', haute: 'haute' } as Record<string, string>)[savedQuality() ?? ''] ?? 'automatique'}` },
+  { tab: 'reglages', sec: 'voix', label: 'Voix et coach', icon: 'volume', color: '#f2a3b3', sub: () => (profile.voice ? (profile.coach ? 'Annonces et coach' : 'Annonces') : 'Annonces coupées') },
+  { tab: 'reglages', sec: 'intervals', label: 'Intervals.icu', icon: 'refresh', color: '#9fdcb0', sub: () => (loadIntervals().apiKey ? 'Relié' : 'Non relié') },
+  { tab: 'reglages', sec: 'sauvegarde', label: 'Sauvegarde', icon: 'lock', color: '#c9b8f0', sub: () => 'Exporter, importer' },
+  { tab: 'outils', label: 'Outils', icon: 'menu', color: '#a7b1c2', sub: () => 'Tableau de bord, tests iPad, journal' },
+];
+const setIndex = (it: SetItem) => SET_ITEMS.indexOf(it);
+function currentSetItem(inTools: boolean): SetItem {
+  return SET_ITEMS.find((it) => (inTools ? it.tab === 'outils' : it.tab === tab && (!it.sec || it.sec === setSec))) ?? SET_ITEMS[0];
+}
+function openSet(it: SetItem): void {
+  const cur = currentSetItem(TOOLS.some(([t]) => t === tab));
+  setOpen = true;
+  if (it === cur && tab === it.tab) { render(true); return; }
+  setSlide.arm(setIndex(cur), setIndex(it));
+  if (it.sec) setSec = it.sec;
+  if (it.tab !== tab) setTab(it.tab);
+  else render(true);
+  if (matchMedia('(max-width: 760px)').matches) window.scrollTo(0, 0);
+}
+function settingsShell(view: HTMLElement, inTools: boolean): HTMLElement {
+  const cur = currentSetItem(inTools);
+  const nav = h('nav', { class: 'set-nav' },
+    h('div', { class: 'set-title' }, h('h2', {}, 'Réglages'), h('span', { class: 'hint' }, `RiderBike ${VERSION}`)),
+    ...SET_ITEMS.map((it) => h('button', { class: `set-item ${it === cur ? 'on' : ''}`, style: `--sc:${it.color}`, onclick: () => openSet(it) },
+      h('span', { class: 'si-ico' }, ico(it.icon, 18)),
+      h('span', { class: 'si-txt' }, h('b', {}, it.label), h('small', {}, it.sub())),
+      h('span', { class: 'si-go' }, '›'))));
+  const tools = inTools && tab !== 'outils'
+    ? h('button', { class: 'set-back tools-back', onclick: () => setTab('outils') }, '‹ Outils')
+    : null;
+  const panel = h('section', { class: 'set-panel' },
+    h('div', { class: 'set-head' },
+      h('button', { class: 'set-back', onclick: () => { setOpen = false; render(true); window.scrollTo(0, 0); } }, '‹ Réglages'),
+      h('h2', {}, inTools && tab !== 'outils' ? (TOOLS.find(([t]) => t === tab)?.[1] ?? cur.label) : cur.label)),
+    tools,
+    setSlide.apply(h('div', { class: 'set-body' }, view)));
+  return h('div', { class: `set-shell ${setOpen ? 'open' : ''}` }, nav, panel);
+}
+
 /** Page d'où l'on a ouvert le monde 3D (on y revient en le quittant). */
 let beforeWorld: Tab = 'parcours';
 const pageSlide = slider();
@@ -327,7 +379,8 @@ function curtain(): void {
 
 function setTab(t: Tab): void {
   if (t !== tab && (t === 'scene' || tab === 'scene')) curtain();
-  if (t !== tab && t !== 'scene' && tab !== 'scene') {
+  const both = inSettings(t) && inSettings(tab);
+  if (t !== tab && t !== 'scene' && tab !== 'scene' && !both) {
     pageOut();
     pageSlide.arm(slideIndex(tab), slideIndex(t));
     tabPop = !(inSettings(t) && inSettings(tab));
@@ -638,7 +691,7 @@ function render(now = false): void {
   const onIdx = TABS.findIndex(([t]) => tab === t || (t === 'capteurs' && inSettings(tab)));
   tabsBar.replaceChildren(h('span', { class: 'tab-pill' }), ...TABS.map(([t, label], i) => {
     const on = i === onIdx;
-    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => setTab(t) }, ico(TAB_ICON[t] ?? 'route', 18), h('span', { class: 'tab-l' }, label));
+    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => { if (t === 'capteurs') { if (inSettings(tab)) { setOpen = false; render(true); return; } setOpen = false; } setTab(t); } }, ico(TAB_ICON[t] ?? 'route', 18), h('span', { class: 'tab-l' }, label));
   }));
   placePill(onIdx, pop);
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
@@ -665,15 +718,13 @@ function render(now = false): void {
     : tab === 'seance' ? seanceView(seanceCtx)
     : tab === 'tableau' ? dashboard()
     : tab === 'capteurs' ? sensors()
-    : tab === 'reglages' ? reglagesView(seanceCtx)
+    : tab === 'reglages' ? reglagesView(seanceCtx, setSec)
     : tab === 'ipad' ? ipad()
     : journal();
   // 0.8.34 : la page entre en glissant (sens selon l'onglet), ses blocs l'un après l'autre.
   pageSlide.apply(view);
-  if (inSettings(tab)) {
-    const sub = h('nav', { class: 'subtabs' }, ...SETTINGS.map(([t, label]) => h('button', { class: `chip ${tab === t || (t === 'outils' && inTools) ? 'on' : ''}`, onclick: () => setTab(t) }, label)));
-    content.replaceChildren(sub, view);
-  } else content.replaceChildren(view);
+  if (inSettings(tab)) content.replaceChildren(settingsShell(view, inTools));
+  else content.replaceChildren(view);
 }
 
 const seanceCtx: SeanceCtx = { render, togglePause, changeIntensity, openWorld: () => setTab('scene'), flyover: () => { requestFlyover(); setTab('scene'); }, chooseCourse: (id) => { void selectCourse(id); }, go: (t) => setTab(t) };

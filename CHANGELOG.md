@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.18.0 — Réglages façon application
+
+- Réglages : liste des sections à gauche (Capteurs, Profil, Monde 3D, Voix et coach, Intervals.icu, Sauvegarde, Outils), chacune avec son icône de couleur et son état du moment (capteurs connectés, FTP et poids, qualité, annonces, liaison Intervals.icu) ; la section choisie s'ouvre à droite en glissant.
+- Sur téléphone en portrait : la liste seule, puis la section en plein écran avec « ‹ Réglages » pour revenir, comme dans les réglages d'un téléphone. Toucher l'onglet Réglages ramène à la liste.
+- Réglages rangés une section à la fois (plus de grande grille de cartes), lignes séparées, interrupteurs alignés.
+
 ## 0.17.0 — Toutes les pages en mode application
 
 - Accueil : grande image du parcours choisi (salutation selon l'heure, distance, dénivelé, durée, niveau), puis cinq tuiles d'accès rapide (Parcours, Entraînement, Course, Balade, Mon cycliste) et « À découvrir » : les nouveaux parcours, ceux pas encore roulés d'abord. Semaine, dernière sortie et chiffres restent à droite.

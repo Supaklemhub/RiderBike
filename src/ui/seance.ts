@@ -751,7 +751,9 @@ function numField(label: string, value: number, unit: string, onSet: (v: number)
 }
 
 
-export function reglagesView(ctx: SeanceCtx): HTMLElement {
+/** Sections de la page Réglages (0.18.0 : une section à la fois, choisie dans la liste de gauche). */
+export type SetSection = 'profil' | 'monde' | 'voix' | 'intervals' | 'sauvegarde';
+export function reglagesView(ctx: SeanceCtx, sec: SetSection = 'profil'): HTMLElement {
   const s = loadIntervals();
   const key = h('input', { type: 'password', value: s.apiKey, placeholder: 'Clé API', autocomplete: 'off', class: 'text' }) as HTMLInputElement;
   const athlete = h('input', { type: 'text', value: s.athleteId, class: 'text short' }) as HTMLInputElement;
@@ -762,10 +764,8 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
   // champs alignés (libellé à gauche, valeur à droite), mêmes contrôles partout.
   const toggle = (label: string, on: boolean, set: (v: boolean) => void) =>
     h('label', { class: 'switch-row' }, h('span', {}, label), h('input', { type: 'checkbox', class: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
-  return h(
-    'div',
-    { class: 'grid settings' },
-    h(
+  const cards: Record<SetSection, () => HTMLElement> = {
+    profil: () =>    h(
       'div',
       { class: 'card' },
       h('h3', {}, 'Profil'),
@@ -774,7 +774,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
       h('div', { class: 'field' }, h('span', {}, 'Difficulté du home trainer en balade'), h('div', { class: 'range-row' }, h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } }), h('b', {}, `${Math.round(profile.difficulty * 100)} %`)), h('small', { class: 'hint' }, '50 % = réglage par défaut des autres applis.')),
     ),
-    h(
+    monde: () => h(
       'div',
       { class: 'card' },
       h('h3', {}, 'Monde 3D'),
@@ -792,7 +792,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       h('div', { class: 'field inline' }, h('span', {}, 'Vélo'), h('b', {}, `${frameOf(progress().frame).name} · ${wheelOf(progress().wheels).name} · ${currentBuild().kg.toFixed(1).replace('.', ',')} kg`)),
       h('div', { class: 'card-foot' }, h('span', { class: 'hint' }, 'Tenue, casque, vélo :'), h('button', { class: 'btn ghost', onclick: () => ctx.go('cycliste') }, 'Mon cycliste ›')),
     ),
-    h(
+    voix: () => h(
       'div',
       { class: 'card' },
       h('h3', {}, 'Voix et coach'),
@@ -801,7 +801,7 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       toggle('Le coach dit quand boire', profile.hydration !== false, (v) => updateProfile({ hydration: v })),
       voiceCard(),
     ),
-    h(
+    intervals: () => h(
       'div',
       { class: 'card' },
       h('h3', {}, 'Intervals.icu'),
@@ -834,8 +834,9 @@ export function reglagesView(ctx: SeanceCtx): HTMLElement {
       ),
       testMsg ? h('p', { class: 'hint' }, testMsg) : null,
     ),
-    backupCard(() => ctx.render(true)),
-  );
+    sauvegarde: () => backupCard(() => ctx.render(true)),
+  };
+  return h('div', { class: 'set-sec' }, cards[sec]());
 }
 
 export function resetRidesCount(): void {
