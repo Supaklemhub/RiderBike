@@ -6,6 +6,107 @@ import { Course, COURSES, type CourseInfo } from '../scene/course';
 import { estimateMinutes, formatMinutes } from '../app/estimate';
 import { profile } from '../app/profile';
 import { h } from './dom';
+import { NEW_IDS, sectorOf } from '../app/catalog';
+
+/** Cartes déjà dessinées (copie hors écran) : un nouveau rendu de la page ne refait pas le dessin. */
+const drawn = new Map<string, HTMLCanvasElement>();
+function remember(id: string, cv: HTMLCanvasElement): void {
+  const c = document.createElement('canvas');
+  c.width = cv.width;
+  c.height = cv.height;
+  c.getContext('2d')?.drawImage(cv, 0, 0);
+  drawn.set(id, c);
+}
+
+/**
+ * Grande image du parcours choisi (0.16.0) : photo HD recadrée sur le tracé, tracé, fondu vers le
+ * bas et la gauche pour le texte. Canvas rempli quand la photo arrive (fondu CSS `.ready`).
+ */
+const heroes = new Map<string, HTMLCanvasElement>();
+export function courseHero(id: string): HTMLCanvasElement {
+  const old = heroes.get(id);
+  if (old) return old;
+  const cv = h('canvas', { class: 'hero-cv', width: 1280, height: 560 }) as HTMLCanvasElement;
+  heroes.set(id, cv);
+  void Promise.all([courseTrace(id), id === 'collines' ? Promise.resolve(undefined) : courseHdImage(id)]).then(([t, hd]) => {
+    const g = cv.getContext('2d');
+    if (!g) return;
+    const W = cv.width;
+    const H = cv.height;
+    g.fillStyle = '#16191a';
+    g.fillRect(0, 0, W, H);
+    if (t) {
+      const u0 = Math.min(...t.u), u1 = Math.max(...t.u), v0 = Math.min(...t.v), v1 = Math.max(...t.v);
+      // Tracé dans la moitié droite, avec de la marge.
+      const sc = Math.min((W * 0.62) / ((u1 - u0) || 1), (H * 0.8) / ((v1 - v0) || 1));
+      const ox = W * 0.64 - ((u0 + u1) / 2) * sc;
+      const oy = H * 0.5 - ((v0 + v1) / 2) * sc;
+      const im = hd ?? t.image;
+      if (im) {
+        // Fond : la photo agrandie pour couvrir toute l'image, assombrie ; puis la photo nette aux bords fondus.
+        const cov = Math.max(W, H) * 1.05;
+        g.globalAlpha = 0.5;
+        g.drawImage(im, (W - cov) / 2 + W * 0.14, (H - cov) / 2, cov, cov);
+        g.globalAlpha = 1;
+        const n = Math.max(64, Math.min(1600, Math.round(sc)));
+        const off = document.createElement('canvas');
+        off.width = n;
+        off.height = n;
+        const o = off.getContext('2d');
+        if (o) {
+          o.drawImage(im, 0, 0, n, n);
+          o.globalCompositeOperation = 'destination-in';
+          for (const vert of [false, true]) {
+            const gr = vert ? o.createLinearGradient(0, 0, 0, n) : o.createLinearGradient(0, 0, n, 0);
+            gr.addColorStop(0, 'rgba(0,0,0,0)');
+            gr.addColorStop(0.08, 'rgba(0,0,0,1)');
+            gr.addColorStop(0.92, 'rgba(0,0,0,1)');
+            gr.addColorStop(1, 'rgba(0,0,0,0)');
+            o.fillStyle = gr;
+            o.fillRect(0, 0, n, n);
+          }
+          g.drawImage(off, ox, oy, sc, sc);
+        } else g.drawImage(im, ox, oy, sc, sc);
+      }
+      else {
+        const gr = g.createLinearGradient(0, 0, W, H);
+        gr.addColorStop(0, '#3f6b3a');
+        gr.addColorStop(1, '#25452a');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+      }
+      g.lineJoin = 'round';
+      for (const [w, c] of [[12, 'rgba(0,0,0,.45)'], [6, '#ffa477']] as const) {
+        g.beginPath();
+        t.u.forEach((u, i) => (i ? g.lineTo(ox + u * sc, oy + t.v[i] * sc) : g.moveTo(ox + u * sc, oy + t.v[i] * sc)));
+        g.lineWidth = w;
+        g.strokeStyle = c;
+        g.stroke();
+      }
+      const [su, sv] = [t.u[0], t.v[0]];
+      g.beginPath();
+      g.arc(ox + su * sc, oy + sv * sc, 11, 0, Math.PI * 2);
+      g.fillStyle = '#9fdcb0';
+      g.fill();
+      g.lineWidth = 4;
+      g.strokeStyle = '#fff';
+      g.stroke();
+    }
+    const fl = g.createLinearGradient(0, 0, W * 0.62, 0);
+    fl.addColorStop(0, 'rgba(11,11,14,.92)');
+    fl.addColorStop(0.55, 'rgba(11,11,14,.55)');
+    fl.addColorStop(1, 'rgba(11,11,14,0)');
+    g.fillStyle = fl;
+    g.fillRect(0, 0, W, H);
+    const fb = g.createLinearGradient(0, H * 0.55, 0, H);
+    fb.addColorStop(0, 'rgba(11,11,14,0)');
+    fb.addColorStop(1, 'rgba(11,11,14,.85)');
+    g.fillStyle = fb;
+    g.fillRect(0, 0, W, H);
+    cv.classList.add('ready');
+  });
+  return cv;
+}
 
 export interface Trace {
   /** Points du tracé en pixels de l'aperçu (0–1). */
@@ -189,8 +290,9 @@ export const DISTANCE_FILTERS: { label: string; min: number; max: number }[] = [
   { label: '40 km et +', min: 40, max: Infinity },
 ];
 
-/** Rangée de cartes de parcours ; `choose` reçoit l'identifiant touché. */
-export function courseCards(current: string, choose: (id: string) => void, grid = false, list: CourseInfo[] = COURSES): HTMLElement {
+/** Rangée de cartes de parcours ; `choose` reçoit l'identifiant touché. `badge` : étiquette en
+ *  bas à droite de la photo (dernière sortie, distance…) ; badge « Nouveau » pour les derniers ajouts. */
+export function courseCards(current: string, choose: (id: string) => void, grid = false, list: CourseInfo[] = COURSES, badge?: (c: CourseInfo) => string | null): HTMLElement {
   const pick = (id: string, b: HTMLElement) => {
     // Sélection visible tout de suite (le parcours se charge ensuite).
     row.querySelectorAll('.course-card').forEach((x) => x.classList.remove('on'));
@@ -202,11 +304,15 @@ export function courseCards(current: string, choose: (id: string) => void, grid 
     { class: `course-cards ${grid ? 'grid-mode' : ''}` },
     ...list.map((c) => {
       const cv = h('canvas', { width: 440, height: 300 }) as HTMLCanvasElement;
-      void courseTrace(c.id).then((t) => drawCard(cv, t));
+      // 0.16.0 : squelette animé tant que la photo n'est pas prête, puis fondu.
+      const done = drawn.get(c.id);
+      if (done) cv.getContext('2d')?.drawImage(done, 0, 0);
+      else void courseTrace(c.id).then((t) => { drawCard(cv, t); remember(c.id, cv); b.classList.remove('loading'); b.classList.add('ready'); });
+      const tag = badge?.(c);
       const b: HTMLElement = h(
         'button',
-        { class: `course-card ${c.id === current ? 'on' : ''}`, onclick: () => pick(c.id, b) },
-        cv,
+        { class: `course-card ${c.id === current ? 'on' : ''} ${done ? '' : 'loading'}`, style: `--sc:${sectorOf(c.id).color}`, onclick: () => pick(c.id, b) },
+        h('div', { class: 'cc-pic' }, cv, NEW_IDS.has(c.id) ? h('span', { class: 'cc-new' }, 'Nouveau') : null, tag ? h('span', { class: 'cc-badge' }, tag) : null),
         h('div', { class: 'cc-name' }, c.nom),
         h('div', { class: 'cc-meta' }, courseMeta(c)),
         h('div', { class: 'cc-tick' }, '✓'),

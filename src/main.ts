@@ -4,6 +4,7 @@
 
 import { STEER_BUTTON, steerAngle } from './app/steer';
 import { slider } from './ui/slide';
+import { ico } from './ui/icons';
 import './ui/style.css';
 import { live } from './app/live';
 import { formatDuration, session } from './app/session';
@@ -223,8 +224,10 @@ const TABS: [Tab, string][] = [
   ['balade', 'Balade'],
   ['course', 'Course'],
   ['cycliste', 'Mon cycliste'],
-  ['capteurs', '⚙ Réglages'],
+  ['capteurs', 'Réglages'],
 ];
+/** Icône de chaque onglet (0.16.0 : barre d'onglets d'application, en bas sur téléphone). */
+const TAB_ICON: Record<string, string> = { accueil: 'home', parcours: 'route', seance: 'coach', balade: 'compass', course: 'flag', cycliste: 'jersey', capteurs: 'gear' };
 // Sous-pages de ⚙ Réglages.
 const SETTINGS: [Tab, string][] = [
   ['capteurs', 'Capteurs'],
@@ -263,14 +266,69 @@ function headerChips(): HTMLElement[] {
   return [chip(trainer, 'Home trainer'), chip(hrm, 'Cardio'), chip(cad, 'Cadence'), chip(remote, 'Click')];
 }
 
+let pillAt: { x: number; w: number } | null = null;
+/** Pastille de l'onglet actif : part de l'ancienne place et glisse vers la nouvelle. */
+function placePill(i: number, animate: boolean): void {
+  const pill = tabsBar.querySelector('.tab-pill') as HTMLElement | null;
+  const btn = tabsBar.querySelectorAll('.tab')[i] as HTMLElement | undefined;
+  if (!pill || !btn) return;
+  const to = { x: btn.offsetLeft, w: btn.offsetWidth };
+  if (!to.w) {
+    requestAnimationFrame(() => placePill(i, false));
+    return;
+  }
+  const from = animate && pillAt ? pillAt : to;
+  pill.style.transform = `translateX(${from.x}px)`;
+  pill.style.width = `${from.w}px`;
+  if (from !== to) {
+    void pill.offsetWidth;
+    pill.classList.add('moving');
+    pill.style.transform = `translateX(${to.x}px)`;
+    pill.style.width = `${to.w}px`;
+  }
+  pillAt = to;
+  if (animate) btn.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+}
+window.addEventListener('resize', () => { pillAt = null; render(); });
+
 /** Page d'où l'on a ouvert le monde 3D (on y revient en le quittant). */
 let beforeWorld: Tab = 'parcours';
 const pageSlide = slider();
 /** Ordre des pages pour le sens de la glissade : onglets, puis Réglages et ses sous-onglets. */
 const slideIndex = (t: Tab): number => (TOOLS.some(([x]) => x === t) ? ALL_TABS.indexOf('outils' as Tab) + 0.5 : ALL_TABS.indexOf(t));
 let tabPop = false;
+let leaving: HTMLElement | null = null;
+/** L'ancienne page reste un instant par-dessus et s'efface pendant que la nouvelle entre. */
+function pageOut(): void {
+  leaving?.remove();
+  const old = content.firstElementChild ? h('div', { class: 'page-out' }) : null;
+  if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = content.getBoundingClientRect();
+  old.style.top = `${r.top}px`;
+  old.style.left = `${r.left}px`;
+  old.style.width = `${content.clientWidth}px`;
+  old.append(...Array.from(content.children).map((c) => c.cloneNode(true)));
+  // Les canevas clonés sont vides : on recopie leur image.
+  const src = content.querySelectorAll('canvas');
+  old.querySelectorAll('canvas').forEach((cv, k) => { try { cv.getContext('2d')?.drawImage(src[k], 0, 0); } catch { /* WebGL */ } });
+  document.body.append(old);
+  leaving = old;
+  setTimeout(() => { old.remove(); if (leaving === old) leaving = null; }, 320);
+}
+
+/** Rideau entre les pages et le monde 3D (fondu au noir, symbole qui pulse). */
+function curtain(): void {
+  if (document.querySelector('.curtain')) return;
+  const c = h('div', { class: 'curtain' }, h('img', { src: `${import.meta.env.BASE_URL}logo/symbole.webp`, alt: '' }));
+  document.body.append(c);
+  setTimeout(() => c.classList.add('out'), 480);
+  setTimeout(() => c.remove(), 1000);
+}
+
 function setTab(t: Tab): void {
+  if (t !== tab && (t === 'scene' || tab === 'scene')) curtain();
   if (t !== tab && t !== 'scene' && tab !== 'scene') {
+    pageOut();
     pageSlide.arm(slideIndex(tab), slideIndex(t));
     tabPop = !(inSettings(t) && inSettings(tab));
   }
@@ -280,6 +338,7 @@ function setTab(t: Tab): void {
   if (t === 'reglages') resetRidesCount();
   location.hash = t;
   render(true);
+  if (pageSlide.armed() || leaving) window.scrollTo(0, 0);
 }
 
 function toggleDemo(): void {
@@ -575,10 +634,13 @@ function render(now = false): void {
   const inTools = TOOLS.some(([t]) => t === tab);
   const pop = tabPop;
   tabPop = false;
-  tabsBar.replaceChildren(...TABS.map(([t, label]) => {
-    const on = tab === t || (t === 'capteurs' && inSettings(tab));
-    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => setTab(t) }, label);
+  // Pastille qui glisse de l'ancien onglet au nouveau (position mesurée après le rendu).
+  const onIdx = TABS.findIndex(([t]) => tab === t || (t === 'capteurs' && inSettings(tab)));
+  tabsBar.replaceChildren(h('span', { class: 'tab-pill' }), ...TABS.map(([t, label], i) => {
+    const on = i === onIdx;
+    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => setTab(t) }, ico(TAB_ICON[t] ?? 'route', 18), h('span', { class: 'tab-l' }, label));
   }));
+  placePill(onIdx, pop);
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
   const demoBtn = header.querySelector('#demo') as HTMLElement;
   demoBtn.classList.toggle('demo-on', simulator.running);

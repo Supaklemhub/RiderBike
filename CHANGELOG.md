@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.16.0 — Interface d'application
+
+- Page Parcours refaite : le parcours choisi en grand (photo aérienne nette, tracé, point de départ, distance, dénivelé, durée estimée, dernière sortie) avec Rouler, Survoler et Écran simple.
+- Catalogue rangé au choix par secteur (Gironde, Atlantique et Sud-Ouest, Grands cols, Lacs des Alpes, Provence et Méditerranée, Nord et Normandie, Bretagne, Paris Loire et Est), par date (dernières sorties d'abord, puis nouveautés), par durée ou par distance ; toucher de nouveau le tri l'inverse. Filtres de durée et de distance en menus.
+- Chaque secteur a sa couleur (liseré des cartes, titre) ; badge « Nouveau » sur les 15 parcours de la 0.15.0 ; date de la dernière sortie ou dénivelé sur la carte selon le tri.
+- Cartes : squelette animé pendant le chargement, fondu à l'arrivée, dessin gardé en mémoire (plus de redessin à chaque retour).
+- Onglets avec icônes et pastille qui glisse ; sur téléphone en portrait, barre d'onglets en bas comme une application.
+- Transitions : l'ancienne page s'efface pendant que la nouvelle entre ; rideau avec le symbole entre l'interface et le monde 3D.
+
 ## 0.15.0 — Quinze parcours de plus, partout en France
 
 - Nouveaux parcours, préparés comme les autres (itinéraire, relief et bâtiments IGN, vrais toits et vrais arbres du LiDAR, rues voisines, clôtures, clochers et mairies, carte HD) :

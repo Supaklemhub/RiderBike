@@ -1077,3 +1077,88 @@ body { background: transparent; }
 .tour-card .card-foot .btn.big { background: linear-gradient(135deg, #f5c518, #ffa477); color: #0b0b0e; }
 .rr-gc { margin-top: 10px; text-align: left; }
 .rr-gc .sec-sub { margin-top: 6px; }
+
+/* ===== 0.16.0 : interface d'application ===== */
+/* Barre d'onglets : collante, verre, pastille qui glisse sous l'onglet actif. */
+.tabs { position: sticky; top: 0; z-index: 8; isolation: isolate; padding: 6px 14px 8px; scrollbar-width: none;
+  background: linear-gradient(180deg, rgba(11,11,14,.78), rgba(11,11,14,.55)); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; background: none !important; border-color: transparent !important; transition: color .25s; }
+.tab .ico-w { display: inline-flex; opacity: .75; transition: transform .3s cubic-bezier(.3,1.5,.5,1), opacity .25s; }
+.tab.on .ico-w { opacity: 1; transform: translateY(-1px) scale(1.08); color: var(--accent, #ffa477); }
+.tab:active .ico-w { transform: scale(.88); }
+.tab-pill { position: absolute; z-index: 0; top: 6px; left: 0; height: calc(100% - 14px); border-radius: 999px; pointer-events: none;
+  background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+.tab-pill.moving { transition: transform .42s cubic-bezier(.3,1.25,.4,1), width .42s cubic-bezier(.3,1.25,.4,1); }
+.tabs { position: sticky; }
+.tabs > .tab-pill { position: absolute; }
+/* Téléphone en portrait : barre du bas, icône au-dessus du libellé. */
+@media (max-width: 760px) and (min-height: 521px) {
+  .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; justify-content: space-around; gap: 0; padding: 6px 4px calc(6px + var(--sab));
+    border-top: 1px solid rgba(255,255,255,.08); background: rgba(14,14,18,.86); }
+  .tab { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 10.5px; flex: 1; min-width: 0; }
+  .tab .tab-l { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tab-pill { top: 5px; height: calc(100% - 10px - var(--sab)); border-radius: 14px; }
+  .content { padding-bottom: calc(86px + var(--sab)); }
+  .footer { padding-bottom: calc(80px + var(--sab)); }
+}
+
+/* Page qui part : copie figée au-dessus, qui s'efface en reculant. */
+.page-out { position: fixed; z-index: 7; pointer-events: none; padding: 18px; max-height: 100vh; overflow: hidden; animation: page-out .3s cubic-bezier(.4,0,.6,1) both; }
+@keyframes page-out { to { opacity: 0; transform: scale(.975) translateY(8px); filter: blur(3px); } }
+/* Rideau entre l'interface et le monde 3D. */
+.curtain { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: radial-gradient(700px 400px at 50% 55%, rgba(255,164,119,.12), transparent 65%), #0b0b0e;
+  animation: rb-fade-in .22s both; transition: opacity .5s ease; pointer-events: none; }
+.curtain img { width: 96px; height: auto; animation: curtain-pulse .9s ease-in-out infinite alternate; }
+.curtain.out { opacity: 0; }
+@keyframes curtain-pulse { from { transform: scale(.92); opacity: .7; } to { transform: scale(1.04); opacity: 1; } }
+
+/* Page Parcours : grande image du parcours choisi. */
+.pc-hero { position: relative; border-radius: 26px; overflow: hidden; min-height: 300px; margin: 0 0 22px; background: #16191a; border: 1px solid rgba(255,255,255,.09);
+  box-shadow: 0 24px 60px rgba(0,0,0,.4); display: flex; align-items: flex-end; }
+.pc-hero .hero-cv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.06); transition: opacity .6s, transform 1.6s cubic-bezier(.2,.7,.2,1); }
+.pc-hero .hero-cv.ready { opacity: 1; transform: none; }
+.ph-text { position: relative; padding: 26px 28px 24px; max-width: 640px; }
+.ph-text .eyebrow { color: var(--sc, var(--accent)); }
+.ph-name { font-size: clamp(24px, 3.4vw, 38px); line-height: 1.08; margin: 6px 0 14px; letter-spacing: -0.02em; text-shadow: 0 2px 16px rgba(0,0,0,.5); }
+.ph-stats { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 18px; }
+.ph-stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.ph-stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.ph-go { gap: 10px; flex-wrap: wrap; }
+.pc-hero.enter .ph-text > * { animation: slide-kid .5s cubic-bezier(.2,1.2,.35,1) both; }
+.pc-hero.enter .ph-text > :nth-child(2) { animation-delay: .06s; }
+.pc-hero.enter .ph-text > :nth-child(3) { animation-delay: .12s; }
+.pc-hero.enter .ph-text > :nth-child(4) { animation-delay: .18s; }
+@media (max-width: 760px) { .pc-hero { min-height: 380px; border-radius: 20px; } .ph-text { padding: 18px; } .ph-stats { gap: 16px; } .ph-stat b { font-size: 19px; } }
+.pc-head { align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+/* Tri : contrôle segmenté à pastille glissante ; filtres en menus. */
+.pc-tools { display: flex; gap: 12px 18px; flex-wrap: wrap; align-items: center; margin: 4px 0 16px; }
+.seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); padding: 4px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); min-width: min(100%, 420px); }
+.seg-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); transform: translateX(calc(var(--k) * 100%)); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255,164,119,.95), rgba(243,170,110,.9)); box-shadow: 0 4px 14px rgba(255,140,90,.3); transition: transform .38s cubic-bezier(.3,1.3,.4,1); }
+.seg-b { position: relative; z-index: 1; background: none; border: 0; padding: 9px 10px; font-weight: 700; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: color .25s; }
+.seg-b.on { color: #1a1206; }
+.pc-filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.pc-sel { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.pc-sel .select { min-width: 0; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+/* Rangées par secteur. */
+.pc-row { margin-bottom: 8px; }
+.pc-row-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 0 2px; }
+.pc-row-head h3 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+.pc-row .course-cards { margin-top: 8px; }
+.pc-row .course-card { flex-basis: 236px; }
+/* Cartes : liseré de secteur, squelette pendant le chargement, relief au toucher. */
+.course-card { transition: transform .22s cubic-bezier(.3,1.4,.5,1), border-color .2s, box-shadow .25s; }
+.course-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--sc, transparent); z-index: 2; opacity: .9; }
+.course-card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.course-card:active { transform: scale(.97); }
+.cc-pic { position: relative; }
+.course-card.loading .cc-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(255,255,255,0) 20%, rgba(255,255,255,.08) 50%, rgba(255,255,255,0) 80%) #1a1d22; background-size: 220% 100%; animation: cc-shimmer 1.2s linear infinite; }
+.course-card.ready canvas { animation: rb-fade-in .45s both; }
+@keyframes cc-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.cc-new { position: absolute; top: 40px; left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--sc, #f3d37a); color: #17120a; font-size: 11px; font-weight: 800; letter-spacing: .03em; }
+.cc-badge { position: absolute; right: 8px; bottom: calc(26% + 6px); padding: 2px 8px; border-radius: 999px; background: rgba(10,10,14,.75); font-size: 11.5px; font-weight: 700; color: #fff; }
+.pc-list.slide-in > * { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .page-out, .curtain img, .pc-hero.enter .ph-text > *, .course-card.loading .cc-pic::after, .tab-pill.moving, .seg-pill { animation: none !important; transition: none !important; }
+}

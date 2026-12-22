@@ -7,7 +7,10 @@ import { profile, updateProfile } from '../app/profile';
 import { allRides, discardPending, pendingRide, ride, saveRecord, type CurrentRide, type RideRecord } from '../app/ride';
 import { loadPartners, PACES, savePartners } from '../app/partners';
 import { COURSES, savedCourseId } from '../scene/course';
-import { courseCards, courseMeta, courseMinutes, DISTANCE_FILTERS, DURATION_FILTERS } from './course-cards';
+import { courseCards, courseHero, courseMeta, courseMinutes, DISTANCE_FILTERS, DURATION_FILTERS } from './course-cards';
+import { agoLabel, groupBySector, lastRidden, sectorOf, SORT_LABEL, sortCourses, type SortMode } from '../app/catalog';
+import { formatMinutes } from '../app/estimate';
+import { slider } from './slide';
 import { rideDetail } from './ride-detail';
 import { showCongrats } from './congrats';
 import type { PartnerSetup } from '../scene/bots';
@@ -116,6 +119,7 @@ export function startRide(ctx: SeanceCtx, w: Workout | null, inWorld = false): v
 export async function finishRide(ctx: SeanceCtx, save: boolean, extra: HTMLElement | null = null): Promise<void> {
   const demo = ride.demo;
   const rec = await ride.finish(save);
+  forgetRidden();
   confirmEnd = false;
   selected = null;
   lastRide = rec;
@@ -537,57 +541,112 @@ function partnersSetup(ctx: SeanceCtx): HTMLElement {
 
 let durIdx = 0;
 let distIdx = 0;
+/** Classement de la page Parcours (0.16.0), gardé pour la session. */
+let sortMode: SortMode = 'secteur';
+let sortReverse = false;
+/** Dernière sortie par parcours (lue une fois, relue après chaque sortie enregistrée). */
+let ridden: Map<string, number> | null = null;
+let riddenLoading = false;
+export function forgetRidden(): void {
+  ridden = null;
+}
+const listSlide = slider();
+let heroShown = '';
+const SORTS: SortMode[] = ['secteur', 'date', 'duree', 'distance'];
 
-/** Filtres de durée estimée et de distance (page Parcours). */
+/** Filtres de durée estimée et de distance (page Parcours), en menus compacts. */
 function courseFilters(ctx: SeanceCtx): HTMLElement {
-  const row = (title: string, opts: { label: string }[], cur: number, set: (i: number) => void) =>
-    h(
-      'div',
-      { class: 'cf-row' },
-      h('span', { class: 'cf-title' }, title),
-      ...opts.map((o, i) => h('button', { class: `chip ${i === cur ? 'on' : ''}`, onclick: () => { set(i); ctx.render(true); } }, o.label)),
-    );
-  return h(
-    'div',
-    { class: 'course-filters' },
-    row('Durée', DURATION_FILTERS, durIdx, (i) => (durIdx = i)),
-    row('Distance', DISTANCE_FILTERS, distIdx, (i) => (distIdx = i)),
-    h('div', { class: 'hint' }, `Durée d'un tour estimée à 70 % de votre FTP (${profile.ftp} W).`),
-  );
+  const sel = (title: string, opts: { label: string }[], cur: number, set: (i: number) => void) =>
+    h('label', { class: 'pc-sel' }, h('span', {}, title),
+      h('select', { class: 'select', onchange: (e: Event) => { set(+(e.target as HTMLSelectElement).value); listSlide.arm(0, 1); ctx.render(true); } },
+        ...opts.map((o, i) => h('option', { value: String(i), selected: i === cur }, o.label))));
+  return h('div', { class: 'pc-filters' },
+    sel('Durée', DURATION_FILTERS, durIdx, (i) => (durIdx = i)),
+    sel('Distance', DISTANCE_FILTERS, distIdx, (i) => (distIdx = i)));
 }
 
-/** Page « Parcours » : choisir où rouler, avec qui, puis partir. */
+/** Barre de tri : segments animés (pastille qui glisse sous le choix). */
+function sortBar(ctx: SeanceCtx): HTMLElement {
+  const k = SORTS.indexOf(sortMode);
+  return h('div', { class: 'pc-tools' },
+    h('div', { class: 'seg', style: `--n:${SORTS.length};--k:${k}` },
+      h('span', { class: 'seg-pill' }),
+      ...SORTS.map((m, i) => h('button', {
+        class: `seg-b ${m === sortMode ? 'on' : ''}`,
+        onclick: () => {
+          if (m === sortMode) { if (m !== 'secteur') sortReverse = !sortReverse; }
+          else { listSlide.arm(k, i); sortMode = m; sortReverse = false; }
+          ctx.render(true);
+        },
+      }, SORT_LABEL[m], m === sortMode && m !== 'secteur' ? h('span', { class: 'seg-dir' }, sortReverse ? ' ↑' : ' ↓') : null))),
+    courseFilters(ctx));
+}
+
+/** Grande image du parcours choisi : photo, tracé, nom, chiffres et départ. */
+function hero(ctx: SeanceCtx, id: string): HTMLElement {
+  const info = COURSES.find((c) => c.id === id) ?? COURSES[0];
+  const sec = sectorOf(info.id);
+  const last = ridden?.get(info.id);
+  const enter = heroShown !== info.id;
+  heroShown = info.id;
+  const stat = (v: string, l: string) => h('div', { class: 'ph-stat' }, h('b', {}, v), h('span', {}, l));
+  return h('section', { class: `pc-hero ${enter ? 'enter' : ''}`, 'data-id': info.id, style: `--sc:${sec.color}` },
+    courseHero(info.id),
+    h('div', { class: 'ph-text' },
+      h('div', { class: 'eyebrow' }, `${sec.label} · ${info.lieu}`),
+      h('h2', { class: 'ph-name' }, info.nom),
+      h('div', { class: 'ph-stats' },
+        stat(info.km.toLocaleString('fr-FR', { maximumFractionDigits: 1 }), 'km'),
+        stat(String(info.dplus), 'm D+'),
+        stat(formatMinutes(courseMinutes(info)), info.aller ? 'aller' : 'le tour'),
+        stat(last ? agoLabel(last, Date.now()) : 'jamais', 'roulé')),
+      h('div', { class: 'row ph-go' },
+        h('button', { class: 'btn big', onclick: () => startRide(ctx, null, true) }, '▶ Rouler'),
+        h('button', { class: 'btn ghost', onclick: () => ctx.flyover() }, 'Survoler'),
+        h('button', { class: 'btn ghost small', onclick: () => startRide(ctx, null) }, 'Écran simple'))));
+}
+
+/** Page « Parcours » (0.16.0) : parcours choisi en grand, puis catalogue rangé par secteur, date, durée ou distance. */
 export function parcoursView(ctx: SeanceCtx): HTMLElement {
   if (ride.active) return runner(ctx);
+  if (!ridden && !riddenLoading) {
+    riddenLoading = true;
+    void allRides().then((r) => { ridden = lastRidden(r); riddenLoading = false; ctx.render(); });
+  }
+  const last = ridden ?? new Map<string, number>();
   const cur = savedCourseId();
-  const info = COURSES.find((c) => c.id === cur) ?? COURSES[0];
   const dur = DURATION_FILTERS[durIdx];
   const dist = DISTANCE_FILTERS[distIdx];
-  const list = COURSES.filter((c) => {
+  const order = (c: { id: string }) => COURSES.findIndex((x) => x.id === c.id);
+  const kept = COURSES.filter((c) => {
     const m = courseMinutes(c);
     return m >= dur.min && m < dur.max && c.km >= dist.min && c.km < dist.max;
-  }).sort((a, b) => courseMinutes(a) - courseMinutes(b));
+  });
+  const choose = (id: string) => { ctx.chooseCourse(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const badge = (c: { id: string; km: number; dplus: number }): string | null => {
+    if (sortMode === 'date') { const t = last.get(c.id); return t ? agoLabel(t, Date.now()) : null; }
+    if (sortMode === 'distance') return `${c.dplus} m D+`;
+    return null;
+  };
+  let list: HTMLElement;
+  if (!kept.length) list = h('p', { class: 'hint empty-filter' }, 'Aucun parcours pour ce choix. Un parcours peut aussi se faire en plusieurs tours.');
+  else if (sortMode === 'secteur') {
+    list = h('div', { class: 'pc-rows' }, ...groupBySector(kept).map(({ sector, items }) =>
+      h('section', { class: 'pc-row' },
+        h('div', { class: 'pc-row-head' }, h('h3', {}, sector.label), h('span', { class: 'hint' }, `${sector.blurb} · ${items.length} parcours`)),
+        courseCards(cur, choose, false, items, badge))));
+  } else {
+    const sorted = sortCourses(kept, sortMode, courseMinutes, last, order, sortReverse);
+    list = courseCards(cur, choose, true, sorted, badge);
+  }
   return h(
     'div',
-    {},
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Choisir un parcours')),
-    courseFilters(ctx),
-    list.length
-      ? courseCards(cur, (id) => ctx.chooseCourse(id), true, list)
-      : h('p', { class: 'hint empty-filter' }, 'Aucun parcours pour ce choix. Un parcours peut aussi se faire en plusieurs tours.'),
+    { class: 'pc-page' },
+    hero(ctx, cur),
+    h('div', { class: 'sec-head pc-head' }, h('h2', {}, 'Tous les parcours'), h('span', { class: 'hint' }, `${kept.length} sur ${COURSES.length} · durée estimée à 70 % de votre FTP (${profile.ftp} W)`)),
+    sortBar(ctx),
+    listSlide.apply(h('div', { class: 'pc-list' }, list)),
     partnersSetup(ctx),
-    h(
-      'div',
-      { class: 'card go-card' },
-      h('div', {}, h('div', { class: 'eyebrow' }, 'Prêt à partir'), h('h3', {}, info.nom), h('div', { class: 'hint' }, `${courseMeta(info)} · sortie libre, braquets virtuels`)),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { class: 'btn big', onclick: () => startRide(ctx, null, true) }, `▶ Rouler sur ce parcours`),
-        h('button', { class: 'btn ghost', onclick: () => ctx.flyover() }, 'Survoler le parcours'),
-        h('button', { class: 'btn ghost', onclick: () => startRide(ctx, null) }, 'Écran simple (sans 3D)'),
-      ),
-    ),
   );
 }
 
