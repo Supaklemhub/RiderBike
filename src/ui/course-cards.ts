@@ -37,6 +37,12 @@ function loadImage(src: string): Promise<HTMLImageElement | undefined> {
   });
 }
 
+/** Aperçu en 2048 px (`outils/parcours/apercu_hd.py`, même emprise que apercu.jpg) pour les
+ *  grandes cartes : l'aperçu de 512 px y paraissait pixelisé sur un écran d'ordinateur. */
+export function courseHdImage(id: string): Promise<HTMLImageElement | undefined> {
+  return loadImage(`${import.meta.env.BASE_URL}parcours/${id}/apercu-hd.webp`);
+}
+
 /** Tracé d'un parcours, ramené dans le cadre de son aperçu (ou de sa propre emprise). */
 export function courseTrace(id: string): Promise<Trace | null> {
   let t = traces.get(id);

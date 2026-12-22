@@ -9,7 +9,7 @@ import { climbLength } from '../app/intro-tips';
 import { h } from './dom';
 import { ico } from './icons';
 import { logoMark } from './brand';
-import type { Trace } from './course-cards';
+import { courseHdImage, type Trace } from './course-cards';
 
 export interface IntroInfo {
   /** Petite ligne au-dessus du titre (« Parcours », « Course · 3 tours »…). */
@@ -19,6 +19,8 @@ export interface IntroInfo {
   course: Course;
   /** Tracé dans le repère de la photo (parcours réels) ; null = tracé du parcours seul. */
   trace: Promise<Trace | null> | null;
+  /** Parcours réel dont l'aperçu en 2048 px remplace celui de 512 px une fois chargé. */
+  hdId?: string;
   stats: { icon: string; text: string }[];
   /** Conseils, les plus utiles d'abord. */
   tips: string[];
@@ -315,6 +317,13 @@ export function introScreen(info: IntroInfo): Intro {
   void (info.trace ?? Promise.resolve(null)).then((t) => {
     trace = t;
     base = null;
+    // Photo en 2048 px ensuite (même cadre, fractions u/v inchangées).
+    if (t?.image && info.hdId)
+      void courseHdImage(info.hdId).then((im) => {
+        if (!im || !alive || !trace) return;
+        trace = { ...trace, image: im };
+        base = null;
+      });
   });
 
   // --- profil : zones d'effort (dessiné une fois par taille ; l'avancement le révèle).

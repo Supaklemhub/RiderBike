@@ -212,6 +212,7 @@ function introInfo(ctx: WorldCtx, o: { flying: boolean; roam: { zone: string; de
     sub,
     course: c,
     trace: c.real && !o.roam && info ? courseTrace(info.id) : c.real ? null : courseTrace('collines'),
+    hdId: c.real && !o.roam && info ? info.id : undefined,
     stats,
     tips: introTips({ mode, km, dplus, climbs, maxGrade, places, piste: !!c.real?.piste, minutes, laps, lapM: c.closed ? c.length : 0 }),
     more: LOAD_TIPS,

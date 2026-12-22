@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.13.14 — Cartes nettes sur grand écran
+
+- La carte de l'écran de présentation n'est plus pixelisée : la photo aérienne IGN passe de 512 à 2048 px (elle s'affiche dès qu'elle est chargée, l'ancienne sert en attendant). Mer repeinte au large, comme avant.
+
 ## 0.13.13 — Plus de traits sombres au loin
 
 - Les traits sombres sur la Garonne venaient du garde-corps des quais et des chaînes du miroir d'eau, trop fins pour être dessinés au loin : ils s'effacent maintenant en fondu (garde-corps au-delà de 40 à 60 m, chaînes et potelets de 60 à 90 m, bittes de 75 à 110 m).
