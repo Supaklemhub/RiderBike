@@ -743,7 +743,8 @@ function needleBranches(levels: number, height: number, base: number, radius: nu
       const q = [P(0, -1), P(1, -1), P(1, 1), P(0, 1)];
       const quv = [[0, 0], [1, 0], [1, 1], [0, 1]];
       nv.set(out.x, 0.9, out.z).normalize();
-      const shade = (0.55 + f * 0.45) * (0.9 + rnd() * 0.2);
+      // × 5 (0.13.22) : texture grise (≈ 15 %) × vert sombre donnait ≈ 1 % de réflexion (branches noires).
+      const shade = (0.55 + f * 0.45) * (0.9 + rnd() * 0.2) * 5;
       for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
         for (const o of order) {
           pos.push(...q[o]);
@@ -2264,6 +2265,18 @@ export class World {
     const closed = c.closed;
     // Lignes de départ et d'arrivée (arches posées plus bas) : rien de superflu autour (0.13.15,
     // capture : glissières doublant les barrières, voitures garées et poubelles près de l'arche).
+    /** Voitures garées (0.13.22) : pas d'arbre planté à travers (capture : platane dans une voiture). */
+    const parkedSpots: Parked[] = [];
+    const nearParked = (x: number, z: number, r: number) =>
+      parkedSpots.some((p) => {
+        const dx = x - p.x;
+        const dz = z - p.z;
+        if (dx * dx + dz * dz > 49) return false;
+        // Repère de la voiture : long (cap `yaw`, demi-longueur 2,4 m) et travers (demi-largeur 1 m).
+        const a = Math.abs(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw));
+        const b = Math.abs(dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw));
+        return a < 2.4 + r && b < 1 + r;
+      });
     const lineDs = c.real?.ouvert ? [] : closed ? [0] : [OPEN_START_M, c.length - 8];
     const nearLine = (i: number, r = 90) =>
       lineDs.some((m) => {
@@ -3252,6 +3265,7 @@ export class World {
         const mesh = new THREE.Mesh(g, groundMat); mesh.name = "accot";
         mesh.receiveShadow = true;
         this.scene.add(mesh);
+        this.stripMeshes.push(mesh);
       }
     }
 
@@ -3683,6 +3697,7 @@ export class World {
         });
         await this.slice();
         for (const m of st) this.scene.add(m);
+        this.streetMeshes.push(...st);
         if (lot) {
           // Stop et « Cédez le passage » au débouché des rues voisines sur le parcours (0.8.47).
           const js = junctionSigns(c.real.streets, (x, z) => {
@@ -3851,6 +3866,7 @@ export class World {
           d += 140;
         }
       }
+      parkedSpots.push(...cars);
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
       for (const m of rs2.meshes) this.scene.add(m);
@@ -4123,7 +4139,8 @@ export class World {
       // Relief détaillé (crêtes, ravines), forêts en bas, roche puis neige sur les plus hauts
       // sommets, et ombrage selon le soleil : plus de silhouette blanche toute plate.
       const segs = 420;
-      const rings = 6;
+      // 12 anneaux de 325 m (0.13.22 : 6 de 650 m, sommets en triangles pointus).
+      const rings = 12;
       const mpos: number[] = [];
       const midx: number[] = [];
       const hgts: number[] = [];
@@ -4150,13 +4167,15 @@ export class World {
         await this.slice();
         for (let s = 0; s <= segs; s++) {
           const a = (s / segs) * Math.PI * 2;
-          const rad = R + r * 650;
+          const rad = R + r * 325;
+          // Bruits indexés sur la profondeur (et non sur le numéro d'anneau) : profils continus.
+          const rr = (r / rings) * 6;
           const ca = Math.cos(a);
           const sa = Math.sin(a);
           const ridge = fbm(ca * 6 + 50, sa * 6 + 50, 4);
           // Détail : crêtes et ravines (bruit plus fin, différent pour chaque anneau).
-          const fine = fbm(ca * 40 + r * 3.1, sa * 40 - r * 1.7, 4);
-          const crest = 1 - Math.abs(fbm(ca * 18 + r * 0.7 + 9, sa * 18 - r * 0.9, 3) * 2 - 1);
+          const fine = fbm(ca * 40 + rr * 0.9, sa * 40 - rr * 0.6, 4);
+          const crest = 1 - Math.abs(fbm(ca * 18 + rr * 0.35 + 9, sa * 18 - rr * 0.45, 3) * 2 - 1);
           const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : 250 + ridge * ridge * 2200;
           const prof = r === 0 ? 0 : r === rings ? 0.3 : Math.sin((r / rings) * Math.PI * 0.92);
           const det = city || flat ? 1 : 0.7 + fine * 0.35 + crest * crest * 0.35;
@@ -4474,7 +4493,7 @@ export class World {
           const z = lt[k * 4 + 1];
           const h = lt[k * 4 + 2];
           const cr = lt[k * 4 + 3];
-          if (c.surface(x, z) === 'eau' || onStreet(x, z)) continue;
+          if (c.surface(x, z) === 'eau' || onStreet(x, z) || (lidarD[k] < 14 && nearParked(x, z, Math.min(2, cr * 0.4)))) continue;
           if (lidarD[k] > FOREST_KEEP && hash01(k * 7.31 + 0.5) < FOREST_THIN && h >= 3.2 && isForest(x, z)) continue;
           const near = road(x, z);
           // Près des arches : pas de couronne dans les barrières (capture : sapin à travers).
@@ -4644,7 +4663,7 @@ export class World {
             const off = (this.halfW[i] + 2.1) * sg;
             const x = c.x[i] - this.pt.dz * off;
             const z = c.z[i] + this.pt.dx * off;
-            if (onStreet(x, z) || c.surface(x, z) === 'bati' || c.surface(x, z) === 'eau') continue;
+            if (onStreet(x, z) || c.surface(x, z) === 'bati' || c.surface(x, z) === 'eau' || nearParked(x, z, 1.2)) continue;
             const s = 0.9 + rnd() * 0.25;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
             lists.platane.push(m.compose(p.set(x, groundAt(x, z) - 0.2, z), quat, scl.set(s, s * (0.92 + rnd() * 0.16), s)).clone());
@@ -6078,6 +6097,10 @@ export class World {
   /** Tronçons d'arbres détaillés et lointains, masqués selon la distance (0.7.0). */
   private vegMeshes: THREE.InstancedMesh[] = [];
   private farMeshes: THREE.InstancedMesh[] = [];
+  /** Accotements (0.13.22) : masqués au-delà du brouillard (une ligne droite les dessinait sur 14 km). */
+  private stripMeshes: THREE.Mesh[] = [];
+  /** Rues voisines (0.13.22) : masquées au-delà de 600 m. */
+  private streetMeshes: THREE.Mesh[] = [];
   private grassMeshes: THREE.InstancedMesh[] = [];
   /** Clôtures (0.8.47) : cachées au-delà de 260 m. */
   private fenceMeshes: THREE.Mesh[] = [];
@@ -6591,6 +6614,15 @@ export class World {
     for (const m of this.parkedMeshes) {
       const bs = (m as THREE.InstancedMesh).boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220;
+    }
+    const fogFar = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far * 1.05 : far * 1.3;
+    for (const m of this.stripMeshes) {
+      const bs = m.geometry.boundingSphere!;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < fogFar;
+    }
+    for (const m of this.streetMeshes) {
+      const bs = m.geometry.boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 600;
     }
     // Silhouettes jusqu'à `FAR_LOW` (bord de la sphère du groupe), masses uniques au-delà.
     for (const m of this.farMeshes) {

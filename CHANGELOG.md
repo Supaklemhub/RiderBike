@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.13.22 — Plus fluide, ponts en pierre, sapins verts
+
+- Fluidité : les bas-côtés ne sont plus dessinés au-delà du brouillard (une longue ligne droite les dessinait sur des kilomètres), les rues voisines au-delà de 600 m, le public et les barrières au-delà de 350 m. Mesuré : piste d'Arcachon 1,56 → 1,28 million de triangles, Dordogne 1,20 → 0,76 million, Aiguebelette 0,76 → 0,68 million ; un tiers d'appels de dessin en moins.
+- Ponts ordinaires : parapets en pierre appareillée (assises, joints, nuances) au lieu d'un aplat gris.
+- Sapins : les branches ne sont plus noires (vert d'aiguilles).
+- Montagnes de l'horizon : profils plus doux (deux fois plus de relief intermédiaire).
+- Plus d'arbre planté à travers une voiture garée.
+
 ## 0.13.21 — Forêts allégées
 
 - En forêt, un arbre sur deux seulement au-delà de 25 m de la route (le bord de route garde tous ses arbres) : environ 17 % de végétation proche et 28 % de silhouettes lointaines en moins à Aiguebelette.

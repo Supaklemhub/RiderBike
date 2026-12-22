@@ -1223,6 +1223,65 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
  * Ponts : tablier (trottoirs, parapets, rive), piles jusqu'au fond tous les ~32 m.
  * Pierre en ville (arches suggérées par les piles), béton ailleurs.
  */
+/**
+ * Maçonnerie au pixel des ponts (0.13.22 : parapet en aplat gris, capture Dordogne) : assises de
+ * 45 cm, blocs de 0,9 m décalés, joints, nuance par bloc, coulures ; dessus en béton grenu.
+ * Repère monde ; le détail s'efface entre 60 et 160 m.
+ */
+function masonry(mat: THREE.MeshLambertMaterial): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMsW;\nvarying vec3 vMsN;')
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvMsW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMsN = normalize(mat3(modelMatrix) * objectNormal);',
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vMsW;
+varying vec3 vMsN;
+float msHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float msNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(msHash(i), msHash(i + vec2(1, 0)), f.x), mix(msHash(i + vec2(0, 1)), msHash(i + vec2(1, 1)), f.x), f.y); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float fade = 1.0 - smoothstep(60.0, 160.0, length(vViewPosition));
+  vec3 n = normalize(vMsN);
+  float k = 1.0;
+  if (abs(n.y) < 0.6) {
+    vec2 t = normalize(vec2(-n.z, n.x) + 1e-5);
+    float u = dot(vMsW.xz, t);
+    float v = vMsW.y / 0.45;
+    float row = floor(v);
+    float uu = u / 0.9 + 0.5 * mod(row, 2.0);
+    vec2 cell = vec2(floor(uu), row);
+    vec2 f = vec2(fract(uu) * 0.9, fract(v) * 0.45);
+    vec2 w = max(fwidth(vec2(uu * 0.9, vMsW.y)), vec2(1e-4));
+    // Distance au joint en pixels (joint de 1,5 cm, au moins un pixel de large, adouci).
+    float jx = (min(f.x, 0.9 - f.x) - 0.0075) / w.x;
+    float jy = (min(f.y, 0.45 - f.y) - 0.0075) / w.y;
+    float joint = 1.0 - smoothstep(-0.5, 1.0, min(jx, jy));
+    joint *= 1.0 - smoothstep(0.01, 0.03, max(w.x, w.y));
+    float tint = 0.9 + 0.2 * msHash(cell + 7.1);
+    float grain = 0.92 + 0.16 * msNoise(vec2(u, vMsW.y) * 9.0);
+    float streak = 0.88 + 0.12 * msNoise(vec2(u * 1.7, vMsW.y * 0.25));
+    k = mix(1.0, tint * grain * streak * (1.0 - 0.45 * joint), fade);
+  } else {
+    float grain = 0.9 + 0.2 * msNoise(vMsW.xz * 6.0) * (0.6 + 0.4 * msNoise(vMsW.xz * 0.7));
+    k = mix(1.0, grain, fade);
+  }
+  diffuseColor.rgb *= k;
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'bridge-masonry1';
+}
+
 export function buildBridges(c: Course, roadWidth: number, city: boolean, terrain: (x: number, z: number) => number): THREE.Mesh | null {
   const n = c.n;
   let pos: number[] = [];
@@ -1231,7 +1290,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
   // l'utilisateur) → maillage effacé au-delà de 250 m.
   const lampPos: number[] = [];
   const lampCol: number[] = [];
-  const base = new THREE.Color(city ? 0xa8977a : 0x8e8e88);
+  const base = new THREE.Color(city ? 0xa8977a : 0x9a9282);
   let cur = base;
   const quad = (a: number[], b: number[], cc: number[], d: number[], k: THREE.Color = cur) => {
     pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
@@ -1450,6 +1509,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
   g.computeVertexNormals();
   g.computeBoundingSphere();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  masonry(mat);
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

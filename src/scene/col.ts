@@ -728,6 +728,9 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const farM = mk(model.far, 'public-loin');
     nearM.castShadow = ctx.shadows;
     const NEAR = 32;
+    // Au-delà de FAR_CUT m, personne n'est dessiné (0.13.22 : 250 spectateurs de l'arrivée étaient
+    // dessinés depuis l'autre bout du parcours, 200 000 triangles).
+    const FAR_CUT = 350;
     const tmp = new THREE.Color();
     const cols = people.map((pp) => tmp.setHex(pp.shirt).toArray() as [number, number, number]);
     const pos = people.map((pp) => new THREE.Vector3().setFromMatrixPosition(pp.mt));
@@ -738,7 +741,11 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const fill = (cam: THREE.Vector3) => {
       inNear = [];
       inFar = [];
-      for (let k = 0; k < people.length; k++) (pos[k].distanceToSquared(cam) < NEAR * NEAR ? inNear : inFar).push(k);
+      for (let k = 0; k < people.length; k++) {
+        const d2 = pos[k].distanceToSquared(cam);
+        if (d2 < NEAR * NEAR) inNear.push(k);
+        else if (d2 < FAR_CUT * FAR_CUT) inFar.push(k);
+      }
       for (const [m, list] of [[nearM, inNear], [farM, inFar]] as const) {
         const la = m.geometry.getAttribute('aLook') as THREE.InstancedBufferAttribute;
         list.forEach((k, j) => {
@@ -817,20 +824,50 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     group.add(flags);
   }
 
+  // Barrières par cases de 400 m (0.13.22), masquées au-delà de 350 m dans `update`.
+  const barrierCells: THREE.InstancedMesh[] = [];
   if (barriers.length) {
     const bg = barrierGeometry();
-    const frame = new THREE.InstancedMesh(bg.frame, new THREE.MeshLambertMaterial({ color: 0xb9bcc0 }), barriers.length);
-    const panel = new THREE.InstancedMesh(bg.panel, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), barriers.length);
-    barriers.forEach((b, k) => {
-      frame.setMatrixAt(k, b.mt);
-      panel.setMatrixAt(k, b.mt);
-      panel.setColorAt(k, new THREE.Color(b.col));
-    });
-    frame.castShadow = ctx.shadows;
-    frame.computeBoundingSphere();
-    panel.computeBoundingSphere();
-    frame.name = 'barrieres';
-    group.add(frame, panel);
+    const fMat = new THREE.MeshLambertMaterial({ color: 0xb9bcc0 });
+    const pMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const cells = new Map<string, { mt: THREE.Matrix4; col: number }[]>();
+    const v = new THREE.Vector3();
+    for (const b of barriers) {
+      v.setFromMatrixPosition(b.mt);
+      const key = `${Math.floor(v.x / 400)}:${Math.floor(v.z / 400)}`;
+      let l = cells.get(key);
+      if (!l) cells.set(key, (l = []));
+      l.push(b);
+    }
+    for (const list of cells.values()) {
+      const frame = new THREE.InstancedMesh(bg.frame, fMat, list.length);
+      const panel = new THREE.InstancedMesh(bg.panel, pMat, list.length);
+      list.forEach((b, k) => {
+        frame.setMatrixAt(k, b.mt);
+        panel.setMatrixAt(k, b.mt);
+        panel.setColorAt(k, new THREE.Color(b.col));
+      });
+      frame.castShadow = ctx.shadows;
+      frame.computeBoundingSphere();
+      panel.computeBoundingSphere();
+      frame.name = 'barrieres';
+      panel.name = 'barrieres-panneaux';
+      group.add(frame, panel);
+      barrierCells.push(frame, panel);
+    }
+  }
+  if (barrierCells.length) {
+    const inner = update;
+    let lastCull = -1;
+    update = (cam, t) => {
+      inner?.(cam, t);
+      if (t - lastCull < 0.5) return;
+      lastCull = t;
+      for (const m of barrierCells) {
+        const bs = m.boundingSphere!;
+        m.visible = cam.distanceTo(bs.center) - bs.radius < 350;
+      }
+    };
   }
 
   if (paints.length) group.add(paintMesh(ctx, paints, pt));
