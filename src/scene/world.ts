@@ -429,6 +429,19 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         gDet = vec3(clamp(1.0 + (gL - 1.0) * mix(0.6, 1.0, gLit), 0.62, 1.3)) + clamp(gDet - gL, -0.35, 0.35) * mix(0.25, 0.5, gLit);
         gDet *= 0.24 + 0.06 * gC;
         diffuseColor.rgb *= gBase * gDet;` : 'diffuseColor.rgb *= gBase;'}
+        ${useCm ? `// Forêt au loin (0.13.25) : le sol des bois (litière) prend la teinte de la canopée, en
+        // nappes irrégulières ; les quelques arbres lointains ne suffisent pas à couvrir un versant.
+        {
+          float gFc = gLit * smoothstep(110.0, 420.0, length(vRkP - cameraPosition)) * smoothstep(0.35, 0.55, vRkN.y);
+          if (gFc > 0.01) {
+            float cn = rkN(vRkP.xz * 0.021) * 0.6 + rkN(vRkP.xz * 0.09) * 0.4;
+            vec3 can = mix(vec3(0.03, 0.062, 0.022), vec3(0.065, 0.105, 0.035), cn) * (0.75 + 0.5 * smoothstep(0.3, 0.7, rkN(vRkP.xz * 0.2)));
+            // Hiver : feuillus nus (gris-brun) mêlés aux persistants ; automne : touches rousses.
+            can = mix(can, vec3(0.07, 0.058, 0.045) * (0.8 + 0.4 * cn), (1.0 - step(0.5, uCrop)) * 0.55 * smoothstep(0.3, 0.6, rkN(vRkP.xz * 0.033 + 2.7)));
+            can = mix(can, vec3(0.13, 0.065, 0.02), step(2.5, uCrop) * 0.5 * smoothstep(0.4, 0.75, rkN(vRkP.xz * 0.04 + 6.1)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, can, gFc * 0.9);
+          }
+        }` : ''}
       #endif`,
     );
     if (pbr) {
@@ -475,10 +488,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         diffuseColor.rgb *= uSeaTint;
         // Feuilles mortes (automne) : taches rousses sur le sol plat.
         if (uLitter > 0.0) {
-          float lf = smoothstep(0.62, 0.8, rkN(vRkP.xz * 1.9)) * rkN(vRkP.xz * 9.0) * uLitter * smoothstep(0.85, 0.95, vRkN.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.11, 0.025) * (0.6 + 0.8 * rkN(vRkP.xz * 23.0)), clamp(lf * 1.6, 0.0, 0.85));
+          // 0.13.25 : feuilles éparses (grain fin) brun-roux éteint au lieu de plaques orange vif.
+          float lf = smoothstep(0.55, 0.85, rkN(vRkP.xz * 1.9)) * smoothstep(0.45, 0.8, rkN(vRkP.xz * 14.0)) * uLitter * smoothstep(0.85, 0.95, vRkN.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.085, 0.03) * (0.6 + 0.7 * rkN(vRkP.xz * 31.0)), clamp(lf * 1.3, 0.0, 0.6));
         }
-        float rk = smoothstep(0.84, 0.66, vRkN.y) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08));
+        // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
+        float rk = smoothstep(0.84, 0.66, vRkN.y) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
@@ -499,7 +514,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk4' : 'ground-rk4') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk5' : 'ground-rk5') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1468,8 +1483,9 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(trunk(0.26, 0.1, 10.5, rnd, bark));
     // 0.13.10 : un peu plus clair (les sapins sortaient presque noirs, cœur en aplat sombre).
     const green = new THREE.Color(0x36673a);
-    const core = new THREE.ConeGeometry(1.15, 8.6, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
-    parts.push(soft(paint(core, green.clone().multiplyScalar(0.6), 0.2, rnd), new THREE.Vector3(0, 6, 0), 0.4));
+    const core = new THREE.ConeGeometry(0.8, 8.2, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
+    // 0.13.25 : cœur sans écorce (il recevait la texture d'écorce : cône noir) et moins sombre.
+    parts.push(noBark(soft(paint(core, green.clone().multiplyScalar(1.05), 0.25, rnd), new THREE.Vector3(0, 6, 0), 0.4)));
     needles = needleBranches(11, 10.6, 2.2, 2.7, green, rnd);
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));

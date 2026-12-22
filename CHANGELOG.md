@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.13.25 — Versants boisés, lacs, sapins, feuilles mortes
+
+- Versants boisés au loin : le sol des forêts prend la teinte de la canopée (vert sombre en nappes, gris-brun mêlé l'hiver, touches rousses l'automne) ; la roche ne recouvre plus les pentes boisées. Fini les montagnes pelées semées de petits arbres.
+- Lacs moins laiteux : eau plus sombre, reflets du ciel et des rives un peu assombris.
+- Sapins : le cœur n'est plus un cône noir (il recevait la texture d'écorce), plus fin et plus clair.
+- Feuilles mortes sur l'herbe : éparses et brun-roux au lieu de plaques orange vif.
+
 ## 0.13.24 — Reflets des rives dans les lacs
 
 - Lacs et mer : les rives, les arbres, les montagnes et les nuages se reflètent dans l'eau, avec des vaguelettes qui troublent l'image ; le reflet est plus net quand on regarde loin (regard rasant).

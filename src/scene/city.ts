@@ -377,7 +377,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
   // Fleuve chargé de limon (Garonne) : brun « café au lait », moins de reflets, clapot plus doux.
   const muddy = r.eau === 'limon';
   const mat = new THREE.MeshStandardMaterial({
-    color: muddy ? 0x6b5536 : 0x24505c,
+    color: muddy ? 0x6b5536 : 0x1b4450,
     roughness: muddy ? 0.22 : 0.06,
     metalness: 0.05,
     envMapIntensity: muddy ? 0.55 : 1,
@@ -492,18 +492,19 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
           float wF = 0.02 + 0.98 * pow(1.0 - wCos, 5.0);
           // Reflet du ciel : plutôt le bleu du zénith (l'horizon pur fait une nappe blanche
           // qu'on confond avec la brume), avec des risées plus sombres qui gardent l'eau lisible au loin.
-          vec3 wSky = mix(uZen * 0.9, uHor * 0.82, pow(1.0 - wCos, 6.0) * 0.6) * (0.5 + 0.45 * uSunK);
+          vec3 wSky = mix(uZen * 0.8, uHor * 0.7, pow(1.0 - wCos, 6.0) * 0.6) * (0.5 + 0.45 * uSunK);
           vec2 wQ = vMaskUv * vec2(5200.0, 5200.0);
           float wRip = wNoise(wQ * 0.08 + vec2(uTime * 0.05, -uTime * 0.03)) * 0.6 + wNoise(wQ * 0.3 - uTime * 0.11) * 0.4;
           float wK = wF * (1.0 - 0.5 * uMuddy) * 0.78 * (0.55 + 0.7 * wRip);
-          outgoingLight = mix(outgoingLight, wSky, clamp(wK, 0.0, 0.85));
+          outgoingLight = mix(outgoingLight, wSky, clamp(wK * 0.8, 0.0, 0.7));
           // Reflet des rives (0.13.24) : image miroir déformée par les vaguelettes, d'autant plus
           // forte que le regard est rasant ; seulement sur la nappe au niveau du miroir.
           if (uReflOn > 0.5 && abs(vWy - uReflY) < 1.2) {
             vec2 wRuv = vReflP.xy / vReflP.w + mapN.xy * 0.035;
             vec3 wRef = texture2D(uRefl, clamp(wRuv, 0.002, 0.998)).rgb;
-            float wRk = mix(0.3, 0.92, pow(1.0 - wCos, 2.5)) * (0.75 + 0.25 * wRip);
-            outgoingLight = mix(outgoingLight, wRef, wRk);
+            // 0.13.25 : reflet un peu assombri (l'eau absorbe) : le lac sortait laiteux.
+            float wRk = mix(0.25, 0.8, pow(1.0 - wCos, 2.5)) * (0.75 + 0.25 * wRip);
+            outgoingLight = mix(outgoingLight, wRef * vec3(0.66, 0.74, 0.78), wRk);
           }
           float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
           vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
@@ -517,7 +518,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'water4';
+  mat.customProgramCacheKey = () => 'water5';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return {
