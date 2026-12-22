@@ -191,6 +191,30 @@ export interface RealCourse extends RealCourseData {
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
 
+/** Écart du relief (m, 95e − 5e centile) à moins de `RELIEF_R` m du tracé (un point sur 8). */
+const RELIEF_R = 1200;
+export function reliefRange(r: Pick<RealCourse, 'relief' | 'heights'>, xs: ArrayLike<number>, zs: ArrayLike<number>, n: number): number {
+  const g = r.relief;
+  const seen = new Uint8Array(g.nx * g.nz);
+  const vals: number[] = [];
+  const rc = Math.ceil(RELIEF_R / g.maille);
+  for (let k = 0; k < n; k += 8) {
+    const ci = Math.round((xs[k] - g.x0) / g.maille);
+    const cj = Math.round((zs[k] - g.z0) / g.maille);
+    for (let j = cj - rc; j <= cj + rc; j += 2)
+      for (let i = ci - rc; i <= ci + rc; i += 2) {
+        if (i < 0 || j < 0 || i >= g.nx || j >= g.nz || (i - ci) ** 2 + (j - cj) ** 2 > rc * rc) continue;
+        const q = j * g.nx + i;
+        if (seen[q]) continue;
+        seen[q] = 1;
+        vals.push(r.heights[q] / 10);
+      }
+  }
+  if (vals.length < 10) return 0;
+  vals.sort((a, b) => a - b);
+  return vals[Math.floor(vals.length * 0.95)] - vals[Math.floor(vals.length * 0.05)];
+}
+
 /** Accentuation du relief à l'affichage (voir `Course.vis`). */
 export const VISUAL_RELIEF = 2.1;
 
@@ -311,7 +335,12 @@ export class Course {
       if (dy > 0) climb += dy;
     }
     // Montagne : relief déjà marqué, l'accentuer ferait des falaises (Alpe d'Huez, Ventoux).
-    if (real) this.vis = THREE.MathUtils.clamp(VISUAL_RELIEF - ((maxY - minY - 150) / 300) * 0.9, 1.2, VISUAL_RELIEF);
+    // 0.13.18 : aussi d'après le relief autour du tracé (une route plate au bord d'un lac de
+    // montagne gardait ×2,1 : la montagne d'en face devenait une paroi, Aiguebelette).
+    if (real) {
+      const range = Math.max(maxY - minY, real ? reliefRange(real, this.x, this.z, this.n) : 0);
+      this.vis = THREE.MathUtils.clamp(VISUAL_RELIEF - ((range - 150) / 300) * 0.9, 1.2, VISUAL_RELIEF);
+    }
     for (let i = 0; i < this.n; i++) this.y[i] *= this.vis;
     this.minY = minY * this.vis;
     this.maxY = maxY * this.vis;

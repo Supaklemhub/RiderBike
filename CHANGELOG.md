@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.13.18 — Montagnes au bord des lacs
+
+- Le relief n'est plus exagéré autant autour des lacs de montagne : il était amplifié ×2,1 parce que la route y est plate, et la montagne d'en face devenait une paroi verticale (Aiguebelette). L'accentuation tient maintenant compte du relief à moins de 1,2 km du tracé : Aiguebelette ×1,2, Annecy ×1,25, Alsace ×1,7, Cap Ferrat ×1,9, Paladru ×2. Pentes de la route, dénivelé et résistance inchangés.
+
 ## 0.13.17 — Montagnes lointaines et abords de l'arche
 
 - Les montagnes au bout de la vue ne forment plus des aplats bleu pâle plus clairs que le ciel : la brume y prend la teinte du ciel dans leur direction (reliefs bleutés, comme dans la réalité).
