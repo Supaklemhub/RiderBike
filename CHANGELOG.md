@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.13.13 — Plus de traits sombres au loin
+
+- Les traits sombres sur la Garonne venaient du garde-corps des quais et des chaînes du miroir d'eau, trop fins pour être dessinés au loin : ils s'effacent maintenant en fondu (garde-corps au-delà de 40 à 60 m, chaînes et potelets de 60 à 90 m, bittes de 75 à 110 m).
+- Les candélabres du pont de pierre s'effacent aussi au-delà de 250 m.
+
 ## 0.13.12 — Miroir d'eau et quais (suite)
 
 - Potelets de pierre reliés par des chaînes autour du miroir d'eau, avec des passages.

@@ -1225,8 +1225,12 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
  */
 export function buildBridges(c: Course, roadWidth: number, city: boolean, terrain: (x: number, z: number) => number): THREE.Mesh | null {
   const n = c.n;
-  const pos: number[] = [];
-  const col: number[] = [];
+  let pos: number[] = [];
+  let col: number[] = [];
+  // Candélabres à part : fins et sombres, ils se cassent en pointillés au loin (capture de
+  // l'utilisateur) → maillage effacé au-delà de 250 m.
+  const lampPos: number[] = [];
+  const lampCol: number[] = [];
   const base = new THREE.Color(city ? 0xa8977a : 0x8e8e88);
   let cur = base;
   const quad = (a: number[], b: number[], cc: number[], d: number[], k: THREE.Color = cur) => {
@@ -1404,6 +1408,9 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
       // Pont de pierre : candélabres sur les parapets, au droit des piles.
       if (arches && pierHere && along - lastLamp > 8) {
         lastLamp = along;
+        const keepPos = pos, keepCol = col;
+        pos = lampPos;
+        col = lampCol;
         for (const s2 of [-1, 1]) {
           const o = at(s2 * (half + side + 0.2), 0);
           const yb2 = y + 0.17 + par;
@@ -1412,6 +1419,8 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
           box(o[0], o[2], pt.dx, pt.dz, 0.5, 0.5, yb2 + 4.6, yb2 + 5.3, LANTERN);
           box(o[0], o[2], pt.dx, pt.dz, 0.62, 0.62, yb2 + 5.3, yb2 + 5.45, IRON);
         }
+        pos = keepPos;
+        col = keepCol;
       }
     }
     // Pont levant : quatre pylônes aux extrémités de la travée centrale (contrepoids au sommet).
@@ -1444,6 +1453,22 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  if (lampPos.length) {
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
+    lg.setAttribute('color', new THREE.Float32BufferAttribute(lampCol, 3));
+    lg.computeVertexNormals();
+    lg.computeBoundingSphere();
+    const lm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    lm.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (length(vViewPosition) > 250.0) discard;');
+    };
+    lm.customProgramCacheKey = () => 'bridge-lamps1';
+    const lamps = new THREE.Mesh(lg, lm);
+    lamps.castShadow = true;
+    lamps.name = 'candelabres';
+    mesh.add(lamps);
+  }
   return mesh;
 }
 

@@ -135,13 +135,17 @@ function quayMaterial(): THREE.MeshLambertMaterial {
   return mat;
 }
 
-/** Objets fins (câbles, poteaux) : effacés au-delà de 170 m, où ils se cassent en pointillés
+/** Objets fins (câbles, poteaux) : fondus de 0,7 × `far` à `far`, où ils se cassent en pointillés
  *  sombres (capture de l'utilisateur, garde-corps de la rive d'en face). */
-function nearOnly<M extends THREE.Material>(mat: M): M {
+function nearOnly<M extends THREE.Material>(mat: M, far: number): M {
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (length(vViewPosition) > 170.0) discard;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  {
+    float nfD = smoothstep(${(far * 0.7).toFixed(1)}, ${far.toFixed(1)}, length(vViewPosition));
+    if (nfD > fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453)) discard;
+  }`);
   };
-  mat.customProgramCacheKey = () => 'near-only1';
+  mat.customProgramCacheKey = () => `near-only3-${far}`;
   return mat;
 }
 
@@ -305,7 +309,7 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
     g.setAttribute('color', new THREE.Float32BufferAttribute(rail.col, 3));
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, nearOnly(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    const mesh = new THREE.Mesh(g, nearOnly(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 60));
     mesh.castShadow = o.shadows;
     mesh.name = 'garde-corps';
     out.push(mesh);
@@ -319,9 +323,9 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
     im.name = name;
     out.push(im);
   };
-  inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), nearOnly(new THREE.MeshLambertMaterial({ color: 0x3e4247 })), posts, 'garde-corps-poteaux');
+  inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), nearOnly(new THREE.MeshLambertMaterial({ color: 0x3e4247 }), 60), posts, 'garde-corps-poteaux');
   const bitt = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.17, 0.08], [0.13, 0.12], [0.11, 0.42], [0.2, 0.5], [0.21, 0.58], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
-  inst(bitt, new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.4 }), bitts, 'bittes');
+  inst(bitt, nearOnly(new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.4 }), 110), bitts, 'bittes');
   if (o.mirror) out.push(mirrorMesh(o.mirror, o.reflect));
   return out;
 }
@@ -413,7 +417,7 @@ function chainPosts(mr: NonNullable<QuayOpts['mirror']>): THREE.Mesh {
       prev = cur;
     }
   }
-  const mesh = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(mergeGeometries(parts)!, nearOnly(new THREE.MeshLambertMaterial({ vertexColors: true }), 90));
   mesh.rotation.y = mr.yaw;
   mesh.position.set(mr.x, mr.y, mr.z);
   mesh.name = 'potelets-chaines';
