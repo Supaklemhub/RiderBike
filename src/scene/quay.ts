@@ -1,0 +1,486 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+
+/**
+ * Quais de Bordeaux (0.13.11), d'après des photos des quais (idées seulement) :
+ * - sol entre la route et la Garonne : bande de pavés multicolores, promenade en béton rosé,
+ *   parterres plantés en longues bandes là où le quai est large, bordure de granit au bord ;
+ * - mur de quai vertical en pierre jusque sous l'eau ;
+ * - garde-corps (poteaux, main courante en bois, câbles), bittes d'amarrage noires ;
+ * - plateforme du tram côté façades (rails dans un dallage gris) ;
+ * - miroir d'eau devant la place de la Bourse (reflet réel en qualité moyenne et haute).
+ * Un seul matériau à motifs calculés au pixel (attribut `aQ`) pour le sol, le mur et le tram.
+ */
+
+/** Une rangée du quai : bord intérieur (après le trottoir) et bord de l'eau, hauteur du sol. */
+export interface QuayRow {
+  /** Point de la route et direction vers l'eau (unitaire). */
+  x: number;
+  z: number;
+  ox: number;
+  oz: number;
+  /** Distances depuis l'axe : début du quai, bord de l'eau. */
+  a: number;
+  w: number;
+  y: number;
+  /** Distance le long du tracé (m). */
+  s: number;
+  /** Parterres permis (faux autour du miroir d'eau). */
+  gardens?: boolean;
+  /** Bord de l'eau du masque (distance depuis l'axe) et niveau de l'eau. */
+  edge: number;
+  wl: number;
+}
+
+/** Bande du tram : côté opposé, de `a` à `a + 6` m. */
+export interface TramRow {
+  x: number;
+  z: number;
+  ox: number;
+  oz: number;
+  a: number;
+  y: number;
+  s: number;
+}
+
+const QUAY_GLSL_COMMON = `
+varying vec3 vQ;
+float qH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float qN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(qH(i), qH(i + vec2(1.0, 0.0)), f.x), mix(qH(i + vec2(0.0, 1.0)), qH(i + vec2(1.0, 1.0)), f.x), f.y); }
+`;
+
+/** Matériau du quai : x = distance au bord intérieur (m), y = distance le long (m), z = largeur
+ *  (> 0 sol), −1 mur (x = profondeur), −2 plateforme du tram. */
+function quayMaterial(): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aQ;\nvarying vec3 vQ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = aQ;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>' + QUAY_GLSL_COMMON)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float u = vQ.x, v = vQ.y, W = vQ.z;
+          // W + 10000 : quai sans parterres (abords du miroir d'eau).
+          float noG = step(9000.0, W);
+          W -= 10000.0 * noG;
+          float px = max(fwidth(u), fwidth(v));
+          float far = smoothstep(0.03, 0.12, px);
+          vec3 col;
+          if (W < -1.5) {
+            // Plateforme du tram : dallage gris clair, deux voies (rails brillants, gorge sombre).
+            vec2 c = floor(vec2(u / 0.6, v / 1.2 + 0.5 * floor(u / 0.6)));
+            col = vec3(0.5, 0.5, 0.49) * (0.9 + 0.14 * qH(c));
+            float j = max(1.0 - smoothstep(0.0, 0.025, min(fract(u / 0.6), 1.0 - fract(u / 0.6)) * 0.6),
+                          1.0 - smoothstep(0.0, 0.025, min(fract(v / 1.2 + 0.5 * floor(u / 0.6)), 1.0 - fract(v / 1.2 + 0.5 * floor(u / 0.6))) * 1.2));
+            col *= 1.0 - 0.25 * j * (1.0 - far);
+            for (int k = 0; k < 4; k++) {
+              float r = (k < 2 ? 1.4 : 4.6) + (k == 0 || k == 2 ? -0.72 : 0.72);
+              float d = abs(u - r);
+              col = mix(col, vec3(0.16), 1.0 - smoothstep(0.05, 0.08 + px, d));
+              col = mix(col, vec3(0.82, 0.82, 0.85), 1.0 - smoothstep(0.02, 0.035 + px, abs(d - 0.065)));
+            }
+          } else if (W < -0.5) {
+            // Mur de quai : moellons de pierre en assises décalées, coulures, algues sous l'eau.
+            float row = floor(u / 0.42);
+            float cu = v / 1.1 + 0.5 * mod(row, 2.0);
+            vec2 c = vec2(floor(cu), row);
+            col = vec3(0.6, 0.56, 0.48) * (0.82 + 0.25 * qH(c));
+            float j = max(1.0 - smoothstep(0.0, 0.05, min(fract(cu), 1.0 - fract(cu))), 1.0 - smoothstep(0.0, 0.1, min(fract(u / 0.42), 1.0 - fract(u / 0.42))));
+            col *= 1.0 - 0.35 * j * (1.0 - far);
+            col *= 1.0 - 0.3 * smoothstep(0.4, 0.8, qN(vec2(v * 0.6, u * 0.12)));
+            col = mix(col, vec3(0.18, 0.2, 0.12), smoothstep(3.2, 4.6, u + qN(vec2(v * 0.3, 1.0)) * 0.8));
+          } else if (u < 6.0) {
+            // Pavés de granit multicolores (gris, rose, beige, bleuté), en rangs décalés.
+            float row = floor(v / 0.14);
+            float cu = u / 0.15 + qH(vec2(row, 3.0)) * 0.7;
+            vec2 c = vec2(floor(cu), row);
+            float h = qH(c);
+            col = h < 0.3 ? vec3(0.5, 0.51, 0.53) : h < 0.5 ? vec3(0.6, 0.48, 0.47) : h < 0.75 ? vec3(0.62, 0.58, 0.5) : vec3(0.47, 0.51, 0.57);
+            col *= 0.85 + 0.25 * qH(c + 7.1);
+            float j = max(1.0 - smoothstep(0.0, 0.12, min(fract(cu), 1.0 - fract(cu))), 1.0 - smoothstep(0.0, 0.12, min(fract(v / 0.14), 1.0 - fract(v / 0.14))));
+            col = mix(col * (1.0 - 0.45 * j), vec3(0.54, 0.52, 0.5), far);
+          } else if (u > W - 0.7) {
+            // Bordure de granit au bord de l'eau.
+            col = vec3(0.7, 0.69, 0.66) * (0.92 + 0.1 * qH(vec2(floor(v / 1.3), 1.0)));
+            col *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.04, min(fract(v / 1.3), 1.0 - fract(v / 1.3)))) * (1.0 - far);
+          } else if (noG < 0.5 && W > 46.0 && u > 8.0 && u < W - 16.0 && qN(vec2(v / 90.0, 5.0)) > 0.35) {
+            // Parterres en longues bandes parallèles au fleuve : herbe, fleurs, graminées, terre ;
+            // allées claires tous les 4 rangs et coupures transversales.
+            float k = floor((u - 8.0) / 2.3);
+            float h = qH(vec2(k, floor(v / 60.0)));
+            float path = step(3.5, mod(k, 5.0)) + step(0.92, fract(v / 38.0));
+            vec3 g = vec3(0.24, 0.36, 0.14) * (0.8 + 0.4 * qN(vec2(u, v) * 1.7));
+            vec3 fl = mix(vec3(0.75, 0.38, 0.12), vec3(0.72, 0.42, 0.55), step(0.5, qH(vec2(k, 9.0))));
+            vec3 bed = h < 0.4 ? g : h < 0.65 ? mix(g, fl, smoothstep(0.55, 0.8, qN(vec2(u, v) * 6.0)) * (1.0 - far * 0.5)) : h < 0.85 ? vec3(0.45, 0.48, 0.3) : vec3(0.3, 0.22, 0.15);
+            col = path > 0.5 ? vec3(0.7, 0.66, 0.58) : bed;
+          } else {
+            // Promenade en béton désactivé rosé, joints tous les 6 m, plaques plus claires.
+            col = vec3(0.68, 0.53, 0.46) * (0.92 + 0.1 * qN(vec2(u, v) * 0.35));
+            float j = 1.0 - smoothstep(0.0, 0.02, min(fract(v / 6.0), 1.0 - fract(v / 6.0)) * 6.0);
+            col *= 1.0 - 0.2 * j * (1.0 - far);
+            col *= 0.96 + 0.08 * qH(floor(vec2(u, v) * 4.0)) * (1.0 - far);
+          }
+          // Teintes écrites en sRGB : ramenées en linéaire (sinon tout sort délavé).
+          diffuseColor.rgb = col * col;
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'quay4';
+  return mat;
+}
+
+/** Suites de rangées consécutives (écart ≤ 2 pas) → maillages. */
+function runsOf<T extends { s: number }>(rows: T[], step: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  for (const r of rows) {
+    if (cur.length && r.s - cur[cur.length - 1].s > step * 2.5) {
+      if (cur.length > 2) out.push(cur);
+      cur = [];
+    }
+    cur.push(r);
+  }
+  if (cur.length > 2) out.push(cur);
+  return out;
+}
+
+export interface QuayOpts {
+  step: number;
+  ground: (x: number, z: number) => number;
+  terrain: (x: number, z: number) => number;
+  /** Couleur de l'eau du fleuve (limon). */
+  water: number;
+  shadows: boolean;
+  /** Miroir d'eau : centre (x, z), demi-longueur le long du quai, demi-largeur, angle. */
+  mirror?: { x: number; z: number; y: number; hl: number; hw: number; yaw: number } | null;
+  reflect: number;
+}
+
+export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  const mat = quayMaterial();
+  const pos: number[] = [];
+  const q: number[] = [];
+  const idx: number[] = [];
+  const COLS = 7;
+  const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
+  // Garde-corps et bittes.
+  const rail = { pos: [] as number[], col: [] as number[] };
+  const bank = { pos: [] as number[], idx: [] as number[] };
+  const posts: THREE.Matrix4[] = [];
+  const bitts: THREE.Matrix4[] = [];
+  const m = new THREE.Matrix4();
+  const strip = (pa: number[], pb: number[], h0: number, h1: number, k: number[]) => {
+    rail.pos.push(pa[0], pa[1] + h0, pa[2], pb[0], pb[1] + h0, pb[2], pb[0], pb[1] + h1, pb[2], pa[0], pa[1] + h0, pa[2], pb[0], pb[1] + h1, pb[2], pa[0], pa[1] + h1, pa[2]);
+    for (let t = 0; t < 6; t++) rail.col.push(k[0], k[1], k[2]);
+  };
+  for (const side of quays) {
+    for (const run of runsOf(side, o.step)) {
+      // Sol : COLS colonnes du bord intérieur au bord de l'eau.
+      const base = pos.length / 3;
+      for (const r of run) {
+        const W = r.w - r.a;
+        for (let k = 0; k < COLS; k++) {
+          const t = k / (COLS - 1);
+          const d = r.a + W * t;
+          const x = r.x + r.ox * d, z = r.z + r.oz * d;
+          const y = Math.max(r.y, o.ground(x, z) + 0.04);
+          pos.push(x, y, z);
+          q.push(W * t, r.s, r.gardens === false ? W + 10000 : W);
+        }
+      }
+      for (let j = 0; j + 1 < run.length; j++) for (let k = 0; k + 1 < COLS; k++) {
+        const a = base + j * COLS + k, b = a + COLS;
+        quad(a, b, b + 1, a + 1);
+      }
+      // Mur de quai : du bord jusqu'à 7 m plus bas.
+      const wb = pos.length / 3;
+      for (const r of run) {
+        const x = r.x + r.ox * r.w, z = r.z + r.oz * r.w;
+        const y = Math.max(r.y, o.ground(x, z) + 0.04);
+        pos.push(x, y, z, x, y - 7, z);
+        q.push(0, r.s, -1, 7, r.s, -1);
+      }
+      for (let j = 0; j + 1 < run.length; j++) quad(wb + j * 2, wb + j * 2 + 2, wb + j * 2 + 3, wb + j * 2 + 1);
+      // Eau au pied du mur : nappe qui descend de 2,4 m sous le quai jusqu'au niveau du fleuve,
+      // 25 m au-delà du bord du masque (le relief grossier y fait un talus).
+      const bb = bank.pos.length / 3;
+      for (const r of run) {
+        const far = Math.max(r.w + 8, r.edge + 25);
+        for (let k = 0; k < 5; k++) {
+          const t = k / 4;
+          const d = r.w + (far - r.w) * t;
+          const x = r.x + r.ox * d, z = r.z + r.oz * d;
+          bank.pos.push(x, r.wl + 0.02, z);
+        }
+      }
+      for (let j = 0; j + 1 < run.length; j++) for (let k = 0; k < 4; k++) {
+        const a = bb + j * 5 + k, b = a + 5;
+        bank.idx.push(a, b, b + 1, a, b + 1, a + 1);
+      }
+      // Garde-corps à 0,25 m du bord, bittes à 1 m, tous les 2,2 m / 18 m.
+      let accP = 0, accB = 9;
+      for (let j = 0; j + 1 < run.length; j++) {
+        const r0 = run[j], r1 = run[j + 1];
+        const P = (r: QuayRow, d: number) => {
+          const x = r.x + r.ox * (r.w - d), z = r.z + r.oz * (r.w - d);
+          return [x, Math.max(r.y, o.ground(x, z) + 0.04), z];
+        };
+        const a = P(r0, 0.25), b = P(r1, 0.25);
+        const wood = [0.42, 0.3, 0.2];
+        strip(a, b, 1.02, 1.08, wood);
+        for (const h of [0.3, 0.5, 0.7, 0.88]) strip(a, b, h, h + 0.012, [0.5, 0.52, 0.55]);
+        const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        for (; accP < L; accP += 2.2) {
+          const t = accP / L;
+          posts.push(m.makeTranslation(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t).clone());
+        }
+        accP -= L;
+        for (; accB < L; accB += 18) {
+          const t = accB / L;
+          const c0 = P(r0, 1.0), c1 = P(r1, 1.0);
+          bitts.push(m.makeTranslation(c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t).clone());
+        }
+        accB -= L;
+      }
+    }
+  }
+  // Plateforme du tram (6 m de large).
+  for (const run of runsOf(trams, o.step)) {
+    const base = pos.length / 3;
+    for (const r of run) {
+      for (const d of [0, 3, 6]) {
+        const x = r.x + r.ox * (r.a + d), z = r.z + r.oz * (r.a + d);
+        pos.push(x, Math.max(r.y, o.ground(x, z) + 0.04), z);
+        q.push(d, r.s, -2);
+      }
+    }
+    for (let j = 0; j + 1 < run.length; j++) for (let k = 0; k < 2; k++) {
+      const a = base + j * 3 + k, b = a + 3;
+      quad(a, b, b + 1, a + 1);
+    }
+  }
+  if (idx.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    mesh.name = 'quais';
+    out.push(mesh);
+  }
+  if (bank.idx.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(bank.pos, 3));
+    g.setIndex(bank.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: o.water, roughness: 0.18, metalness: 0, envMapIntensity: 1.1, side: THREE.DoubleSide }));
+    mesh.name = 'quais-eau';
+    out.push(mesh);
+  }
+  if (rail.pos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(rail.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(rail.col, 3));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    mesh.castShadow = o.shadows;
+    mesh.name = 'garde-corps';
+    out.push(mesh);
+  }
+  const inst = (g: THREE.BufferGeometry, mat2: THREE.Material, list: THREE.Matrix4[], name: string) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(g, mat2, list.length);
+    list.forEach((mt, k) => im.setMatrixAt(k, mt));
+    im.computeBoundingSphere();
+    im.castShadow = o.shadows;
+    im.name = name;
+    out.push(im);
+  };
+  inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), new THREE.MeshLambertMaterial({ color: 0x3e4247 }), posts, 'garde-corps-poteaux');
+  const bitt = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.17, 0.08], [0.13, 0.12], [0.11, 0.42], [0.2, 0.5], [0.21, 0.58], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  inst(bitt, new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.4 }), bitts, 'bittes');
+  if (o.mirror) out.push(mirrorMesh(o.mirror, o.reflect));
+  return out;
+}
+
+/** Miroir d'eau : 2 cm d'eau sur une dalle de granit sombre. `reflect` : taille de la texture
+ *  du reflet (0 : simple reflet de l'environnement, qualité basse). */
+function mirrorMesh(mr: NonNullable<QuayOpts['mirror']>, reflect: number): THREE.Object3D {
+  const g = new THREE.PlaneGeometry(mr.hl * 2, mr.hw * 2).rotateX(-Math.PI / 2);
+  if (reflect > 0) {
+    const r = new Reflector(new THREE.PlaneGeometry(mr.hl * 2, mr.hw * 2), { textureWidth: reflect, textureHeight: reflect, color: 0x868f97, clipBias: 0.003 });
+    r.rotation.set(-Math.PI / 2, mr.yaw, 0, 'YXZ');
+    const center = new THREE.Vector3(mr.x, mr.y + 0.2, mr.z);
+    r.position.copy(center);
+    // Le reflet refait un rendu de la scène : seulement à moins de 320 m.
+    const base = r.onBeforeRender;
+    r.onBeforeRender = function (renderer, scene, camera, ...rest) {
+      if (camera.position.distanceTo(center) < 320) base.call(this, renderer, scene, camera, ...rest);
+    };
+    r.name = 'miroir-eau';
+    const grp = new THREE.Group();
+    grp.add(r, slab(mr));
+    return grp;
+  }
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3d444b, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.3 }));
+  mesh.rotation.y = mr.yaw;
+  mesh.position.set(mr.x, mr.y + 0.2, mr.z);
+  mesh.name = 'miroir-eau';
+  const grp = new THREE.Group();
+  grp.add(mesh, slab(mr));
+  return grp;
+}
+
+/** Dalle de granit sombre sous le miroir, un peu plus grande (bord de 1 m). */
+function slab(mr: NonNullable<QuayOpts['mirror']>): THREE.Mesh {
+  const g = new THREE.BoxGeometry(mr.hl * 2 + 2, 0.22, mr.hw * 2 + 2);
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x55575a }));
+  m.rotation.y = mr.yaw;
+  m.position.set(mr.x, mr.y + 0.08, mr.z);
+  m.receiveShadow = true;
+  return m;
+}
+
+// ------------------------------------------------------------------ tram
+
+/** Rame à plancher bas de 7 caisses (≈ 44 m) : caisse bleu acier métallisé (photo de
+ *  l'utilisateur), bas et portes argentés, grandes vitres sombres, toit et équipements. Cabine : avant arrondi et incliné. Repère : z vers l'avant. */
+function tramModule(cab: boolean): THREE.BufferGeometry {
+  const L = 6.1;
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, hex: number) => {
+    const n = g.getAttribute('position').count;
+    const c = new THREE.Color(hex);
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    return g;
+  };
+  const body = (y0: number, y1: number, hw: number, hex: number) => {
+    const g = new THREE.BoxGeometry(hw * 2, y1 - y0, L, 1, 1, cab ? 6 : 1).translate(0, (y0 + y1) / 2, 0);
+    if (cab) {
+      // Nez : resserré et arrondi sur le dernier mètre et demi, pare-brise incliné.
+      const p = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const z = p.getZ(i);
+        const t = THREE.MathUtils.clamp((z - (L / 2 - 1.6)) / 1.6, 0, 1);
+        p.setX(i, p.getX(i) * (1 - 0.22 * t * t));
+        const y = p.getY(i);
+        if (y > 1.2) p.setZ(i, z - 0.55 * t * ((y - 1.2) / 2.2));
+      }
+      g.computeVertexNormals();
+    }
+    return paint(g.toNonIndexed(), hex);
+  };
+  parts.push(body(0.32, 0.95, 1.2, 0x8f979e));
+  parts.push(body(0.95, 1.05, 1.205, 0x3c5c78));
+  parts.push(body(1.05, 2.55, 1.2, 0x1a2631));
+  parts.push(body(2.55, 3.3, 1.18, 0x45677f));
+  // Portes (bandes argentées) et soufflet sombre à l'arrière.
+  for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.02, 2.1, 1.3).translate(s * 1.205, 1.4, cab ? -1.2 : 0.4).toNonIndexed(), 0x9ea6ad));
+  // Montants bleus entre les vitres.
+  for (const s of [-1, 1]) for (const z of cab ? [0.6] : [-1.6, 1.6]) parts.push(paint(new THREE.BoxGeometry(0.02, 1.5, 0.12).translate(s * 1.205, 1.8, z).toNonIndexed(), 0x3c5c78));
+  parts.push(paint(new THREE.BoxGeometry(2.2, 2.9, 0.3).translate(0, 1.75, -L / 2 - 0.12).toNonIndexed(), 0x1a1a1c));
+  parts.push(paint(new THREE.BoxGeometry(1.4, 0.35, 2.4).translate(0, 3.45, -0.6).toNonIndexed(), 0xa9afb4));
+  if (cab) {
+    // Feux avant et bandeau de couleur (bleu-gris).
+    for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.28, 0.1, 0.05).translate(s * 0.62, 0.85, L / 2 + 0.02).toNonIndexed(), 0xf2efe0));
+    // Grand pare-brise sombre bordé de bleu, sur le nez incliné.
+    parts.push(paint(new THREE.BoxGeometry(1.7, 1.45, 0.05).rotateX(-0.25).translate(0, 1.95, L / 2 - 0.25).toNonIndexed(), 0x1a2631));
+  }
+  return mergeGeometries(parts)!;
+}
+
+const MODULES = 7;
+const MOD_STEP = 6.3;
+
+/** Rames qui font la navette sur les voies du quai (bidirectionnelles : pas de demi-tour). */
+export class Trams {
+  readonly meshes: THREE.InstancedMesh[];
+  private paths: { pts: THREE.Vector3[]; len: number[] }[] = [];
+  private state: { path: number; s: number; dir: number; wait: number }[] = [];
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private p = new THREE.Vector3();
+  private one = new THREE.Vector3(1, 1, 1);
+  private y = new THREE.Vector3(0, 1, 0);
+
+  constructor(tracks: THREE.Vector3[][], shadows: boolean) {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.35, envMapIntensity: 1 });
+    const n = tracks.length;
+    this.meshes = [tramModule(true), tramModule(false)].map((g, k) => {
+      const im = new THREE.InstancedMesh(g, mat, Math.max(1, n * (k === 0 ? 2 : MODULES - 2)));
+      im.castShadow = shadows;
+      im.frustumCulled = false;
+      im.name = 'tram';
+      return im;
+    });
+    tracks.forEach((pts, k) => {
+      const len = [0];
+      for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1]));
+      this.paths.push({ pts, len });
+      const total = len[len.length - 1];
+      this.state.push({ path: k, s: k % 2 ? total * 0.7 : MODULES * MOD_STEP, dir: k % 2 ? -1 : 1, wait: 0 });
+    });
+  }
+
+  private at(path: number, s: number, out: THREE.Vector3): number {
+    const P = this.paths[path];
+    const L = P.len;
+    s = THREE.MathUtils.clamp(s, 0, L[L.length - 1]);
+    let lo = 0, hi = L.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (L[mid] <= s) lo = mid;
+      else hi = mid;
+    }
+    const a = P.pts[lo], b = P.pts[hi];
+    const t = (s - L[lo]) / Math.max(1e-6, L[hi] - L[lo]);
+    out.lerpVectors(a, b, t);
+    return Math.atan2(b.x - a.x, b.z - a.z);
+  }
+
+  update(dt: number): void {
+    const counts = [0, 0];
+    for (const st of this.state) {
+      const P = this.paths[st.path];
+      const total = P.len[P.len.length - 1];
+      const train = MODULES * MOD_STEP;
+      if (st.wait > 0) st.wait -= dt;
+      else {
+        st.s += st.dir * 7 * dt;
+        if (st.s > total - 2 || st.s < train + 2) {
+          st.s = THREE.MathUtils.clamp(st.s, train + 2, total - 2);
+          st.dir = -st.dir;
+          st.wait = 25;
+        }
+      }
+      // La tête est en s (sens dir) ; les caisses suivent derrière.
+      for (let k = 0; k < MODULES; k++) {
+        const s = st.s - st.dir * (k * MOD_STEP + MOD_STEP / 2);
+        const yaw = this.at(st.path, s, this.p) + (st.dir > 0 ? 0 : Math.PI);
+        const cab = k === 0 || k === MODULES - 1;
+        this.q.setFromAxisAngle(this.y, yaw + (k === MODULES - 1 ? Math.PI : 0));
+        this.m.compose(this.p, this.q, this.one);
+        const mesh = this.meshes[cab ? 0 : 1];
+        mesh.setMatrixAt(counts[cab ? 0 : 1]++, this.m);
+      }
+    }
+    this.meshes.forEach((mesh, k) => {
+      mesh.count = counts[k];
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+}

@@ -286,7 +286,8 @@ export interface Water {
  * Plans d'eau d'un parcours réel : grille posée 0,35 m sous le relief mesuré (plat sur les lacs),
  * limitée aux cases qui touchent de l'eau, découpée au pixel près par le masque (bord adouci).
  */
-export function buildWater(c: Course): Water | null {
+/** `flat` : niveau fixe de l'eau (Bordeaux : Garonne à marée haute, 2,6 m sous les quais). */
+export function buildWater(c: Course, flat?: number): Water | null {
   const r = c.real;
   if (!r?.mask) return null;
   const { w, h, data } = r.mask;
@@ -328,7 +329,7 @@ export function buildWater(c: Course): Water | null {
       const d = Math.hypot(deck[k] - x, deck[k + 2] - z);
       if (d < 40) y = Math.min(y, deck[k + 1] - 2.5);
     }
-    return y;
+    return flat !== undefined ? Math.max(y, flat) : y;
   };
   const pos: number[] = [];
   const uv: number[] = [];
@@ -456,7 +457,8 @@ const CITY_WALLS = [0xeee2c8, 0xe6d6b8, 0xf2eadb, 0xdccbab, 0xe9dcc6, 0xd8cfc2];
 const BRICKS = [0xc0644a, 0xa9533f, 0x8a4a3c, 0x7a5146, 0xb07a5c];
 const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
 // Bordeaux : pierre blonde (plus ou moins patinée), toits mansardés en zinc ou ardoise.
-const BDX_WALLS = [0xd2b98a, 0xc8ab7c, 0xd8c39c, 0xbfa475, 0xcdb487, 0xb9a27c, 0xc6b08a];
+// 0.13.11 : pierre blonde de Bordeaux, claire et peu saturée (façades des quais quasi uniformes).
+const BDX_WALLS = [0xe0d2b3, 0xd9c9a7, 0xe6dbc2, 0xd2c19e, 0xdccdb0, 0xcfc3a8, 0xd8caa9];
 const BDX_ZINC = [0x5d6670, 0x67717b, 0x535b65, 0x6f7781, 0x4d5560];
 // Toits plats : gris.
 const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
@@ -893,7 +895,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city, region: style });
     // 0.13.7 : couleur propre à chaque maison (pas deux voisines pareilles, teinte, saturation et
     // clarté décalées, quelques enduits d'accent) ; tirages à part, d'après la position.
-    if (!ind && !mon && !brick) {
+    if (bdx && !ind) {
+      // Bordeaux : même pierre d'un immeuble à l'autre, à peine plus claire ou plus patinée.
+      col.setHex(walls[Math.floor(rnd() * walls.length)]).multiplyScalar(0.95 + rnd() * 0.06);
+    } else if (!ind && !mon && !brick) {
       const own = mulberry32((Math.round(mx * 7) * 73856093) ^ (Math.round(mz * 7) * 19349663));
       const t = wallTint(walls, prevWall, own, { accent: !city && !bdx && look.material === 0 });
       prevWall = t.index;

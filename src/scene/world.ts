@@ -21,6 +21,9 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
+import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
+import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, spireGeometry } from './spires';
+import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
 import { pickModel, VEHICLES } from './vehicles';
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
 import { fbm, mulberry32, valueNoise } from './noise';
@@ -3587,7 +3590,20 @@ export class World {
     // ---------------- parcours réel : eau, ponts, bâtiments BD TOPO
     if (c.real) {
       await step(45.5, 'Lacs et rivières');
-      const w = buildWater(c);
+      // Bordeaux : Garonne à niveau fixe sous les quais (le relief grossier y fait un talus).
+      let flat: number | undefined;
+      if (c.real?.style === 'bordeaux') {
+        const ys: number[] = [];
+        for (let i = 0; i < n; i += 5) {
+          if (c.bridge[i]) continue;
+          c.at(i * c.ds, this.pt);
+          for (const sg of [-1, 1]) for (const d of [40, 80, 120]) if (c.surface(this.pt.x - this.pt.dz * d * sg, this.pt.z + this.pt.dx * d * sg) === 'eau') { ys.push(c.y[i]); break; }
+        }
+        ys.sort((a, b) => a - b);
+        if (ys.length > 10) flat = ys[Math.floor(ys.length * 0.3)] - 2.6;
+      }
+      this.riverLevel = flat;
+      const w = buildWater(c, flat);
       if (w) {
         this.water = w;
         this.scene.add(w.mesh);
@@ -3815,6 +3831,188 @@ export class World {
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
       for (const m of rs2.meshes) this.scene.add(m);
+    }
+
+    // ---------------- quais de Bordeaux (0.13.11) : profil des quais côté Garonne, plateforme et
+    // rames du tram côté façades, miroir d'eau devant la Bourse, flèches de l'horizon.
+    /** Rangées (indice) et côté de la plateforme du tram : pas de platanes dessus. */
+    const tramSide = new Map<number, number>();
+    /** Centre du miroir d'eau : pas de platanes devant la place de la Bourse. */
+    let mirrorXZ: [number, number] | null = null;
+    if (c.real?.style === 'bordeaux') {
+      await this.slice();
+      const o0 = c.real.origine ?? { lon: -0.5601155, lat: 44.84862 };
+      const kx = (Math.PI / 180) * 6378137 * Math.cos((o0.lat * Math.PI) / 180);
+      const toXZ = (lon: number, lat: number) => [(lon - o0.lon) * kx, -(lat - o0.lat) * (Math.PI / 180) * 6378137] as const;
+      const stepQ = Math.max(1, Math.round(4 / c.ds));
+      const quays: QuayRow[][] = [[], []];
+      const tramRows: TramRow[] = [];
+      const nearBridge = (i: number) => { for (let k = -8; k <= 8; k++) if (c.bridge[(i + k + n) % n]) return true; return false; };
+      for (const sg of [-1, 1]) {
+        await this.slice();
+        const raw: (QuayRow | null)[] = [];
+        for (let i = 0; i < n; i += stepQ) {
+          raw.push(null);
+          if (nearBridge(i)) continue;
+          c.at(i * c.ds, this.pt);
+          const ox = -this.pt.dz * sg, oz = this.pt.dx * sg;
+          const a = halfW[i] + 2.15;
+          let w = -1;
+          let edge = -1;
+          for (let d = a; d < 230; d += 1) {
+            const sf = c.surface(this.pt.x + ox * d, this.pt.z + oz * d);
+            if (sf === 'bati') break;
+            if (sf === 'eau') { w = d - 0.6; edge = d; break; }
+          }
+          if (w < a + 10) continue;
+          let wl = 1e9;
+          for (let d = edge; d < edge + 60; d += 6) wl = Math.min(wl, c.terrain(this.pt.x + ox * d, this.pt.z + oz * d) - 0.35);
+          // Le relief grossier descend en talus vers l'eau : le mur est posé là où le sol passe sous
+          // le niveau fixe de la Garonne (le quai recouvre le talus), à 40 m du masque au plus.
+          if (this.riverLevel !== undefined) {
+            for (let d = Math.max(a + 10, w - 30); d < w + 40; d += 1) {
+              w = d;
+              if (c.terrain(this.pt.x + ox * d, this.pt.z + oz * d) < this.riverLevel - 0.3) break;
+            }
+          }
+          raw[raw.length - 1] = { x: this.pt.x, z: this.pt.z, ox, oz, a, w, y: c.y[i] + 0.17, s: i * c.ds, edge, wl: this.riverLevel ?? Math.min(wl, c.y[i] - 3) };
+        }
+        // Bord de l'eau lissé (médiane sur ± 5 rangées) : le masque est en pixels de 2,3 m.
+        for (let k = 0; k < raw.length; k++) {
+          const r = raw[k];
+          if (!r) continue;
+          const ws: number[] = [];
+          for (let j = -5; j <= 5; j++) { const o = raw[k + j]; if (o) ws.push(o.w); }
+          ws.sort((p1, p2) => p1 - p2);
+          quays[sg > 0 ? 1 : 0].push({ ...r, w: ws[ws.length >> 1] });
+        }
+      }
+      // Tram : côté opposé au fleuve, s'il y a 6 m libres après le trottoir.
+      const quayAt = new Map<number, number>();
+      quays.forEach((side, k) => side.forEach((r) => quayAt.set(Math.round(r.s), k ? 1 : -1)));
+      for (let i = 0; i < n; i += stepQ) {
+        const sgW = quayAt.get(Math.round(i * c.ds));
+        if (!sgW) continue;
+        const sg = -sgW;
+        c.at(i * c.ds, this.pt);
+        const ox = -this.pt.dz * sg, oz = this.pt.dx * sg;
+        const a = halfW[i] + 2.4;
+        let free = true;
+        for (let d = a; d <= a + 7; d += 1) {
+          const sf = c.surface(this.pt.x + ox * d, this.pt.z + oz * d);
+          if (sf === 'bati' || sf === 'eau' || onStreet(this.pt.x + ox * d, this.pt.z + oz * d)) { free = false; break; }
+        }
+        if (free) for (let k = -stepQ; k <= stepQ; k++) tramSide.set(i + k, sg);
+        if (free) tramRows.push({ x: this.pt.x, z: this.pt.z, ox, oz, a, y: c.y[i] + 0.17, s: i * c.ds });
+      }
+      // Miroir d'eau : au plus près du centre réel, sur le quai s'il est assez large.
+      let mirror: { x: number; z: number; y: number; hl: number; hw: number; yaw: number } | null = null;
+      {
+        const [mx, mz] = toXZ(-0.56885, 44.84135);
+        let best: QuayRow | null = null, bd = 160;
+        for (const side of quays) for (const r of side) {
+          const d = Math.hypot(r.x - mx, r.z - mz);
+          if (d < bd && r.w - r.a > 44) { bd = d; best = r; }
+        }
+        if (best) {
+          const hw = Math.min(21, (best.w - best.a - 12) / 2);
+          const lat = best.a + 4 + hw;
+          const mx2 = best.x + best.ox * lat, mz2 = best.z + best.oz * lat;
+          // Hauteur : au-dessus du sol du quai le plus haut sous la dalle (le sol suit le relief).
+          let gy = best.y;
+          for (const u of [-60, 0, 60]) for (const v of [-hw, 0, hw]) gy = Math.max(gy, groundAt(mx2 + best.oz * u + best.ox * v, mz2 - best.ox * u + best.oz * v) + 0.04);
+          mirror = { x: mx2, z: mz2, y: gy, hl: 65, hw, yaw: Math.atan2(best.ox, best.oz) };
+          mirrorXZ = [mx2, mz2];
+          // Pas de parterres autour du miroir (largeur ramenée sous le seuil des jardins).
+          for (const side of quays) for (const r of side) if (Math.abs(r.s - best.s) < 90 && Math.sign(r.ox * best.ox + r.oz * best.oz) > 0) r.gardens = false;
+        }
+      }
+      const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'haute' ? 768 : 512 });
+      for (const m of qs) this.scene.add(m);
+      // Voies du tram : suites d'au moins 300 m, deux voies à 1,6 et 4,6 m du bord de la plateforme.
+      const tracks: THREE.Vector3[][] = [];
+      {
+        let cur: TramRow[] = [];
+        const flush = () => {
+          if (cur.length * stepQ * c.ds >= 300) for (const off of [1.4, 4.6]) tracks.push(cur.map((r) => new THREE.Vector3(r.x + r.ox * (r.a + off), r.y, r.z + r.oz * (r.a + off))));
+          cur = [];
+        };
+        for (const r of tramRows) {
+          if (cur.length && (r.s - cur[cur.length - 1].s > stepQ * c.ds * 2.5 || Math.sign(r.ox * cur[cur.length - 1].ox + r.oz * cur[cur.length - 1].oz) < 0)) flush();
+          cur.push(r);
+        }
+        flush();
+      }
+      if (tracks.length) {
+        this.trams = new Trams(tracks.slice(0, 4), q.shadows > 0);
+        for (const m of this.trams.meshes) this.scene.add(m);
+      }
+      // Flèches et tour Pey-Berland.
+      const spires: THREE.BufferGeometry[] = [];
+      for (const sp of BORDEAUX_SPIRES) {
+        const [x, z] = toXZ(sp.lon, sp.lat);
+        spires.push(spireGeometry(sp).translate(x, c.terrain(x, z) - 0.5, z));
+      }
+      // Place de la Bourse, en face du miroir d'eau : lanternon sur le pavillon central (bâtiment
+      // BD TOPO le plus proche du point visé), fontaine des Trois Grâces au milieu de la place.
+      {
+        const [px, pz] = toXZ(-0.57085, 44.84126);
+        let best: { x: number; z: number; h: number } | null = null, bd = 40;
+        for (const b of c.real.buildings ?? []) {
+          const m = b.pts.length / 2;
+          let sx = 0, sz = 0;
+          for (let k = 0; k < m; k++) { sx += b.pts[2 * k]; sz += b.pts[2 * k + 1]; }
+          sx /= m; sz /= m;
+          const d = Math.hypot(sx - px, sz - pz);
+          if (d < bd && b.h > 12) { bd = d; best = { x: sx, z: sz, h: b.h }; }
+        }
+        if (best) spires.push(bourseLantern().scale(1.35, 1.35, 1.35).translate(best.x, groundAt(best.x, best.z) + best.h + 3.4, best.z));
+        const [fx, fz] = toXZ(-0.57018, 44.84141);
+        spires.push(fountainGeometry().translate(fx, groundAt(fx, fz) - 0.05, fz));
+      }
+      const sm = new THREE.Mesh(mergeGeometries(spires)!, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      sm.name = 'fleches';
+      sm.castShadow = false;
+      this.scene.add(sm);
+    }
+
+    // ---------------- panneaux d'itinéraire cyclable (0.13.11) : tous les 1,8–2,6 km, à droite.
+    if (c.real?.lieux?.length && !c.real.ouvert) {
+      await this.slice();
+      const L = c.real.lieux.filter((l) => !/^(ch[aâ]teau|domaine)\b/i.test(l[0]));
+      const reach = L.map((l) => {
+        let bi = -1, bd = 1500;
+        for (let i = 0; i < n; i += 2) {
+          const d = Math.hypot(c.x[i] - l[1], c.z[i] - l[2]);
+          if (d < bd) { bd = d; bi = i; }
+        }
+        return bi;
+      });
+      const spots: CycleSignSpot[] = [];
+      let next = Math.round(500 / c.ds);
+      const endI = closed ? n - Math.round(400 / c.ds) : n - Math.round(900 / c.ds);
+      while (next < endI) {
+        let placed = false;
+        for (let k = 0; k < Math.round(200 / c.ds) && next + k < endI; k++) {
+          const i = next + k;
+          if (c.bridge[i] || isLot(i)) continue;
+          c.at(i * c.ds, this.pt);
+          const off = halfW[i] + (city ? 2.6 : 1.7);
+          const x = this.pt.x - this.pt.dz * off, z = this.pt.z + this.pt.dx * off;
+          if (foreign(i, x, z, off) || onStreet(x, z)) continue;
+          const sf = c.surface(x, z);
+          if (sf === 'eau' || sf === 'bati') continue;
+          const plates = platesAt(i, n, c.ds, closed, L.map((l) => l[0]), reach, L.map((l) => l[3]));
+          if (!plates.length) break;
+          spots.push({ x, y: groundAt(x, z), z, dx: this.pt.dx, dz: this.pt.dz, plates });
+          placed = true;
+          break;
+        }
+        next += Math.round((1800 + hash01(next * 0.37) * 800) / c.ds);
+        if (!placed) next -= Math.round(1200 / c.ds);
+      }
+      const cs = buildCycleSigns(spots, q.shadows > 0);
+      if (cs) this.scene.add(cs);
     }
 
     // ---------------- glissières et parapets (0.13.10) : là où le terrain plonge à côté de la
@@ -4410,7 +4608,7 @@ export class World {
             const z = c.z[i] + this.pt.dx * off;
             const x2 = c.x[i] - this.pt.dz * off * 1.6;
             const z2 = c.z[i] + this.pt.dx * off * 1.6;
-            if (onStreet(x, z) || c.surface(x, z) !== 'champ' || c.surface(x2, z2) === 'bati') continue;
+            if (tramSide.get(i) === sg || (mirrorXZ && Math.hypot(x - mirrorXZ[0], z - mirrorXZ[1]) < 150) || onStreet(x, z) || c.surface(x, z) !== 'champ' || c.surface(x2, z2) === 'bati') continue;
             const s = 1 + rnd() * 0.25;
             quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
             lists.platane.push(m.compose(p.set(x, groundAt(x, z) - 0.2, z), quat, scl.set(s, s * (0.95 + rnd() * 0.2), s)).clone());
@@ -5334,6 +5532,10 @@ export class World {
   private flarePower = 0;
   /** Objets des abords (0.13.10), feux des voitures garées éteints. */
   private parked: Roadside | null = null;
+  /** Rames du tram de Bordeaux (0.13.11). */
+  private trams: Trams | null = null;
+  /** Niveau fixe de la Garonne (Bordeaux), sinon indéfini. */
+  private riverLevel: number | undefined;
   private skyZen = new THREE.Color();
   private skyHor = new THREE.Color();
   private flareDir = new THREE.Vector3();
@@ -6198,6 +6400,7 @@ export class World {
         this.rider.draft = this.draft;
       }
       this.placeGhost(dt);
+      this.trams?.update(dt);
       this.latV += ((dt > 0 ? (this.uLane - lane0) / dt : 0) - this.latV) * Math.min(1, dt * 6);
       if (this.traffic) {
         const st = this.state();

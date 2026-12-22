@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.13.11 — Quais de Bordeaux reconnaissables
+
+- Façades de Bordeaux en pierre blonde, claire et presque uniforme d'un immeuble à l'autre (elles sortaient orange ou rouges).
+- Quais côté Garonne : bande de pavés multicolores, promenade en béton rosé à joints, parterres plantés en longues bandes sur les quais larges, bordure de granit, mur de quai en pierre, garde-corps (poteaux, main courante en bois, câbles) et bittes d'amarrage noires. La Garonne est à niveau fixe, juste sous les quais (fini le talus gris).
+- Miroir d'eau devant la place de la Bourse, avec un vrai reflet en qualité moyenne et haute (reflet simple en basse). Pas de platanes devant la place.
+- Place de la Bourse : lanternon à dôme sur le pavillon central, fontaine des Trois Grâces.
+- Tram : plateforme dallée à deux voies côté façades, deux rames bleu acier qui font la navette, sans caténaire comme sur les quais.
+- Horizon : flèches de Saint-Michel, de la cathédrale Saint-André, de Saint-Louis-des-Chartrons et tour Pey-Berland.
+- Tous les parcours : panneaux d'itinéraire cyclable (plaques blanches à texte vert, vélo, destination et kilomètres) tous les 2 km environ.
+
 ## 0.13.10 — Eau, Bordeaux, montagnes, champs, abords, aube et glissières
 
 - Eau : les lacs et la mer reflètent le ciel selon l'angle de vue, avec des vaguelettes, une teinte plus claire près des rives et une frange d'écume animée au bord.

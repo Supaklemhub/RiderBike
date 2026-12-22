@@ -31,6 +31,8 @@ export interface RealCourseData {
   longueur: number;
   route: { pas: number; x: number[]; z: number[]; y: number[] };
   relief: { x0: number; z0: number; maille: number; nx: number; nz: number; base: number };
+  /** Point d'origine du repère local (x vers l'est, z vers le sud, équirectangulaire). */
+  origine?: { lon: number; lat: number };
   /** Emprise de la grille en degrés : [lon ouest, lat sud, lon est, lat nord]. */
   emprise: [number, number, number, number];
   /** Plages d'indices de `route` sur un pont (chaussée au-dessus du sol). */
