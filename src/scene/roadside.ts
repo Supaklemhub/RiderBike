@@ -85,8 +85,13 @@ const LETTER = [0xece8df, 0x3d4f3a, 0x2e3a4f, 0xd8d0c0];
 const LIDS = [0xe8c01e, 0x2f7a3a, 0x4c5055];
 const CLOTH = [0xb32a2a, 0xece6d6, 0x234a6b, 0x2f6b46];
 
+/** Côté des cases de voitures garées (m). */
+const PARK_CELL = 300;
+
 export class Roadside {
   readonly meshes: THREE.Object3D[] = [];
+  /** Maillages à masquer au loin (voitures garées, par cases). */
+  readonly farMeshes: THREE.Mesh[] = [];
   readonly night = { value: 0 };
 
   /** Petits objets : listes de matrices par sorte (variantes de couleur dans `kind`). */
@@ -114,35 +119,52 @@ export class Roadside {
     const m = new THREE.Matrix4(), w = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const yA = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
-    const wheels: THREE.Matrix4[][] = [[], []];
-    VEHICLES.forEach((md, k) => {
-      const mine = cars.filter((c) => c.kind === k);
-      if (!mine.length) return;
-      const im = new THREE.InstancedMesh(geos[k], vehicleMaterial(this.night, md, opts.gloss), mine.length);
-      mine.forEach((c, j) => {
-        m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromAxisAngle(yA, c.yaw), one);
-        im.setMatrixAt(j, m);
-        im.setColorAt(j, col.set(c.color));
-        for (const az of md.axles) for (const sx of [-1, 1]) {
-          w.makeScale(md.wheelR * 0.62, md.wheelR, md.wheelR);
-          w.setPosition(sx * md.track, md.wheelR, az);
-          wheels[md.hubcap ? 1 : 0].push(w.clone().premultiply(m));
-        }
-      });
-      im.computeBoundingSphere();
-      im.castShadow = opts.shadows;
-      im.name = 'voitures-garees';
-      this.meshes.push(im);
-    });
+    // Par cases de `PARK_CELL` m (0.13.15) : un seul InstancedMesh par modèle sur tout le parcours
+    // gardait les 130 voitures (≈ 40 000 triangles chacune) dans chaque image et chaque passe
+    // d'ombre (5,3 M triangles à Aiguebelette, 15 i/s sur l'ordinateur de l'utilisateur). Les
+    // cases sont masquées au loin par le monde (`farMeshes`).
+    const cells = new Map<string, Parked[]>();
+    for (const c of cars) {
+      const key = `${Math.floor(c.x / PARK_CELL)},${Math.floor(c.z / PARK_CELL)}`;
+      const l = cells.get(key);
+      if (l) l.push(c);
+      else cells.set(key, [c]);
+    }
+    const mats = VEHICLES.map((md) => vehicleMaterial(this.night, md, opts.gloss));
     const wm = vehicleMaterial(this.night, null, false);
-    wheels.forEach((list, k) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(wheelGeometry(k === 1), wm, list.length);
-      list.forEach((mt, j) => im.setMatrixAt(j, mt));
-      im.computeBoundingSphere();
-      im.name = 'roues-garees';
-      this.meshes.push(im);
-    });
+    const wheelGeos = [wheelGeometry(false), wheelGeometry(true)];
+    for (const list of cells.values()) {
+      const wheels: THREE.Matrix4[][] = [[], []];
+      VEHICLES.forEach((md, k) => {
+        const mine = list.filter((c) => c.kind === k);
+        if (!mine.length) return;
+        const im = new THREE.InstancedMesh(geos[k], mats[k], mine.length);
+        mine.forEach((c, j) => {
+          m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromAxisAngle(yA, c.yaw), one);
+          im.setMatrixAt(j, m);
+          im.setColorAt(j, col.set(c.color));
+          for (const az of md.axles) for (const sx of [-1, 1]) {
+            w.makeScale(md.wheelR * 0.62, md.wheelR, md.wheelR);
+            w.setPosition(sx * md.track, md.wheelR, az);
+            wheels[md.hubcap ? 1 : 0].push(w.clone().premultiply(m));
+          }
+        });
+        im.computeBoundingSphere();
+        im.castShadow = opts.shadows;
+        im.name = 'voitures-garees';
+        this.meshes.push(im);
+        this.farMeshes.push(im);
+      });
+      wheels.forEach((wl, k) => {
+        if (!wl.length) return;
+        const im = new THREE.InstancedMesh(wheelGeos[k], wm, wl.length);
+        wl.forEach((mt, j) => im.setMatrixAt(j, mt));
+        im.computeBoundingSphere();
+        im.name = 'roues-garees';
+        this.meshes.push(im);
+        this.farMeshes.push(im);
+      });
+    }
   }
 }
 

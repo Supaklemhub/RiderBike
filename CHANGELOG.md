@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.13.15 — Départ dégagé et fluidité
+
+- Plus de demi-tour sous l'arche : sur Aiguebelette, Cap Ferrat et le Médoc, le tracé commençait au bout d'un petit aller-retour (jusqu'à 160 m). Il est retiré, la ligne est maintenant sur la route elle-même. Les Graves gardent leur départ dans l'allée.
+- Autour des lignes de départ et d'arrivée (90 m) : plus de glissières, de voitures garées, de poubelles ni de boîtes aux lettres.
+- Bien plus fluide dans les villages : les voitures garées de tout le parcours étaient dessinées à chaque image (5,3 millions de triangles à Aiguebelette). Elles ne le sont plus qu'à moins de 220 m.
+
 ## 0.13.14 — Cartes nettes sur grand écran
 
 - La carte de l'écran de présentation n'est plus pixelisée : la photo aérienne IGN passe de 512 à 2048 px (elle s'affiche dès qu'elle est chargée, l'ancienne sert en attendant). Mer repeinte au large, comme avant.

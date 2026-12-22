@@ -647,7 +647,7 @@ export function useCourse(id: string): Promise<Course> {
 }
 
 /** Longest seam spur removed (route points, ≈ 10 m each). Longer ones are real out-and-back roads. */
-export const SPUR_MAX = 6;
+export const SPUR_MAX = 16;
 
 /**
  * Boucle : l'itinéraire IGN part parfois d'un point à quelques mètres de la route, y va, puis y

@@ -2255,6 +2255,15 @@ export class World {
     // point (avant 0.6.10, une nappe traversait la carte : coin au départ du Cap Ferrat, herbe sur la
     // route au départ de l'île de Ré).
     const closed = c.closed;
+    // Lignes de départ et d'arrivée (arches posées plus bas) : rien de superflu autour (0.13.15,
+    // capture : glissières doublant les barrières, voitures garées et poubelles près de l'arche).
+    const lineDs = c.real?.ouvert ? [] : closed ? [0] : [OPEN_START_M, c.length - 8];
+    const nearLine = (i: number, r = 90) =>
+      lineDs.some((m) => {
+        let g = Math.abs(i * c.ds - m);
+        if (closed) g = Math.min(g, c.length - g);
+        return g < r;
+      });
     // Largeur de chaussée variable : de 6,5 m à 4,6 m (petite route sans marquage) sur une partie
     // du tracé, tirée au bruit, avec des transitions d'environ 60 m. Pleine largeur en ville et
     // près des ponts. Les accotements, le fossé et la bordure suivent le bord (edgeShift).
@@ -3767,7 +3776,7 @@ export class World {
         for (let a = Math.floor(x - r); a <= Math.floor(x + r); a++) for (let b = Math.floor(z - r); b <= Math.floor(z + r); b++) if (fenceCells.has(a * 65536 + b)) return true;
         return false;
       };
-      const ok = (i: number) => (closed || (i > 10 && i < n - 10)) && !c.bridge[i] && town[i] >= 0.5;
+      const ok = (i: number) => (closed || (i > 10 && i < n - 10)) && !c.bridge[i] && town[i] >= 0.5 && !nearLine(i);
       // Orientation : x local vers l'extérieur (dos à la route).
       const face = (sg: number) => Math.atan2(-this.pt.dx * sg, -this.pt.dz * sg);
       const put = (list: THREE.Matrix4[], off: number, along: number, y: number, yaw: number, sg: number) => {
@@ -3831,6 +3840,7 @@ export class World {
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
       for (const m of rs2.meshes) this.scene.add(m);
+      this.parkedMeshes.push(...rs2.farMeshes);
     }
 
     // ---------------- quais de Bordeaux (0.13.11) : profil des quais côté Garonne, plateforme et
@@ -4061,7 +4071,7 @@ export class World {
         // Rangées « à protéger », lissées : on comble les trous de moins de 16 m.
         const want = new Uint8Array(n);
         for (let i = 0; i < n; i += step2) {
-          if (town[i] > 0.3 || c.bridge[i] || c.bridge[(i + 8) % n] || c.bridge[(i - 8 + n) % n]) continue;
+          if (town[i] > 0.3 || c.bridge[i] || c.bridge[(i + 8) % n] || c.bridge[(i - 8 + n) % n] || nearLine(i)) continue;
           if (!closed && (i < 15 || i > n - 15)) continue;
           c.at(i * c.ds, this.pt);
           const o = halfW[i] + 12;
@@ -6041,6 +6051,8 @@ export class World {
   private grassMeshes: THREE.InstancedMesh[] = [];
   /** Clôtures (0.8.47) : cachées au-delà de 260 m. */
   private fenceMeshes: THREE.Mesh[] = [];
+  /** Voitures garées par cases (0.13.15) : cachées au-delà de `PARKED_FAR`. */
+  private parkedMeshes: THREE.Mesh[] = [];
   private lodNear = 300;
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
@@ -6545,6 +6557,10 @@ export class World {
     for (const m of this.fenceMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < 260;
+    }
+    for (const m of this.parkedMeshes) {
+      const bs = (m as THREE.InstancedMesh).boundingSphere;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220;
     }
     // Silhouettes jusqu'à `FAR_LOW` (bord de la sphère du groupe), masses uniques au-delà.
     for (const m of this.farMeshes) {
