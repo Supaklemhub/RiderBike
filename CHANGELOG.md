@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.19.1 — 2026-12-23
+- Fin d'une sortie sur un parcours : retour à l'Accueil (et non plus à Entraînement) ; le bilan « Bravo » s'affiche par-dessus. Après une course simulée, retour à la page Course comme avant.
+
 ## 0.19.0 — 2026-12-23
 - Cartes optimisées pour plus de réalisme sans perdre d'images par seconde (qualité haute, mesuré sur Graves, Paris et Aiguebelette : 10 à 18 % d'appels de dessin et 2 à 28 % de triangles en moins).
 - Arbres lointains en « imposteurs » : une image de chaque essence, vue sous 8 angles, préparée au chargement. Les forêts au loin gardent leur essence et leur saison.
