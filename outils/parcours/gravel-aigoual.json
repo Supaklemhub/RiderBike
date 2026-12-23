@@ -1,0 +1,44 @@
+{
+  "id": "gravel-aigoual",
+  "nom": "Gravel dans les Cévennes : mont Aigoual",
+  "lieu": "Gard",
+  "description": "Boucle gravel autour du mont Aigoual : pistes forestières sous les hêtres et les sapins, crêtes ouvertes et lacets caillouteux. Longue, avec beaucoup de dénivelé.",
+  "waypoints": [],
+  "boucle": true,
+  "style": "vosges",
+  "piste": true,
+  "pas": 10,
+  "marge": 2000,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 200,
+  "gravel": {
+    "points": [
+      [
+        3.5813,
+        44.1214
+      ],
+      [
+        3.54,
+        44.1
+      ],
+      [
+        3.525,
+        44.14
+      ],
+      [
+        3.565,
+        44.165
+      ],
+      [
+        3.6,
+        44.145
+      ]
+    ],
+    "marge": 0.03,
+    "sortie": "outils/parcours/gravel-aigoual-trace.json",
+    "poids_route": 6.0
+  },
+  "trace": "outils/parcours/gravel-aigoual-trace.json"
+}

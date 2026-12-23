@@ -82,6 +82,8 @@ export type { Ambiance } from './weather';
 const ROAD_WIDTH = 6.5;
 /** Rétrécissement maximal de la demi-largeur (route de 4,6 m). */
 const NARROW = 0.95;
+/** Chemin de terre (0.21.0, parcours gravel) : demi-largeur ramenée à 1,3 m (chemin de 2,6 m). */
+const DIRT_NARROW = 1.0;
 const BANK_DROP = 2.0;
 /** Décalage du cycliste vers la droite du centre de la route. */
 const LANE = 1.5;
@@ -949,12 +951,17 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
         // Chemin de terre (0.21.0) : beige, bandes roulées plus claires.
         if (vDirt > 0.5) {
           float trk = exp(-pow((vMapUv.x - 0.3) * 7.5, 2.0)) + exp(-pow((vMapUv.x - 0.7) * 7.5, 2.0));
-          diffuseColor.rgb = vec3(0.24, 0.19, 0.13) * mix(0.82, 1.12, clamp(trk, 0.0, 1.0)) * (0.92 + 0.12 * slow);
+          float gr = dot(sampledDiffuseColor.rgb, vec3(0.333));
+          vec3 dc = vec3(0.26, 0.19, 0.11) * mix(0.82, 1.12, clamp(trk, 0.0, 1.0)) * (0.92 + 0.12 * slow) * (0.75 + 0.5 * gr);
+          // Herbe sur les bords et, par endroits, au milieu (sans texture de plus).
+          float eg = smoothstep(0.36, 0.48, abs(vMapUv.x - 0.5) + 0.04 * sin(along * 0.9) + 0.03 * sin(along * 0.23));
+          float mg = (1.0 - smoothstep(0.04, 0.12, abs(vMapUv.x - 0.5))) * smoothstep(0.45, 0.65, 0.5 + 0.5 * sin(along * 0.037 + 1.3));
+          diffuseColor.rgb = mix(dc, vec3(0.06, 0.08, 0.025) * (0.8 + 0.4 * gr), max(eg, mg * 0.8));
         }
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road5';
+  mat.customProgramCacheKey = () => 'road6';
 }
 
 /**
@@ -1324,7 +1331,7 @@ function soft(g: THREE.BufferGeometry, center: THREE.Vector3, up = 0.35): THREE.
 
 /** Tronc lisse. */
 function trunk(r0: number, r1: number, h: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r1, r0, h, 6, 1).translate(0, h / 2, 0);
+  const g = new THREE.CylinderGeometry(r1, r0, h, 6, 1, true).translate(0, h / 2, 0);
   g.computeVertexNormals();
   return barkUv(paint(g.toNonIndexed(), bark, 0.2, rnd), h);
 }
@@ -1459,7 +1466,8 @@ type Kind = TreeKind;
 function limb(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, rnd: () => number, bark: THREE.Color): THREE.BufferGeometry {
   const d = b.clone().sub(a);
   const L = d.length();
-  const g = new THREE.CylinderGeometry(r1, r0, L, 5, 1).translate(0, L / 2, 0);
+  // 0.21.0 : sans bouchons (noyés dans le tronc et le feuillage) : moitié moins de triangles.
+  const g = new THREE.CylinderGeometry(r1, r0, L, 5, 1, true).translate(0, L / 2, 0);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
   g.translate(a.x, a.y, a.z);
   g.computeVertexNormals();
@@ -1561,8 +1569,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     leaves.push(leafCloud(1.05, 0, 5.2, 0, 4.2, 70, 1.3, green, rnd, 3));
   } else if (kind === 'feuillu') {
     parts.push(trunk(0.34, 0.16, 4.6, rnd, bark));
-    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd), 2.2));
-    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd), 2.2));
+    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5, 1, true).rotateZ(0.7).translate(0.7, 4.2, 0).toNonIndexed(), bark, 0.2, rnd), 2.2));
+    parts.push(barkUv(paint(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 5, 1, true).rotateZ(-0.6).rotateY(2).translate(-0.4, 4.2, 0.5).toNonIndexed(), bark, 0.2, rnd), 2.2));
     // 0.13.27 : charpentières et rameaux en plus (l'hiver, la ramure n'était qu'un Y de deux bâtons).
     for (let k = 0; k < 5; k++) {
       const ay = (k / 5) * Math.PI * 2 + rnd() * 0.9;
@@ -1572,14 +1580,14 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const dx = Math.sin(tilt) * Math.cos(ay);
       const dz = Math.sin(tilt) * Math.sin(ay);
       const dy = Math.cos(tilt);
-      const br = new THREE.CylinderGeometry(0.035, 0.08, len, 4).translate(0, len / 2, 0).rotateZ(-tilt).rotateY(-ay).translate(0, y0, 0);
+      const br = new THREE.CylinderGeometry(0.035, 0.08, len, 4, 1, true).translate(0, len / 2, 0).rotateZ(-tilt).rotateY(-ay).translate(0, y0, 0);
       parts.push(barkUv(paint(br.toNonIndexed(), bark, 0.2, rnd), len));
       // Deux rameaux au bout, plus redressés.
       for (let j = 0; j < 2; j++) {
         const l2 = 0.8 + rnd() * 0.7;
         const a2 = ay + (j ? 0.6 : -0.6) + (rnd() - 0.5) * 0.4;
         const t2 = tilt * 0.6;
-        const tw = new THREE.CylinderGeometry(0.015, 0.035, l2, 3).translate(0, l2 / 2, 0).rotateZ(-t2).rotateY(-a2).translate(dx * len * 0.85, y0 + dy * len * 0.85, dz * len * 0.85);
+        const tw = new THREE.CylinderGeometry(0.015, 0.035, l2, 3, 1, true).translate(0, l2 / 2, 0).rotateZ(-t2).rotateY(-a2).translate(dx * len * 0.85, y0 + dy * len * 0.85, dz * len * 0.85);
         parts.push(barkUv(paint(tw.toNonIndexed(), bark, 0.2, rnd), l2));
       }
     }
@@ -1588,7 +1596,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const leafy = green.clone().multiplyScalar(1.25);
     // Cœur sombre (bouche les trous), puis grappes de feuilles autour.
     parts.push(leafyUv(crown(1.5, 0, 0, 6.6, 0, 0.85, dark(green), rnd)));
-    leaves.push(leafCloud(2.7, 0, 6.7, 0, 0.85, 46, 2.4, leafy, rnd));
+    leaves.push(leafCloud(2.7, 0, 6.7, 0, 0.85, 36, 2.7, leafy, rnd));
     // Masses de feuillage irrégulières (silhouette en chou-fleur, plus haute d'un côté).
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + rnd() * 0.8;
@@ -1597,7 +1605,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const x = Math.cos(a) * d;
       const y = 5.2 + rnd() * 2.4;
       const z = Math.sin(a) * d;
-      leaves.push(leafCloud(r, x, y, z, 0.85, 20, 1.9, leafy, rnd));
+      leaves.push(leafCloud(r, x, y, z, 0.85, 15, 2.2, leafy, rnd));
     }
   } else if (kind === 'pinmar') {
     // Pin maritime (Landes, Gironde) : long fût nu un peu penché, écorce gris-brun crevassée,
@@ -1634,7 +1642,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     // Touffes (0.8.40) : nombreuses, plus courtes et serrées, réparties dans un dôme aplati et
     // irrégulier ; avant, 13 grandes étoiles au bout de longues branches faisaient « araucaria ».
     const clumps: THREE.Vector3[] = [...tips.map((t) => t.clone().lerp(top, 0.15)), top.clone().setY(crownY + 0.6)];
-    for (let i = 0; i < 14; i++) {
+    // 0.21.0 : 10 touffes un peu plus grandes au lieu de 14 (forêts de pins : triangles).
+    for (let i = 0; i < 10; i++) {
       const a = rnd() * Math.PI * 2;
       const rr = crownR * Math.sqrt(rnd()) * 0.95;
       const hY = (1 - (rr / crownR) ** 2) * 1.2;
@@ -1644,12 +1653,12 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + rnd();
       const rr = crownR * 0.38;
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.3, rnd).scale(crownR * 0.5, 0.75, crownR * 0.5).translate(top.x + Math.cos(a) * rr, crownY + 0.35, top.z + Math.sin(a) * rr);
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.22, rnd).scale(crownR * 0.5, 0.75, crownR * 0.5).translate(top.x + Math.cos(a) * rr, crownY + 0.35, top.z + Math.sin(a) * rr);
       parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.34), 0.3, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
     }
     for (const cl of clumps) {
       const r = 0.85 + rnd() * 0.35;
-      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.15, 6, green, rnd));
+      needleParts.push(needleTuft(cl.x, cl.y - 0.1, cl.z, r * 1.25, 6, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
   } else if (kind === 'parasol') {
@@ -1675,15 +1684,15 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + rnd();
       const rr = R * (i ? 0.55 : 0);
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.25, rnd).scale(R * 0.48, 0.9, R * 0.48).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.18, rnd).scale(R * 0.48, 0.9, R * 0.48).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
       parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.36), 0.25, rnd), new THREE.Vector3(lean.x, cy - 1, lean.z), 0.8));
     }
     const needleParts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 22; i++) {
       const a = rnd() * Math.PI * 2;
       const rr = R * Math.sqrt(rnd());
       const hY = (1 - (rr / R) ** 2) * 0.9;
-      needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy + 0.3 + hY + rnd() * 0.3, lean.z + Math.sin(a) * rr, 0.95 + rnd() * 0.35, 6, green, rnd));
+      needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy + 0.3 + hY + rnd() * 0.3, lean.z + Math.sin(a) * rr, 1.08 + rnd() * 0.38, 6, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
   } else if (kind === 'cedre') {
@@ -1727,7 +1736,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     // Cœurs petits et sombres (ombre intérieure) ; les grappes forment la silhouette.
     const core = green.clone().multiplyScalar(0.42);
     parts.push(leafyUv(crown(1.5, 0, 0, 6.7, 0, 0.62, core, rnd)));
-    leaves.push(leafCloud(3.4, 0, 6.9, 0, 0.62, 44, 2.6, leafy, rnd, 1));
+    leaves.push(leafCloud(3.4, 0, 6.9, 0, 0.62, 34, 2.9, leafy, rnd, 1));
     // Dessous du houppier : grappes à plat (vu d'en dessous, pas de cœur lisse apparent).
     leaves.push(leafCloud(2.6, 0, 6.0, 0, 0.35, 16, 2.4, leafy.clone().multiplyScalar(0.8), rnd, 1));
     for (let i = 0; i < 9; i++) {
@@ -1737,7 +1746,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       if (i % 2 === 0) parts.push(limb(base, to.clone().multiplyScalar(0.75).setY(to.y - 0.6), 0.2, 0.08, rnd, barkC));
       const r = 1.5 + rnd() * 0.9;
       // Pas de cœur par masse (il se voyait à travers les feuilles, lisse et éclairé).
-      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.7 + rnd() * 0.2, 23, 2.3, leafy, rnd, 1));
+      // 0.21.0 : 17 cartes plus grandes au lieu de 23 (même couverture, ≈ 22 % de triangles en moins).
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.7 + rnd() * 0.2, 17, 2.65, leafy, rnd, 1));
     }
   } else if (kind === 'peuplier') {
     // Peuplier d'Italie : fût mince, houppier en colonne, feuillage clair (jaune d'or en automne).
@@ -1795,14 +1805,14 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const leafy = green.clone().multiplyScalar(1.25);
     const base = new THREE.Vector3(0, 4.0, 0);
     parts.push(leafyUv(crown(1.25, 0, 0, 8.2, 0, 1.15, dark(green), rnd)));
-    leaves.push(leafCloud(2.8, 0, 8.4, 0, 1.15, 44, 2.3, leafy, rnd));
+    leaves.push(leafCloud(2.8, 0, 8.4, 0, 1.15, 34, 2.6, leafy, rnd));
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + rnd() * 0.8;
       const d = 1.3 + rnd() * 0.9;
       const to = new THREE.Vector3(Math.cos(a) * d, 6.2 + rnd() * 4, Math.sin(a) * d);
       if (i < 4) parts.push(limb(base, to.clone().multiplyScalar(0.8), 0.13, 0.05, rnd, barkF));
       const r = 1.3 + rnd() * 0.7;
-      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.9, 20, 1.7, leafy, rnd));
+      leaves.push(leafCloud(r, to.x, to.y, to.z, 0.9, 15, 1.95, leafy, rnd));
     }
   } else if (kind === 'buisson') {
     const green = new THREE.Color(0x4b6a30);
@@ -1861,7 +1871,7 @@ function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.Buffer
   }
   if (conifer === 'pinmar') {
     // Pin maritime lointain : fût fin et parasol aplati.
-    const t = new THREE.CylinderGeometry(0.12, 0.25, 11, 5, 1).translate(0, 5.5, 0).toNonIndexed();
+    const t = new THREE.CylinderGeometry(0.12, 0.25, 11, 5, 1, true).translate(0, 5.5, 0).toNonIndexed();
     paint(t, new THREE.Color(0x5a3d2c), 0.2, rnd);
     t.computeVertexNormals();
     // Parasol en 3 lobes aplatis décalés (silhouette irrégulière), sombre dessous.
@@ -1878,7 +1888,7 @@ function farTreeGeometry(conifer: boolean | 'pinmar', low = false): THREE.Buffer
     return noBark(soft(g, new THREE.Vector3(0, 6, 0), 0.5));
   }
   // Feuillu lointain : fût court et 4 masses (chou-fleur), même budget qu'une sphère détaillée.
-  const t = new THREE.CylinderGeometry(0.14, 0.3, 4.5, 5, 1).translate(0, 2.25, 0).toNonIndexed();
+  const t = new THREE.CylinderGeometry(0.14, 0.3, 4.5, 5, 1, true).translate(0, 2.25, 0).toNonIndexed();
   paint(t, new THREE.Color(0x4f4436), 0.2, rnd);
   t.computeVertexNormals();
   const green = new THREE.Color(0x4a6e34);
@@ -2548,12 +2558,17 @@ export class World {
       }
       const half = Math.max(1, Math.round(30 / c.ds));
       let acc = 0;
+      let dirt = 0;
+      const dr = (i: number) => (c.cobbles[(i + n) % n] === 2 ? 1 : 0);
+      const hd = Math.max(1, Math.round(12 / c.ds));
       await this.slice();
       for (let k = -half; k <= half; k++) acc += raw[(k + n) % n];
+      for (let k = -hd; k <= hd; k++) dirt += dr(k);
       await this.slice();
       for (let i = 0; i < n; i++) {
-        halfW[i] = ROAD_WIDTH / 2 - NARROW * (acc / (2 * half + 1));
+        halfW[i] = ROAD_WIDTH / 2 - NARROW * (acc / (2 * half + 1)) - DIRT_NARROW * (dirt / (2 * hd + 1));
         acc += raw[(i + half + 1) % n] - raw[(i - half + n) % n];
+        dirt += dr(i + hd + 1) - dr(i - hd);
       }
     }
     this.halfW = halfW;
@@ -2718,6 +2733,7 @@ export class World {
     ];
     const forestCol = new THREE.Color(0.2, 0.3, 0.15);
     const verge = new THREE.Color(0.4, 0.55, 0.16);
+    const dirtVerge = new THREE.Color(0.3, 0.26, 0.14);
     const gravel = new THREE.Color(0.62, 0.6, 0.54);
     const col = new THREE.Color();
     /** Indice de parcelle (champ) au point donné : bords irréguliers. */
@@ -2946,7 +2962,7 @@ export class World {
       const idx: number[] = [];
       const offE: boolean[] = [];
       const step = q.name === 'basse' ? 3 : 2;
-      const want = (i: number) => city || (paved ? town[i] >= 0.5 && !isLot(i) : town[i] < 0.5);
+      const want = (i: number) => city || (paved ? town[i] >= 0.5 && !isLot(i) : town[i] < 0.5 && c.cobbles[i] !== 2);
       for (const sg of [-1, 1]) {
         const base0 = pos.length / 3;
         let rowsDone = 0;
@@ -2991,13 +3007,38 @@ export class World {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
+      // 0.21.0 : bordure découpée en cases de 800 m (mêmes sommets, index par case) masquées au-delà
+      // du brouillard comme les accotements : elle était dessinée en entier (jusqu'à 157 k triangles).
+      const cells = new Map<string, number[]>();
+      for (let t = 0; t < idx.length; t += 3) {
+        const v = idx[t] * 3;
+        const key = `${Math.floor(pos[v] / 800)},${Math.floor(pos[v + 2] / 800)}`;
+        let l = cells.get(key);
+        if (!l) cells.set(key, (l = []));
+        l.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      const parts: THREE.BufferGeometry[] = [];
+      for (const l of cells.values()) {
+        const pg = new THREE.BufferGeometry();
+        for (const k of ['position', 'uv', 'normal']) pg.setAttribute(k, g.getAttribute(k));
+        pg.setIndex(l);
+        const box = new THREE.Box3();
+        const pv = new THREE.Vector3();
+        for (const vi of l) box.expandByPoint(pv.set(pos[vi * 3], pos[vi * 3 + 1], pos[vi * 3 + 2]));
+        pg.boundingBox = box;
+        pg.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        parts.push(pg);
+      }
       const mat = paved
         ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)), color: c.real?.style === 'paris' ? 0xb4b2ae : haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
-      const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
-      edge.receiveShadow = true;
-      this.scene.add(edge);
+      for (const pg of parts) {
+        const edge = new THREE.Mesh(pg, mat); edge.name = "bordure";
+        edge.receiveShadow = true;
+        this.scene.add(edge);
+        this.stripMeshes.push(edge);
+      }
     };
     // Grain de la bordure : sable gravillonneux PBR en mètres (la texture calculée seule est floue de près).
     const edgeSand = city || this.quality.name === 'basse' ? null : (await loadPbrs(['sable'], 4))?.sable ?? null;
@@ -3385,7 +3426,11 @@ export class World {
                   : heightAt(x, z) - (Math.abs(w0) > 60 ? SKIRT : 0)) + bankAt(i, w0);
             sp.push(x, y, z);
             off.push(first[sd]);
-            colorAt(x, z, cut ? Math.abs(w) : Math.abs(w0), col);
+            // Chemin de terre (0.21.0) : pas d'accotement gravillonné gris, l'herbe et le sous-bois
+            // viennent jusqu'au chemin, avec une lisière de terre battue au ras du bord.
+            const dirtRow = c.cobbles[i] === 2;
+            colorAt(x, z, cut ? Math.abs(w) : dirtRow ? Math.max(4.6, Math.abs(w0) + 3) : Math.abs(w0), col);
+            if (dirtRow && Math.abs(w0) < 5) col.lerp(dirtVerge, 0.45 * (1 - smooth(Math.abs(w0), 3.3, 5)));
             const bk = cut ? 0 : bankAt(i, w0);
             if (bk > 0) col.lerp(bankCol, Math.min(0.45, bk * 0.3));
             // Bourg : sol de cour et de jardin (terre battue, gravier) entre le trottoir et les maisons.
@@ -4386,7 +4431,7 @@ export class World {
         // Rangées « à protéger », lissées : on comble les trous de moins de 16 m.
         const want = new Uint8Array(n);
         for (let i = 0; i < n; i += step2) {
-          if (town[i] > 0.3 || c.bridge[i] || c.bridge[(i + 8) % n] || c.bridge[(i - 8 + n) % n] || nearLine(i)) continue;
+          if (town[i] > 0.3 || c.bridge[i] || c.bridge[(i + 8) % n] || c.bridge[(i - 8 + n) % n] || nearLine(i) || c.cobbles[i] === 2) continue;
           if (!closed && (i < 15 || i > n - 15)) continue;
           c.at(i * c.ds, this.pt);
           const o = halfW[i] + 12;
@@ -4415,7 +4460,29 @@ export class World {
         }
         flush();
       }
-      for (const m of railMeshes(runs, q.shadows > 0)) this.scene.add(m);
+      // 0.21.0 : glissières par cases de 800 m (selon leur premier point), masquées au-delà de 500 m.
+      const byCell = new Map<string, typeof runs>();
+      for (const r of runs) {
+        if (!r.pts.length) continue;
+        const k = `${Math.floor(r.pts[0].x / 800)},${Math.floor(r.pts[0].z / 800)}`;
+        let l = byCell.get(k);
+        if (!l) byCell.set(k, (l = []));
+        l.push(r);
+      }
+      for (const group of byCell.values()) {
+        for (const m of railMeshes(group, q.shadows > 0)) {
+          this.scene.add(m);
+          const mesh = m as THREE.Mesh;
+          if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
+            const im = mesh as THREE.InstancedMesh;
+            if (!im.boundingSphere) im.computeBoundingSphere();
+            this.nearMeshes.push({ m: im, far: 500 });
+          } else if (mesh.isMesh) {
+            mesh.geometry.computeBoundingSphere();
+            this.railMeshes.push(mesh);
+          }
+        }
+      }
     }
 
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
@@ -4693,7 +4760,7 @@ export class World {
     const geoOf = (k: Kind, v: number): ObjectGeo => (v === 0 ? geos[k] : cachedObject(k, 10 + kinds.indexOf(k) + 101 * v));
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
-    const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 220 : 240 };
+    const lodNear = { value: q.name === 'basse' ? 160 : q.name === 'moyenne' ? 190 : 205 };
     this.lodNear = lodNear.value;
     // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
     // `lodNear`, les silhouettes en deçà (avant, les deux se superposaient entre 200 et 300 m).
@@ -5344,7 +5411,7 @@ export class World {
       await this.slice();
       for (let d = 1000; d < c.length - 200; d += 1000) {
         const i = Math.round(d / c.ds) % n;
-        if (c.bridge[i]) continue;
+        if (c.bridge[i] || c.cobbles[i] === 2) continue;
         c.at(i * c.ds, this.pt);
         const off = halfW[i] + (town[i] >= 0.5 ? 1.2 : 1.6);
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + Math.PI / 2);
@@ -5606,7 +5673,7 @@ export class World {
       let j = 0;
       for (let i = 0; i < n && j < count; i += every) {
         c.at(i * c.ds, this.pt);
-        if (c.bridge[i] || town[i] > 0.3) continue;
+        if (c.bridge[i] || town[i] > 0.3 || c.cobbles[i] === 2) continue;
         for (const s of [-1, 1]) {
           const off = halfW[i] + 1.0;
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
@@ -6301,6 +6368,13 @@ export class World {
   }
   /** Voie du cycliste (m à droite de l'axe) et aspiration (0–1) derrière un cycliste IA. */
   private uLane = LANE;
+  /** Voie de repos du cycliste (0.21.0) : 1,5 m à droite, plus près du milieu sur un chemin étroit. */
+  private laneBase(): number {
+    const c = this.course;
+    if (!this.halfW.length) return LANE;
+    const i = Math.round(this.shown / c.ds) % c.n;
+    return Math.min(LANE, Math.max(0.3, this.halfW[i] - 0.85));
+  }
   /** Guidon (0.8.59) : angle reçu de RiderBike Control (degrés, positif à droite), heure de réception. */
   private steerDeg = 0;
   private steerAt = -1e9;
@@ -6502,6 +6576,8 @@ export class World {
   private parkedMeshes: THREE.Mesh[] = [];
   /** Petits objets par cases (0.21.0) : maillage et distance au-delà de laquelle il est masqué. */
   private nearMeshes: { m: THREE.InstancedMesh; far: number }[] = [];
+  /** Glissières et parapets (0.21.0), masqués au-delà de 500 m. */
+  private railMeshes: THREE.Mesh[] = [];
 
   /**
    * Instances réparties en cases de `cell` m (0.21.0) : un objet posé sur tout le parcours dans un
@@ -6903,11 +6979,16 @@ export class World {
         const me = { distance: this.shown, lane: this.uLane, speedKmh: this.state().speedKmh };
         this.bots.update(dt, profile.ftp, me, this.camera.position);
         if (!this.steering()) {
-          const want = this.bots.userLane(me, LANE, 0.15);
+          const want = this.bots.userLane(me, this.laneBase(), 0.15);
           this.uLane += (want - this.uLane) * Math.min(1, dt * 0.9);
         }
         this.draft = this.bots.draftFor(me);
         this.rider.draft = this.draft;
+      } else if (!this.steering()) this.uLane += (this.laneBase() - this.uLane) * Math.min(1, dt * 0.9);
+      if (!this.steering() && this.halfW.length) {
+        // Chemin étroit (0.21.0) : jamais hors de la bande roulable.
+        const hw = this.halfW[Math.round(this.shown / this.course.ds) % this.course.n];
+        this.uLane = Math.max(-(hw - 0.45), Math.min(hw - 0.45, this.uLane));
       }
       this.placeGhost(dt);
       this.trams?.update(dt);
@@ -7032,6 +7113,10 @@ export class World {
     for (const m of this.fenceMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260);
+    }
+    for (const m of this.railMeshes) {
+      const bs = m.geometry.boundingSphere!;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < 500;
     }
     for (const { m, far: f } of this.nearMeshes) m.visible = cam.distanceTo(m.boundingSphere!.center) - m.boundingSphere!.radius < f;
     for (const m of this.parkedMeshes) {

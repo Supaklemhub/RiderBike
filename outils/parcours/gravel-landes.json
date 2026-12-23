@@ -31,7 +31,8 @@
       ]
     ],
     "marge": 0.03,
-    "sortie": "outils/parcours/gravel-landes-trace.json"
+    "sortie": "outils/parcours/gravel-landes-trace.json",
+    "poids_route": 6.0
   },
   "trace": "outils/parcours/gravel-landes-trace.json",
   "pas": 10,

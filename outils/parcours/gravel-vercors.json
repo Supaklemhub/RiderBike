@@ -16,21 +16,25 @@
   "gravel": {
     "points": [
       [
-        5.3175,
-        44.9958
+        5.32,
+        44.97
       ],
       [
-        5.302,
-        45.012
+        5.3,
+        44.955
       ],
       [
         5.33,
-        45.012
+        44.945
+      ],
+      [
+        5.345,
+        44.965
       ]
     ],
     "marge": 0.03,
     "sortie": "outils/parcours/gravel-vercors-trace.json",
-    "poids_route": 4.0
+    "poids_route": 6.0
   },
   "trace": "outils/parcours/gravel-vercors-trace.json"
 }

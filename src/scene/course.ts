@@ -718,9 +718,11 @@ export const COURSES: CourseInfo[] = [
   { id: 'planche-belles-filles', nom: 'La Planche des Belles Filles', lieu: 'Haute-Saône', meta: 'Haute-Saône · arrivée au sommet · 22,2 km · 645 m D+', km: 22.2, dplus: 645, aller: true },
   { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 275 m D+', km: 13.9, dplus: 275 },
   { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 810 m D+', km: 28.4, dplus: 810 },
-  // 0.21.0 : parcours gravel (rubrique à part, vélo gravel monté d'office).
-  { id: 'gravel-landes', nom: 'Gravel en forêt des Landes', lieu: 'Gironde', meta: 'Gironde · pistes de sable et pins autour d’Hostens · 29,2 km · 45 m D+', km: 29.2, dplus: 45 },
-  { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 24,7 km · 910 m D+', km: 24.7, dplus: 910 },
+  // 0.21.0 : parcours gravel (rubrique à part, vélo gravel monté d'office), surtout sur chemins de terre.
+  { id: 'gravel-landes', nom: 'Gravel en forêt des Landes', lieu: 'Gironde', meta: 'Gironde · chemins de sable dans les pins autour d’Hostens · 32,8 km · 65 m D+', km: 32.8, dplus: 65 },
+  { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 23,6 km · 685 m D+', km: 23.6, dplus: 685 },
+  { id: 'gravel-donon', nom: 'Gravel dans les Vosges : massif du Donon', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · longue boucle sous les sapins · 53,7 km · 1 800 m D+', km: 53.7, dplus: 1800 },
+  { id: 'gravel-aigoual', nom: 'Gravel dans les Cévennes : mont Aigoual', lieu: 'Gard', meta: 'Gard · pistes forestières et crêtes · 46,8 km · 1 590 m D+', km: 46.8, dplus: 1590 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
 ];
 

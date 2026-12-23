@@ -22,7 +22,9 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from construire_parcours import wfs  # noqa: E402
 
-GRAVEL = {'Chemin': 1.0, 'Route empierrée': 1.0}
+# 0.21.0 (demandé : « des chemins de terre, rentrer dans la forêt », au vélo de gravel, pas en VTT) :
+# chemins de terre d'abord, routes forestières empierrées un peu moins, sentiers exclus (VTT).
+GRAVEL = {'Chemin': 1.0, 'Route empierrée': 1.35}
 EXCLU = {'Sentier', 'Escalier', 'Bac ou liaison maritime', 'Bretelle', 'Type autoroutier', 'Rond-point'}
 
 
@@ -46,7 +48,7 @@ def main():
         nat = pr.get('nature') or ''
         if nat in EXCLU or (pr.get('etat_de_l_objet') or 'En service') != 'En service':
             continue
-        w = GRAVEL.get(nat) or (gv.get('poids_route', 3.0) if str(pr.get('importance')) in ('5', '6') else 8.0)
+        w = GRAVEL.get(nat) or (gv.get('poids_route', 6.0) if str(pr.get('importance')) in ('5', '6') else 15.0)
         g = f['geometry']
         for ln in ([g['coordinates']] if g['type'] == 'LineString' else g['coordinates']):
             s = [tuple(p[:2]) for p in ln]
@@ -78,7 +80,7 @@ def main():
             out.append(g)
             used.add(e)
             km += L
-            kg += L if w == 1.0 else 0
+            kg += L if w <= 1.35 else 0
             u = p
         line = []
         for g in reversed(out):
@@ -87,7 +89,7 @@ def main():
 
     def near(p):
         # Nœud le plus proche, de préférence au bout d'un chemin.
-        return min(nodes, key=lambda n: dist(n, p) * (1 if any(w == 1.0 for _, _, w, _, _ in adj[n]) else 3))
+        return min(nodes, key=lambda n: dist(n, p) * (1 if any(w <= 1.35 for _, _, w, _, _ in adj[n]) else 3))
 
     snap = [near(p) for p in pts]
     for p, s in zip(pts, snap):

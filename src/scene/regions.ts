@@ -264,7 +264,7 @@ export const REGIONS: Record<RegionId, RegionLook> = {
 const BY_ID: Record<string, RegionId> = {
   graves: 'graves', 'saint-emilion': 'graves', medoc: 'graves',
   arcachon: 'landes', lacanau: 'landes', 'piste-arcachon': 'landes', 'gravel-landes': 'landes',
-  'gravel-vercors': 'alpes',
+  'gravel-vercors': 'alpes', 'gravel-donon': 'vosges', 'gravel-aigoual': 'vosges',
   'cote-basque': 'basque',
   luberon: 'provence', ventoux: 'provence',
   'cap-ferrat': 'azur',

@@ -1,0 +1,44 @@
+{
+  "id": "gravel-donon",
+  "nom": "Gravel dans les Vosges : massif du Donon",
+  "lieu": "Bas-Rhin",
+  "description": "Grande boucle gravel dans les forêts de sapins du massif du Donon : routes forestières empierrées, longues montées régulières, descentes caillouteuses et cols forestiers. Longue et technique.",
+  "waypoints": [],
+  "boucle": true,
+  "style": "vosges",
+  "piste": true,
+  "pas": 10,
+  "marge": 2000,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 200,
+  "gravel": {
+    "points": [
+      [
+        7.1385,
+        48.515
+      ],
+      [
+        7.1,
+        48.47
+      ],
+      [
+        7.16,
+        48.45
+      ],
+      [
+        7.22,
+        48.49
+      ],
+      [
+        7.19,
+        48.53
+      ]
+    ],
+    "marge": 0.03,
+    "sortie": "outils/parcours/gravel-donon-trace.json",
+    "poids_route": 6.0
+  },
+  "trace": "outils/parcours/gravel-donon-trace.json"
+}

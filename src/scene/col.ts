@@ -734,7 +734,10 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     }
     // Inscriptions : dans les 3 derniers kilomètres, une tous les 50 à 130 m.
     for (let back = Math.min(3000, len * 0.8); back > 25; back -= 50 + rnd() * 80) {
-      paints.push({ d: cl.top - back, lat: (rnd() - 0.5) * 1.6, word: Math.floor(rnd() * WORDS.length), size: 0.85 + rnd() * 0.3 });
+      const pd = cl.top - back;
+      // Pas d'inscription peinte sur un chemin de terre (0.21.0).
+      if (ctx.c.cobbles[((Math.round(pd / ctx.c.ds) % ctx.c.n) + ctx.c.n) % ctx.c.n] === 2) continue;
+      paints.push({ d: pd, lat: (rnd() - 0.5) * 1.6, word: Math.floor(rnd() * WORDS.length), size: 0.85 + rnd() * 0.3 });
     }
     // Panneaux « Sommet à N km » (côté droit).
     for (const k of [3, 2, 1]) {

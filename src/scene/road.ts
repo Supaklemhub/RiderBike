@@ -230,26 +230,31 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           trk = clamp(trk, 0.0, 1.0);
           vec3 gv = texture2D(uGrC, rdM / 0.9).rgb / uGrM;
           vec3 dtc = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM;
-          float gl = dot(gv, vec3(0.333));
-          // Couleurs en linéaire (≈ sRGB 0,5 ; 0,43 ; 0,33 à 0,6 ; 0,54 ; 0,44).
-          vec3 base = mix(vec3(0.2, 0.155, 0.1), vec3(0.3, 0.25, 0.17), rdN(rdM * vec2(0.4, 0.07) + 2.0)) * (0.8 + 0.4 * gl);
-          base = mix(base, vec3(dot(dtc, vec3(0.333))) * vec3(0.13, 0.1, 0.065), 0.35 * smoothstep(0.4, 0.8, rdN(rdM * 0.3 + 5.0)));
-          // Bandes roulées : plus claires et lisses ; milieu et bords : gravier lâche plus sombre.
-          vec3 dc = base * mix(0.78, 1.18, trk);
-          float stone = smoothstep(0.82, 0.92, rdN(rdM * 18.0)) * (1.0 - trk * 0.7);
-          dc = mix(dc, vec3(0.3, 0.28, 0.24) * (0.7 + 0.5 * rdH(floor(rdM * 18.0))), stone * 0.7);
-          // Herbe au milieu et sur les bords, par endroits.
+          // Couleurs en linéaire. Terre = photo PBR (grain réel) teintée ; bandes roulées : gravier
+          // compacté plus clair ; ornière sombre au milieu de chaque bande (0.21.0).
+          vec3 soil = dtc * vec3(0.2, 0.155, 0.1) * (0.82 + 0.36 * rdN(rdM * vec2(0.4, 0.07) + 2.0));
+          vec3 grit = gv * vec3(0.24, 0.195, 0.135);
+          vec3 dc = mix(soil, grit, 0.15 + 0.35 * trk);
+          float rut = 0.0;
+          for (int k = 0; k < 2; k++) { float t = k == 0 ? 0.3 : 0.7; rut += exp(-pow((u - t + (rdN(vec2(rdM.y * 0.08, float(k) * 3.0)) - 0.5) * 0.06) * 28.0, 2.0)); }
+          dc *= 1.0 - 0.22 * clamp(rut, 0.0, 1.0) * (0.6 + 0.4 * rdN(rdM * vec2(1.0, 0.2)));
+          float stone = smoothstep(0.76, 0.9, rdN(rdM * 16.0)) * (1.0 - trk * 0.6);
+          dc = mix(dc, vec3(0.32, 0.3, 0.26) * (0.6 + 0.6 * rdH(floor(rdM * 16.0))), stone * 0.8);
+          float pebble = smoothstep(0.8, 0.9, rdN(rdM * 42.0 + 3.0));
+          dc = mix(dc, vec3(0.28, 0.26, 0.22), pebble * 0.5);
+          // Herbe : bande centrale par endroits ; bords irréguliers qui mangent le chemin.
           float midG = (1.0 - smoothstep(0.03, 0.14, abs(u - 0.5) + (rdN(rdM * vec2(2.0, 0.6)) - 0.5) * 0.05)) * smoothstep(0.35, 0.65, rdN(vec2(rdM.y / 25.0, 4.0)));
-          float edgeG = smoothstep(0.38, 0.5, abs(u - 0.5)) * (0.6 + 0.4 * rdN(rdM * 0.8));
-          float grass = clamp(max(midG, edgeG) * smoothstep(0.25, 0.75, 0.6 * rdN(rdM * 1.5 + 1.0) + 0.4 * rdN(rdM * 5.0 + 7.0) + 0.2), 0.0, 1.0);
-          dc = mix(dc, vec3(0.05, 0.075, 0.02) * (0.7 + 0.6 * rdN(rdM * 9.0)), grass * 0.85);
+          midG *= smoothstep(0.25, 0.75, 0.6 * rdN(rdM * 1.5 + 1.0) + 0.4 * rdN(rdM * 5.0 + 7.0) + 0.2);
+          float edgeG = smoothstep(0.33, 0.47, abs(u - 0.5) + (rdN(rdM * vec2(1.4, 0.45) + 9.0) - 0.5) * 0.14 + (rdN(rdM * 6.0) - 0.5) * 0.04);
+          float grass = clamp(max(midG, edgeG), 0.0, 1.0);
+          dc = mix(dc, vec3(0.05, 0.075, 0.02) * (0.7 + 0.6 * rdN(rdM * 9.0)) * mix(1.0, 0.75, edgeG), grass * 0.9);
           // Ornières et creux : plus sombres (eau sous la pluie, via rdLow et rdTrack).
           dc *= 1.0 - 0.18 * rdLow * trk;
           diffuseColor.rgb = mix(diffuseColor.rgb, dc, dtOn);
           rdLine = mix(rdLine, 0.0, dtOn);
           rdPot *= 1.0 - dtOn;
           rdRim *= 1.0 - dtOn;
-          cbDir += (vec2(rdN(rdM * 6.0), rdN(rdM * 6.0 + 3.0)) - 0.5) * 0.5 * (1.0 - trk) * dtOn;
+          cbDir += ((vec2(rdN(rdM * 6.0), rdN(rdM * 6.0 + 3.0)) - 0.5) * 0.5 * (1.0 - trk) + (vec2(rdN(rdM * 16.0 + 1.0), rdN(rdM * 16.0 + 5.0)) - 0.5) * 0.8 * stone) * dtOn;
         }
         // ---- fin chaussée ----`,
       )
@@ -285,5 +290,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr13';
+  mat.customProgramCacheKey = () => 'road-pbr14';
 }

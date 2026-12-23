@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.21.0 — 2026-12-23
+- Parcours gravel sur de vrais chemins de terre en forêt, pour un vélo de gravel (pas de sentiers de VTT) : le tracé évite le goudron et prend les chemins et routes forestières.
+- Deux nouvelles sorties gravel, longues et techniques : le massif du Donon dans les Vosges (53,7 km, 1 800 m D+, 95 % de chemins) et le mont Aigoual dans les Cévennes (46,8 km, 1 590 m D+, 95 % de chemins).
+- Les deux premières refaites : forêt des Landes (32,8 km, 84 % de chemins) et forêt de Lente (23,6 km, 685 m D+, 88 % de chemins).
+- Sur la terre : chemin étroit (2,6 m), sans bordure, glissière, borne ni inscription ; ornières, cailloux, herbe au milieu et sur les bords ; la forêt vient jusqu'au chemin ; le cycliste roule près du milieu.
+- Optimisation des forêts et des montagnes : arbres allégés (branches sans faces cachées, feuillages en cartes plus grandes et moins nombreuses), arbres détaillés jusqu'à 205 m au lieu de 240, bordure et glissières découpées par zones. Mesuré en qualité haute : Cap Ferrat −24 %, Ventoux −27 à −35 %, Alpe d'Huez −30 % de triangles.
+
 ## 0.20.0 — 2026-12-23
 - Grand catalogue de vélos : 23 cadres de 6 marques inventées (inspirées des grandes marques, sans rien copier), rangés par famille (route, grimpeur, aéro, endurance, gravel, chrono, classique) et par matériau (carbone, alu, acier, titane). Chaque cadre a son poids, son aéro, son confort, sa peinture d'origine et son dessin : tube horizontal incliné, soudures des cadres alu, raccords chromés de l'acier, titane brossé, finitions mat, satinée ou brillante, nouveaux décors (dégradé, bicolore, rayure).
 - Personnalisation : 8 paires de chaussures (scratch, molette, lacets, montantes d'hiver, couvre-chaussures, gravel crantées…), 6 paires de gants (avec une couleur de rappel sur le dos de la main), 7 selles de formes différentes et leur couleur.
