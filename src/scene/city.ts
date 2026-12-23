@@ -1370,6 +1370,18 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   addSnow(roofMat, 0.95, 0.3);
   const meshes: THREE.Mesh[] = [];
   const mat = bdx ? wallMat : facadeMaterial(walls, litTex, glow, sky);
+  // 0.20.0 : petites cases (hameaux, quelques maisons) regroupées par cases de 1 200 m : un
+  // tiers des appels de rendu des bâtiments (Graves : 41 appels pour les murs et les toits).
+  const SMALL = 900;
+  for (const [key, A] of [...cells]) {
+    if (A.wp.length / 3 >= SMALL || key.startsWith('g')) continue;
+    const [ix, iz] = key.split(',').map(Number);
+    const gk = `g${Math.floor(ix / 3)},${Math.floor(iz / 3)}`;
+    const G = cells.get(gk);
+    cells.delete(key);
+    if (!G) { cells.set(gk, A); continue; }
+    for (const f of Object.keys(A) as (keyof Acc)[]) for (const v of A[f]) G[f].push(v);
+  }
   for (const A of cells.values()) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(A.wp, 3));
@@ -1381,14 +1393,18 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     wg.setAttribute('aSeg', new THREE.Float32BufferAttribute(A.wq, 4));
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
-    meshes.push(new THREE.Mesh(wg, mat));
+    const wm = new THREE.Mesh(wg, mat);
+    wm.name = 'batiments-murs';
+    meshes.push(wm);
     if (A.rp.length) {
       const rg = new THREE.BufferGeometry();
       rg.setAttribute('position', new THREE.Float32BufferAttribute(A.rp, 3));
       rg.setAttribute('color', new THREE.Float32BufferAttribute(A.rc, 3));
       rg.computeVertexNormals();
       rg.computeBoundingSphere();
-      meshes.push(new THREE.Mesh(rg, roofMat));
+      const rm = new THREE.Mesh(rg, roofMat);
+      rm.name = 'batiments-toits';
+      meshes.push(rm);
     }
   }
   return { meshes, count, glow, sky };

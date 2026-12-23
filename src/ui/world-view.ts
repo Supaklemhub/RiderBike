@@ -4,7 +4,8 @@
 
 import { CLOUD } from '../scene/haze';
 import { screenRate } from '../platform/display';
-import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, unlockedBetween } from '../app/garage';
+import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, setGravelRide, unlockedBetween } from '../app/garage';
+import { sectorOf } from '../app/catalog';
 import { unlockLabel } from './xp';
 import { live } from '../app/live';
 import { gearLabel, motion } from '../app/motion';
@@ -269,6 +270,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   // Une autre ouverture a commencé pendant le chargement : elle l'emporte.
   if (token !== opening) return;
   opening = 0;
+  // Parcours gravel (0.21.0) : vélo gravel monté d'office (physique et dessin), avant de construire le monde.
+  setGravelRide(!roam && sectorOf(savedCourseId()).id === 'gravel');
   if (motion.distance >= course().length) motion.reset();
   // Course simulée : ligne de départ au début du parcours (sous l'arche, à 60 m sur un aller simple),
   // arrivée après les tours demandés (ou à l'arche d'arrivée).

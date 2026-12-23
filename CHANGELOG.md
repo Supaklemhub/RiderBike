@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.20.0 — 2026-12-23
+- Grand catalogue de vélos : 23 cadres de 6 marques inventées (inspirées des grandes marques, sans rien copier), rangés par famille (route, grimpeur, aéro, endurance, gravel, chrono, classique) et par matériau (carbone, alu, acier, titane). Chaque cadre a son poids, son aéro, son confort, sa peinture d'origine et son dessin : tube horizontal incliné, soudures des cadres alu, raccords chromés de l'acier, titane brossé, finitions mat, satinée ou brillante, nouveaux décors (dégradé, bicolore, rayure).
+- Personnalisation : 8 paires de chaussures (scratch, molette, lacets, montantes d'hiver, couvre-chaussures, gravel crantées…), 6 paires de gants (avec une couleur de rappel sur le dos de la main), 7 selles de formes différentes et leur couleur.
+- Deux parcours gravel, dans une rubrique à part dont les cartes ont un encadré couleur terre : la forêt des Landes autour d'Hostens (29,2 km, 75 % de pistes) et la forêt de Lente dans le Vercors (24,7 km, 910 m D+, 39 % de chemins).
+- Sur les parcours gravel, votre vélo gravel est monté d'office avec des pneus Terre 35 plus larges (+300 g) : plus lents sur l'asphalte, bien plus à l'aise sur la terre. Le cadre gravel se choisit dans Mon cycliste › Vélo (« Pour le gravel »).
+- Nouveau revêtement « terre » : chemin dessiné (bandes roulées, gravier, herbe au milieu, ornières), roulement plus dur (surtout mouillé), vibrations des cailloux, bruit du gravier, poussière.
+- Optimisation des parcours route : barrières, potelets et poteaux par zones (dessinés seulement de près), bâtiments regroupés, petites pièces du vélo sans ombre. Annecy : 17 à 24 % de triangles en moins.
+- Pack « Gravel » dans la boutique.
+
 ## 0.19.2 — 2026-12-23
 - Freinage avant les virages, comme sur Rouvy : la vitesse est limitée selon le rayon du virage (≈ 19 km/h dans une épingle, ≈ 37 km/h dans un virage de 30 m), le cycliste ralentit avant et repart à la sortie. Les autres cyclistes et le peloton des courses font de même.
 - Les voitures ralentissent aussi avant les virages (plus prudentes que le vélo).

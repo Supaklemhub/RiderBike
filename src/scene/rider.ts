@@ -6,21 +6,9 @@
 
 import { dancePose, danceIntensity } from './dance';
 import * as THREE from 'three';
-import { preview as garagePreview, progress, tuckNext, wheelOf } from '../app/garage';
+import { brandOf, frameOf, gearOf, preview as garagePreview, progress, rideBike, tireOf, tuckNext, wheelOf, type FrameShape } from '../app/garage';
 
-/**
- * Dessin du cadre selon le modèle monté (0.8.22) : r = rayon des tubes, sx = largeur latérale
- * (profil aéro : tube étroit et haut), drop = haubans plus bas sur le tube de selle,
- * tt = prolongateurs de CLM, stem = potence intégrée.
- */
-interface FrameLook { r: number; sx: number; drop: number; tt: boolean; stem: boolean; decor: 'bandes' | 'filet' | 'fleche' | 'chrono' | 'biseau' }
-const FRAME_LOOK: Record<string, FrameLook> = {
-  polyvalent: { r: 1, sx: 1, drop: 0, tt: false, stem: false, decor: 'bandes' },
-  plume: { r: 0.78, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet' },
-  aero: { r: 1.45, sx: 0.5, drop: 0.09, tt: false, stem: true, decor: 'fleche' },
-  chrono: { r: 1.6, sx: 0.46, drop: 0.12, tt: true, stem: true, decor: 'chrono' },
-  aeropro: { r: 1.35, sx: 0.5, drop: 0.1, tt: false, stem: true, decor: 'biseau' },
-};
+type FrameLook = FrameShape;
 import { ankling, Avatar, loadAvatarData, type Header } from './avatar';
 import { profile } from '../app/profile';
 import { helmetAllowsGlasses, helmetShape, type HelmetId } from '../app/helmets';
@@ -163,15 +151,15 @@ function frameTube(id: number, a: THREE.Vector3, b: THREE.Vector3, d0: number, d
 
 /** Numéros des tubes pour le décor (`aDeco.x`). */
 const TUBE = { tt: 0, dt: 1, st: 2, ht: 3, bb: 4, stem: 5, nose: 6, cs: 7, ss: 8, fork: 9, crown: 10 } as const;
-const DECOR_ID: Record<FrameLook['decor'], number> = { bandes: 0, filet: 1, fleche: 2, chrono: 3, biseau: 4 };
+const DECOR_ID: Record<FrameLook['decor'], number> = { bandes: 0, filet: 1, fleche: 2, chrono: 3, biseau: 4, degrade: 5, bicolore: 6, rayure: 7 };
 
 /**
  * Décor du cadre peint au pixel (0.8.30, capture iPad : manchons « superposés, mal découpés ») :
  * couleur d'accent selon le tube et la position (bandes, filets) ou selon des plans du repère du
  * vélo (flèche, fondu, biseau) qui traversent tout le cadre ; logo en lettres sur l'oblique.
  */
-function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor: FrameLook['decor'], logo: THREE.Texture): void {
-  const u = { uAcc: { value: accent }, uDec: { value: DECOR_ID[decor] }, uLogo: { value: logo } };
+function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor: FrameLook['decor'], logo: THREE.Texture, logoCol = new THREE.Color(0.96, 0.96, 0.96)): void {
+  const u = { uAcc: { value: accent }, uDec: { value: DECOR_ID[decor] }, uLogo: { value: logo }, uLogoC: { value: logoCol } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -187,6 +175,7 @@ function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor:
         uniform vec3 uAcc;
         uniform int uDec;
         uniform sampler2D uLogo;
+        uniform vec3 uLogoC;
         float fAa(float e, float x) { float w = fwidth(x) * 0.75 + 1e-5; return smoothstep(e - w, e + w, x); }
         float fBand(float a, float b, float x) { return fAa(a, x) - fAa(b, x); }`,
       )
@@ -218,10 +207,21 @@ function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor:
             // Chrono : fondu de la couleur du cadre (arrière) à l'accent (avant), filet net au milieu.
             float s = vObj.z + 0.25 * vObj.y;
             k = smoothstep(0.12, 0.5, s) + fBand(0.04, 0.052, s);
-          } else {
+          } else if (uDec == 4) {
             // Biseau : bas arrière du cadre en accent, coupe franche en biais et filet au-dessus.
             float s = vObj.y + 0.35 * vObj.z;
             k = 1.0 - fAa(0.5, s) + fBand(0.53, 0.542, s);
+          } else if (uDec == 5) {
+            // Dégradé (0.20.0) : l'accent monte du bas du cadre et se fond vers le haut.
+            k = 1.0 - smoothstep(0.3, 0.78, vObj.y + 0.08 * vObj.z);
+          } else if (uDec == 6) {
+            // Bicolore : moitié basse en accent, coupe nette qui descend vers l'arrière.
+            float s = vObj.y - 0.56 - 0.14 * vObj.z;
+            k = 1.0 - fAa(0.0, s);
+          } else {
+            // Rayure : un large trait horizontal qui traverse tout le cadre, et un filet.
+            float s = vObj.y + 0.18 * vObj.z;
+            k = fBand(0.6, 0.67, s) + fBand(0.685, 0.695, s);
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, uAcc, clamp(k, 0.0, 1.0));
           if (isD && t > 0.22 && t < 0.76) {
@@ -233,13 +233,13 @@ function frameDecor(mat: THREE.MeshPhysicalMaterial, accent: THREE.Color, decor:
             // lues de gauche à droite comme sur le flanc droit.
             if (vLuv.x < 0.5) { across = 1.0 - across; along = 1.0 - along; }
             float m = texture2D(uLogo, vec2(clamp(across, 0.0, 1.0), along)).r;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96), m * step(abs(across - 0.5), 0.5));
+            diffuseColor.rgb = mix(diffuseColor.rgb, uLogoC, m * step(abs(across - 0.5), 0.5));
           }
         }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + '|frame-decor4';
+  mat.customProgramCacheKey = () => key() + '|frame-decor6';
 }
 
 /** Couleur par sommet selon la position le long de l'axe (t de 0 à 1) et l'angle autour de l'axe. */
@@ -412,7 +412,22 @@ function hoodGeometry(x: number): THREE.BufferGeometry {
  * Selle vue de dessus : demi-largeur selon z (bec à +0,135, arrière à −0,13 autour de zc), dessus
  * creusé au milieu, arrière relevé ; sections en super-ellipse (dessus bombé, dessous plat).
  */
-function saddleGeometry(zc: number, top: number): THREE.BufferGeometry {
+/**
+ * Formes de selle (0.20.0, par id de `GEAR.saddle`) : longueur et largeur relatives, épaisseur du
+ * rembourrage, profondeur de l'évidement central, arrière relevé, bec large (chrono).
+ */
+export interface SaddleShape { len: number; wide: number; pad: number; cut: number; kick: number; nose: number; flat?: boolean }
+export const SADDLE_SHAPES: Record<string, SaddleShape> = {
+  confort: { len: 1, wide: 1.08, pad: 1.3, cut: 0.2, kick: 1, nose: 1 },
+  cuir: { len: 1.04, wide: 1.06, pad: 0.85, cut: 0, kick: 0.7, nose: 0.9 },
+  courte: { len: 0.88, wide: 1.02, pad: 1, cut: 1, kick: 0.8, nose: 1.35 },
+  plate: { len: 1.06, wide: 0.92, pad: 0.85, cut: 0.35, kick: 0.15, nose: 0.95, flat: true },
+  carbone: { len: 0.98, wide: 0.9, pad: 0.6, cut: 0.4, kick: 1.1, nose: 0.9 },
+  chrono: { len: 0.82, wide: 0.96, pad: 1.05, cut: 1.6, kick: 0.3, nose: 2.4 },
+  imprimee: { len: 0.9, wide: 1, pad: 0.95, cut: 1.2, kick: 0.6, nose: 1.4 },
+};
+
+function saddleGeometry(zc: number, top: number, sh: SaddleShape = SADDLE_SHAPES.confort): THREE.BufferGeometry {
   const NS = 26;
   const NR = 20;
   const pos: number[] = [];
@@ -424,12 +439,18 @@ function saddleGeometry(zc: number, top: number): THREE.BufferGeometry {
   };
   for (let i = 0; i <= NS; i++) {
     const u = i / NS; // 0 = arrière, 1 = bec
-    const z = -0.13 + u * 0.265;
+    const zz = -0.13 + u * 0.265;
+    // Longueur : le bec avance ou recule, l'arrière reste en place (sur le chariot).
+    const z = zz;
+    const zw = -0.13 + (zz + 0.13) / sh.len;
     // Bouts arrondis : la section se referme sur 1,5 cm à l'arrière, 2 cm au bec.
     const close = Math.sqrt(Math.max(0, Math.min(1, (z + 0.13) / 0.015))) * Math.sqrt(Math.max(0, Math.min(1, (0.135 - z) / 0.02)));
-    const hw = (0.017 + 0.052 * (1 - sm(-0.085, 0.05, z)) - 0.006 * sm(0.09, 0.135, z)) * (0.25 + 0.75 * close);
-    const th = (0.019 + 0.01 * (1 - sm(-0.1, 0.06, z))) * (0.3 + 0.7 * close);
-    const yc = top - 0.004 * Math.exp(-(((z + 0.02) / 0.06) ** 2)) + 0.012 * (1 - sm(-0.13, -0.07, z)) - 0.004 * sm(0.08, 0.135, z);
+    const hw = ((0.017 * sh.nose + 0.052 * sh.wide * (1 - sm(-0.085, 0.05, zw)) - 0.006 * sm(0.09, 0.135, zw)) * (0.25 + 0.75 * close));
+    const th = (0.019 + 0.01 * sh.pad * (1 - sm(-0.1, 0.06, zw))) * (0.3 + 0.7 * close) * (0.75 + 0.25 * sh.pad);
+    const yc = top - (sh.flat ? 0.001 : 0.004) * Math.exp(-(((zw + 0.02) / 0.06) ** 2)) + 0.012 * sh.kick * (1 - sm(-0.13, -0.07, zw)) - 0.004 * sm(0.08, 0.135, zw);
+    // Évidement central : canal plus profond et plus large au milieu de la selle.
+    const cutW = 0.008 + 0.006 * sh.cut;
+    const cutD = 0.002 + 0.0045 * sh.cut * Math.exp(-(((zw + 0.01) / 0.07) ** 2));
     for (let j = 0; j < NR; j++) {
       const a = (j / NR) * Math.PI * 2;
       const c = Math.cos(a);
@@ -437,7 +458,7 @@ function saddleGeometry(zc: number, top: number): THREE.BufferGeometry {
       const n = sn > 0 ? 2.8 : 5;
       const x = hw * Math.sign(c) * Math.abs(c) ** (2 / n);
       // Dessus : léger creux central (canal) ; dessous : coque plate.
-      const y = sn > 0 ? yc + th * 0.55 * Math.abs(sn) ** (2 / n) - 0.002 * Math.exp(-((x / 0.008) ** 2)) * close : yc - th * 0.45 * Math.abs(sn) ** (2 / n);
+      const y = sn > 0 ? yc + th * 0.55 * Math.abs(sn) ** (2 / n) - cutD * Math.exp(-((x / cutW) ** 2)) * close : yc - th * 0.45 * Math.abs(sn) ** (2 / n);
       pos.push(x, y, zc + z);
       uv.push(j / NR, u);
     }
@@ -533,11 +554,14 @@ export interface RiderLook {
   sockHeight?: string;
   shoeColor?: string;
   shoeAccent?: string;
+  gloveAccent?: string;
+  /** Cadre (0.20.0) ; absent = Polyvalent. */
+  frame?: string;
 }
 
 /** Apparence choisie dans « Mon cycliste ». */
 export function profileLook(): RiderLook {
-  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut, gloveColor: profile.gloveColor, gloveStyle: profile.gloveStyle, sockColor: profile.sockColor, sockHeight: profile.sockHeight, shoeColor: profile.shoeColor, shoeAccent: profile.shoeAccent };
+  return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut, gloveColor: profile.gloveColor, gloveStyle: profile.gloveStyle, sockColor: profile.sockColor, sockHeight: profile.sockHeight, shoeColor: profile.shoeColor, shoeAccent: profile.shoeAccent, gloveAccent: profile.gloveAccent };
 }
 
 /** Distances de la caméra des niveaux de détail des autres cyclistes (`Rider.setDetail`). */
@@ -624,21 +648,33 @@ export class Rider {
     const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.05 });
 
     // ================= vélo
+    // Modèle de cadre : autres cyclistes = le leur (`look.frame`, Polyvalent par défaut) ; aperçu de
+    // « Mon cycliste » = cadre essayé. 0.20.0 : forme, finition et marque lues dans le catalogue.
+    const fSpec = frameOf(look ? (look.frame ?? 'polyvalent') : (own && garagePreview.frame) || rideBike().frame);
+    const fl = fSpec.shape;
     const frameMat = new THREE.MeshPhysicalMaterial({ color: colors.frame, roughness: 0.38, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 });
+    if (fl.finish === 'mat') Object.assign(frameMat, { roughness: 0.62, metalness: 0.05, clearcoat: 0 });
+    else if (fl.finish === 'satin') Object.assign(frameMat, { roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.35 });
+    else if (fl.finish === 'brut') {
+      // Titane ou alu brossé, sans peinture : la couleur choisie ne sert qu'aux décors.
+      frameMat.color.set(0x9a9ea4);
+      Object.assign(frameMat, { roughness: 0.34, metalness: 0.82, clearcoat: 0 });
+    }
     const accentMat = new THREE.MeshPhysicalMaterial({ color: colors.frameAccent, roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 });
     const alu = new THREE.MeshStandardMaterial({ color: 0xaeb3b9, roughness: 0.28, metalness: 0.9 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.4, metalness: 0.7 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.92 });
     const carbon = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.32, metalness: 0.25 });
-    const seatCluster = P(0, 0.79, -0.2);
+    // Tube horizontal plongeant (0.20.0) : le nœud de selle descend le long du tube de selle.
+    const seat0 = P(0, 0.79, -0.2);
+    const seatAxis = seat0.clone().sub(BB).normalize();
+    const seatCluster = seat0.clone().addScaledVector(seatAxis, -(fl.slope ?? 0) / seatAxis.y);
     // Géométrie route classique : douille à 73°, fourche de 37 cm (la roue avant ne touche
     // plus le tube oblique), bases de 40 cm, empattement ≈ 1,0 m.
     const headTop = P(0, 0.84, 0.395);
     const headBottom = P(0, 0.7, 0.437);
     const rearAxle = P(0, WHEEL_R, -0.46);
     const frontAxle = P(0, WHEEL_R, 0.565);
-    // Modèle de cadre : autres cyclistes = Polyvalent ; aperçu de « Mon cycliste » = cadre essayé.
-    const fl = FRAME_LOOK[look ? 'polyvalent' : (own && garagePreview.frame) || progress().frame] ?? FRAME_LOOK.polyvalent;
     const R = fl.r;
     const SX = fl.sx;
     // Tube de selle : les haubans s'y attachent plus bas sur les cadres aéro.
@@ -652,8 +688,14 @@ export class Rider {
     // décor peint au pixel (`frameDecor`) ; plus de manchons ni de logo superposés.
     const AE = SX < 1;
     // Section : profondeur d (sens de la marche) et largeur w, d'après l'ancien rayon r et sx.
-    const fx = (id: number, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sx: number) =>
-      AE && sx < 1 ? frameTube(id, a, b, 2.2 * r0, 2.2 * r1, 2.3 * r0 * sx, 2.3 * r1 * sx, true) : frameTube(id, a, b, 2 * r0, 2 * r1, 2 * r0 * sx, 2 * r1 * sx, false);
+    // Tubes posés (pour les soudures et raccords de 0.20.0) : id, bouts, sections au départ et à l'arrivée.
+    const laid: { id: number; a: THREE.Vector3; b: THREE.Vector3; d0: number; d1: number; w0: number; w1: number; ae: boolean }[] = [];
+    const fx = (id: number, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sx: number) => {
+      const ae = AE && sx < 1;
+      const t = ae ? { d0: 2.2 * r0, d1: 2.2 * r1, w0: 2.3 * r0 * sx, w1: 2.3 * r1 * sx } : { d0: 2 * r0, d1: 2 * r1, w0: 2 * r0 * sx, w1: 2 * r1 * sx };
+      laid.push({ id, a: a.clone(), b: b.clone(), ...t, ae });
+      return frameTube(id, a, b, t.d0, t.d1, t.w0, t.w1, ae);
+    };
     const htR = 0.026 * Math.max(R * 0.9, 0.9);
     const ttR0 = 0.019 * R;
     const ttR1 = 0.021 * R;
@@ -683,8 +725,36 @@ export class Rider {
       frameParts.push(fx(TUBE.ss, stayTop.clone().add(P(0.016 * s, -0.025, -0.004)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, AE ? 0.7 : 1));
       frameParts.push(fx(TUBE.fork, crownC.clone().add(P(0.045 * s, -0.004, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, AE ? 0.6 : 1));
     }
+    // Soudures alu (cordons lisses aux jonctions) ou raccords d'acier brasés (manchons chromés), 0.20.0.
+    const lugParts: THREE.BufferGeometry[] = [];
+    if (fl.welds || fl.lugs) {
+      for (const t of laid) {
+        const ends: ('a' | 'b')[] = t.id === TUBE.tt || t.id === TUBE.dt || t.id === TUBE.st ? ['a', 'b'] : t.id === TUBE.ss || t.id === TUBE.cs ? ['a'] : [];
+        const dir = t.b.clone().sub(t.a).normalize();
+        for (const e of ends) {
+          const sg = e === 'a' ? 1 : -1;
+          const end = e === 'a' ? t.a : t.b;
+          const d = e === 'a' ? t.d0 : t.d1, w = e === 'a' ? t.w0 : t.w1;
+          if (fl.lugs) {
+            const c0 = end.clone().addScaledVector(dir, sg * 0.012), c1 = end.clone().addScaledVector(dir, sg * 0.05);
+            lugParts.push(frameTube(t.id, c0, c1, d * 1.22, d * 1.12, w * 1.22, w * 1.12, t.ae));
+          } else {
+            const c = end.clone().addScaledVector(dir, sg * 0.016);
+            frameParts.push(frameTube(t.id, c.clone().addScaledVector(dir, -0.005), c.clone().addScaledVector(dir, 0.005), d * 1.09, d * 1.09, w * 1.09, w * 1.09, t.ae));
+          }
+        }
+      }
+    }
     const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
-    frameDecor(frameMat, new THREE.Color(colors.frameAccent), fl.decor, textTexture(fl.decor === 'chrono' ? 'RB CHRONO' : fl.decor === 'filet' ? 'RB PLUME' : 'RIDERBIKE', '#ffffff'));
+    if (lugParts.length) {
+      const lm = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.16, metalness: 1 });
+      frame.add(new THREE.Mesh(mergeGeometries(lugParts)!, lm));
+    }
+    // Logo lisible (0.20.0) : blanc sur cadre sombre ; sur cadre clair, couleur de rappel si elle est foncée, sinon presque noir.
+    const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const acc = new THREE.Color(colors.frameAccent);
+    const logoCol = lum(frameMat.color) > 0.32 ? (lum(acc) < 0.12 ? acc.clone() : new THREE.Color(0.02, 0.02, 0.025)) : new THREE.Color(0.96, 0.96, 0.96);
+    frameDecor(frameMat, acc, fl.decor, textTexture(brandOf(fSpec.brand).name, '#ffffff'), logoCol);
     // Fourche, potence, tige de selle, selle.
     const seatTop = P(0, 0.925, -0.265);
     const cockpitParts: THREE.BufferGeometry[] = [
@@ -693,7 +763,7 @@ export class Rider {
     if (!fl.stem) cockpitParts.push(tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.86, 0.48), 0.017, 0.016));
     // Prolongateurs : intégrés au Chrono, ou à pinces sur le cintre de n'importe quel cadre
     // (accessoire 0.8.31, seulement pour le vélo de l'utilisateur).
-    const clip = !look && !fl.tt && ((own && garagePreview.aerobars !== null) ? garagePreview.aerobars : !!progress().aerobars);
+    const clip = !look && !fl.tt && ((own && garagePreview.aerobars !== null) ? garagePreview.aerobars : !!rideBike().aerobars);
     this.aerobars = !look && (fl.tt || clip);
     // Pièces construites sous les coudes et les mains du cycliste une fois son corps chargé
     // (`attachAvatar`) ; d'ici là, position type.
@@ -705,10 +775,13 @@ export class Rider {
     // relevé, rembourrage arrondi ; rails dessous jusqu'au chariot de la tige. L'ancienne plaque
     // extrudée était à l'envers (bec vers l'arrière).
     // 0.8.25 : selle reculée de 6 cm (demandé) : le chariot de la tige tombe au milieu des rails.
-    const saddle = saddleGeometry(-0.25, 0.958);
+    // 0.20.0 : forme selon la selle montée (vélo de l'utilisateur), couleur du profil (maillage à part).
+    const saddleId = look ? 'confort' : gearOf('saddle', progress().gear?.saddle).id;
+    const saddleCol = look ? null : profile.saddleColor;
+    const saddle = saddleGeometry(-0.25, 0.958, SADDLE_SHAPES[saddleId] ?? SADDLE_SHAPES.confort);
     cockpitParts.push(tube(P(0, 0.925, -0.265), P(0, 0.935, -0.265), 0.02, 0.02, 10));
     for (const s of [-1, 1]) cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.012 * s, 0.948, -0.14), P(0.02 * s, 0.936, -0.18), P(0.022 * s, 0.934, -0.32), P(0.03 * s, 0.944, -0.36), P(0.04 * s, 0.952, -0.37)]), 12, 0.0035, 5));
-    cockpitParts.push(saddle);
+    if (!saddleCol) cockpitParts.push(saddle);
     // Cadres aéro : cintre plat intégré (aile entre les cocottes) ; chrono : repose-bras en aile.
     if (fl.stem) cockpitParts.push(aeroTube(P(-0.19, 0.852, 0.49), P(0.19, 0.852, 0.49), fl.tt ? 0.06 : 0.048, fl.tt ? 0.06 : 0.048, 0.016, 0.016, 24));
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
@@ -724,6 +797,13 @@ export class Rider {
       cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.212 * s, 0.872, 0.622), P(0.212 * s, 0.83, 0.636), P(0.213 * s, 0.785, 0.637), P(0.214 * s, 0.752, 0.626)]), 12, 0.0065, 6));
     }
     const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
+    if (saddleCol) {
+      const sc = new THREE.Color(saddleCol);
+      const leather = saddleId === 'cuir';
+      const sm = new THREE.Mesh(saddle, new THREE.MeshStandardMaterial({ color: sc, roughness: leather ? 0.5 : 0.62, metalness: 0 }));
+      sm.castShadow = true;
+      cockpit.add(sm);
+    }
     // Bidon et porte-bidon.
     const bump = (dtR - 0.03) * 1.1;
     const bottleBase = BB.clone().lerp(headBottom, 0.28).add(P(0, 0.035 + bump, -0.01));
@@ -749,9 +829,26 @@ export class Rider {
     }
     const neonMat = new THREE.MeshBasicMaterial({ color: neonCol.clone().multiplyScalar(2.2), toneMapped: false, side: THREE.DoubleSide });
     const neonHalo = new THREE.MeshBasicMaterial({ color: neonCol, transparent: true, opacity: 0.5, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const tanWall = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const makeWheel = (g: THREE.Group, withCassette: boolean) => {
       const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
-      const tire = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.0125, 0.0135, 10, 56).rotateY(Math.PI / 2), rubber);
+      // Pneus larges (0.21.0) : Terre 35 et pneus de 32 mm et plus, un peu plus épais, flancs beiges.
+      const tSpec = look ? null : tireOf((own && garagePreview.tires) || rideBike().tires);
+      const wide = tSpec?.id === 'gravel' ? 0.0185 : 0.0135;
+      const tg = new THREE.TorusGeometry(WHEEL_R - 0.0125 - (wide - 0.0135), wide, 10, 56).rotateY(Math.PI / 2);
+      if (wide > 0.014) {
+        // Bande de roulement noire, flancs beiges.
+        const ps = tg.attributes.position, ns = tg.attributes.normal;
+        const col = new Float32Array(ps.count * 3);
+        for (let k = 0; k < ps.count; k++) {
+          const ry = ps.getY(k), rz = ps.getZ(k), L = Math.hypot(ry, rz) || 1;
+          const out = (ns.getY(k) * ry + ns.getZ(k) * rz) / L;
+          const c = out > 0.55 ? [0.05, 0.05, 0.05] : [0.55, 0.42, 0.27];
+          col.set(c, k * 3);
+        }
+        tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      }
+      const tire = new THREE.Mesh(tg, wide > 0.014 ? tanWall : rubber);
       const spokes: THREE.BufferGeometry[] = [];
       if (withCassette && wheelSpec.disc) {
         // Roue pleine : deux flasques légèrement bombées.
@@ -1063,7 +1160,7 @@ export class Rider {
     void helmetGeo;
     void hs;
     av.setSkin(look.skin ?? '#8f5b3f');
-    av.setGloves(look.gloveColor ?? '#141414', look.gloveStyle ?? 'mitaines', look.skin ?? '#8f5b3f');
+    av.setGloves(look.gloveColor ?? '#141414', look.gloveStyle ?? 'mitaines', look.skin ?? '#8f5b3f', look.gloveAccent);
     av.setSocks(look.sockColor ?? '#f2f2f2', look.sockHeight ?? 'moyennes');
     av.hair(look.hair);
     // Yeux, puis lunettes enveloppantes ajustées au visage.
@@ -1080,7 +1177,8 @@ export class Rider {
     const w = hi.x - lo.x + 0.006;
     const sole = lo.y - 0.006;
     const z0 = lo.z - 0.012;
-    const shoeGeo = shoeGeometry(len + 0.025, w + 0.008, sole, hi.y - sole, z0 - 0.004, look.shoeColor ?? '#f4f4f2', look.shoeAccent ?? '#2a2f36');
+    const shoeStyle = this.look ? 'scratch' : gearOf('shoes', progress().gear?.shoes).style ?? 'scratch';
+    const shoeGeo = shoeGeometry(len + 0.025, w + 0.008, sole, hi.y - sole, z0 - 0.004, look.shoeColor ?? '#f4f4f2', look.shoeAccent ?? '#2a2f36', shoeStyle);
     const cx = (lo.x + hi.x) / 2;
     av.feet.forEach((g, k) => {
       const shoe = new THREE.Mesh(shoeGeo, shiny);
@@ -1262,7 +1360,11 @@ export class Rider {
         const g = m.geometry;
         const tri = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
         const old = this.lodParts?.find((q) => q.o === m);
-        parts.push({ o: m, tri, shadow: old ? old.shadow : m.castShadow });
+        // 0.21.0 : les petites pièces (cales, pédales, plaque, < 6 cm) ne portent plus d'ombre :
+        // invisibles dans la carte d'ombre, un appel de dessin de moins chacune.
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const small = (g.boundingSphere?.radius ?? 1) * Math.max(m.scale.x, m.scale.y, m.scale.z) < 0.06;
+        parts.push({ o: m, tri, shadow: old ? old.shadow : m.castShadow && !small });
       });
       this.lodParts = parts;
     }
@@ -1414,7 +1516,11 @@ function aerobarGeometry(elbow: THREE.Vector3, wrist: THREE.Vector3, clip: boole
  * Chaussure de vélo par sections (repère du pied : z vers l'avant, y vers le haut) : bout effilé,
  * semelle plate et rigide, tige plus haute au talon, cale sous l'avant-pied.
  */
-function shoeGeometry(len: number, width: number, sole: number, height: number, z0: number, main = '#f4f4f2', trim = '#2a2f36'): THREE.BufferGeometry {
+function shoeGeometry(len: number, width: number, sole: number, height: number, z0: number, main = '#f4f4f2', trim = '#2a2f36', style = 'scratch'): THREE.BufferGeometry {
+  // 0.20.0 : modèles. Montante : tige plus haute ; gravel : semelle épaisse et crantée ; couvre : housse lisse.
+  if (style === 'montante') height *= 1.28;
+  if (style === 'couvre') height *= 1.18;
+  const soleH = style === 'gravel' ? 0.016 : 0.009;
   const NS = 22; // sections du talon au bout
   const NR = 18; // points par section
   const pos: number[] = [];
@@ -1441,7 +1547,17 @@ function shoeGeometry(len: number, width: number, sole: number, height: number, 
       const x = Math.sign(cs) * Math.pow(Math.abs(cs), 0.7) * hw;
       const y = sn >= 0 ? sole + Math.pow(sn, 0.8) * hh : sole + sn * 0.004;
       pos.push(x, y, z);
-      const c = y < sole + 0.009 ? black : t > 0.35 && t < 0.62 && sn > 0.55 ? accent : white;
+      const top = sn > 0.55;
+      let c = y < sole + soleH && style !== 'couvre' ? black : white;
+      if (c === white && top) {
+        if (style === 'scratch') { if ((t > 0.36 && t < 0.42) || (t > 0.46 && t < 0.52) || (t > 0.56 && t < 0.62)) c = accent; }
+        else if (style === 'molette') { if (t > 0.34 && t < 0.62 && Math.abs(cs) < 0.55) c = accent; }
+        else if (style === 'double') { if ((t > 0.3 && t < 0.38) || (t > 0.5 && t < 0.58)) c = accent; }
+        else if (style === 'lacets' || style === 'cuir') { if (t > 0.38 && t < 0.66 && Math.abs(cs) < 0.32 && Math.floor(t * 46) % 2 === 0) c = accent; }
+        else if (style === 'montante') { if (t < 0.3 || (t > 0.4 && t < 0.6 && Math.abs(cs) < 0.2)) c = accent; }
+        else if (style === 'gravel') { if (t > 0.4 && t < 0.6) c = accent; }
+      } else if (style === 'couvre' && c === white && t > 0.85 && sn > -0.2) c = accent;
+      if (style === 'gravel' && y < sole + soleH && Math.floor(t * 30) % 2 === 0) c = accent.clone().multiplyScalar(0.2);
       col.push(c.r, c.g, c.b);
     }
   }

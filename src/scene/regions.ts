@@ -263,7 +263,8 @@ export const REGIONS: Record<RegionId, RegionLook> = {
 /** Région d'un parcours réel (par identifiant, sinon d'après son style). */
 const BY_ID: Record<string, RegionId> = {
   graves: 'graves', 'saint-emilion': 'graves', medoc: 'graves',
-  arcachon: 'landes', lacanau: 'landes', 'piste-arcachon': 'landes',
+  arcachon: 'landes', lacanau: 'landes', 'piste-arcachon': 'landes', 'gravel-landes': 'landes',
+  'gravel-vercors': 'alpes',
   'cote-basque': 'basque',
   luberon: 'provence', ventoux: 'provence',
   'cap-ferrat': 'azur',

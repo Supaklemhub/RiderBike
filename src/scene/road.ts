@@ -187,7 +187,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // ---- pavés du Nord (0.15.0) : rangées de 16 cm en travers, pavés de 12–20 cm décalés,
         // bombés, joints de terre et d'herbe, bande de terre au milieu par endroits ----
         vec2 cbDir = vec2(0.0);
-        float cbOn = smoothstep(0.2, 0.8, vCobble);
+        float dtOn = smoothstep(1.2, 1.8, vCobble);
+        float cbOn = smoothstep(0.2, 0.8, vCobble) * (1.0 - dtOn);
         if (cbOn > 0.0) {
           float row = floor(rdM.y / 0.16);
           float fy = fract(rdM.y / 0.16);
@@ -219,6 +220,37 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           cbDir = clamp(pc / hs, -1.0, 1.0) * (1.0 - crown * 0.5) * cbOn;
           rdLine = mix(rdLine, 0.0, cbOn);
         }
+        // ---- chemin de terre et de gravier (0.21.0, parcours gravel ; aCobble = 2) : deux bandes
+        // roulées claires et compactées, bande centrale de gravier lâche et d'herbe, ornières,
+        // cailloux épars ; plus d'asphalte ni de marquage ----
+        if (dtOn > 0.0) {
+          float u = vMapUv.x;
+          float trk = 0.0;
+          for (int k = 0; k < 2; k++) { float t = k == 0 ? 0.3 : 0.7; trk += exp(-pow((u - t + (rdN(vec2(rdM.y * 0.08, float(k) * 3.0)) - 0.5) * 0.06) * 7.5, 2.0)); }
+          trk = clamp(trk, 0.0, 1.0);
+          vec3 gv = texture2D(uGrC, rdM / 0.9).rgb / uGrM;
+          vec3 dtc = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM;
+          float gl = dot(gv, vec3(0.333));
+          // Couleurs en linéaire (≈ sRGB 0,5 ; 0,43 ; 0,33 à 0,6 ; 0,54 ; 0,44).
+          vec3 base = mix(vec3(0.2, 0.155, 0.1), vec3(0.3, 0.25, 0.17), rdN(rdM * vec2(0.4, 0.07) + 2.0)) * (0.8 + 0.4 * gl);
+          base = mix(base, vec3(dot(dtc, vec3(0.333))) * vec3(0.13, 0.1, 0.065), 0.35 * smoothstep(0.4, 0.8, rdN(rdM * 0.3 + 5.0)));
+          // Bandes roulées : plus claires et lisses ; milieu et bords : gravier lâche plus sombre.
+          vec3 dc = base * mix(0.78, 1.18, trk);
+          float stone = smoothstep(0.82, 0.92, rdN(rdM * 18.0)) * (1.0 - trk * 0.7);
+          dc = mix(dc, vec3(0.3, 0.28, 0.24) * (0.7 + 0.5 * rdH(floor(rdM * 18.0))), stone * 0.7);
+          // Herbe au milieu et sur les bords, par endroits.
+          float midG = (1.0 - smoothstep(0.03, 0.14, abs(u - 0.5) + (rdN(rdM * vec2(2.0, 0.6)) - 0.5) * 0.05)) * smoothstep(0.35, 0.65, rdN(vec2(rdM.y / 25.0, 4.0)));
+          float edgeG = smoothstep(0.38, 0.5, abs(u - 0.5)) * (0.6 + 0.4 * rdN(rdM * 0.8));
+          float grass = clamp(max(midG, edgeG) * smoothstep(0.25, 0.75, 0.6 * rdN(rdM * 1.5 + 1.0) + 0.4 * rdN(rdM * 5.0 + 7.0) + 0.2), 0.0, 1.0);
+          dc = mix(dc, vec3(0.05, 0.075, 0.02) * (0.7 + 0.6 * rdN(rdM * 9.0)), grass * 0.85);
+          // Ornières et creux : plus sombres (eau sous la pluie, via rdLow et rdTrack).
+          dc *= 1.0 - 0.18 * rdLow * trk;
+          diffuseColor.rgb = mix(diffuseColor.rgb, dc, dtOn);
+          rdLine = mix(rdLine, 0.0, dtOn);
+          rdPot *= 1.0 - dtOn;
+          rdRim *= 1.0 - dtOn;
+          cbDir += (vec2(rdN(rdM * 6.0), rdN(rdM * 6.0 + 3.0)) - 0.5) * 0.5 * (1.0 - trk) * dtOn;
+        }
         // ---- fin chaussée ----`,
       )
       .replace(
@@ -230,6 +262,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown));
           roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
           roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.2, 0.8, vCobble));
+          roughnessFactor = mix(roughnessFactor, 0.97, smoothstep(1.2, 1.8, vCobble));
           roughnessFactor = mix(roughnessFactor, 0.26, rdWet);
           roughnessFactor = mix(roughnessFactor, 0.03, rdPuddle);
         }`,
@@ -252,5 +285,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr10';
+  mat.customProgramCacheKey = () => 'road-pbr13';
 }

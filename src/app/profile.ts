@@ -42,6 +42,9 @@ export interface Profile {
   sockHeight: 'courtes' | 'moyennes' | 'hautes';
   shoeColor: string;
   shoeAccent: string;
+  /** Couleur de la selle et rappel des gants (0.20.0) ; absents = noir, sans rappel. */
+  saddleColor?: string;
+  gloveAccent?: string;
   frameColor: string;
   frameAccent: string;
   /** Vélo du monde 3D (masse et CdA, 0.6.14). */

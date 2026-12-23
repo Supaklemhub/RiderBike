@@ -71,7 +71,7 @@ class Motion {
       mass: this.massKg,
       cda: (currentBuild(this.tuck).cda + (this.drops ? DROPS_CDA : 0)) * (1 - DRAFT_SAVING * this.draft),
       inertia: currentBuild().inertia,
-      crr: crrFor(this.road, this.wet) * (this.road === 'petite' || this.road === 'paves' ? currentBuild().rough : currentBuild().crr),
+      crr: crrFor(this.road, this.wet) * (this.road === 'petite' || this.road === 'paves' || this.road === 'terre' ? currentBuild().rough : currentBuild().crr),
       eff: currentBuild().eff,
       rho: airDensity(c.alt(this.distance)),
       grade: this.grade,

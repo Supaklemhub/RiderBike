@@ -18,7 +18,7 @@ RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `L
 | Aperçus des parcours en 2048 px (photo aérienne BD ORTHO, service WMS-R) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | `public/parcours/<id>/apercu-hd.webp`, écran de présentation (`outils/parcours/apercu_hd.py`, 0.13.14) |
 | Sens des rangs de vigne mesuré sur la photo aérienne BD ORTHO (service WMS-R, ~0,5 m/pixel) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | `public/parcours/<id>/masque.png` (pixels de vigne, `outils/parcours/rangs.py`, 0.13.16) |
 | Arbres et toits de toute la zone de Balade (LiDAR HD, MNH, et BD ORTHO, service WMS) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | `public/balade/graves/lidar.bin` (`outils/parcours/lidar.py --reseau`, 0.12.0) |
-| Constructions ponctuelles (phares, chevalements, cheminées, calvaires), tronçons « Route empierrée » et zones « Mégalithe » (BD TOPO, service WFS) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | ouvrages des parcours (`ouvrages` de parcours.json, `outils/parcours/ouvrages.py`), secteurs pavés d'Arenberg (`paves`, `outils/parcours/paves.py`), emplacement des alignements de Carnac (`src/scene/monuments.ts`) |
+| Constructions ponctuelles (phares, chevalements, cheminées, calvaires), tronçons « Route empierrée » et zones « Mégalithe » (BD TOPO, service WFS) — [Géoplateforme IGN](https://geoservices.ign.fr) | © IGN | Licence Ouverte 2.0 (Etalab) | ouvrages des parcours (`ouvrages` de parcours.json, `outils/parcours/ouvrages.py`), secteurs pavés d'Arenberg (`paves`, `outils/parcours/paves.py`), chemins des parcours gravel (`terre`, `paves.py --terre` ; tracés par `outils/parcours/trace_gravel.py` sur les tronçons BD TOPO), emplacement des alignements de Carnac (`src/scene/monuments.ts`) |
 | Tronçons de route BD TOPO (rues, chemins, ronds-points voisins) — [Géoplateforme IGN](https://geoservices.ign.fr), service WFS | © IGN | Licence Ouverte 2.0 (Etalab) | rues voisines des parcours de Gironde (`public/parcours/<id>/rues.bin`, préparé par `outils/parcours/rues.py`) |
 | Parcellaire Express (PCI), limites des parcelles cadastrales — [Géoplateforme IGN](https://geoservices.ign.fr), service WFS | © IGN, DGFiP | Licence Ouverte 2.0 (Etalab) | clôtures des parcours de Gironde, géométrie seule (`public/parcours/<id>/clotures.bin`, préparé par `outils/parcours/clotures.py`) |
 | Modèle numérique de terrain LiDAR HD (MNT) — [Géoplateforme IGN](https://geoservices.ign.fr), service WMS-R | © IGN | Licence Ouverte 2.0 (Etalab) | relief fin près de la route (`public/parcours/<id>/relief-fin.bin.gz`, préparé par `outils/parcours/relief_fin.py`) |
@@ -30,7 +30,7 @@ RiderBike est distribué sous licence **GNU AGPL v3 ou ultérieure** (fichier `L
 | [Auuki](https://github.com/dvmarinoff/Auuki) | Dimitar Marinov | AGPL v3 | licence AGPL choisie pour pouvoir le réutiliser ; aucun code repris à ce stade |
 
 Arbres, véhicules, casques, lunettes, mobilier de bord de route, relief et icône : générés par le code de RiderBike.
-Aucun code, image ni modèle d'une autre appli de vélo n'est repris. Les marques et équipes de `src/app/sponsors.ts` sont inventées (aucune marque réelle).
+Aucun code, image ni modèle d'une autre appli de vélo n'est repris. Les marques et équipes de `src/app/sponsors.ts` et les marques de vélos de `src/app/garage.ts` (`BIKE_BRANDS`) sont inventées (aucune marque réelle, aucun dessin repris).
 
 ## Logo
 

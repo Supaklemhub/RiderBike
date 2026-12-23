@@ -661,7 +661,8 @@ export class Avatar {
    * Gants (0.8.31) : couleur des sommets peints en gant ; mitaines = phalanges du milieu et du
    * bout à la couleur de la peau `skinHex`. Après `setSkin`.
    */
-  setGloves(hex: string, style: string, skinHex: string): void {
+  /** Gants : couleur, mitaines ou doigts longs, rappel facultatif sur le dos de la main (0.20.0). */
+  setGloves(hex: string, style: string, skinHex: string, accentHex?: string): void {
     const g = this.mesh.geometry;
     const src = g.userData.srgb as Uint8Array;
     const col = g.attributes.color as THREE.BufferAttribute;
@@ -669,6 +670,10 @@ export class Avatar {
     const sw = g.attributes.skinWeight as THREE.BufferAttribute;
     const c = new THREE.Color(hex);
     const sk = new THREE.Color(skinHex);
+    const ac = accentHex ? new THREE.Color(accentHex) : null;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const nor = g.attributes.normal as THREE.BufferAttribute;
+    const nrm = new THREE.Vector3();
     const tips = new Set<number>();
     this.info.forEach((b, k) => { if (/^finger\d-[23]\./.test(b.name)) tips.add(k); });
     for (let i = 0; i < col.count; i++) {
@@ -677,7 +682,13 @@ export class Avatar {
       let bone = -1;
       for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > best) { best = sw.getComponent(i, k); bone = si.getComponent(i, k); }
       const bare = style === 'mitaines' && tips.has(bone);
-      const cc = bare ? sk : c;
+      let cc = bare ? sk : c;
+      if (!bare && ac) {
+        // Dos de la main : normale opposée à la paume, entre le poignet et les premières phalanges.
+        const sd = pos.getX(i) > 0 ? 'L' : 'R';
+        nrm.fromBufferAttribute(nor, i);
+        if (nrm.dot(this.restPalm[sd]) < -0.45 && !tips.has(bone)) cc = ac;
+      }
       col.setXYZ(i, cc.r, cc.g, cc.b);
     }
     col.needsUpdate = true;

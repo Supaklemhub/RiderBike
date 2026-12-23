@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AEROBAR_KG, buildFor, buildOf, courseFactor, TUCK_CDA, tuckCda, tuckNext, dropsNext, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
+import { brandOf, FRAME_FAMILIES, GEAR, hasAerobars, AEROBAR_KG, buildFor, buildOf, courseFactor, TUCK_CDA, tuckCda, tuckNext, dropsNext, credit, FRAMES, gearCda, levelOf, liveXp, MAX_LEVEL, unlockedBetween, unlockLevel, UNLOCKS, wattGains, WHEELS, xpForLevel, xpOfRide } from '../src/app/garage';
 import { KITS, PATTERN_IDS } from '../src/app/kits';
 
 describe('progression', () => {
@@ -110,5 +110,32 @@ describe('bas du cintre (0.9.6)', () => {
     expect(dropsNext(true, -1.5, 36, 0.3)).toBe(true); // fin de descente : reste en bas
     expect(dropsNext(true, 0, 33, 1.3)).toBe(true); // relance qui dure
     expect(dropsNext(true, 0, 30, 0.9)).toBe(false); // retour sur les cocottes
+  });
+});
+
+describe('catalogue de cadres (0.20.0)', () => {
+  it('identifiants uniques, marques et familles connues, prolongateurs seulement en chrono', () => {
+    const ids = new Set(FRAMES.map((f) => f.id));
+    expect(ids.size).toBe(FRAMES.length);
+    expect(FRAMES.length).toBeGreaterThanOrEqual(20);
+    for (const f of FRAMES) {
+      expect(brandOf(f.brand).name.length).toBeGreaterThan(0);
+      expect(FRAME_FAMILIES.some(([k]) => k === f.family)).toBe(true);
+      expect(f.shape.tt).toBe(f.family === 'chrono');
+      expect(f.level).toBeLessThanOrEqual(MAX_LEVEL);
+      if (f.comfort) expect(f.comfort).toBeLessThan(1);
+    }
+    for (const [k] of FRAME_FAMILIES) expect(FRAMES.some((f) => f.family === k)).toBe(true);
+  });
+
+  it('confort du cadre : moins de pertes sur route abîmée ; prolongateurs intégrés des chronos', () => {
+    expect(buildOf('gravel-ti', 'carbone45').rough).toBeLessThan(buildOf('polyvalent', 'carbone45').rough);
+    expect(hasAerobars('al-chrono', false)).toBe(true);
+    expect(hasAerobars('aero', false)).toBe(false);
+    expect(tuckCda('chrono-pro', false, false)).toBeGreaterThan(0);
+  });
+
+  it('équipement : identifiants uniques par emplacement', () => {
+    for (const list of Object.values(GEAR)) expect(new Set(list.map((g) => g.id)).size).toBe(list.length);
   });
 });

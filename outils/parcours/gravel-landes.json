@@ -1,0 +1,43 @@
+{
+  "id": "gravel-landes",
+  "nom": "Gravel en forêt des Landes : Hostens",
+  "lieu": "Gironde",
+  "description": "Boucle gravel au départ d'Hostens sur les pistes forestières sablonneuses de la forêt des Landes de Gascogne : pins à perte de vue, lagunes et lacs de Hostens. Presque plat, roulant, avec quelques passages de petites routes.",
+  "waypoints": [],
+  "boucle": true,
+  "style": "gironde",
+  "piste": true,
+  "gravel": {
+    "points": [
+      [
+        -0.6385,
+        44.4929
+      ],
+      [
+        -0.615,
+        44.512
+      ],
+      [
+        -0.655,
+        44.522
+      ],
+      [
+        -0.685,
+        44.497
+      ],
+      [
+        -0.65,
+        44.472
+      ]
+    ],
+    "marge": 0.03,
+    "sortie": "outils/parcours/gravel-landes-trace.json"
+  },
+  "trace": "outils/parcours/gravel-landes-trace.json",
+  "pas": 10,
+  "marge": 1500,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 200
+}

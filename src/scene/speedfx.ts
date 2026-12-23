@@ -29,7 +29,7 @@ export function shakeAmp(speedKmh: number, rough: boolean): number {
 }
 
 /** Revêtement sous les roues, pour l'effet de roulage (0.13.9). */
-export type RollSurface = 'route' | 'petite' | 'bourg' | 'pont' | 'paves';
+export type RollSurface = 'route' | 'petite' | 'bourg' | 'pont' | 'paves' | 'terre';
 
 function vnoise(x: number): number {
   const i = Math.floor(x);
@@ -49,7 +49,7 @@ function vnoise(x: number): number {
  * tous les 11,5 m ; pont : joints de dilatation tous les 25 m), pavés du bourg (tous les 14 cm).
  */
 export function rollShake(dist: number, surface: RollSurface): [number, number] {
-  const grain = surface === 'petite' ? 1.25 : 1;
+  const grain = surface === 'petite' ? 1.25 : surface === 'terre' ? 1.9 : 1;
   let y = (vnoise(dist / 0.15) * 0.6 + vnoise(dist / 0.06 + 31) * 0.4) * grain;
   let x = vnoise(dist / 0.22 + 7) * 0.45 * grain;
   const joint = surface === 'pont' ? 25 : surface === 'route' ? 11.5 : 0;
@@ -69,6 +69,13 @@ export function rollShake(dist: number, surface: RollSurface): [number, number] 
     const h = vnoise(k * 1.37 + 0.5) * 0.5 + 0.5;
     y += (Math.abs(Math.sin(f * Math.PI)) * (1.6 + 2.4 * h) - 1.8) * 1.6;
     x += vnoise(k * 0.71 + 3.3) * 1.6;
+  }
+  if (surface === 'terre') {
+    // Chemin (0.21.0) : cailloux isolés (un petit choc tous les 0,6–2 m) et ondulations lentes.
+    const k = Math.floor(dist / 1.1);
+    const a = dist - k * 1.1 - (vnoise(k * 0.93 + 1.7) * 0.5 + 0.5) * 0.9;
+    if (a > 0 && a < 0.25) y -= Math.sin((a / 0.25) * Math.PI) * (1 + vnoise(k * 2.1) * 0.8) * 1.4;
+    y += vnoise(dist / 2.4 + 9) * 0.9;
   }
   return [x, y];
 }

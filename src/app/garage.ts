@@ -4,6 +4,7 @@
 // barème, noms et objets propres à RiderBike. Partie pure testée dans tests/garage.test.ts.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sponsorOf } from './sponsors';
 import { DRIVETRAIN, resistance } from './physics';
 import { profile } from './profile';
 import { HELMETS } from './helmets';
@@ -87,6 +88,29 @@ export const pending: { race: RaceBonus | null } = { race: null };
 
 // ------------------------------------------------------------------ cadres et roues
 
+/**
+ * Dessin du cadre (0.8.22, étendu en 0.20.0) : r = rayon des tubes (1 = carbone classique),
+ * sx = largeur latérale (< 1 : profil en aile tronquée), drop = haubans plus bas sur le tube de
+ * selle, tt = prolongateurs intégrés (contre-la-montre), stem = potence et tige profilées ;
+ * slope = tube horizontal plongeant (m de baisse au tube de selle), welds = soudures alu
+ * visibles, lugs = raccords brasés (acier), finish = finition de la peinture.
+ */
+export interface FrameShape {
+  r: number;
+  sx: number;
+  drop: number;
+  tt: boolean;
+  stem: boolean;
+  decor: 'bandes' | 'filet' | 'fleche' | 'chrono' | 'biseau' | 'degrade' | 'bicolore' | 'rayure';
+  slope?: number;
+  welds?: boolean;
+  lugs?: boolean;
+  finish?: 'brillant' | 'mat' | 'satin' | 'brut';
+}
+
+export type FrameFamily = 'route' | 'grimpeur' | 'aero' | 'endurance' | 'gravel' | 'chrono' | 'classique';
+export type FrameMaterial = 'carbone' | 'alu' | 'acier' | 'titane';
+
 export interface FrameSpec {
   id: string;
   name: string;
@@ -95,7 +119,77 @@ export interface FrameSpec {
   kg: number;
   cda: number;
   level: number;
+  /** Marque inventée (`BIKE_BRANDS`), famille, matériau (0.20.0). */
+  brand: string;
+  family: FrameFamily;
+  mat: FrameMaterial;
+  shape: FrameShape;
+  /** Confort sur route abîmée et pavés : × résistance « rough » (1 = cadre de course rigide). */
+  comfort?: number;
+  /** Coloris d'origine proposé (cadre, rappel). */
+  paint: [string, string];
 }
+
+/** Marques de vélos inventées (0.20.0) ; aucune marque réelle. Les autres pièces signent avec `SPONSORS`. */
+export interface BikeBrand { id: string; name: string; bg: string; fg: string; what: string }
+export const BIKE_BRANDS: BikeBrand[] = [
+  { id: 'traverse', name: 'TRAVERSE', bg: '#ff7a1a', fg: '#111111', what: 'Cadres aluminium hydroformés' },
+  { id: 'alturo', name: 'ALTURO', bg: '#efe9dc', fg: '#1b1b1b', what: 'Vélos de grimpeur' },
+  { id: 'sillage', name: 'SILLAGE', bg: '#111111', fg: '#ff4d4d', what: 'Vélos aéro et chrono' },
+  { id: 'ravelle', name: 'RAVELLE', bg: '#0d3b66', fg: '#f4d35e', what: 'Vélos d’endurance' },
+  { id: 'forge', name: 'FORGE 1923', bg: '#2b2b2b', fg: '#c9a46a', what: 'Cadres acier brasés' },
+  { id: 'aubrac', name: 'AUBRAC TITANE', bg: '#8d9096', fg: '#ffffff', what: 'Cadres titane' },
+];
+
+export const FRAMES: FrameSpec[] = [
+  // Route polyvalente.
+  { id: 'polyvalent', name: 'Polyvalent', brand: 'pedalor', family: 'route', mat: 'carbone', kg: 6.35, cda: 0.32, level: 1, paint: ['#1a1c21', '#d33a26'], shape: { r: 1, sx: 1, drop: 0, tt: false, stem: false, decor: 'bandes' }, desc: 'Cadre carbone de tous les jours, position classique mains sur les cocottes.' },
+  { id: 'al-sport', name: 'AL Sport', brand: 'traverse', family: 'route', mat: 'alu', kg: 7.55, cda: 0.322, level: 2, paint: ['#e9ecef', '#ff7a1a'], shape: { r: 1.28, sx: 1, drop: 0, tt: false, stem: false, decor: 'bandes', slope: 0.04, welds: true }, desc: 'Gros tubes ronds en aluminium soudé, géométrie compacte : le premier vrai vélo de route.' },
+  { id: 'al-race', name: 'AL Race', brand: 'traverse', family: 'route', mat: 'alu', kg: 7.15, cda: 0.315, level: 4, paint: ['#22252b', '#ff7a1a'], shape: { r: 1.3, sx: 0.78, drop: 0.03, tt: false, stem: false, decor: 'biseau', slope: 0.03, welds: true, finish: 'satin' }, desc: 'Aluminium hydroformé : oblique ovalisé, tubes profilés, soudures lissées. Le prix d’un alu, le comportement d’un carbone.' },
+  { id: 'poly-pro', name: 'Polyvalent Pro', brand: 'pedalor', family: 'route', mat: 'carbone', kg: 5.95, cda: 0.312, level: 13, paint: ['#0f2a4a', '#e9ecef'], shape: { r: 1.12, sx: 0.8, drop: 0.05, tt: false, stem: true, decor: 'bandes', slope: 0.02 }, desc: 'Carbone haut module et tubes légèrement profilés : un cran plus léger et plus rapide partout.' },
+  // Grimpeurs.
+  { id: 'al-grimpeur', name: 'AL Grimpeur', brand: 'traverse', family: 'grimpeur', mat: 'alu', kg: 6.85, cda: 0.326, level: 6, paint: ['#f3d37a', '#111111'], shape: { r: 1.08, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet', slope: 0.05, welds: true, finish: 'satin' }, desc: 'Tubes alu à triple épaisseur, parois fines au milieu : le plus léger des aluminiums.' },
+  { id: 'plume', name: 'Plume', brand: 'alturo', family: 'grimpeur', mat: 'carbone', kg: 5.55, cda: 0.328, level: 7, paint: ['#f2f2ef', '#c1121f'], shape: { r: 0.78, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet' }, desc: 'Le plus léger du garage à sa sortie : fait pour les cols, un peu moins à l’aise face au vent.' },
+  { id: 'plume-sl', name: 'Plume SL', brand: 'alturo', family: 'grimpeur', mat: 'carbone', kg: 5.1, cda: 0.329, level: 18, paint: ['#3a3d42', '#f3d37a'], shape: { r: 0.72, sx: 1, drop: 0.02, tt: false, stem: false, decor: 'filet', slope: 0.05, finish: 'mat' }, desc: 'Fibres ultra haut module, peinture réduite à un voile mat : 5,1 kg sans les roues, la bête des cols.' },
+  // Aéro.
+  { id: 'al-aero', name: 'AL Aéro', brand: 'traverse', family: 'aero', mat: 'alu', kg: 7.4, cda: 0.306, level: 8, paint: ['#111111', '#ff7a1a'], shape: { r: 1.4, sx: 0.55, drop: 0.08, tt: false, stem: false, decor: 'fleche', welds: true, finish: 'mat' }, desc: 'Profils alu en aile tronquée et haubans abaissés : l’aéro à petit prix, un peu lourd en côte.' },
+  { id: 'aero', name: 'Aéro', brand: 'sillage', family: 'aero', mat: 'carbone', kg: 6.35, cda: 0.302, level: 11, paint: ['#111111', '#ff4d4d'], shape: { r: 1.45, sx: 0.5, drop: 0.09, tt: false, stem: true, decor: 'fleche' }, desc: 'Tubes profilés, cintre intégré : des watts gagnés dès 30 km/h.' },
+  { id: 'aeropro', name: 'Aéro Pro', brand: 'sillage', family: 'aero', mat: 'carbone', kg: 5.9, cda: 0.297, level: 20, paint: ['#e9ecef', '#111111'], shape: { r: 1.35, sx: 0.5, drop: 0.1, tt: false, stem: true, decor: 'biseau' }, desc: 'Profilé et léger à la fois : le cadre qui va partout.' },
+  { id: 'furtif', name: 'Furtif', brand: 'sillage', family: 'aero', mat: 'carbone', kg: 6.4, cda: 0.293, level: 25, paint: ['#1b1d21', '#2b2e33'], shape: { r: 1.55, sx: 0.45, drop: 0.12, tt: false, stem: true, decor: 'degrade', finish: 'mat' }, desc: 'Le vélo de route le plus aéro du garage : tubes très profonds, tout est caché, noir mat.' },
+  // Endurance.
+  { id: 'al-endurance', name: 'AL Endurance', brand: 'traverse', family: 'endurance', mat: 'alu', kg: 7.9, cda: 0.333, level: 2, paint: ['#5b7f6a', '#efe9dc'], comfort: 0.94, shape: { r: 1.22, sx: 1, drop: 0.04, tt: false, stem: false, decor: 'bicolore', slope: 0.07, welds: true }, desc: 'Douille haute, haubans fins et abaissés : position relevée et confort sur les routes cassées.' },
+  { id: 'endurance', name: 'Endurance', brand: 'ravelle', family: 'endurance', mat: 'carbone', kg: 6.55, cda: 0.329, level: 5, paint: ['#0d3b66', '#f4d35e'], comfort: 0.92, shape: { r: 1.05, sx: 1, drop: 0.06, tt: false, stem: false, decor: 'degrade', slope: 0.07 }, desc: 'Carbone souple à l’arrière, position un peu plus haute : rapide sur les longues sorties et les pavés.' },
+  { id: 'endurance-pro', name: 'Endurance Pro', brand: 'ravelle', family: 'endurance', mat: 'carbone', kg: 6.1, cda: 0.321, level: 17, paint: ['#f2f2ef', '#0d3b66'], comfort: 0.9, shape: { r: 1.05, sx: 0.82, drop: 0.08, tt: false, stem: true, decor: 'rayure', slope: 0.06 }, desc: 'Le cadre des classiques : filtre les pavés sans perdre l’aéro.' },
+  // Gravel.
+  { id: 'al-gravel', name: 'AL Gravel', brand: 'gravelune', family: 'gravel', mat: 'alu', kg: 8.4, cda: 0.338, level: 3, paint: ['#6b705c', '#f3d37a'], comfort: 0.86, shape: { r: 1.25, sx: 1, drop: 0.06, tt: false, stem: false, decor: 'bandes', slope: 0.09, welds: true, finish: 'mat' }, desc: 'Alu soudé, tube horizontal plongeant, haubans bas : à l’aise sur les chemins, lourd sur la route.' },
+  { id: 'gravel', name: 'Gravel Carbone', brand: 'gravelune', family: 'gravel', mat: 'carbone', kg: 7.25, cda: 0.334, level: 10, paint: ['#5b4636', '#f3d37a'], comfort: 0.85, shape: { r: 1.1, sx: 1, drop: 0.08, tt: false, stem: false, decor: 'bicolore', slope: 0.08, finish: 'satin' }, desc: 'Le gravel de course : léger, souple, et toujours aussi bon sur la terre et les pavés.' },
+  { id: 'gravel-ti', name: 'Ti Gravel', brand: 'aubrac', family: 'gravel', mat: 'titane', kg: 7.85, cda: 0.337, level: 16, paint: ['#8d9096', '#c1121f'], comfort: 0.82, shape: { r: 0.9, sx: 1, drop: 0.05, tt: false, stem: false, decor: 'filet', slope: 0.07, welds: true, finish: 'brut' }, desc: 'Titane brossé, soudures fines : le plus confortable du garage, increvable.' },
+  // Classiques.
+  { id: 'acier', name: 'Acier Randonneur', brand: 'forge', family: 'classique', mat: 'acier', kg: 8.6, cda: 0.326, level: 5, paint: ['#0f4c3a', '#efe9dc'], comfort: 0.94, shape: { r: 0.66, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet', lugs: true }, desc: 'Tubes acier fins et raccords brasés, tube horizontal bien droit : le vélo d’autrefois, souple et lourd.' },
+  { id: 'heritage', name: 'Héritage', brand: 'forge', family: 'classique', mat: 'acier', kg: 8.9, cda: 0.327, level: 14, paint: ['#a4161a', '#efe9dc'], comfort: 0.93, shape: { r: 0.64, sx: 1, drop: 0, tt: false, stem: false, decor: 'bandes', lugs: true }, desc: 'Le vélo de course des années 70 : raccords chromés, peinture brillante, filets dorés.' },
+  { id: 'titane', name: 'Ti Route', brand: 'aubrac', family: 'classique', mat: 'titane', kg: 6.95, cda: 0.322, level: 12, paint: ['#8d9096', '#111111'], comfort: 0.92, shape: { r: 0.86, sx: 1, drop: 0, tt: false, stem: false, decor: 'filet', slope: 0.03, welds: true, finish: 'brut' }, desc: 'Titane brossé, sans peinture : léger, souple et inusable.' },
+  // Contre-la-montre.
+  { id: 'al-chrono', name: 'AL Chrono', brand: 'traverse', family: 'chrono', mat: 'alu', kg: 8.1, cda: 0.266, level: 9, paint: ['#e9ecef', '#ff7a1a'], shape: { r: 1.5, sx: 0.5, drop: 0.1, tt: true, stem: true, decor: 'chrono', welds: true }, desc: 'Prolongateurs intégrés et tubes alu profilés : le chrono accessible.' },
+  { id: 'chrono', name: 'Chrono', brand: 'sillage', family: 'chrono', mat: 'carbone', kg: 7.2, cda: 0.258, level: 15, paint: ['#111111', '#ff4d4d'], shape: { r: 1.6, sx: 0.46, drop: 0.12, tt: true, stem: true, decor: 'chrono' }, desc: 'Prolongateurs et position couchée : imbattable sur le plat, lourd en côte.' },
+  { id: 'chrono-pro', name: 'Chrono Pro', brand: 'sillage', family: 'chrono', mat: 'carbone', kg: 6.85, cda: 0.251, level: 27, paint: ['#1b1d21', '#f3d37a'], shape: { r: 1.65, sx: 0.42, drop: 0.13, tt: true, stem: true, decor: 'degrade', finish: 'mat' }, desc: 'La machine des records de l’heure : la plus aéro du garage.' },
+];
+
+/** Marque d'un cadre : marque de vélo, sinon sponsor (Pédalor, Gravelune). */
+export function brandOf(id: string): BikeBrand {
+  return BIKE_BRANDS.find((b) => b.id === id) ?? sponsorOf(id);
+}
+
+/** Familles du catalogue (ordre d'affichage). */
+export const FRAME_FAMILIES: [FrameFamily, string][] = [
+  ['route', 'Route'],
+  ['grimpeur', 'Grimpeur'],
+  ['aero', 'Aéro'],
+  ['endurance', 'Endurance'],
+  ['gravel', 'Gravel'],
+  ['classique', 'Acier et titane'],
+  ['chrono', 'Chrono'],
+];
+export const MATERIAL_LABEL: Record<FrameMaterial, string> = { carbone: 'Carbone', alu: 'Aluminium', acier: 'Acier', titane: 'Titane' };
 
 export interface WheelSpec {
   id: string;
@@ -112,14 +206,6 @@ export interface WheelSpec {
   neon?: boolean;
   level: number;
 }
-
-export const FRAMES: FrameSpec[] = [
-  { id: 'polyvalent', name: 'Polyvalent', kg: 6.35, cda: 0.32, level: 1, desc: 'Cadre carbone de tous les jours, position classique mains sur les cocottes.' },
-  { id: 'plume', name: 'Plume', kg: 5.55, cda: 0.328, level: 7, desc: 'Le plus léger du garage : fait pour les cols, un peu moins à l’aise face au vent.' },
-  { id: 'aero', name: 'Aéro', kg: 6.35, cda: 0.302, level: 11, desc: 'Tubes profilés, cintre intégré : des watts gagnés dès 30 km/h.' },
-  { id: 'chrono', name: 'Chrono', kg: 7.2, cda: 0.258, level: 15, desc: 'Prolongateurs et position couchée : imbattable sur le plat, lourd en côte.' },
-  { id: 'aeropro', name: 'Aéro Pro', kg: 5.9, cda: 0.297, level: 20, desc: 'Profilé et léger à la fois : le cadre qui va partout.' },
-];
 
 export const WHEELS: WheelSpec[] = [
   { id: 'alu30', name: 'Alu 30', kg: 1.85, cda: 0, inertia: 1.2, depth: 0.03, level: 1, desc: 'Roues d’origine en aluminium, robustes et sans surprise.' },
@@ -170,24 +256,39 @@ export const driveOf = (id: string | undefined): DriveSpec => DRIVES.find((d) =>
  * intégré ≈ −0,004, cintre étroit (36 cm) ≈ −0,006 (bras resserrés). Marques fictives.
  */
 export type GearSlot = 'shoes' | 'gloves' | 'saddle' | 'bars';
-export interface GearSpec { id: string; name: string; brand: string; kg: number; cda: number; level: number; desc: string }
+/**
+ * Pièce d'équipement : écarts de masse et de CdA. `style` (0.20.0) = dessin : chaussures
+ * scratch | molette | double | lacets | couvre | montante | gravel | cuir ; gants mitaines | longs ;
+ * selles : forme (`SADDLE_SHAPES` dans rider.ts, par id).
+ */
+export interface GearSpec { id: string; name: string; brand: string; kg: number; cda: number; level: number; desc: string; style?: string }
 export const GEAR: Record<GearSlot, GearSpec[]> = {
   shoes: [
-    { id: 'route', name: 'Route nylon', brand: 'pedalor', kg: 0, cda: 0, level: 1, desc: 'Semelle nylon et trois scratchs : les chaussures d’origine.' },
-    { id: 'carbone', name: 'Carbone à molette', brand: 'mistral', kg: -0.16, cda: 0, level: 4, desc: 'Semelle carbone et serrage à molette : 160 g de moins la paire.' },
-    { id: 'lacets', name: 'Lacets lisses', brand: 'velocis', kg: -0.2, cda: -0.0008, level: 12, desc: 'Tige sans boucle ni scratch, lacets cachés : légères et un peu plus lisses à l’air.' },
-    { id: 'couvre', name: 'Couvre-chaussures aéro', brand: 'aerovent', kg: -0.08, cda: -0.003, level: 19, desc: 'Chaussures carbone sous une housse lisse en lycra : des watts gagnés à chaque coup de pédale.' },
+    { id: 'route', name: 'Route nylon', brand: 'pedalor', style: 'scratch', kg: 0, cda: 0, level: 1, desc: 'Semelle nylon et trois scratchs : les chaussures d’origine.' },
+    { id: 'cuir', name: 'Cuir à lacets', brand: 'forge', style: 'cuir', kg: 0.06, cda: 0, level: 2, desc: 'Cuir pleine fleur et lacets ronds : le style d’autrefois, un peu plus lourdes.' },
+    { id: 'gravel', name: 'Gravel crantées', brand: 'gravelune', style: 'gravel', kg: 0.14, cda: 0, level: 3, desc: 'Semelle crantée pour marcher sur les chemins, cale encastrée.' },
+    { id: 'carbone', name: 'Carbone à molette', brand: 'mistral', style: 'molette', kg: -0.16, cda: 0, level: 4, desc: 'Semelle carbone et serrage à molette : 160 g de moins la paire.' },
+    { id: 'hiver', name: 'Montantes d’hiver', brand: 'mistral', style: 'montante', kg: 0.22, cda: -0.0003, level: 7, desc: 'Tige montante doublée, fermeture étanche : au chaud et un peu plus lisses à l’air.' },
+    { id: 'lacets', name: 'Lacets lisses', brand: 'velocis', style: 'lacets', kg: -0.2, cda: -0.0008, level: 12, desc: 'Tige sans boucle ni scratch, lacets cachés : légères et un peu plus lisses à l’air.' },
+    { id: 'couvre', name: 'Couvre-chaussures aéro', brand: 'aerovent', style: 'couvre', kg: -0.08, cda: -0.003, level: 19, desc: 'Chaussures carbone sous une housse lisse en lycra : des watts gagnés à chaque coup de pédale.' },
+    { id: 'double', name: 'Pro double molette', brand: 'mistral', style: 'double', kg: -0.24, cda: -0.0006, level: 24, desc: 'Coque carbone intégrale et deux molettes : les plus légères du garage.' },
   ],
   gloves: [
-    { id: 'mitaines', name: 'Mitaines gel', brand: 'mistral', kg: 0, cda: 0, level: 1, desc: 'Mitaines rembourrées : le confort d’origine.' },
-    { id: 'legeres', name: 'Mitaines légères', brand: 'mistral', kg: -0.02, cda: -0.0003, level: 6, desc: 'Tissu fin, sans rembourrage.' },
-    { id: 'aero', name: 'Gants aéro', brand: 'aerovent', kg: -0.01, cda: -0.001, level: 14, desc: 'Gants longs en tissu texturé : l’air glisse sur le dos des mains.' },
+    { id: 'mitaines', name: 'Mitaines gel', brand: 'mistral', style: 'mitaines', kg: 0, cda: 0, level: 1, desc: 'Mitaines rembourrées : le confort d’origine.' },
+    { id: 'hiver', name: 'Gants d’hiver', brand: 'mistral', style: 'longs', kg: 0.05, cda: 0.0003, level: 2, desc: 'Doigts longs doublés, poignet haut : au chaud, un peu plus épais.' },
+    { id: 'gel-pro', name: 'Mitaines gel pro', brand: 'velocis', style: 'mitaines', kg: 0.005, cda: 0, level: 5, desc: 'Coussinets placés sous le talon de la main, dos aéré : pour les longues sorties.' },
+    { id: 'legeres', name: 'Mitaines légères', brand: 'mistral', style: 'mitaines', kg: -0.02, cda: -0.0003, level: 6, desc: 'Tissu fin, sans rembourrage.' },
+    { id: 'aero', name: 'Gants aéro', brand: 'aerovent', style: 'longs', kg: -0.01, cda: -0.001, level: 14, desc: 'Gants longs en tissu texturé : l’air glisse sur le dos des mains.' },
+    { id: 'course-sl', name: 'Course SL', brand: 'aerovent', style: 'longs', kg: -0.025, cda: -0.0014, level: 23, desc: 'Seconde peau sans couture, dos en tissu à alvéoles : les plus rapides.' },
   ],
   saddle: [
     { id: 'confort', name: 'Confort', brand: 'velocis', kg: 0, cda: 0, level: 1, desc: 'Selle rembourrée à rails acier.' },
+    { id: 'cuir', name: 'Cuir à rivets', brand: 'forge', kg: 0.18, cda: 0, level: 2, desc: 'Cuir tendu sur cadre acier, rivets cuivrés : elle se fait à vous avec les kilomètres.' },
     { id: 'courte', name: 'Courte à évidement', brand: 'velocis', kg: -0.07, cda: 0, level: 3, desc: 'Bec court, évidement central, rails titane.' },
+    { id: 'plate', name: 'Plate longue', brand: 'velocis', kg: -0.06, cda: 0, level: 8, desc: 'Longue et plate : on recule ou on avance selon l’effort.' },
     { id: 'carbone', name: 'Coque carbone', brand: 'pedalor', kg: -0.14, cda: 0, level: 10, desc: 'Coque et rails carbone : 140 g de moins pour les grimpeurs.' },
     { id: 'chrono', name: 'Chrono à double bec', brand: 'aerovent', kg: -0.03, cda: -0.002, level: 16, desc: 'Bec large et coupé pour rouler en avant de la selle : buste plus bas sur les prolongateurs.' },
+    { id: 'imprimee', name: 'Alvéoles imprimées', brand: 'velocis', kg: -0.11, cda: -0.0005, level: 22, desc: 'Rembourrage en alvéoles imprimées, bec court : légère, et l’on s’assoit plus en avant.' },
   ],
   bars: [
     { id: 'alu42', name: 'Alu 42 cm', brand: 'pedalor', kg: 0, cda: 0, level: 1, desc: 'Cintre rond et potence alu : l’ensemble d’origine.' },
@@ -213,6 +314,7 @@ export interface Pack { id: string; name: string; level: number; desc: string; f
 export const PACKS: Pack[] = [
   { id: 'debutant', name: 'Premier club', level: 3, desc: 'Le vélo bien réglé pour progresser.', frame: 'polyvalent', wheels: 'carbone45', tires: 'endurance', drive: 'meca', gear: { shoes: 'carbone', gloves: 'mitaines', saddle: 'courte', bars: 'alu42' }, aerobars: false },
   { id: 'paves', name: 'Classiques et pavés', level: 8, desc: 'Pneus larges et cadre solide pour les routes cassées.', frame: 'polyvalent', wheels: 'carbone45', tires: 'gravel', drive: 'meca', gear: { shoes: 'carbone', gloves: 'mitaines', saddle: 'courte', bars: 'carbone40' }, aerobars: false },
+  { id: 'gravel', name: 'Gravel', level: 10, desc: 'Cadre gravel, pneus crantés et chaussures pour marcher : pour les chemins de forêt et de montagne.', frame: 'gravel', wheels: 'carbone45', tires: 'gravel', drive: 'meca', gear: { shoes: 'gravel', gloves: 'mitaines', saddle: 'courte', bars: 'alu42' }, aerobars: false },
   { id: 'grimpeur', name: 'Grimpeur', level: 10, desc: 'Le plus léger possible pour les cols.', frame: 'plume', wheels: 'plume25', tires: 'course', drive: 'cire', gear: { shoes: 'carbone', gloves: 'legeres', saddle: 'carbone', bars: 'carbone40' }, aerobars: false },
   { id: 'rouleur', name: 'Rouleur', level: 16, desc: 'Aéro et rapide partout, sur le plat comme en bosse.', frame: 'aero', wheels: 'aero60', tires: 'course', drive: 'ceramique', gear: { shoes: 'lacets', gloves: 'aero', saddle: 'carbone', bars: 'integre' }, aerobars: false },
   { id: 'chrono', name: 'Contre-la-montre', level: 22, desc: 'Tout pour battre le chrono sur le plat.', frame: 'chrono', wheels: 'disque', tires: 'latex', drive: 'ceramique', gear: { shoes: 'couvre', gloves: 'aero', saddle: 'chrono', bars: 'etroit' }, aerobars: true },
@@ -238,7 +340,7 @@ export function buildOf(frame: string, wheels: string, tires?: string, drive?: s
   const w = wheelOf(wheels);
   const t = tireOf(tires);
   const d = driveOf(drive);
-  return { kg: f.kg + w.kg + t.kg + d.kg, cda: f.cda + w.cda, inertia: w.inertia, crr: t.crr, rough: t.rough, eff: d.eff };
+  return { kg: f.kg + w.kg + t.kg + d.kg, cda: f.cda + w.cda, inertia: w.inertia, crr: t.crr, rough: t.rough * (f.comfort ?? 1), eff: d.eff };
 }
 
 /** Puissance (W) pour tenir une vitesse (km/h) sur une pente, vélo et cycliste donnés. */
@@ -301,6 +403,8 @@ export interface Progress {
   drive?: string;
   /** Équipement de la boutique (0.18.5, `GEAR`) ; absent = d'origine. */
   gear?: Partial<Record<GearSlot, string>>;
+  /** Cadre choisi pour les parcours gravel (0.21.0) ; absent = le meilleur cadre gravel débloqué. */
+  gravelFrame?: string;
 }
 
 const KEY = 'riderbike.progression';
@@ -409,12 +513,12 @@ export const AEROBAR_LEVEL = 9;
 
 /** Le vélo a-t-il des prolongateurs (intégrés au Chrono ou montés) ? */
 export function hasAerobars(frame: string, mounted: boolean | undefined): boolean {
-  return frame === 'chrono' || !!mounted;
+  return frameOf(frame).shape.tt || !!mounted;
 }
 
 /** Écart de CdA lié à la position sur les prolongateurs. */
 export function tuckCda(frame: string, mounted: boolean | undefined, tucked: boolean): number {
-  if (frame === 'chrono') return tucked ? 0 : -TUCK_CDA;
+  if (frameOf(frame).shape.tt) return tucked ? 0 : -TUCK_CDA;
   return mounted && tucked ? TUCK_CDA : 0;
 }
 
@@ -474,14 +578,45 @@ export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; 
 /** Vélo complet avec prolongateurs éventuels, position et équipement du cycliste (écart de CdA `gear`). */
 export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number, gearMass = 0, tires?: string, drive?: string): BikeBuild {
   const b = buildOf(frame, wheels, tires, drive);
-  const clip = bars && frame !== 'chrono' ? AEROBAR_KG : 0;
+  const clip = bars && !frameOf(frame).shape.tt ? AEROBAR_KG : 0;
   return { ...b, kg: b.kg + clip + gearMass, cda: b.cda + gear + tuckCda(frame, bars, tucked) };
+}
+
+/**
+ * Parcours gravel (0.21.0) : le vélo gravel est monté d'office (cadre gravel, pneus Terre 35 :
+ * plus larges et plus lourds, roulent moins bien sur l'asphalte et bien mieux sur la terre), sans
+ * prolongateurs. Posé par le monde 3D à l'ouverture d'un parcours.
+ */
+let gravelRide = false;
+export function setGravelRide(on: boolean): void {
+  gravelRide = on;
+}
+export function isGravelRide(): boolean {
+  return gravelRide;
+}
+/** Cadre gravel utilisé : celui choisi s'il est débloqué, sinon le meilleur débloqué, sinon l'AL Gravel (prêté). */
+export function gravelFrameId(p: Progress = progress()): string {
+  const ok = (id: string) => frameOf(id).family === 'gravel' && frameOf(id).id === id && (unlockLevel(`cadre:${id}`) <= level());
+  if (p.gravelFrame && ok(p.gravelFrame)) return p.gravelFrame;
+  const best = FRAMES.filter((f) => f.family === 'gravel' && ok(f.id)).sort((a, b) => b.level - a.level)[0];
+  return best?.id ?? 'al-gravel';
+}
+export function setGravelFrame(id: string): void {
+  const p = progress();
+  p.gravelFrame = id;
+  save();
+}
+/** Vélo de la sortie : le vélo monté, ou le vélo gravel sur un parcours gravel. */
+export function rideBike(p: Progress = progress()): { frame: string; wheels: string; tires?: string; drive?: string; aerobars?: boolean } {
+  if (!gravelRide) return p;
+  return { frame: gravelFrameId(p), wheels: p.wheels, tires: 'gravel', drive: p.drive, aerobars: false };
 }
 
 export function currentBuild(tucked = false): BikeBuild {
   const p = progress();
+  const b = rideBike(p);
   const g = gearDelta(p.gear);
-  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile) + g.cda, gearKg(profile) + g.kg, p.tires, p.drive);
+  return buildFor(b.frame, b.wheels, b.aerobars, tucked, gearCda(profile) + g.cda, gearKg(profile) + g.kg, b.tires, b.drive);
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */

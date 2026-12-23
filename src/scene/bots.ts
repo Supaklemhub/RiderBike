@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Course, CoursePoint } from './course';
 import { DEFAULT_COLORS, Rider, type RiderLook } from './rider';
+import { frameOf } from '../app/garage';
 import { speedFromPower } from '../sim/simulator';
 
 /** Cycliste IA : état de la simulation (pur, testable) et cycliste 3D associé. */
@@ -31,6 +32,9 @@ export interface PartnerSetup {
 }
 
 const NAMES = ['Lucas', 'Emma', 'Hugo', 'Chloé', 'Léo', 'Inès', 'Nathan', 'Manon'];
+/** Cadres des autres cyclistes (0.20.0). */
+const BOT_FRAMES = ['polyvalent', 'aero', 'plume', 'al-race', 'endurance', 'aeropro', 'poly-pro', 'al-sport', 'plume-sl', 'endurance-pro', 'furtif', 'al-aero'];
+
 const LOOKS: RiderLook[] = [
   { jersey: '#c8102e', helmet: 'route', helmetColor: '#1b1b1b' },
   { jersey: '#f2b705', helmet: 'route', helmetColor: '#f2f2f2' },
@@ -201,7 +205,9 @@ export class Bots {
     this.states = preset ? preset.states : initialBots(count, start, c.length, partners);
     this.states.forEach((b, k) => {
       const look = preset ? preset.looks[k] : LOOKS[k % LOOKS.length];
-      const r = new Rider({ ...DEFAULT_COLORS, jersey: new THREE.Color(look.jersey).getHex(), frame: [0x1a1c21, 0xe8e8e8, 0xb3121b, 0x14325c][k % 4] }, look);
+      // 0.20.0 : vélos variés dans le peloton (route, aéro, grimpeur, endurance), aux couleurs d'origine.
+      const fs = frameOf(look.frame ?? BOT_FRAMES[(k * 7 + 3) % BOT_FRAMES.length]);
+      const r = new Rider({ ...DEFAULT_COLORS, jersey: new THREE.Color(look.jersey).getHex(), frame: new THREE.Color(fs.paint[0]).getHex(), frameAccent: new THREE.Color(fs.paint[1]).getHex() }, { ...look, frame: fs.id });
       const tag = nameSprite(b.mate ? `${b.name} ★` : b.name, look.jersey);
       r.group.add(tag);
       this.tags.push(tag);

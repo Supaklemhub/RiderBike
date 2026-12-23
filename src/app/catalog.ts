@@ -37,11 +37,13 @@ export const SECTORS: Sector[] = [
   { id: 'nord', label: 'Nord et Normandie', blurb: 'Pavés, falaises et baies', color: '#a7b1c2', ids: ['arenberg', 'cote-opale', 'etretat', 'mont-saint-michel'] },
   { id: 'bretagne', label: 'Bretagne', blurb: 'Granit rose et menhirs', color: '#f2a3b3', ids: ['granit-rose', 'carnac'] },
   { id: 'centre', label: 'Paris, Loire et Est', blurb: 'Monuments, châteaux et vignobles', color: '#f3d37a', ids: ['montmartre', 'paris', 'chevreuse', 'loire', 'lyon', 'champagne', 'bourgogne', 'alsace'] },
+  // 0.21.0 : rubrique à part, cartes à liseré terre (classe `gravel`).
+  { id: 'gravel', label: 'Gravel', blurb: 'Chemins de forêt et de montagne', color: '#d4925a', ids: ['gravel-landes', 'gravel-vercors'] },
   { id: 'invente', label: 'Parcours inventé', blurb: 'La boucle de démonstration', color: '#9fdcb0', ids: ['collines'] },
 ];
 
 /** Parcours ajoutés dans la dernière version (badge « Nouveau »). */
-export const NEW_IDS = new Set(['montmartre', 'paris', 'chevreuse', 'granit-rose', 'carnac', 'arenberg', 'cote-opale', 'mont-saint-michel', 'etretat', 'champagne', 'bourgogne', 'tourmalet', 'planche-belles-filles', 'lyon', 'verdon', 'piana']);
+export const NEW_IDS = new Set(['gravel-landes', 'gravel-vercors']);
 
 export function sectorOf(id: string): Sector {
   return SECTORS.find((s) => s.ids.includes(id)) ?? SECTORS[SECTORS.length - 1];

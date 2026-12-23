@@ -63,6 +63,8 @@ export interface RealCourseData {
   ouvrages?: (string | number)[][];
   /** Secteurs pavés (0.15.0, `outils/parcours/paves.py`) : plages d'indices de la route. */
   paves?: [number, number][];
+  /** Chemins de terre et de gravier (0.21.0, `paves.py --terre`, parcours gravel) : plages d'indices. */
+  terre?: [number, number][];
   /** 1 si rues.bin existe (0.8.46, `outils/parcours/rues.py`) : rues voisines BD TOPO. */
   rues?: number;
   /** 1 si clotures.bin existe (0.8.47, `outils/parcours/clotures.py`) : clôtures d'après le cadastre. */
@@ -397,6 +399,11 @@ export class Course {
         const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
         for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.cobbles[i] = 1;
       }
+      // Terre (0.21.0) : valeur 2 (le shader de la chaussée dessine un chemin).
+      for (const [a, b] of real.terre ?? []) {
+        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
+        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) if (!this.cobbles[i]) this.cobbles[i] = 2;
+      }
       this.matchOverlaps();
       this.smooth(5);
       this.matchOverlaps();
@@ -711,6 +718,9 @@ export const COURSES: CourseInfo[] = [
   { id: 'planche-belles-filles', nom: 'La Planche des Belles Filles', lieu: 'Haute-Saône', meta: 'Haute-Saône · arrivée au sommet · 22,2 km · 645 m D+', km: 22.2, dplus: 645, aller: true },
   { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 275 m D+', km: 13.9, dplus: 275 },
   { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 810 m D+', km: 28.4, dplus: 810 },
+  // 0.21.0 : parcours gravel (rubrique à part, vélo gravel monté d'office).
+  { id: 'gravel-landes', nom: 'Gravel en forêt des Landes', lieu: 'Gironde', meta: 'Gironde · pistes de sable et pins autour d’Hostens · 29,2 km · 45 m D+', km: 29.2, dplus: 45 },
+  { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 24,7 km · 910 m D+', km: 24.7, dplus: 910 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
 ];
 
@@ -826,7 +836,7 @@ export const SPUR_MAX = 16;
  * Retire ce crochet (au plus `SPUR_MAX` points) et décale `ponts` et `etroit` (indices de la route).
  * Rend le nombre de points retirés au début.
  */
-export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit' | 'ouvert' | 'paves'>): number {
+export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit' | 'ouvert' | 'paves' | 'terre'>): number {
   const r = real.route;
   const n = r.x.length;
   if (real.ouvert || n < 40) return 0;
@@ -848,5 +858,6 @@ export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit'
   if (real.ponts) real.ponts = shift(real.ponts);
   if (real.etroit) real.etroit = shift(real.etroit);
   if (real.paves) real.paves = shift(real.paves);
+  if (real.terre) real.terre = shift(real.terre);
   return k;
 }

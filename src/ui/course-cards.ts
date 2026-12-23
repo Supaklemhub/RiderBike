@@ -311,7 +311,7 @@ export function courseCards(current: string, choose: (id: string) => void, grid 
       const tag = badge?.(c);
       const b: HTMLElement = h(
         'button',
-        { class: `course-card ${c.id === current ? 'on' : ''} ${done ? '' : 'loading'}`, style: `--sc:${sectorOf(c.id).color}`, onclick: () => pick(c.id, b) },
+        { class: `course-card ${c.id === current ? 'on' : ''} ${done ? '' : 'loading'} ${sectorOf(c.id).id === 'gravel' ? 'gravel' : ''}`, style: `--sc:${sectorOf(c.id).color}`, onclick: () => pick(c.id, b) },
         h('div', { class: 'cc-pic' }, cv, NEW_IDS.has(c.id) ? h('span', { class: 'cc-new' }, 'Nouveau') : null, tag ? h('span', { class: 'cc-badge' }, tag) : null),
         h('div', { class: 'cc-name' }, c.nom),
         h('div', { class: 'cc-meta' }, courseMeta(c)),

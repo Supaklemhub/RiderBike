@@ -1278,3 +1278,8 @@ body { background: transparent; }
 .w-hud .w-gear { background: radial-gradient(closest-side, rgba(8,10,14,.5), rgba(8,10,14,.28) 60%, rgba(8,10,14,0)); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: 1; }
 .w-hud .w-gear .g-btns button { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); }
 .w-hud.flying .w-shade { display: none; }
+/* 0.21.0 : parcours gravel, à part : encadré couleur terre, fond chaud et mention GRAVEL. */
+.course-card.gravel { border-color: rgba(212,146,90,.75); background: linear-gradient(180deg, rgba(64,38,18,.72), rgba(20,14,10,.8)); box-shadow: 0 0 0 1px rgba(212,146,90,.25), 0 8px 24px rgba(120,64,20,.25); }
+.course-card.gravel::before { height: 4px; background: repeating-linear-gradient(90deg, #d4925a 0 10px, #8a5a32 10px 16px); }
+.course-card.gravel .cc-name::after { content: 'GRAVEL'; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px; letter-spacing: .08em; vertical-align: 2px; background: #d4925a; color: #20140a; }
+.course-card.gravel.on { border-color: #f0b27a; box-shadow: 0 0 0 3px rgba(212,146,90,.35); }

@@ -919,9 +919,9 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
 function roadPatches(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nvarying float vNarrow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNarrow;').replace(
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aCobble;\nvarying float vNarrow;\nvarying float vDirt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvDirt = step(1.5, aCobble);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNarrow;\nvarying float vDirt;').replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       {
@@ -946,10 +946,15 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
         float slow = 0.5 + 0.5 * sin(along * 0.045 + sin(along * 0.011) * 3.0);
         float isLine = step(0.45, sampledDiffuseColor.g);
         diffuseColor.rgb *= mix(mix(1.0, 0.8, patchK) * (0.93 + 0.12 * slow), 1.0, isLine);
+        // Chemin de terre (0.21.0) : beige, bandes roulées plus claires.
+        if (vDirt > 0.5) {
+          float trk = exp(-pow((vMapUv.x - 0.3) * 7.5, 2.0)) + exp(-pow((vMapUv.x - 0.7) * 7.5, 2.0));
+          diffuseColor.rgb = vec3(0.24, 0.19, 0.13) * mix(0.82, 1.12, clamp(trk, 0.0, 1.0)) * (0.92 + 0.12 * slow);
+        }
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road4';
+  mat.customProgramCacheKey = () => 'road5';
 }
 
 /**
@@ -3067,12 +3072,7 @@ export class World {
       }
       if (list.length) {
         const g = new THREE.CylinderGeometry(0.06, 0.065, 1, 7).translate(0, 0.5, 0);
-        const im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0x7a6e60 }), list.length);
-        list.forEach((mt, j) => im.setMatrixAt(j, mt));
-        im.computeBoundingSphere();
-        im.name = 'potelets';
-        im.castShadow = q.shadows > 0;
-        this.scene.add(im);
+        this.cellInstances(list, g, new THREE.MeshLambertMaterial({ color: 0x7a6e60 }), 'potelets', 220, q.shadows > 0);
       }
     }
 
@@ -3106,12 +3106,7 @@ export class World {
         flushRun();
       }
       if (bars.length) {
-        const im = new THREE.InstancedMesh(barrierGeometry(), new THREE.MeshLambertMaterial({ color: c.real?.style === 'gironde' ? BARRIER_BLUE : 0x2f4638 }), bars.length);
-        bars.forEach((mt, j) => im.setMatrixAt(j, mt));
-        im.computeBoundingSphere();
-        im.name = 'barrieres';
-        im.castShadow = q.shadows > 0;
-        this.scene.add(im);
+        this.cellInstances(bars, barrierGeometry(), new THREE.MeshLambertMaterial({ color: c.real?.style === 'gironde' ? BARRIER_BLUE : 0x2f4638 }), 'barrieres', 260, q.shadows > 0);
       }
       // Bordure peinte en jaune (stationnement interdit) au pied du trottoir.
       const pos: number[] = [];
@@ -5409,12 +5404,7 @@ export class World {
         prev = tips;
       }
       if (poles.length) {
-        const pm = new THREE.InstancedMesh(poleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), poles.length);
-        poles.forEach((mt, j) => pm.setMatrixAt(j, mt));
-        pm.computeBoundingSphere();
-        pm.castShadow = q.shadows > 0;
-        pm.name = 'poteaux';
-        this.scene.add(pm);
+        this.cellInstances(poles, poleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 'poteaux', 700, q.shadows > 0, 500);
         const wg = new THREE.BufferGeometry();
         wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
         const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75 }));
@@ -6288,7 +6278,7 @@ export class World {
     this.sprayBack.set(0, 0, -1).applyQuaternion(g.quaternion).setY(0).normalize();
     const st = this.state();
     // Par temps sec : poussière nette sur les petites routes gravillonnées, à peine visible sur l'enrobé.
-    if (this.spray.kind === 'dust') this.spray.setDust(this.roadKindAt(this.shown) === 'petite' ? 1 : 0.35);
+    if (this.spray.kind === 'dust') this.spray.setDust((this.roadKindAt(this.shown) === 'terre' ? 1.6 : this.roadKindAt(this.shown) === 'petite' ? 1 : 0.35));
     this.spray.update(dt, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.sprayAt, this.sprayBack);
   }
   private moveRain(dt: number): void {
@@ -6424,6 +6414,7 @@ export class World {
     if (!this.halfW.length) return this.isCity ? 'bourg' : 'route';
     const i = ((Math.round(distance / c.ds) % c.n) + c.n) % c.n;
     if (c.bridge[i]) return 'pont';
+    if (c.cobbles[i] === 2) return 'terre';
     if (c.cobbles[i]) return 'paves';
     if (this.isCity || this.town[i] >= 0.5) return 'bourg';
     if (this.halfW[i] < 3) return 'petite';
@@ -6509,6 +6500,33 @@ export class World {
   private fenceMeshes: THREE.Mesh[] = [];
   /** Voitures garées par cases (0.13.15) : cachées au-delà de `PARKED_FAR`. */
   private parkedMeshes: THREE.Mesh[] = [];
+  /** Petits objets par cases (0.21.0) : maillage et distance au-delà de laquelle il est masqué. */
+  private nearMeshes: { m: THREE.InstancedMesh; far: number }[] = [];
+
+  /**
+   * Instances réparties en cases de `cell` m (0.21.0) : un objet posé sur tout le parcours dans un
+   * seul InstancedMesh était dessiné en entier (et dans la carte d'ombre) à chaque image.
+   */
+  private cellInstances(list: THREE.Matrix4[], geo: THREE.BufferGeometry, mat: THREE.Material, name: string, far: number, shadow: boolean, cell = 300): void {
+    const groups = new Map<string, THREE.Matrix4[]>();
+    const e = new THREE.Vector3();
+    for (const mt of list) {
+      e.setFromMatrixPosition(mt);
+      const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
+      let g = groups.get(k);
+      if (!g) groups.set(k, (g = []));
+      g.push(mt);
+    }
+    for (const g of groups.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, g.length);
+      g.forEach((mt, j) => im.setMatrixAt(j, mt));
+      im.computeBoundingSphere();
+      im.name = name;
+      im.castShadow = shadow;
+      this.scene.add(im);
+      this.nearMeshes.push({ m: im, far });
+    }
+  }
   private lodNear = 240;
   /** Temps commun des animations (vent, eau). */
   private wind = { value: 0 };
@@ -6870,7 +6888,7 @@ export class World {
       {
         const st = this.state();
         const kind = this.roadKindAt(this.shown);
-        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite' || kind === 'paves', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz), this.shown, kind);
+        this.speedFx.update(dt, this.camera, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.course.at(this.shown).grade, this.ambiance === 'pluie' ? 1 : 0, kind === 'petite' || kind === 'paves' || kind === 'terre', !!this.fly || !!this.debugCam, now / 1000, this.renderer.domElement.height, this.rider.group.position, this.fxDir.set(this.pt.dx, 0, this.pt.dz), this.shown, kind);
       }
       this.stepWeather(dt);
       const lane0 = this.uLane;
@@ -7015,6 +7033,7 @@ export class World {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260);
     }
+    for (const { m, far: f } of this.nearMeshes) m.visible = cam.distanceTo(m.boundingSphere!.center) - m.boundingSphere!.radius < f;
     for (const m of this.parkedMeshes) {
       const bs = (m as THREE.InstancedMesh).boundingSphere ?? m.geometry.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220;

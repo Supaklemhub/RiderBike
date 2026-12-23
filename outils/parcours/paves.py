@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Secteurs pavés (0.15.0) : tronçons BD TOPO de nature « Route empierrée » sous le tracé.
 
-Usage : paves.py public/parcours/<id> [...]
+Usage : paves.py [--terre] public/parcours/<id> [...]
+--terre (0.21.0, parcours gravel) : chemins et routes empierrées → `terre` (même format).
 Ajoute à parcours.json `paves` = [[début, fin], ...] (indices de la route, plages d'au moins 60 m).
 À ne lancer que sur des parcours où ces routes sont réellement pavées (Nord : Trouée d'Arenberg).
 Source : IGN BD TOPO (Licence Ouverte 2.0), WFS data.geopf.fr.
@@ -18,7 +19,7 @@ from construire_parcours import wfs  # noqa: E402
 R = 6378137.0
 
 
-def main(d):
+def main(d, terre=False):
     path = os.path.join(d, 'parcours.json')
     P = json.load(open(path, encoding='utf-8'))
     lon0, lat0 = P['origine']['lon'], P['origine']['lat']
@@ -28,7 +29,7 @@ def main(d):
     fs = wfs('troncon_de_route', P['emprise'], ['nature'], 0.04)
     segs = []
     for f in fs:
-        if f['properties'].get('nature') != 'Route empierrée':
+        if f['properties'].get('nature') not in (('Route empierrée', 'Chemin') if terre else ('Route empierrée',)):
             continue
         g = f['geometry']
         lines = g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]
@@ -55,11 +56,13 @@ def main(d):
             k = j + 1
         else:
             k += 1
-    P['paves'] = out
+    P['terre' if terre else 'paves'] = out
     json.dump(P, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(d, out, [round((b - a) * ds) for a, b in out])
 
 
 if __name__ == '__main__':
+    terre = '--terre' in sys.argv
     for d in sys.argv[1:]:
-        main(d.rstrip('/'))
+        if d != '--terre':
+            main(d.rstrip('/'), terre)

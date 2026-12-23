@@ -1,0 +1,36 @@
+{
+  "id": "gravel-vercors",
+  "nom": "Gravel en montagne : forêt de Lente (Vercors)",
+  "lieu": "Drôme",
+  "description": "Boucle gravel dans la forêt de Lente, sur le plateau du Vercors : routes forestières empierrées sous les hêtres et les sapins, clairières et belvédères, à plus de 1 000 m d'altitude. Des montées courtes et franches.",
+  "waypoints": [],
+  "boucle": true,
+  "style": "alpes",
+  "piste": true,
+  "pas": 10,
+  "marge": 2000,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 200,
+  "gravel": {
+    "points": [
+      [
+        5.3175,
+        44.9958
+      ],
+      [
+        5.302,
+        45.012
+      ],
+      [
+        5.33,
+        45.012
+      ]
+    ],
+    "marge": 0.03,
+    "sortie": "outils/parcours/gravel-vercors-trace.json",
+    "poids_route": 4.0
+  },
+  "trace": "outils/parcours/gravel-vercors-trace.json"
+}
