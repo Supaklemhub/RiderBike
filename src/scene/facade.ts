@@ -483,6 +483,8 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
         '#include <map_fragment>',
         `{
           vec3 n = normalize(vRn);
+          // Pans à quatre versants (LiDAR) : faces dessinées des deux côtés, normale parfois vers le bas.
+          if (n.y < 0.0) n = -n;
           vec3 rc = vec3(1.0);
           #ifdef USE_COLOR
           vec3 base = vColor.rgb;
@@ -492,7 +494,7 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
           // Taille d'un pixel (m) : détails fondus au loin, sans scintillement.
           float px = length(fwidth(vRw));
           float far = smoothstep(0.012, 0.045, px);
-          if (n.y > 0.2 && n.y < 0.975) {
+          if (n.y > 0.2 && n.y < 0.992) {
             vec2 hz = normalize(n.xz);
             vec2 tz = vec2(-hz.y, hz.x);
             float sinA = sqrt(max(0.04, 1.0 - n.y * n.y));
@@ -500,18 +502,24 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
             float across = dot(vRw.xz, tz);
             bool tile = base.r > base.b * 1.22;
             if (tile) {
-              // Tuiles canal : 21 cm de large, rangs de 36 cm décalés par colonne.
+              // Tuiles canal : 21 cm de large, rangs de 36 cm décalés par colonne. 0.18.8 : colonnes et
+              // rangs fondus séparément selon leur taille à l'écran (fwidth) au lieu d'un aplat dès
+              // 40 m : les rangs de tuiles restent lisibles jusqu'à ~150 m, toujours sans texture.
               float u = across / 0.21;
               float col = floor(u);
               float v = along / 0.36 + rfH(vec2(col, 3.1)) * 0.35;
               float row = floor(v);
               float fu = fract(u); float fv = fract(v);
+              float cF = clamp(fwidth(u) * 1.2 - 0.25, 0.0, 1.0);
+              float rF = clamp(fwidth(v) * 1.2 - 0.25, 0.0, 1.0);
               float round_ = 0.72 + 0.36 * sin(fu * 3.14159);
-              float lap = 1.0 - 0.32 * smoothstep(0.78, 0.97, fv);
+              float lap = (1.0 - 0.42 * smoothstep(0.74, 0.97, fv)) * (0.86 + 0.14 * fv);
               float gap = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.09, min(fu, 1.0 - fu)));
-              float own = mix(0.84 + 0.26 * rfH(vec2(col, row)), 0.96, far);
-              vec3 tint = mix(vec3(1.0), vec3(0.86, 0.8, 0.82), step(0.82, rfH(vec2(row, col) + 7.7)) * (1.0 - far));
-              rc = tint * own * mix(round_ * lap * gap, 0.9, far);
+              float own = mix(0.84 + 0.26 * rfH(vec2(col, row)), 0.97, max(cF, rF));
+              vec3 tint = mix(vec3(1.0), vec3(0.86, 0.8, 0.82), step(0.82, rfH(vec2(row, col) + 7.7)) * (1.0 - max(cF, rF)));
+              rc = tint * own * mix(round_ * gap, 0.92, cF) * mix(lap, 0.94, rF);
+              // Plaques de tuiles plus claires ou plus sombres (réparations, vieillissement), ~1,5 m.
+              rc *= 0.9 + 0.2 * rfN(vec2(across, along) * 0.65 + 11.0);
             } else {
               #ifdef RB_ZINC
               float u = across / 0.43;
@@ -523,21 +531,28 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
               float stain = rfN(vec2(across * 0.6, along * 0.15));
               rc = vec3(own * mix(1.0 - 0.3 * seam + 0.25 * lit_, 0.94, far) * (0.92 + 0.12 * stain));
               #else
-              // Ardoises : 26 × 19 cm, demi-décalage par rang, joints fins.
+              // Ardoises : 26 × 19 cm, demi-décalage par rang, joints fins ; rangs fondus après les joints.
               float v = along / 0.19;
               float row = floor(v);
               float u = across / 0.26 + 0.5 * mod(row, 2.0);
               float col = floor(u);
               float fu = fract(u); float fv = fract(v);
-              float jt = max(1.0 - smoothstep(0.0, 0.05, min(fu, 1.0 - fu)), 1.0 - smoothstep(0.0, 0.08, 1.0 - fv));
-              float own = mix(0.86 + 0.24 * rfH(vec2(col, row)), 0.96, far);
-              rc = vec3(own * mix(1.0 - 0.38 * jt, 0.88, far));
+              float cF = clamp(fwidth(u) * 1.2 - 0.25, 0.0, 1.0);
+              float rF = clamp(fwidth(v) * 1.2 - 0.25, 0.0, 1.0);
+              // Joints d'au moins un pixel de large, et dégradé par rang (épaisseur de l'ardoise
+              // au-dessus) : les rangs restent lisibles de loin au lieu de disparaître en moyenne.
+              float jc = 1.0 - smoothstep(0.0, max(0.05, fwidth(u) * 0.8), min(fu, 1.0 - fu));
+              float jr = 1.0 - smoothstep(0.0, max(0.12, fwidth(v) * 0.9), 1.0 - fv);
+              float own = mix(0.86 + 0.24 * rfH(vec2(col, row)), 0.97, max(cF, rF));
+              float grad = 0.82 + 0.18 * fv;
+              rc = vec3(own * mix(1.0 - 0.38 * jc, 0.96, cF) * mix((1.0 - 0.42 * jr) * grad, 0.93, rF));
+              rc *= 0.9 + 0.2 * rfN(vec2(across, along) * 0.65 + 11.0);
               #endif
             }
             // Lichens et salissures par plaques, plus marqués vers l'égout (bas de pente).
             float lic = smoothstep(0.58, 0.85, rfN(vRw.xz * 0.9 + 3.0)) * 0.5 + smoothstep(0.5, 0.8, rfN(vRw.xz * 0.25)) * 0.35;
             rc = mix(rc, rc * vec3(0.78, 0.82, 0.66), lic);
-          } else if (n.y >= 0.975) {
+          } else if (n.y >= 0.992) {
             // Toit plat : membrane ou gravillons, taches lentes, coulures vers les bords.
             float g = mix(0.9 + 0.14 * rfN(vRw.xz * 6.0), 0.96, far);
             rc = vec3(g * (0.86 + 0.18 * rfN(vRw.xz * 0.4 + 9.0)));
@@ -546,6 +561,6 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
         }`,
       );
   };
-  mat.customProgramCacheKey = () => (zinc ? 'roof-v3z' : 'roof-v2');
+  mat.customProgramCacheKey = () => (zinc ? 'roof-v6z' : 'roof-v6');
   return mat;
 }

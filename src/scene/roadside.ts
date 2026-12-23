@@ -111,9 +111,33 @@ export class Roadside {
       im.name = name;
       this.meshes.push(im);
     };
-    items.letter.forEach((l, k) => add(letterboxGeometry(LETTER[k % LETTER.length]), l, 'boites-lettres'));
-    items.bin.forEach((l, k) => add(binGeometry(LIDS[k % LIDS.length]), l, 'poubelles'));
-    items.terrace.forEach((l, k) => add(terraceGeometry(CLOTH[k % CLOTH.length]), l, 'terrasses'));
+    void add;
+    // 0.18.8 : boîtes aux lettres, poubelles et terrasses fusionnées par cases de `PARK_CELL` m
+    // (un appel par case visible, masquées au loin avec les voitures garées) au lieu d'un
+    // InstancedMesh par sorte et par couleur sur tout le parcours (une dizaine d'appels permanents).
+    const byCell = new Map<number, THREE.BufferGeometry[]>();
+    const put = (g: THREE.BufferGeometry, list: THREE.Matrix4[]) => {
+      for (const m of list) {
+        const key = Math.floor(m.elements[12] / PARK_CELL) * 8192 + Math.floor(m.elements[14] / PARK_CELL);
+        if (!byCell.has(key)) byCell.set(key, []);
+        byCell.get(key)!.push(g.clone().applyMatrix4(m));
+      }
+    };
+    items.letter.forEach((l, k) => l.length && put(letterboxGeometry(LETTER[k % LETTER.length]), l));
+    items.bin.forEach((l, k) => l.length && put(binGeometry(LIDS[k % LIDS.length]), l));
+    items.terrace.forEach((l, k) => l.length && put(terraceGeometry(CLOTH[k % CLOTH.length]), l));
+    for (const list of byCell.values()) {
+      const g = mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)));
+      list.forEach((x) => x.dispose());
+      if (!g) continue;
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = opts.shadows;
+      mesh.receiveShadow = true;
+      mesh.name = 'mobilier';
+      this.meshes.push(mesh);
+      this.farMeshes.push(mesh);
+    }
     if (!cars.length) return;
     const geos = parkedGeometries();
     const m = new THREE.Matrix4(), w = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);

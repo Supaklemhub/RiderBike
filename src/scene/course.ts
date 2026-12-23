@@ -52,6 +52,10 @@ export interface RealCourseData {
   lieux?: [string, number, number, number][];
   /** 1 si lidar.bin existe (0.8.43, `outils/parcours/lidar.py`) : vrais toits et vrais arbres. */
   lidar?: number;
+  /** 1 si relief-fin.bin.gz existe (0.18.8, `outils/parcours/relief_fin.py`) : MNT LiDAR HD au pas de 2,5 m près de la route. */
+  relief_fin?: number;
+  /** 1 si haies.bin existe (0.18.8, `outils/parcours/haies.py`) : haies champêtres de la BD TOPO. */
+  haies?: number;
   /** Repères (0.8.44) : clochers, mairies, châteaux d'eau (voir `landmarks.ts`). */
   reperes?: (string | number)[][];
   /** Ouvrages BD TOPO (0.15.0, `outils/parcours/ouvrages.py`) : [genre, x, z, hauteur]. */
@@ -165,6 +169,20 @@ export interface Fence {
   z2: number;
   kind: number;
   seed: number;
+  /** Hauteur relevée (m, haies champêtres 0.18.8 ; absente ou 0 = inconnue). */
+  h?: number;
+}
+
+/** Lit haies.bin (0.18.8, `outils/parcours/haies.py`) : haies champêtres en clôtures de genre 5. */
+export function parseHedges(buf: ArrayBuffer): Fence[] {
+  const a = new Int16Array(buf);
+  if (a.length < 3 || a[0] !== 1) return [];
+  const n = (a[1] & 0xffff) + a[2] * 65536;
+  const out: Fence[] = [];
+  for (let k = 0, o = 3; k < n && o + 5 < a.length; k++, o += 6) {
+    out.push({ x1: a[o] / 2, z1: a[o + 1] / 2, x2: a[o + 2] / 2, z2: a[o + 3] / 2, kind: 5, seed: a[o + 5], h: a[o + 4] / 10 });
+  }
+  return out;
 }
 
 /** Lit clotures.bin (Int16 : version 1, S ; S × [x1, z1, x2, z2 au pas de 0,5 m, genre, graine]). */
@@ -191,6 +209,66 @@ export interface RealCourse extends RealCourseData {
   streets?: Street[];
   /** Clôtures des terrains bâtis (0.8.47). */
   fences?: Fence[];
+  /** Relief fin (0.18.8) : écart au relief grossier par cases de 80 m. */
+  fine?: FineRelief;
+  /** Haies champêtres (0.18.8). */
+  hedges?: Fence[];
+}
+
+/** Relief fin LiDAR HD (0.18.8) : écart au relief grossier (m), par cases de `cells` × `cells` mailles. */
+export interface FineRelief {
+  step: number;
+  cells: number;
+  tiles: Map<number, Int8Array>;
+}
+
+const fineKey = (i: number, j: number) => (i + 32768) * 65536 + (j + 32768);
+
+/** Lit relief-fin.bin (décompressé). */
+export function parseFineRelief(buf: ArrayBuffer): FineRelief | undefined {
+  const h = new Int16Array(buf, 0, 5);
+  if (h[0] !== 1) return undefined;
+  const step = h[1] / 100;
+  const cells = h[2];
+  const T = (h[3] & 0xffff) + h[4] * 65536;
+  const idx = new Int16Array(buf, 10, T * 2);
+  const tiles = new Map<number, Int8Array>();
+  const per = cells * cells;
+  const at = 10 + T * 4;
+  for (let k = 0; k < T; k++) tiles.set(fineKey(idx[k * 2], idx[k * 2 + 1]), new Int8Array(buf, at + k * per, per));
+  return { step, cells, tiles };
+}
+
+/** Écart du relief fin au point (m, bilinéaire ; 0 hors des cases). */
+export function fineAt(f: FineRelief, x: number, z: number): number {
+  const gx = x / f.step - 0.5;
+  const gz = z / f.step - 0.5;
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const fx = gx - i;
+  const fz = gz - j;
+  const v = (ii: number, jj: number) => {
+    const ti = Math.floor(ii / f.cells);
+    const tj = Math.floor(jj / f.cells);
+    const t = f.tiles.get(fineKey(ti, tj));
+    return t ? t[(jj - tj * f.cells) * f.cells + (ii - ti * f.cells)] : 0;
+  };
+  const a = v(i, j) + (v(i + 1, j) - v(i, j)) * fx;
+  const b = v(i, j + 1) + (v(i + 1, j + 1) - v(i, j + 1)) * fx;
+  return (a + (b - a) * fz) * 0.2;
+}
+
+/** relief-fin.bin.gz décompressé (null si le navigateur ne sait pas, ou si absent). */
+async function loadFine(url: string): Promise<FineRelief | undefined> {
+  const r = await fetch(url);
+  if (!r.ok) return undefined;
+  const raw = await r.arrayBuffer();
+  const b = new Uint8Array(raw);
+  // Déjà décompressé en route (serveur qui annonce le gzip) : lu tel quel.
+  if (!(b[0] === 0x1f && b[1] === 0x8b)) return parseFineRelief(raw);
+  if (typeof DecompressionStream === 'undefined') return undefined;
+  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return parseFineRelief(out);
 }
 
 export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
@@ -470,7 +548,8 @@ export class Course {
     const H = r.heights;
     const a = H[j * g.nx + i] + (H[j * g.nx + i + 1] - H[j * g.nx + i]) * fx;
     const b = H[(j + 1) * g.nx + i] + (H[(j + 1) * g.nx + i + 1] - H[(j + 1) * g.nx + i]) * fx;
-    return (g.base + (a + (b - a) * fz) / 10) * this.vis;
+    const fine = r.fine ? fineAt(r.fine, x, z) : 0;
+    return (g.base + (a + (b - a) * fz) / 10 + fine) * this.vis;
   }
 
   /** Nature du sol (parcours réel : masque tiré de la photo aérienne). */
@@ -676,6 +755,21 @@ export function useCourse(id: string): Promise<Course> {
           if (r.ok) real.trees = parseLidar(await r.arrayBuffer(), real.buildings);
         } catch {
           /* sans LiDAR : toits et arbres générés */
+        }
+      }
+      if (real.relief_fin) {
+        try {
+          real.fine = await loadFine(`${base}relief-fin.bin.gz`);
+        } catch {
+          /* sans relief fin */
+        }
+      }
+      if (real.haies) {
+        try {
+          const r = await fetch(`${base}haies.bin`);
+          if (r.ok) real.hedges = parseHedges(await r.arrayBuffer());
+        } catch {
+          /* sans haies champêtres */
         }
       }
       if (real.rues) {

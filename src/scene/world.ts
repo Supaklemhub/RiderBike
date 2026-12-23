@@ -7,6 +7,8 @@ import { buildLandmarks } from './landmarks';
 import { buildMonuments, monumentClearings } from './monuments';
 import { buildStreets, junctionSigns, streetMask } from './streets';
 import { buildFences, hash01 } from './fences';
+import { AoBuilder, aoMaterial } from './ao';
+import { bakeImpostors, impostorGeometry, impostorMaterial, type ImpostorAtlas } from './impostor';
 import { buildBumps, placeBumps } from './bumps';
 import { buildRoundabouts, findRoundabouts, type SignSpot } from './roundabout';
 import { STEER_TIMEOUT, stepLane } from '../app/steer';
@@ -327,7 +329,13 @@ function makeGroundTexture(): THREE.CanvasTexture {
  * venait des sommets de la grille (≈ 18 m) : champs en marches d'escalier, « carrés » de teinte
  * et raccord visible avec les accotements.
  */
-type ColourMap = { value: THREE.Texture | null; box: THREE.Vector4 };
+type ColourMap = {
+  value: THREE.Texture | null;
+  box: THREE.Vector4;
+  /** Photo IGN HD (0.18.8) : détail des parcelles au-delà de 150 m (haies, chemins, bords de champs). */
+  ortho?: { value: THREE.Texture | null };
+  obox?: THREE.Vector4;
+};
 /** Herbe et litière PBR du sol (0.7.1). */
 type GroundPbr = { g: PbrSet; l: PbrSet };
 
@@ -367,7 +375,17 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         .replace('#include <common>', '#include <common>\nattribute float aBlend;\nvarying float vBlend;\nvarying vec2 vCm;\nuniform vec4 uCmBox;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend = aBlend;\nvec4 cmW = modelMatrix * vec4(position, 1.0);\nvCm = (cmW.xz - uCmBox.xy) / uCmBox.zw;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uCm;\nvarying float vBlend;\nvarying vec2 vCm;');
+      if (cm!.ortho?.value) {
+        sh.uniforms.uOr = cm!.ortho;
+        sh.uniforms.uOrBox = { value: cm!.obox };
+        sh.uniforms.uOrPx = { value: (cm!.ortho.value.image as { width?: number })?.width ?? 2048 };
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec4 uOrBox;\nvarying vec2 vOr;')
+          .replace('vCm = (cmW.xz', 'vOr = (cmW.xz - uOrBox.xy) / uOrBox.zw;\nvOr.y = 1.0 - vOr.y;\nvCm = (cmW.xz');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uOr;\nuniform float uOrPx;\nvarying vec2 vOr;');
+      }
     }
+    const useOr = useCm && !!cm?.ortho?.value;
     if (pbr) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGMean;\nuniform vec3 uLMean;\nuniform sampler2D uLitC;\nuniform sampler2D uLitN;');
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <color_fragment>',
@@ -375,6 +393,23 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #ifdef USE_COLOR
         vec3 gBase = vColor.rgb;
         ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
+        ${useOr ? `// Couleurs réelles au loin (0.18.8) : le détail de la photo HD (rapport à sa version floue
+        // à ~80 m) module la carte de couleurs au-delà de 150 m : haies, chemins, bords de parcelles.
+        {
+          float orF = smoothstep(120.0, 260.0, length(vViewPosition)) * vBlend * (1.0 - gLit * 0.6);
+          if (orF > 0.01) {
+            // Niveau de mipmap choisi à la main : la vue rasante prend sinon un niveau trop flou.
+            vec2 orG = fwidth(vOr) * uOrPx;
+            float orLod = max(0.0, log2(max(min(orG.x, orG.y) * 1.6, 1e-3)));
+            vec3 orH = textureLod(uOr, vOr, orLod).rgb;
+            vec3 orL = textureLod(uOr, vOr, max(orLod + 2.5, 4.0)).rgb;
+            vec3 orD = clamp((orH + 0.02) / (orL + 0.02), vec3(0.5), vec3(1.7));
+            // Plus de contraste de luminance que de teinte (la photo est terne et bleutée).
+            float orY = dot(orD, vec3(0.3, 0.59, 0.11));
+            orD = pow(mix(vec3(orY), orD, 0.6), vec3(1.35));
+            gBase *= mix(vec3(1.0), orD, orF);
+          }
+        }` : ''}
         ${pbr ? `// Plaques plus sèches (paille) à grande échelle, hors sous-bois.
         float gDry = smoothstep(0.45, 0.85, rkN(vRkP.xz * 0.011)) * (1.0 - gLit) * 0.6;
         gBase = mix(gBase, gBase * vec3(1.2, 1.02, 0.62), gDry);
@@ -540,7 +575,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? 'ground-cm-rk8' : 'ground-rk8') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or2' : 'ground-cm-rk8') : 'ground-rk8') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -1785,7 +1820,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 
 /** Arbres lointains très simples : sapin (deux cônes étagés) ou feuillu (boule bosselée sur un fût). */
 /** Case des arbres détaillés (m) : masquées au-delà de `lodNear` + rayon. */
-const LOD_CELL = 200;
+// 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
+const LOD_CELL = 300;
 /** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
 const FAR_LOW = 450;
 /** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
@@ -2604,6 +2640,7 @@ export class World {
       const f = ditch(d);
       return t ? f + ((d < 3.25 ? -0.03 : 0.1) - f) * t : f;
     };
+    const fineGround = !!c.real?.fine;
     const heightAt = (x: number, z: number, near = road(x, z)) => {
       const d = near.d;
       const amp = c.real ? 0 : smooth(d, 14, 300) * 55 + smooth(d, 250, 1200) * 230;
@@ -2628,7 +2665,9 @@ export class World {
       const latEff = Math.sign(lat) * Math.min(130, Math.max(0, Math.abs(lat) - 7));
       const latH = c.real ? 0 : slope * latEff * (1 - smooth(d, 150, 235));
       const base = c.y[i] + ditchAt(i, nominal(i, d));
-      const h = base + (far - base) * (wet ? smooth(d, 6, 26) : smooth(d, 40, 235)) + latH + hh;
+      // Relief fin LiDAR (0.18.8) : le vrai terrain dès 10 m (talus, déblais, berges) ; sans lui, le
+      // relief grossier (maille 20–25 m) n'est pris en entier qu'à 235 m de la route.
+      const h = base + (far - base) * (wet ? smooth(d, 6, 26) : fineGround ? smooth(d, 9, 40) : smooth(d, 40, 235)) + latH + hh;
       // Route nettement au-dessus du relief (0.13.19, rive d'Aiguebelette : 25 m au-dessus du lac) :
       // talus à 45° depuis le fossé, sinon le sol restait à plat jusqu'au bord de l'eau puis tombait
       // d'un coup (paroi). Sans effet sous 6 m d'écart.
@@ -2638,6 +2677,11 @@ export class World {
       return h + (talus - h) * smooth(drop, 6, 12);
     };
     this.heightAt = (x, z) => groundAt(x, z);
+    // Occlusion ambiante au pied des murs et sous les arbres (0.18.8), hors qualité basse.
+    // Hauteur : le plus haut du sol calculé et de la grille du terrain (entre 40 et 64 m de la route,
+    // la grille grossière peut passer au-dessus des accotements).
+    let gridAt: ((x: number, z: number) => number) | null = null;
+    const aoB = c.real && q.name !== 'basse' ? new AoBuilder((x, z) => Math.max(groundAt(x, z), gridAt ? gridAt(x, z) : -1e9)) : null;
 
     const forest = (x: number, z: number) => fbm(x / 650 + 40, z / 650 - 12, 3) + hills(x, z) * 0.1;
     const isForest = (x: number, z: number) => (c.real ? c.surface(x, z) === 'foret' : forest(x, z) > 0.58);
@@ -2664,6 +2708,7 @@ export class World {
     // à ≈ 8 m près) ; le grain vient de la texture de sol habituelle, éclairée normalement.
     // (Plaquée telle quelle, une photo vue d'avion est floue et étirée au ras du sol.)
     let pix: { w: number; h: number; data: Uint8ClampedArray } | null = null;
+    let orthoKeep: THREE.Texture | null = null;
     if (c.real && orthoPix?.key === pixKey) pix = orthoPix.pix; // Balade libre : même zone à chaque tronçon
     else if (c.real) {
       await step(20, 'Photo aérienne IGN');
@@ -2677,7 +2722,13 @@ export class World {
         g.drawImage(tex.image as CanvasImageSource, 0, 0, n, n);
         pix = { w: n, h: n, data: g.getImageData(0, 0, n, n).data };
         orthoPix = { key: pixKey, pix };
-        tex.dispose();
+        // Gardée pour le détail du sol lointain (hors qualité basse et ville).
+        if (q.name !== 'basse' && !c.real.ville) {
+          tex.anisotropy = 2;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          orthoKeep = tex;
+          this.orthoTex = tex;
+        } else tex.dispose();
       }
       this.envSource += pix ? ' · couleurs : photo aérienne IGN' : ' · photo aérienne indisponible';
     }
@@ -2771,6 +2822,11 @@ export class World {
     if (city) ground.repeat.set(1.6, 1.6);
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
+    if (orthoKeep && c.real) {
+      const R = c.real.relief;
+      colourMap.ortho = { value: orthoKeep };
+      colourMap.obox = new THREE.Vector4(R.x0, R.z0, (R.nx - 1) * R.maille, (R.nz - 1) * R.maille);
+    }
     if (!city) detailGround(groundMat, colourMap, groundPbr);
     await step(22, 'Bas-côtés et talus');
 
@@ -3384,7 +3440,7 @@ export class World {
           // Nul dès 52 m : au bord des accotements (58 m), le terrain est à sa vraie hauteur.
           // Sous un pont, pas d'accotement : le terrain reste à sa hauteur et garde sa couleur.
           const deck = near.i >= 0 && c.bridge[near.i];
-          const sink = deck ? 0 : (1 - smooth(near.d, 32, 52)) * 3;
+          const sink = deck ? 0 : (1 - (fineGround ? smooth(near.d, 46, 62) : smooth(near.d, 32, 52))) * 3;
           let hh = heightAt(x, z, near) - sink;
           // …mais toujours sous le tablier (petits ponts presque au niveau du sol).
           if (deck) hh = Math.min(hh, c.y[near.i] - 1.6 + smooth(near.d, 8, 30) * 200);
@@ -3423,8 +3479,7 @@ export class World {
           for (const v of [cj * nx + ci, cj * nx + ci + 1, (cj + 1) * nx + ci, (cj + 1) * nx + ci + 1]) if (H[v] > lim) H[v] = lim;
         }
       }
-      groundAt = (x, z, near = road(x, z)) => {
-        if (near.d < 58 && near.i >= 0) return stripAt(x, z, near); // accotements fins
+      gridAt = (x, z) => {
         const gx = Math.min(segX - 1e-6, Math.max(0, (x - x0) / hx));
         const gz = Math.min(segZ - 1e-6, Math.max(0, (z - z0) / hz));
         const i = Math.floor(gx);
@@ -3438,6 +3493,11 @@ export class World {
         // Même découpage en triangles que le maillage.
         if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
         return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+      };
+      const grid = gridAt;
+      groundAt = (x, z, near = road(x, z)) => {
+        if (near.d < 58 && near.i >= 0) return stripAt(x, z, near); // accotements fins
+        return grid(x, z);
       };
       // Normale du terrain (différences centrées, interpolée) : les accotements lointains et leur jupe
       // la reprennent, sinon leur bord se voit (éclairage différent du terrain qui suit).
@@ -3752,6 +3812,18 @@ export class World {
           sx /= m; sz /= m;
           return !clear.some(([x, z, r]) => Math.hypot(sx - x, sz - z) < r);
         }) : c.real.buildings;
+        if (aoB && !city) {
+          for (const b of kept) {
+            const m = b.pts.length / 2;
+            let sx = 0, sz = 0, rad = 0;
+            for (let k = 0; k < m; k++) { sx += b.pts[2 * k]; sz += b.pts[2 * k + 1]; }
+            sx /= m; sz /= m;
+            for (let k = 0; k < m; k++) rad = Math.max(rad, Math.hypot(b.pts[2 * k] - sx, b.pts[2 * k + 1] - sz));
+            const dr = road(sx, sz).d;
+            if (dr > 160 || dr - rad < ROAD_WIDTH / 2 + 3) continue;
+            aoB.footprint(b.pts);
+          }
+        }
         const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? (c.real.style === 'paris' ? 'paris' : 'bordeaux') : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {
@@ -3768,6 +3840,21 @@ export class World {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
         for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
+          m.receiveShadow = true;
+          this.scene.add(m);
+          this.fenceMeshes.push(m);
+        }
+      }
+      if (c.real.hedges?.length) {
+        // Haies champêtres (0.18.8, BD TOPO) : bocage, haies entre les champs. Pas dans les rues, ni
+        // sur l'eau ou le bâti.
+        const keep = c.real.hedges.filter((f) => {
+          const x = (f.x1 + f.x2) / 2, z = (f.z1 + f.z2) / 2;
+          const sf = c.surface(x, z);
+          return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z);
+        });
+        for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
+          m.castShadow = q.shadows > 0 && !m.name.endsWith('feuilles');
           m.receiveShadow = true;
           this.scene.add(m);
           this.fenceMeshes.push(m);
@@ -4587,8 +4674,6 @@ export class World {
     const geoOf = (k: Kind, v: number): ObjectGeo => (v === 0 ? geos[k] : cachedObject(k, 10 + kinds.indexOf(k) + 101 * v));
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
-    const simpleGeo = [cachedFar(false), cachedFar(true), cachedFar('pinmar')];
-    const simpleLow = [cachedFar(false, true), cachedFar(true, true), cachedFar('pinmar', true)];
     const lodNear = { value: q.name === 'basse' ? 170 : q.name === 'moyenne' ? 220 : 240 };
     this.lodNear = lodNear.value;
     // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
@@ -4641,6 +4726,31 @@ export class World {
     addSnow(lodMat, 0.35, 0.4);
     addSnow(farMat, 0.35, 0.4);
     addSnow(vegNear, 0.7, 0.35);
+    // Arbres lointains en images (0.18.8) : une planche par monde, repeinte au changement de saison.
+    const IMP_KINDS = kinds.filter((k) => SIMPLE_OF[k] >= 0);
+    const impOf = (k: Kind) => Math.max(0, IMP_KINDS.indexOf(k));
+    this.impAtlas?.dispose();
+    this.impAtlas = bakeImpostors(this.renderer, IMP_KINDS.map((k) => geos[k]), { solid: vegMat, leaves: leafMat, needles: needleMat }, q.name === 'basse' ? 64 : 128);
+    const impGeo = impostorGeometry();
+    const impNear = impostorMaterial(this.impAtlas, lodNear, 'near');
+    const impFar = impostorMaterial(this.impAtlas, null, 'far');
+    const impMesh = (list: { mt: THREE.Matrix4; k: Kind }[], mat: THREE.Material, name: string) => {
+      const g = impGeo.clone();
+      g.setAttribute('aImp', new THREE.InstancedBufferAttribute(new Float32Array(list.map((e) => impOf(e.k))), 1));
+      const mesh = new THREE.InstancedMesh(g, mat, list.length);
+      list.forEach((e, j) => {
+        mesh.setMatrixAt(j, e.mt);
+        mesh.setColorAt(j, treeTone(e.mt, tone));
+      });
+      mesh.computeBoundingSphere();
+      // La sphère du rectangle unité ne couvre pas l'arbre : marge de la plus grande essence.
+      if (mesh.boundingSphere) mesh.boundingSphere.radius += 30;
+      mesh.userData.imp = true;
+      mesh.name = name;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      return mesh;
+    };
     const rnd = mulberry32(42);
     const tilt = new THREE.Quaternion();
     const axis = new THREE.Vector3();
@@ -4920,7 +5030,7 @@ export class World {
       // Niveaux de détail (0.8.12, iPad) : arbres détaillés par cases de 200 m, montrés seulement
       // près de la caméra (`vegCells`) ; au-delà, une silhouette simple par arbre pour tout le
       // tronçon (`lodMat` masque dans le shader celles qui sont à moins de `lodNear`).
-      const simple: [THREE.Matrix4[], THREE.Matrix4[], THREE.Matrix4[]] = [[], [], []];
+      const simple: { mt: THREE.Matrix4; k: Kind }[] = [];
       await this.slice();
       for (const k of kinds) {
         const list = lists[k];
@@ -4936,8 +5046,7 @@ export class World {
             mt.multiply(scl2.makeScale(0.86 + 0.28 * h1, 0.92 + 0.16 * h3, 0.86 + 0.28 * h2));
           }
         }
-        const sk = SIMPLE_OF[k];
-        if (sk >= 0) simple[sk].push(...list);
+        if (SIMPLE_OF[k] >= 0) for (const mt of list) simple.push({ mt, k });
         // Cases communes à tout le parcours (0.8.34) : une case touchée par plusieurs tronçons
         // (lacets, retour de boucle) ne donne plus qu'un lot par essence.
         const nv = VARIANTS[k] ?? 1;
@@ -4952,25 +5061,47 @@ export class World {
           cells.get(key)!.push(mt);
         }
       }
-      simple.forEach((list, sk) => {
-        if (!list.length) return;
-        for (const low of [false, true]) {
-          const mesh = new THREE.InstancedMesh(low ? simpleLow[sk] : simpleGeo[sk], low ? farMat : lodMat, list.length);
-          list.forEach((mt, j) => {
-            mesh.setMatrixAt(j, mt);
-            mesh.setColorAt(j, treeTone(mt, tone));
-          });
-          mesh.computeBoundingSphere();
-          mesh.name = 'arbres-loin';
-          mesh.userData.low = low;
-          this.scene.add(mesh);
-          this.farMeshes.push(mesh);
-        }
-      });
+      if (simple.length) {
+        const mesh = impMesh(simple, impNear, 'arbres-loin');
+        this.scene.add(mesh);
+        this.farMeshes.push(mesh);
+      }
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
     this.treeCount = placedTotal;
     await this.slice();
+    if (aoB) {
+      // Sous chaque arbre détaillé : disque d'occlusion à la taille du houppier.
+      const crown = new Map<Kind, number>();
+      const crownOf = (k: Kind) => {
+        let r = crown.get(k);
+        if (r === undefined) {
+          const g = geos[k].leaves ?? geos[k].needles ?? geos[k].solid;
+          g?.computeBoundingBox();
+          const b = g?.boundingBox;
+          r = b ? Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5 : 2;
+          crown.set(k, r);
+        }
+        return r;
+      };
+      for (const [vk, cells] of vegCells) {
+        const k = vk.split(':')[0] as Kind;
+        if (k === 'rocher') continue;
+        for (const cell of cells.values()) {
+          for (const mt of cell) {
+            const e = mt.elements;
+            const sx = Math.hypot(e[0], e[1], e[2]);
+            aoB.disc(e[12], e[14], Math.min(9, crownOf(k) * sx * 1.25));
+          }
+        }
+      }
+      await this.slice();
+      const aoMat = aoMaterial();
+      for (const mesh of aoB.meshes(aoMat)) {
+        this.scene.add(mesh);
+        this.fenceMeshes.push(mesh);
+      }
+    }
     for (const [vk, cells] of vegCells) {
       await this.slice();
       const [k, vs] = vk.split(':') as [Kind, string];
@@ -5027,24 +5158,21 @@ export class World {
         g[rnd() < (mountain && look.farConKind === 'sapin' ? 0.55 : look.farConifer) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
         placedFar++;
       }
-      const conKind = look.farConKind === 'pinmar' && !mountain ? 'pinmar' : true;
-      const farGeo = [cachedFar(conKind), cachedFar(false)];
-      const lowGeo = [cachedFar(conKind, true), cachedFar(false, true)];
+      const conK: Kind = look.farConKind === 'pinmar' && !mountain ? 'pinmar' : 'pin';
+      // Feuillus des forêts lointaines : essences de la région (sans les conifères, comptés à part).
+      const broad = (h: number): Kind => {
+        const k = pickWeighted(look.forest, h);
+        return k === 'pin' || k === 'cypres' || k === 'pinmar' || SIMPLE_OF[k] < 0 ? 'feuillu' : k;
+      };
       await this.slice();
       for (const g of groups.values()) {
-        g.forEach((list, k) => {
-          if (!list.length) return;
-          // Deux versions : silhouette (proche) et masse unique (loin), choisies dans `animate`.
-          for (const geo of [farGeo[k], lowGeo[k]]) {
-            const mesh = new THREE.InstancedMesh(geo, farMat, list.length);
-            list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
-            mesh.computeBoundingSphere();
-            mesh.userData.low = geo === lowGeo[k];
-            mesh.name = 'forets-loin';
-            this.scene.add(mesh);
-            this.farMeshes.push(mesh);
-          }
-        });
+        const list: { mt: THREE.Matrix4; k: Kind }[] = [];
+        g[0].forEach((mt) => list.push({ mt, k: conK }));
+        g[1].forEach((mt) => list.push({ mt, k: broad(hash01(mt.elements[12] * 0.71 + mt.elements[14] * 0.37)) }));
+        if (!list.length) continue;
+        const mesh = impMesh(list, impFar, 'forets-loin');
+        this.scene.add(mesh);
+        this.farMeshes.push(mesh);
       }
     }
 
@@ -6221,6 +6349,7 @@ export class World {
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
     SEASON_U.uCrop.value = s === 'hiver' ? 0 : s === 'printemps' ? 1 : s === 'ete' ? 2 : 3;
+    this.impAtlas?.rebake();
   }
   /** Lieu autour du cycliste pour les sons (0.8.38), relevé deux fois par seconde. */
   private spot = { sea: 0, forest: 0, town: 0, bridge: 0, t: 0 };
@@ -6342,6 +6471,10 @@ export class World {
   /** Tronçons d'arbres détaillés et lointains, masqués selon la distance (0.7.0). */
   private vegMeshes: THREE.InstancedMesh[] = [];
   private farMeshes: THREE.InstancedMesh[] = [];
+  /** Planche des arbres lointains (0.18.8). */
+  private impAtlas: ImpostorAtlas | null = null;
+  /** Photo IGN HD gardée pour le sol lointain (0.18.8). */
+  private orthoTex: THREE.Texture | null = null;
   /** Accotements (0.13.22) : masqués au-delà du brouillard (une ligne droite les dessinait sur 14 km). */
   private stripMeshes: THREE.Mesh[] = [];
   /** Rues voisines (0.13.22) : masquées au-delà de 600 m. */
@@ -6856,10 +6989,10 @@ export class World {
     }
     for (const m of this.fenceMeshes) {
       const bs = m.geometry.boundingSphere!;
-      m.visible = cam.distanceTo(bs.center) - bs.radius < 260;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260);
     }
     for (const m of this.parkedMeshes) {
-      const bs = (m as THREE.InstancedMesh).boundingSphere;
+      const bs = (m as THREE.InstancedMesh).boundingSphere ?? m.geometry.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220;
     }
     const fogFar = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far * 1.05 : far * 1.3;
@@ -6880,7 +7013,7 @@ export class World {
       const bs = m.boundingSphere;
       if (!bs) continue;
       const d = cam.distanceTo(bs.center) - bs.radius;
-      m.visible = d < far * 1.1 && (m.userData.low ? d >= FAR_LOW : d < FAR_LOW);
+      m.visible = d < far * 1.1 && (m.userData.imp || (m.userData.low ? d >= FAR_LOW : d < FAR_LOW));
     }
   }
 
@@ -7013,6 +7146,10 @@ export class World {
 
   dispose(keepRenderer = false, keep?: World): void {
     this.stop();
+    this.impAtlas?.dispose();
+    this.impAtlas = null;
+    this.orthoTex?.dispose();
+    this.orthoTex = null;
     this.sound?.dispose();
     const kept = new Set<object>();
     if (keep) {

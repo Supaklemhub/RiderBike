@@ -150,6 +150,9 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
   return m;
 }
 
+/** Verts des haies champêtres (aubépine, prunellier, charme, noisetier, ronces). */
+const WILD = [0x4a6e30, 0x3f6329, 0x557534, 0x46682f, 0x5b7a38];
+
 /** Profil d'une haie taillée (décalage latéral en demi-épaisseurs, hauteur en part de la hauteur). */
 const HEDGE_PROF: [number, number][] = [
   [1, 0], [1.02, 0.3], [0.99, 0.62], [0.93, 0.86], [0.7, 0.97], [0.3, 1.01], [-0.3, 1.01], [-0.7, 0.97], [-0.93, 0.86], [-0.99, 0.62], [-1.02, 0.3], [-1, 0],
@@ -166,11 +169,13 @@ class HedgeBuilder {
   cc: number[] = [];
   cu: number[] = [];
   private c = new THREE.Color();
-  add(f: Fence, ux: number, uz: number, L: number, H: number, ground: (x: number, z: number) => number, cards: boolean, step: number): void {
+  /** `wild` (0.18.8) : haie champêtre de la BD TOPO (plus haute, plus large, libre, verts variés). */
+  add(f: Fence, ux: number, uz: number, L: number, H: number, ground: (x: number, z: number) => number, cards: boolean, step: number, wild = false): void {
     const vx = -uz, vz = ux;
-    const b = 0.42 + hash01(f.seed, 21) * 0.12;
+    const b = wild ? 0.7 + H * 0.22 + hash01(f.seed, 21) * 0.4 : 0.42 + hash01(f.seed, 21) * 0.12;
     const st = Math.max(1, Math.ceil(L / step));
-    const base = new THREE.Color(0x52793a).multiplyScalar(0.88 + hash01(f.seed, 22) * 0.22);
+    const base = new THREE.Color(wild ? WILD[Math.floor(hash01(f.seed, 23) * WILD.length)] : 0x52793a).multiplyScalar(0.88 + hash01(f.seed, 22) * 0.22);
+    const amp = wild ? 2.6 : 1;
     const P = HEDGE_PROF.length;
     // Normales approchées du profil (pour bosseler le long de la normale).
     const pn = HEDGE_PROF.map(([v, t], i) => {
@@ -191,7 +196,9 @@ class HedgeBuilder {
         const [v, t] = HEDGE_PROF[p];
         const [nv, ny] = pn[p];
         let px = x + vx * v * b, pz = z + vz * v * b, py = y0 + t * hh;
-        const bump = t < 0.05 ? 0 : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
+        const bump = t < 0.05 ? 0 : wild
+          ? (valueNoise(px * 0.33 + pz * 0.11, py * 0.4 + pz * 0.07) - 0.5) * 0.26 * amp * (0.6 + t) + (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.5
+          : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
         px += vx * nv * bump;
         pz += vz * nv * bump;
         py += ny * bump;
@@ -242,7 +249,7 @@ class HedgeBuilder {
       this.cu.push(u0 + (i + 1) * 0.25, v0 + (j + 1) * 0.25);
     }
   }
-  meshes(body: THREE.Material, cards: THREE.Material | null): THREE.Mesh[] {
+  meshes(body: THREE.Material, cards: THREE.Material | null, name = 'haies'): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
     if (!this.pos.length) return out;
     const g = new THREE.BufferGeometry();
@@ -252,7 +259,7 @@ class HedgeBuilder {
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, body);
-    m.name = 'haies';
+    m.name = name;
     out.push(m);
     if (cards && this.cp.length) {
       const cg = new THREE.BufferGeometry();
@@ -262,7 +269,7 @@ class HedgeBuilder {
       cg.setAttribute('uv', new THREE.Float32BufferAttribute(this.cu, 2));
       cg.computeBoundingSphere();
       const cm = new THREE.Mesh(cg, cards);
-      cm.name = 'haies-feuilles';
+      cm.name = `${name}-feuilles`;
       out.push(cm);
     }
     return out;
@@ -313,17 +320,23 @@ export function buildFences(
     cardMat.customProgramCacheKey = () => 'hedge-card1';
   }
   const grille = new THREE.MeshLambertMaterial({ map: grilleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-  const cells = new Map<string, { s: Builder; h: HedgeBuilder; g: Builder; r: Builder }>();
+  const cells = new Map<string, { s: Builder; h: HedgeBuilder; w: HedgeBuilder; g: Builder; r: Builder }>();
   for (const f of fences) {
     const L = Math.hypot(f.x2 - f.x1, f.z2 - f.z1);
     if (L < 0.3) continue;
     const ux = (f.x2 - f.x1) / L, uz = (f.z2 - f.z1) / L;
     const key = `${Math.floor(f.x1 / CELL)}:${Math.floor(f.z1 / CELL)}`;
     let c = cells.get(key);
-    if (!c) cells.set(key, (c = { s: new Builder(), h: new HedgeBuilder(), g: new Builder(), r: new Builder() }));
+    if (!c) cells.set(key, (c = { s: new Builder(), h: new HedgeBuilder(), w: new HedgeBuilder(), g: new Builder(), r: new Builder() }));
     const H = fenceHeight(f.kind, f.seed);
     const wall = WALLS[Math.floor(hash01(f.seed, 1) * WALLS.length)];
     const cap = CAPS[Math.floor(hash01(f.seed, 2) * CAPS.length)];
+    if (f.kind === 5) {
+      // Haie champêtre (0.18.8, BD TOPO) : hauteur relevée si connue, sinon 2,2–4,5 m.
+      const Hw = f.h && f.h > 0.8 ? Math.min(7, f.h) : 2.2 + hash01(f.seed, 24) * 2.3;
+      c.w.add(f, ux, uz, L, Hw, ground, detail, detail ? 1 : 2, true);
+      continue;
+    }
     if (f.kind === 1) {
       // Haie taillée : profil bosselé extrudé (0.8.48 ; c'était une boîte verte unie).
       c.h.add(f, ux, uz, L, H, ground, detail, detail ? 0.6 : 1.2);
@@ -412,6 +425,7 @@ export function buildFences(
     const r = c.r.mesh(rubble, 'murs-moellons');
     if (r) out.push(r);
     out.push(...c.h.meshes(hedge, cardMat));
+    out.push(...c.w.meshes(hedge, cardMat, 'haies-champetres'));
     if (c.g.pos.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(c.g.pos, 3));

@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.19.0 — 2026-12-23
+- Cartes optimisées pour plus de réalisme sans perdre d'images par seconde (qualité haute, mesuré sur Graves, Paris et Aiguebelette : 10 à 18 % d'appels de dessin et 2 à 28 % de triangles en moins).
+- Arbres lointains en « imposteurs » : une image de chaque essence, vue sous 8 angles, préparée au chargement. Les forêts au loin gardent leur essence et leur saison.
+- Mobilier de bord de route (boîtes aux lettres, poubelles, terrasses) regroupé par zone : moins d'appels de dessin.
+- Sol lointain nuancé par la photo IGN HD (gain visible mais modeste).
+- Relief LiDAR HD de l'IGN à 2,5 m près de la route (35 parcours ; pas de LiDAR à Carnac) : talus, creux et bosses réels.
+- Vraies haies des champs d'après la BD TOPO, avec leur hauteur.
+- Ombre au sol sous les arbres et au pied des maisons (occlusion précalculée).
+- Toits : rangs de tuiles et d'ardoises lisibles de plus loin, plaques plus claires ou plus sombres, toujours sans texture. Les pans peu pentus n'étaient plus traités comme des toits plats.
+
 ## 0.18.7 — 2026-12-23
 - Écran de sortie façon « bandeau télé » : plus de cadres en bas. Un seul voile sombre et flouté se fond dans le décor vers le haut ; chiffres, profil et pente sont posés dessus. Le rapport de vitesse à droite perd aussi son cadre (halo sombre fondu).
 

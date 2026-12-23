@@ -957,7 +957,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const R = facadeRegion(style);
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
-  const cell = 260;
+  // 0.18.8 : 400 m (260 avant) : deux fois moins d'appels de rendu pour les murs et les toits.
+  const cell = 400;
   type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; wf: number[]; wg: number[]; wq: number[]; rp: number[]; rc: number[] };
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();

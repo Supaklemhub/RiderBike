@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+
+/**
+ * Occlusion ambiante cuite au chargement (0.18.8) : le sol s'assombrit doucement au pied des murs
+ * et sous les arbres, là où le ciel est en partie caché. Bandes et disques posés sur le sol, en
+ * mélange « multiplier » (rien n'est éclairé ni redessiné dans l'ombre portée), regroupés en un
+ * maillage par case de `AO_CELL` m. Pas en qualité basse.
+ */
+export const AO_CELL = 300;
+/** Hauteur au-dessus du sol calculé (le sol dessiné en diffère de quelques dizaines de cm entre ses sommets). */
+const LIFT = 0.3;
+
+let tex: THREE.Texture | null = null;
+
+/** Disque flou : centre sombre, bords et coins blancs (sans effet en multiplication). */
+function aoTexture(): THREE.Texture {
+  if (tex) return tex;
+  const n = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, n, n);
+  const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  r.addColorStop(0, 'rgb(132,132,132)');
+  r.addColorStop(0.45, 'rgb(165,165,165)');
+  r.addColorStop(1, 'rgb(255,255,255)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, n, n);
+  tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function aoMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    map: aoTexture(),
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.MultiplyBlending,
+    premultipliedAlpha: true,
+    side: THREE.DoubleSide,
+    // Sans tonalité : le blanc doit rester exactement 1 (sinon chaque carré assombrit le sol).
+    toneMapped: false,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+    // Sans brouillard : multiplié par la couleur du brouillard, le sol lointain virerait au gris.
+    fog: false,
+  });
+}
+
+/** Accumule bandes et disques par case, puis rend les maillages. */
+export class AoBuilder {
+  private cells = new Map<number, { p: number[]; c: number[]; u: number[] }>();
+  constructor(private ground: (x: number, z: number) => number) {}
+
+  private cell(x: number, z: number) {
+    const key = Math.floor(x / AO_CELL) * 4096 + Math.floor(z / AO_CELL);
+    let c = this.cells.get(key);
+    if (!c) this.cells.set(key, (c = { p: [], c: [], u: [] }));
+    return c;
+  }
+
+  /** Bande au pied d'un mur (contour fermé en x, z à la suite), `w` m de large. */
+  footprint(pts: ArrayLike<number>, w = 2.2, k = 0.45): void {
+    const m = pts.length / 2;
+    if (m < 3) return;
+    let area = 0;
+    let cx = 0, cz = 0;
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m;
+      area += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1];
+      cx += pts[i * 2];
+      cz += pts[i * 2 + 1];
+    }
+    const out = area < 0 ? -1 : 1; // côté extérieur de chaque arête (sens des sommets)
+    const c = this.cell(cx / m, cz / m);
+    const y = (x: number, z: number) => this.ground(x, z) + LIFT;
+    const push = (x: number, z: number, v: number) => {
+      c.p.push(x, y(x, z), z);
+      c.c.push(v, v, v);
+      c.u.push(0, 0);
+    };
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m;
+      const ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1];
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.2) continue;
+      const nx = ((bz - az) / L) * out, nz = (-(bx - ax) / L) * out;
+      const st = Math.max(1, Math.ceil(L / 3));
+      for (let s = 0; s < st; s++) {
+        const t0 = s / st, t1 = (s + 1) / st;
+        const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0;
+        const x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+        // Deux triangles : pied du mur (k) → extérieur (1).
+        push(x0 + nx * 0.02, z0 + nz * 0.02, k);
+        push(x1 + nx * 0.02, z1 + nz * 0.02, k);
+        push(x1 + nx * w, z1 + nz * w, 1);
+        push(x0 + nx * 0.02, z0 + nz * 0.02, k);
+        push(x1 + nx * w, z1 + nz * w, 1);
+        push(x0 + nx * w, z0 + nz * w, 1);
+      }
+      // Coin : éventail vers l'arête suivante (pas de trou aux angles saillants).
+      const k2 = (j + 1) % m;
+      const cx2 = pts[k2 * 2] - bx, cz2 = pts[k2 * 2 + 1] - bz;
+      const L2 = Math.hypot(cx2, cz2) || 1;
+      const mx = (cz2 / L2) * out, mz = (-cx2 / L2) * out;
+      push(bx, bz, k);
+      push(bx + mx * w, bz + mz * w, 1);
+      push(bx + nx * w, bz + nz * w, 1);
+    }
+  }
+
+  /** Disque sous un houppier (rayon `r` m). */
+  disc(x: number, z: number, r: number): void {
+    const c = this.cell(x, z);
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+    for (const [i, j] of q) {
+      const px = x + i * r, pz = z + j * r;
+      c.p.push(px, this.ground(px, pz) + LIFT + 0.02, pz);
+      c.c.push(1, 1, 1);
+      c.u.push((i + 1) / 2, (j + 1) / 2);
+    }
+  }
+
+  meshes(mat: THREE.Material): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    for (const c of this.cells.values()) {
+      if (!c.p.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(c.c, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(c.u, 2));
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = 'occlusion';
+      mesh.renderOrder = 1;
+      out.push(mesh);
+    }
+    this.cells.clear();
+    return out;
+  }
+}
