@@ -163,6 +163,61 @@ export const DRIVES: DriveSpec[] = [
 ];
 export const driveOf = (id: string | undefined): DriveSpec => DRIVES.find((d) => d.id === id) ?? DRIVES[0];
 
+/**
+ * Équipement de la boutique (0.18.5) : chaussures, gants, selles, cintres. Écarts de masse (kg) et de
+ * CdA par rapport à la pièce d'origine (premier de chaque liste). Ordres de grandeur des essais en
+ * soufflerie publiés : couvre-chaussures lisses ≈ −0,003 m², gants aéro ≈ −0,001, cintre aéro
+ * intégré ≈ −0,004, cintre étroit (36 cm) ≈ −0,006 (bras resserrés). Marques fictives.
+ */
+export type GearSlot = 'shoes' | 'gloves' | 'saddle' | 'bars';
+export interface GearSpec { id: string; name: string; brand: string; kg: number; cda: number; level: number; desc: string }
+export const GEAR: Record<GearSlot, GearSpec[]> = {
+  shoes: [
+    { id: 'route', name: 'Route nylon', brand: 'pedalor', kg: 0, cda: 0, level: 1, desc: 'Semelle nylon et trois scratchs : les chaussures d’origine.' },
+    { id: 'carbone', name: 'Carbone à molette', brand: 'mistral', kg: -0.16, cda: 0, level: 4, desc: 'Semelle carbone et serrage à molette : 160 g de moins la paire.' },
+    { id: 'lacets', name: 'Lacets lisses', brand: 'velocis', kg: -0.2, cda: -0.0008, level: 12, desc: 'Tige sans boucle ni scratch, lacets cachés : légères et un peu plus lisses à l’air.' },
+    { id: 'couvre', name: 'Couvre-chaussures aéro', brand: 'aerovent', kg: -0.08, cda: -0.003, level: 19, desc: 'Chaussures carbone sous une housse lisse en lycra : des watts gagnés à chaque coup de pédale.' },
+  ],
+  gloves: [
+    { id: 'mitaines', name: 'Mitaines gel', brand: 'mistral', kg: 0, cda: 0, level: 1, desc: 'Mitaines rembourrées : le confort d’origine.' },
+    { id: 'legeres', name: 'Mitaines légères', brand: 'mistral', kg: -0.02, cda: -0.0003, level: 6, desc: 'Tissu fin, sans rembourrage.' },
+    { id: 'aero', name: 'Gants aéro', brand: 'aerovent', kg: -0.01, cda: -0.001, level: 14, desc: 'Gants longs en tissu texturé : l’air glisse sur le dos des mains.' },
+  ],
+  saddle: [
+    { id: 'confort', name: 'Confort', brand: 'velocis', kg: 0, cda: 0, level: 1, desc: 'Selle rembourrée à rails acier.' },
+    { id: 'courte', name: 'Courte à évidement', brand: 'velocis', kg: -0.07, cda: 0, level: 3, desc: 'Bec court, évidement central, rails titane.' },
+    { id: 'carbone', name: 'Coque carbone', brand: 'pedalor', kg: -0.14, cda: 0, level: 10, desc: 'Coque et rails carbone : 140 g de moins pour les grimpeurs.' },
+    { id: 'chrono', name: 'Chrono à double bec', brand: 'aerovent', kg: -0.03, cda: -0.002, level: 16, desc: 'Bec large et coupé pour rouler en avant de la selle : buste plus bas sur les prolongateurs.' },
+  ],
+  bars: [
+    { id: 'alu42', name: 'Alu 42 cm', brand: 'pedalor', kg: 0, cda: 0, level: 1, desc: 'Cintre rond et potence alu : l’ensemble d’origine.' },
+    { id: 'carbone40', name: 'Carbone 40 cm', brand: 'velocis', kg: -0.12, cda: -0.002, level: 5, desc: 'Plus léger et un peu plus étroit : épaules mieux rentrées.' },
+    { id: 'integre', name: 'Aéro intégré', brand: 'ventara', kg: -0.08, cda: -0.004, level: 13, desc: 'Cintre et potence d’une pièce, câbles cachés, dessus profilé.' },
+    { id: 'etroit', name: 'Étroit 36 cm évasé', brand: 'ventara', kg: -0.1, cda: -0.006, level: 21, desc: 'Cocottes resserrées, bas du cintre évasé : la position des rouleurs modernes.' },
+  ],
+};
+export const gearOf = (slot: GearSlot, id: string | undefined): GearSpec => GEAR[slot].find((g) => g.id === id) ?? GEAR[slot][0];
+/** Écart de masse et de CdA de l'équipement monté (pur). */
+export function gearDelta(sel: Partial<Record<GearSlot, string>> | undefined): { kg: number; cda: number } {
+  let kg = 0, cda = 0;
+  for (const slot of Object.keys(GEAR) as GearSlot[]) {
+    const g = gearOf(slot, sel?.[slot]);
+    kg += g.kg;
+    cda += g.cda;
+  }
+  return { kg, cda };
+}
+
+/** Packs par niveau (0.18.5) : plusieurs pièces montées d'un coup. Seules les pièces débloquées sont montées. */
+export interface Pack { id: string; name: string; level: number; desc: string; frame: string; wheels: string; tires: string; drive: string; gear: Record<GearSlot, string>; aerobars: boolean }
+export const PACKS: Pack[] = [
+  { id: 'debutant', name: 'Premier club', level: 3, desc: 'Le vélo bien réglé pour progresser.', frame: 'polyvalent', wheels: 'carbone45', tires: 'endurance', drive: 'meca', gear: { shoes: 'carbone', gloves: 'mitaines', saddle: 'courte', bars: 'alu42' }, aerobars: false },
+  { id: 'paves', name: 'Classiques et pavés', level: 8, desc: 'Pneus larges et cadre solide pour les routes cassées.', frame: 'polyvalent', wheels: 'carbone45', tires: 'gravel', drive: 'meca', gear: { shoes: 'carbone', gloves: 'mitaines', saddle: 'courte', bars: 'carbone40' }, aerobars: false },
+  { id: 'grimpeur', name: 'Grimpeur', level: 10, desc: 'Le plus léger possible pour les cols.', frame: 'plume', wheels: 'plume25', tires: 'course', drive: 'cire', gear: { shoes: 'carbone', gloves: 'legeres', saddle: 'carbone', bars: 'carbone40' }, aerobars: false },
+  { id: 'rouleur', name: 'Rouleur', level: 16, desc: 'Aéro et rapide partout, sur le plat comme en bosse.', frame: 'aero', wheels: 'aero60', tires: 'course', drive: 'ceramique', gear: { shoes: 'lacets', gloves: 'aero', saddle: 'carbone', bars: 'integre' }, aerobars: false },
+  { id: 'chrono', name: 'Contre-la-montre', level: 22, desc: 'Tout pour battre le chrono sur le plat.', frame: 'chrono', wheels: 'disque', tires: 'latex', drive: 'ceramique', gear: { shoes: 'couvre', gloves: 'aero', saddle: 'chrono', bars: 'etroit' }, aerobars: true },
+];
+
 export const frameOf = (id: string): FrameSpec => FRAMES.find((f) => f.id === id) ?? FRAMES[0];
 export const wheelOf = (id: string): WheelSpec => WHEELS.find((w) => w.id === id) ?? WHEELS[0];
 
@@ -220,6 +275,8 @@ export const UNLOCKS: Record<string, number> = {
   ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
   ...Object.fromEntries(TIRES.filter((t) => t.level > 1).map((t) => [`pneus:${t.id}`, t.level])),
   ...Object.fromEntries(DRIVES.filter((d) => d.level > 1).map((d) => [`transmission:${d.id}`, d.level])),
+  ...Object.fromEntries((Object.keys(GEAR) as GearSlot[]).flatMap((slot) => GEAR[slot].filter((g) => g.level > 1).map((g) => [`${slot}:${g.id}`, g.level]))),
+  ...Object.fromEntries(PACKS.map((p) => [`pack:${p.id}`, p.level])),
 };
 
 export const unlockLevel = (key: string): number => UNLOCKS[key] ?? 1;
@@ -242,6 +299,8 @@ export interface Progress {
   /** Pneus et transmission (0.18.4, `TIRES`, `DRIVES`) ; absents = d'origine. */
   tires?: string;
   drive?: string;
+  /** Équipement de la boutique (0.18.5, `GEAR`) ; absent = d'origine. */
+  gear?: Partial<Record<GearSlot, string>>;
 }
 
 const KEY = 'riderbike.progression';
@@ -291,6 +350,34 @@ export function level(): number {
 
 export function unlocked(key: string): boolean {
   return level() >= unlockLevel(key);
+}
+
+/** Monte une pièce d'équipement (chaussures, gants, selle, cintre). */
+export function equipGear(slot: GearSlot, id: string): void {
+  const p = progress();
+  p.gear = { ...p.gear, [slot]: id };
+  save();
+}
+
+/** Pure : pièces d'un pack que le niveau permet de monter (les autres restent). */
+export function packFor(p: Progress, pack: Pack, lv: number): Progress {
+  const ok = (key: string) => (UNLOCKS[key] ?? 1) <= lv;
+  const gear = { ...p.gear };
+  for (const slot of Object.keys(pack.gear) as GearSlot[]) if (ok(`${slot}:${pack.gear[slot]}`)) gear[slot] = pack.gear[slot];
+  return {
+    ...p,
+    frame: ok(`cadre:${pack.frame}`) ? pack.frame : p.frame,
+    wheels: ok(`roues:${pack.wheels}`) ? pack.wheels : p.wheels,
+    tires: ok(`pneus:${pack.tires}`) ? pack.tires : p.tires,
+    drive: ok(`transmission:${pack.drive}`) ? pack.drive : p.drive,
+    aerobars: pack.aerobars && ok('accessoire:prolongateurs') ? true : pack.aerobars ? p.aerobars : false,
+    gear,
+  };
+}
+
+export function equipPack(pack: Pack): void {
+  state = packFor(progress(), pack, level());
+  save();
 }
 
 export function equip(part: 'frame' | 'wheels' | 'tires' | 'drive', id: string): void {
@@ -393,7 +480,8 @@ export function buildFor(frame: string, wheels: string, bars: boolean | undefine
 
 export function currentBuild(tucked = false): BikeBuild {
   const p = progress();
-  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile), gearKg(profile), p.tires, p.drive);
+  const g = gearDelta(p.gear);
+  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile) + g.cda, gearKg(profile) + g.kg, p.tires, p.drive);
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */

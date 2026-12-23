@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
 import { sponsorOf } from '../app/sponsors';
-import { AEROBAR_KG, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { AEROBAR_KG, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, GEAR, gearDelta, gearOf, equipGear, equipPack, packFor, PACKS, level as riderLevel, type GearSlot, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { xpBar } from './xp';
 import { HELMETS as HELMET_MODELS, helmetOf, helmetAllowsGlasses } from '../app/helmets';
 import { ico } from './icons';
@@ -463,10 +463,10 @@ function lockedLv(key: string): number {
   return unlocked(key) ? 0 : unlockLevel(key);
 }
 
-type Part = 'frame' | 'wheels' | 'tires' | 'drive' | 'acc' | 'helmet';
+type Part = 'frame' | 'wheels' | 'tires' | 'drive' | 'equip' | 'packs' | 'acc' | 'helmet';
 /** Glissades (0.8.34) : entre les catégories, et entre Cadres / Roues / Accessoires. */
 const catSlide = slider();
-const PARTS: Part[] = ['frame', 'wheels', 'tires', 'drive', 'acc', 'helmet'];
+const PARTS: Part[] = ['frame', 'wheels', 'tires', 'drive', 'equip', 'packs', 'acc', 'helmet'];
 const partSlide = (p: Part) => catSlide.arm(PARTS.indexOf(bikePart), PARTS.indexOf(p));
 let bikePart: Part = 'frame';
 /** Élément du garage montré sur l'aperçu (essai), sinon celui qui est monté. */
@@ -506,8 +506,9 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   const buildFor = (f: string, w: string, bars: boolean | undefined, tucked: boolean, g: number, k: number, ti = pg.tires, dr = pg.drive) => buildBase(f, w, bars, tucked, g, k, ti, dr);
   const worn = matchKit(p);
   // Comparaisons à 35 km/h sur le plat : couché sur les prolongateurs s'il y en a (0.8.31).
-  const gear = gearCda(p);
-  const gk = gearKg(p);
+  const gd = gearDelta(pg.gear);
+  const gear = gearCda(p) + gd.cda;
+  const gk = gearKg(p) + gd.kg;
   const cur = buildFor(pg.frame, pg.wheels, pg.aerobars, true, gear, gk);
 
   // Écart d'un autre casque par rapport au sien (CdA et masse ; couché si prolongateurs).
@@ -524,6 +525,12 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     desc = pg.frame === 'chrono'
       ? 'Intégrés au cadre Chrono : rien à ajouter.'
       : `Se fixent sur le cintre de n’importe quel cadre (${(AEROBAR_KG * 1000).toFixed(0)} g). Sur le plat, au-delà de 24 km/h et hors des roues, vous vous couchez dessus : ${watts(wattGains(buildFor(pg.frame, pg.wheels, true, true, gear, gk), buildFor(pg.frame, pg.wheels, false, false, gear, gk), p.weightKg).flat)} à 35 km/h. Vous vous relevez dans les côtes et dans le peloton.`;
+  } else if (cat === 'velo' && (focus?.part ?? bikePart) === 'equip') {
+    title = 'Équipement';
+    desc = 'Chaussures, gants, selle et cintre : chaque pièce change le poids ou l’aérodynamisme, donc la vitesse et la résistance du home trainer.';
+  } else if (cat === 'velo' && (focus?.part ?? bikePart) === 'packs') {
+    title = 'Packs';
+    desc = 'Un vélo complet monté d’un coup, selon le terrain. Seules les pièces de votre niveau sont montées ; les autres restent en place.';
   } else if (cat === 'velo' && ((focus?.part ?? bikePart) === 'tires' || (focus?.part ?? bikePart) === 'drive')) {
     const part = (focus?.part ?? bikePart) as 'tires' | 'drive';
     const it = part === 'tires' ? tireOf(focus?.id ?? pg.tires) : driveOf(focus?.id ?? pg.drive);
@@ -591,6 +598,67 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
       }),
     );
   };
+
+  // Équipement (0.18.5) : chaussures, gants, selle, cintre ; écart de masse et de CdA de chaque pièce.
+  const SLOT_LABEL: Record<GearSlot, string> = { shoes: 'Chaussures', gloves: 'Gants', saddle: 'Selles', bars: 'Cintres' };
+  const gearCards = (): HTMLElement => h(
+    'div',
+    {},
+    ...(Object.keys(GEAR) as GearSlot[]).map((slot) => {
+      const mountedId = gearOf(slot, pg.gear?.[slot]).id;
+      const now = gearOf(slot, mountedId);
+      return section(
+        SLOT_LABEL[slot],
+        h(
+          'div',
+          { class: 'bikes' },
+          ...GEAR[slot].map((it) => {
+            const lock = lockedLv(`${slot}:${it.id}`);
+            const mounted = mountedId === it.id;
+            const next = { ...cur, kg: cur.kg - now.kg + it.kg, cda: cur.cda - now.cda + it.cda };
+            const g = wattGains(next, cur, p.weightKg);
+            const sp = sponsorOf(it.brand);
+            const spec = `${it.kg === 0 ? 'poids d’origine' : `${it.kg > 0 ? '+' : '−'}${Math.round(Math.abs(it.kg) * 1000)} g`}${it.cda ? ` · CdA ${it.cda > 0 ? '+' : '−'}${Math.abs(it.cda).toFixed(4).replace('.', ',')}` : ''}`;
+            return h(
+              'div',
+              { class: `bike-card ${mounted ? 'on' : ''} ${lock ? 'locked' : ''}`, title: it.desc },
+              mounted ? h('span', { class: 'kit-on' }, '✓ Monté') : lock ? lockTag(lock) : null,
+              h('span', { class: 'brand-tag', style: `background:${sp.bg};color:${sp.fg}` }, sp.name),
+              h('div', { class: 'kit-name' }, it.name),
+              h('div', { class: 'bk-sp' }, spec),
+              h('div', { class: 'bk-sp' }, mounted ? it.desc : `Plat 35 km/h : ${watts(g.flat)} · Col 7 % : ${watts(g.climb)}`),
+              !mounted && !lock ? h('button', { class: 'btn small', onclick: (e: Event) => { e.stopPropagation(); equipGear(slot, it.id); if (slot === 'gloves') set({ gloveStyle: it.id === 'aero' ? 'longs' : 'mitaines' }); else ctx.render(true); } }, 'Monter') : null,
+            );
+          }),
+        ),
+      );
+    }),
+  );
+
+  // Packs (0.18.5) : gain du vélo complet par rapport au vélo actuel.
+  const packCards = (): HTMLElement => h(
+    'div',
+    { class: 'bikes' },
+    ...PACKS.map((pk) => {
+      const lock = lockedLv(`pack:${pk.id}`);
+      const np = packFor(pg, pk, riderLevel());
+      const d2 = gearDelta(np.gear);
+      const next = buildBase(np.frame, np.wheels, np.aerobars, true, gearCda(p) + d2.cda, gearKg(p) + d2.kg, np.tires, np.drive);
+      const g = wattGains(next, cur, p.weightKg);
+      const sameGear = (Object.keys(GEAR) as GearSlot[]).every((sl) => gearOf(sl, np.gear?.[sl]).id === gearOf(sl, pg.gear?.[sl]).id);
+      const same = sameGear && np.frame === pg.frame && np.wheels === pg.wheels && tireOf(np.tires).id === tireOf(pg.tires).id && driveOf(np.drive).id === driveOf(pg.drive).id && !!np.aerobars === !!pg.aerobars;
+      return h(
+        'div',
+        { class: `bike-card ${same ? 'on' : ''} ${lock ? 'locked' : ''}` },
+        same ? h('span', { class: 'kit-on' }, '✓ Monté') : lock ? lockTag(lock) : null,
+        h('div', { class: 'kit-name' }, pk.name),
+        h('div', { class: 'bk-sp' }, pk.desc),
+        h('div', { class: 'bk-sp' }, `${next.kg.toFixed(2).replace('.', ',')} kg · CdA ${next.cda.toFixed(3).replace('.', ',')}`),
+        same ? null : h('div', { class: 'bk-sp' }, `Plat 35 km/h : ${watts(g.flat)} · Col 7 % : ${watts(g.climb)}`),
+        !same && !lock ? h('button', { class: 'btn small', onclick: () => { equipPack(pk); rebuild(); ctx.render(true); } }, 'Tout monter') : null,
+      );
+    }),
+  );
 
   // Prolongateurs aéro (0.8.31) : accessoire du vélo, à monter sur n'importe quel cadre.
   const aerobarCard = (): HTMLElement => {
@@ -785,10 +853,14 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
         h('button', { class: `chip ${bikePart === 'wheels' ? 'on' : ''}`, onclick: () => { partSlide('wheels'); bikePart = 'wheels'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Roues'),
         h('button', { class: `chip ${bikePart === 'tires' ? 'on' : ''}`, onclick: () => { partSlide('tires'); bikePart = 'tires'; focus = null; ctx.render(true); } }, ico('wheel', 16), ' Pneus'),
         h('button', { class: `chip ${bikePart === 'drive' ? 'on' : ''}`, onclick: () => { partSlide('drive'); bikePart = 'drive'; focus = null; ctx.render(true); } }, ico('gear', 16), ' Transmission'),
+        h('button', { class: `chip ${bikePart === 'equip' ? 'on' : ''}`, onclick: () => { partSlide('equip'); bikePart = 'equip'; focus = null; ctx.render(true); } }, ico('person', 16), ' Équipement'),
+        h('button', { class: `chip ${bikePart === 'packs' ? 'on' : ''}`, onclick: () => { partSlide('packs'); bikePart = 'packs'; focus = null; ctx.render(true); } }, ico('bolt', 16), ' Packs'),
         h('button', { class: `chip ${bikePart === 'acc' ? 'on' : ''}`, onclick: () => { partSlide('acc'); bikePart = 'acc'; focus = { part: 'acc', id: 'prolongateurs' }; ctx.render(true); } }, ico('speed', 16), ' Accessoires'),
       ),
       bikePart === 'acc' ? aerobarCard() : null,
       bikePart === 'tires' || bikePart === 'drive' ? partCards(bikePart) : null,
+      bikePart === 'equip' ? gearCards() : null,
+      bikePart === 'packs' ? packCards() : null,
       h(
         'div',
         { class: 'bikes' },

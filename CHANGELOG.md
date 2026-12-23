@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.18.5 — 2026-12-23
+- Boutique : nouveau rayon **Équipement** — chaussures (jusqu'aux couvre-chaussures aéro), gants (les gants aéro passent le cycliste en gants longs), selles et cintres (jusqu'au cintre étroit de 36 cm). Chaque pièce change le poids ou l'aérodynamisme, avec le gain en watts affiché.
+- **Packs** par niveau (Premier club, Classiques et pavés, Grimpeur, Rouleur, Contre-la-montre) : tout le vélo monté d'un bouton, seulement avec les pièces déjà débloquées.
+- Les autres cyclistes tournent la tête vers vous quand vous roulez à leur hauteur ou que vous les doublez.
+
 ## 0.18.4 — 2026-12-23
 - Nouveau parcours : **Paris, la butte Montmartre** (3,6 km, 65 m D+) — Pigalle, place Blanche et le Moulin Rouge, la rue Lepic et son lacet jusqu'au moulin de la Galette, la place du Tertre, le parvis du Sacré-Cœur, puis la descente vers Barbès. Le Sacré-Cœur, le Moulin Rouge et le moulin Radet sont modélisés.
 - Paris plus parisien : balcons filants en fer forgé, devantures de boutiques, trottoirs gris, vitres plus sombres, Seine plus verte ; le relief de Paris n'est plus exagéré, et les pentes de la butte sont en pelouse.

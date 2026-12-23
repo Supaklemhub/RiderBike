@@ -1105,6 +1105,12 @@ export class Rider {
     if (g.drinkT < 0) g.drinkAt = Math.min(g.drinkAt, g.t + 1.5);
   }
 
+  /** Regard imposé (0.18.5) : lacet de la tête vers un cycliste voisin, null = gestes habituels. */
+  private glanceYaw: number | null = null;
+  glance(yaw: number | null): void {
+    this.glanceYaw = yaw;
+  }
+
   private gestures(dt: number, cadence: number): void {
     const g = this.gest;
     const act = this.avatar!.act;
@@ -1138,8 +1144,11 @@ export class Rider {
     const sip = act.drink > 0.3 && act.drink < 0.78 ? 1 : 0;
     const wantPitch = act.drink > 0 ? -0.28 * sip : g.pitch;
     const k = 1 - Math.exp(-dt * 4);
-    act.yaw += (g.yaw - act.yaw) * k;
-    act.pitch += (wantPitch - act.pitch) * k;
+    // Un voisin à hauteur : on le regarde (sauf en buvant), tête un peu relevée.
+    const look = this.glanceYaw !== null && act.drink === 0;
+    const k2 = 1 - Math.exp(-dt * 2.5);
+    act.yaw += ((look ? this.glanceYaw! : g.yaw) - act.yaw) * (look ? k2 : k);
+    act.pitch += ((look ? -0.06 : wantPitch) - act.pitch) * k;
   }
 
   private screenCanvas!: HTMLCanvasElement;

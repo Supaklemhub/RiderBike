@@ -22,3 +22,25 @@ describe('sponsors et boutique', () => {
     expect(buildOf('polyvalent', 'alu30', 'inconnu').crr).toBe(1);
   });
 });
+
+import { GEAR, PACKS, gearDelta, packFor, type Progress } from '../src/app/garage';
+
+describe('équipement et packs', () => {
+  it('gearDelta somme les pièces, d’origine = 0', () => {
+    expect(gearDelta(undefined)).toEqual({ kg: 0, cda: 0 });
+    const d = gearDelta({ shoes: 'couvre', bars: 'etroit' });
+    expect(d.cda).toBeCloseTo(-0.009, 6);
+    for (const slot of Object.keys(GEAR) as (keyof typeof GEAR)[]) expect(GEAR[slot][0].kg).toBe(0);
+  });
+  it('un pack ne monte que les pièces débloquées', () => {
+    const p: Progress = { xp: 0, credited: [], frame: 'polyvalent', wheels: 'alu30' };
+    const chrono = PACKS.find((k) => k.id === 'chrono')!;
+    const low = packFor(p, chrono, 1);
+    expect(low.frame).toBe('polyvalent');
+    expect(low.aerobars).toBeFalsy();
+    const high = packFor(p, chrono, 30);
+    expect(high.frame).toBe('chrono');
+    expect(high.gear?.bars).toBe('etroit');
+    expect(high.tires).toBe('latex');
+  });
+});

@@ -266,6 +266,12 @@ export class Bots {
       const want = -Math.max(-0.55, Math.min(0.55, Math.atan((v * v * (dpsi / 12)) / 9.81)));
       this.leans[k] += (want - this.leans[k]) * Math.min(1, dt * 3);
       r.group.rotation.z = this.leans[k];
+      // Regard vers l'utilisateur quand il est à hauteur (de 3 m derrière à 7 m devant, à moins de 3 m de côté).
+      // Repère du cycliste : +z vers l'avant, les voies positives côté −x.
+      const along = gap(b.distance, user.distance, c.length);
+      const side = -(user.lane - b.lane);
+      const near = dc < 40 && along > -3 && along < 7 && Math.abs(side) < 3 && Math.hypot(along, side) > 0.9;
+      r.glance(near ? Math.max(-0.95, Math.min(0.95, Math.atan2(side, along))) : null);
       r.update(dt, b.cadence, b.speedKmh);
     });
   }

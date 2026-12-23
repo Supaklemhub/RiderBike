@@ -1,7 +1,7 @@
 // RiderBike — barre d'XP, gains d'une sortie et déblocages (0.8.8).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { courseFactor, creditRides, FRAMES, levelOf, MAX_LEVEL, pending, progress, unlockedBetween, WHEELS, xpOfRide, tireOf, driveOf, type RideXp } from '../app/garage';
+import { courseFactor, creditRides, FRAMES, levelOf, MAX_LEVEL, pending, progress, unlockedBetween, WHEELS, xpOfRide, tireOf, driveOf, gearOf, PACKS, type RideXp } from '../app/garage';
 import { KITS } from '../app/kits';
 import { helmetOf } from '../app/helmets';
 import { recordStats } from '../app/export';
@@ -23,6 +23,11 @@ export function unlockLabel(key: string): string {
   if (fam === 'casque') return `Casque ${helmetOf(id).name}`;
   if (fam === 'pneus') return `Pneus ${tireOf(id).name}`;
   if (fam === 'transmission') return `Transmission ${driveOf(id).name}`;
+  if (fam === 'shoes') return `Chaussures ${gearOf('shoes', id).name}`;
+  if (fam === 'gloves') return `Gants ${gearOf('gloves', id).name}`;
+  if (fam === 'saddle') return `Selle ${gearOf('saddle', id).name}`;
+  if (fam === 'bars') return `Cintre ${gearOf('bars', id).name}`;
+  if (fam === 'pack') return `Pack ${PACKS.find((p) => p.id === id)?.name ?? id}`;
   if (fam === 'coupe') return id === 'combi' ? 'Combinaison' : 'Tenue aéro';
   if (fam === 'accessoire') return 'Prolongateurs aéro';
   if (fam === 'lunettes') return id === 'masque' ? 'Lunettes masque' : 'Lunettes cerclées';
