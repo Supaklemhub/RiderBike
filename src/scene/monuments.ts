@@ -23,7 +23,7 @@ export interface MonumentCtx {
 
 /** Monuments placés à la main, par parcours : genre, longitude, latitude, réglage. */
 interface Spot {
-  kind: 'arc' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye';
+  kind: 'arc' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye' | 'sacre-coeur' | 'moulin-rouge' | 'moulin';
   lon: number;
   lat: number;
   /** Point vers lequel est orienté l'axe du monument (longitude, latitude). */
@@ -41,6 +41,12 @@ const SPOTS: Record<string, Spot[]> = {
     { kind: 'tour-metal', lon: 4.8216, lat: 45.7616 },
   ],
   'mont-saint-michel': [{ kind: 'abbaye', lon: -1.51149, lat: 48.636 }],
+  // Montmartre (0.18.4) : basilique (façade au sud, vers Paris), moulins de la place Blanche et de la rue Lepic.
+  montmartre: [
+    { kind: 'sacre-coeur', lon: 2.34303, lat: 48.88671, toward: [2.34303, 48.8767] },
+    { kind: 'moulin-rouge', lon: 2.33229, lat: 48.88383, toward: [2.33229, 48.883] },
+    { kind: 'moulin', lon: 2.33733, lat: 48.88716, toward: [2.3366, 48.8864] },
+  ],
 };
 
 /** Alignements de menhirs (Carnac) : début, fin (lon, lat), nombre de rangées, largeur (m). */
@@ -59,7 +65,7 @@ export function monumentClearings(id: string, origine?: { lon: number; lat: numb
   const list = SPOTS[id];
   if (!list || !origine) return [];
   const toXZ = proj(origine);
-  const R: Partial<Record<Spot['kind'], number>> = { arc: 32, eiffel: 75, liberte: 6, 'tour-metal': 8 };
+  const R: Partial<Record<Spot['kind'], number>> = { arc: 32, eiffel: 75, liberte: 6, 'tour-metal': 8, 'sacre-coeur': 48, 'moulin-rouge': 14 };
   return list.filter((s) => R[s.kind]).map((s) => [...toXZ(s.lon, s.lat), R[s.kind]!] as [number, number, number]);
 }
 
@@ -288,6 +294,115 @@ function basilicaTowers(b: Building, groundAt: (x: number, z: number) => number)
   return out;
 }
 
+/** Dôme : demi-sphère étirée en hauteur (k), posée sur y. */
+function dome(r: number, k: number, hex: number, shade = 1): THREE.BufferGeometry {
+  return paint(new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, k, 1), hex, shade);
+}
+
+/** Lanterne : tambour à colonnettes, petit dôme et croix (hauteur ≈ 9 m pour s = 1). */
+function lantern(y: number, s: number, hex: number): THREE.BufferGeometry[] {
+  const P: THREE.BufferGeometry[] = [];
+  P.push(paint(new THREE.CylinderGeometry(2.2 * s, 2.4 * s, 4.2 * s, 12).translate(0, y + 2.1 * s, 0), hex, 0.96));
+  for (let k = 0; k < 8; k++) {
+    const t = (k / 8) * Math.PI * 2;
+    P.push(paint(new THREE.BoxGeometry(0.5 * s, 4.2 * s, 0.5 * s).translate(Math.cos(t) * 2.45 * s, y + 2.1 * s, Math.sin(t) * 2.45 * s), hex, 1.06));
+  }
+  P.push(dome(2.4 * s, 1.5, hex).translate(0, y + 4.2 * s, 0));
+  P.push(paint(new THREE.CylinderGeometry(0.15 * s, 0.25 * s, 2.6 * s, 6).translate(0, y + 8.6 * s, 0), 0x8a7a5a));
+  P.push(paint(new THREE.BoxGeometry(1.2 * s, 0.18 * s, 0.18 * s).translate(0, y + 9.2 * s, 0), 0x8a7a5a));
+  return P;
+}
+
+/**
+ * Basilique du Sacré-Cœur (83 m) en travertin blanc : nef, abside, porche à trois arches vers le
+ * sud, grand dôme sur tambour à colonnade, quatre petits dômes, deux dômes du porche, campanile
+ * carré au nord. Axe local +z = façade.
+ */
+function sacreCoeur(): THREE.BufferGeometry {
+  const W = 0xf2efe6;
+  const P: THREE.BufferGeometry[] = [];
+  // Soubassement (le parvis est plus bas : la basilique est sur une terrasse) et nef.
+  P.push(paint(new THREE.BoxGeometry(44, 6, 70).translate(0, 3, -6), W, 0.9));
+  P.push(paint(new THREE.BoxGeometry(34, 24, 52).translate(0, 18, -4), W));
+  P.push(paint(new THREE.CylinderGeometry(17, 17, 22, 20, 1, false, Math.PI / 2, Math.PI).translate(0, 17, -30), W, 0.97));
+  P.push(dome(17, 0.55, W, 0.96).translate(0, 28, -30).scale(1, 1, 1));
+  // Porche : trois arches sombres, fronton, deux statues équestres suggérées.
+  P.push(paint(new THREE.BoxGeometry(30, 20, 9).translate(0, 16, 25), W));
+  for (const ax of [-8.5, 0, 8.5]) {
+    const sh = new THREE.Shape();
+    sh.moveTo(-3, 0);
+    sh.lineTo(-3, 8);
+    sh.absarc(0, 8, 3, Math.PI, 0, true);
+    sh.lineTo(3, 0);
+    P.push(paint(new THREE.ShapeGeometry(sh, 8).translate(ax, 6, 29.55), 0x2e2b27));
+  }
+  P.push(paint(new THREE.BoxGeometry(31, 1.4, 10).translate(0, 26.7, 25), W, 1.05));
+  for (const sx of [-1, 1]) {
+    P.push(paint(new THREE.BoxGeometry(2.4, 3.2, 4).translate(sx * 11, 28.8, 29), 0x6f6a5e));
+    // Dômes du porche.
+    P.push(paint(new THREE.CylinderGeometry(3.4, 3.6, 6, 12).translate(sx * 12.5, 30.4, 22), W));
+    P.push(dome(3.6, 1.45, W).translate(sx * 12.5, 33.4, 22));
+    P.push(...lantern(38.6, 0.42, W).map((g) => g.translate(sx * 12.5, 0, 22)));
+  }
+  // Grand dôme : tambour, colonnade, dôme ovoïde, lanterne.
+  P.push(paint(new THREE.CylinderGeometry(12, 12.5, 16, 24).translate(0, 38, 0), W, 0.98));
+  for (let k = 0; k < 20; k++) {
+    const t = (k / 20) * Math.PI * 2;
+    P.push(paint(new THREE.BoxGeometry(0.9, 9, 0.9).translate(Math.cos(t) * 12.9, 40, Math.sin(t) * 12.9), W, 1.08));
+    P.push(paint(new THREE.BoxGeometry(1.6, 5.2, 0.2).translate(Math.cos(t + 0.157) * 12.05, 40, Math.sin(t + 0.157) * 12.05).rotateY(0), 0x4a4741));
+  }
+  P.push(paint(new THREE.CylinderGeometry(13.4, 13.4, 1.2, 24).translate(0, 46.4, 0), W, 1.05));
+  P.push(dome(12.2, 1.62, W).translate(0, 47, 0));
+  P.push(...lantern(66.5, 1.4, W));
+  // Petits dômes aux angles de la croisée.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    P.push(paint(new THREE.CylinderGeometry(3.8, 4, 9, 12).translate(sx * 13, 34.5, sz * 13), W));
+    P.push(dome(4, 1.5, W).translate(sx * 13, 39, sz * 13));
+    P.push(...lantern(45, 0.5, W).map((g) => g.translate(sx * 13, 0, sz * 13)));
+  }
+  // Campanile carré (84 m) derrière l'abside.
+  P.push(paint(new THREE.BoxGeometry(11, 52, 11).translate(0, 26, -44), W, 0.97));
+  P.push(paint(new THREE.BoxGeometry(12, 1.2, 12).translate(0, 52.6, -44), W, 1.05));
+  P.push(paint(new THREE.CylinderGeometry(4.6, 5.2, 10, 8).translate(0, 58, -44), W));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.push(paint(new THREE.BoxGeometry(1.6, 6, 1.6).translate(sx * 5, 55.6, -44 + sz * 5), W, 1.05));
+  P.push(dome(5, 1.5, W).translate(0, 63, -44));
+  P.push(...lantern(70.5, 0.8, W).map((g) => g.translate(0, 0, -44)));
+  return mergeGeometries(P)!;
+}
+
+/** Moulin : tour (charpente sombre ou rouge), toit en bonnet, quatre ailes en treillis. */
+function windmill(red: boolean): { solid: THREE.BufferGeometry; sails: THREE.BufferGeometry } {
+  const body = red ? 0xa1161c : 0x4a3424;
+  const P: THREE.BufferGeometry[] = [];
+  if (red) {
+    // Cabaret : façade rouge à bandeau lumineux ; le moulin se dresse sur son toit.
+    P.push(paint(new THREE.BoxGeometry(26, 10, 6).translate(0, 5, 0), 0x8c1318));
+    P.push(paint(new THREE.BoxGeometry(26.4, 1.6, 6.4).translate(0, 8.4, 0), 0xf0d9a0, 1.1));
+    P.push(paint(new THREE.BoxGeometry(18, 2.6, 0.4).translate(0, 5.8, 3.2), 0xffd75a, 1.2));
+    P.push(paint(new THREE.CylinderGeometry(2.6, 3.4, 9, 8).translate(-6, 14.5, -1), body));
+    P.push(paint(new THREE.ConeGeometry(3.2, 3.2, 8).translate(-6, 20.6, -1), 0x5d1012));
+  } else {
+    P.push(paint(new THREE.BoxGeometry(7, 4, 7).translate(0, 2, 0), 0x9b917f, 0.95));
+    P.push(paint(new THREE.CylinderGeometry(2.3, 3.1, 8, 8).translate(0, 8, 0), body));
+    P.push(paint(new THREE.ConeGeometry(3, 2.8, 8).translate(0, 13.4, 0), 0x3a2a1e));
+  }
+  // Ailes : moyeu, 4 vergues et leur treillis de lattes (clair sur rouge, ou bois sur moulin).
+  const hx = red ? -6 : 0, hy = red ? 17.5 : 10.5, hz = red ? 2.6 : 3.3;
+  const S: THREE.BufferGeometry[] = [];
+  const sail = red ? 0xe7dccb : 0x6a5a48;
+  S.push(paint(new THREE.CylinderGeometry(0.45, 0.45, 1.2, 8).rotateX(Math.PI / 2).translate(0, 0, -0.4), 0x2a2522));
+  const L = red ? 8.5 : 7.5;
+  for (let k = 0; k < 4; k++) {
+    const g: THREE.BufferGeometry[] = [];
+    g.push(paint(new THREE.BoxGeometry(0.28, L, 0.22).translate(0, L / 2, 0), 0x3a2e24));
+    for (let y = 1.6; y < L; y += 0.55) g.push(paint(new THREE.BoxGeometry(1.7, 0.09, 0.08).translate(0.95, y, 0.05), sail));
+    for (const x of [0.35, 1.0, 1.75]) g.push(paint(new THREE.BoxGeometry(0.08, L - 1.6, 0.08).translate(x, 0.8 + L / 2, 0.05), sail));
+    S.push(mergeGeometries(g)!.rotateZ((k * Math.PI) / 2 + 0.3));
+  }
+  const sails = mergeGeometries(S)!.translate(hx, hy, hz);
+  return { solid: mergeGeometries(P)!, sails };
+}
+
 /** Flèche de l'abbaye (32 m) et saint Michel doré, sur le plus haut bâtiment voisin. */
 function abbeySpire(x: number, y: number, z: number): THREE.BufferGeometry {
   const P: THREE.BufferGeometry[] = [];
@@ -435,6 +550,30 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
         yaw = Math.atan2(tx - x, tz - z);
       }
       if (s.kind === 'arc') solid.push(place(arcGeometry(), x, z, yaw));
+      else if (s.kind === 'sacre-coeur') solid.push(place(sacreCoeur(), x, z, yaw, ctx.groundAt(x, z) - 1.5));
+      else if (s.kind === 'moulin-rouge' || s.kind === 'moulin') {
+        const red = s.kind === 'moulin-rouge';
+        const m = windmill(red);
+        let y = ctx.groundAt(x, z) - 0.2;
+        if (!red) {
+          // Moulin Radet : sur le toit du restaurant d'angle (bâtiment BD TOPO le plus proche, à 15 m au plus).
+          let best: Building | null = null;
+          let bd = 15;
+          for (const b of ctx.buildings ?? []) {
+            const k = b.pts.length / 2;
+            let sx = 0, sz = 0;
+            for (let j = 0; j < k; j++) { sx += b.pts[2 * j]; sz += b.pts[2 * j + 1]; }
+            const dd = Math.hypot(sx / k - x, sz / k - z);
+            if (dd < bd) { bd = dd; best = b; }
+          }
+          if (best) y += (best.eave ?? best.h) - 3.5;
+        }
+        solid.push(place(m.solid, x, z, yaw, y));
+        const mesh = new THREE.Mesh(m.sails.rotateY(yaw).translate(x, y, z), new THREE.MeshLambertMaterial({ vertexColors: true }));
+        mesh.name = 'ailes-moulin';
+        mesh.castShadow = true;
+        out.push(mesh);
+      }
       else if (s.kind === 'liberte') solid.push(place(liberty(), x, z, yaw + Math.PI / 2));
       else if (s.kind === 'eiffel' || s.kind === 'tour-metal') {
         const t = s.kind === 'eiffel' ? eiffel() : metalTower();

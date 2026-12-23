@@ -540,6 +540,10 @@ export function profileLook(): RiderLook {
   return { jersey: profile.jerseyColor, helmet: profile.helmet, helmetColor: profile.helmetColor, helmetPattern: profile.helmetPattern, helmetColor2: profile.helmetColor2, jerseyPattern: profile.jerseyPattern, jersey2: profile.jerseyColor2, bib: profile.bibColor, skin: profile.skin, hair: profile.hair, glasses: profile.glasses, glassesModel: profile.glassesModel, lensColor: profile.lensColor, kitCut: profile.kitCut, gloveColor: profile.gloveColor, gloveStyle: profile.gloveStyle, sockColor: profile.sockColor, sockHeight: profile.sockHeight, shoeColor: profile.shoeColor, shoeAccent: profile.shoeAccent };
 }
 
+/** Distances de la caméra des niveaux de détail des autres cyclistes (`Rider.setDetail`). */
+export const LOD_MID = 16;
+export const LOD_FAR = 45;
+
 export class Rider {
   readonly group = new THREE.Group();
   private rear = new THREE.Group();
@@ -1228,6 +1232,38 @@ export class Rider {
     av.act.pitch = L.pitch;
     av.poseBeside(L.t, L.twist);
     this.handBottle.visible = false;
+  }
+
+  /** Niveau de détail (0.18.4) : 0 tout, 1 (≥ `LOD_MID` m) pièces de moins de 500 triangles retirées,
+   *  ombre des grandes pièces seulement, 2 (≥ `LOD_FAR` m) pièces de plus de 1 000 triangles (corps,
+   *  cadre, jantes, casque), ombre du corps seulement. Les pièces sont mises sur le calque 1 (ni la caméra ni l'ombre ne le dessinent),
+   *  ce qui ne touche pas à `visible`, déjà réglé par le pédalage, la gorgée et les prolongateurs. */
+  private lod = 0;
+  private lodParts: { o: THREE.Mesh; tri: number; shadow: boolean }[] | null = null;
+  private lodScan = 0;
+  setDetail(distance: number): void {
+    const want = distance >= LOD_FAR ? 2 : distance >= LOD_MID ? 1 : 0;
+    if (want === this.lod && (want === 0 || ++this.lodScan % 240 !== 0)) return;
+    if (!this.lodParts || want !== this.lod) {
+      // Liste refaite à chaque changement de niveau (le corps réaliste peut arriver plus tard).
+      const parts: { o: THREE.Mesh; tri: number; shadow: boolean }[] = [];
+      this.group.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        const m = o as THREE.Mesh;
+        const g = m.geometry;
+        const tri = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
+        const old = this.lodParts?.find((q) => q.o === m);
+        parts.push({ o: m, tri, shadow: old ? old.shadow : m.castShadow });
+      });
+      this.lodParts = parts;
+    }
+    for (const q of this.lodParts) {
+      const keep = want === 0 || q.tri >= (want === 1 ? 500 : 1000);
+      if (keep) q.o.layers.enable(0);
+      else q.o.layers.disable(0);
+      q.o.castShadow = q.shadow && (want === 0 || q.tri >= (want === 1 ? 2500 : 20000));
+    }
+    this.lod = want;
   }
 
   /** Avance le pédalage (cadence en tr/min) et les roues (vitesse en km/h). */

@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { SPONSORS, TEAMS, teamOf, sponsorOf } from '../src/app/sponsors';
+import { TIRES, DRIVES, buildOf, wattsAt, UNLOCKS } from '../src/app/garage';
+
+describe('sponsors et boutique', () => {
+  it('marques uniques, équipes reliées à une marque', () => {
+    expect(new Set(SPONSORS.map((s) => s.id)).size).toBe(SPONSORS.length);
+    for (const t of TEAMS) expect(sponsorOf(t.sponsor).id).toBe(t.sponsor);
+    expect(teamOf(0)).toBe(teamOf(1));
+    expect(teamOf(2)).not.toBe(teamOf(1));
+  });
+  it('chaque pièce a une marque connue et un déblocage', () => {
+    for (const p of [...TIRES, ...DRIVES]) expect(SPONSORS.some((s) => s.id === p.brand)).toBe(true);
+    for (const t of TIRES.filter((x) => x.level > 1)) expect(UNLOCKS[`pneus:${t.id}`]).toBe(t.level);
+  });
+  it('pneus et transmission changent vraiment les watts', () => {
+    const base = buildOf('polyvalent', 'alu30');
+    const latex = buildOf('polyvalent', 'alu30', 'latex');
+    const cera = buildOf('polyvalent', 'alu30', undefined, 'ceramique');
+    expect(wattsAt(latex, 75, 35, 0)).toBeLessThan(wattsAt(base, 75, 35, 0) - 3);
+    expect(wattsAt(cera, 75, 35, 0)).toBeLessThan(wattsAt(base, 75, 35, 0) - 1.5);
+    expect(buildOf('polyvalent', 'alu30', 'inconnu').crr).toBe(1);
+  });
+});

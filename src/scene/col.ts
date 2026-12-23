@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Course, CoursePoint } from './course';
 import type { Climb } from '../app/climbs';
 import { mulberry32 } from './noise';
+import { SPONSORS } from '../app/sponsors';
 import { spectatorWeights, TARGETS, type SpectatorDims, type SpectatorModel } from './spectator';
 
 export interface ColCtx {
@@ -172,6 +173,34 @@ function paintTexture(): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+
+/** Planche des sponsors fictifs (0.18.4) : 4 × 4 cases de 256 × 64 px (une marque chacune). */
+let sponsorTex: THREE.CanvasTexture | null = null;
+function sponsorAtlas(): THREE.CanvasTexture {
+  if (sponsorTex) return sponsorTex;
+  const cv = document.createElement('canvas');
+  cv.width = 1024;
+  cv.height = 256;
+  const g = cv.getContext('2d')!;
+  SPONSORS.slice(0, 16).forEach((sp, k) => {
+    const x = (k % 4) * 256, y = Math.floor(k / 4) * 64;
+    g.fillStyle = sp.bg;
+    g.fillRect(x, y, 256, 64);
+    // Filet clair en haut et en bas, nom en capitales grasses, petit trait de marque.
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(x, y + 2, 256, 3);
+    g.fillRect(x, y + 59, 256, 3);
+    g.fillStyle = sp.fg;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'italic 900 34px Arial, sans-serif';
+    g.fillText(sp.name, x + 128, y + 33, 232);
+  });
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return (sponsorTex = t);
 }
 
 /** Panneau texte (canvas) : fond, texte, éventuellement deux lignes. */
@@ -829,7 +858,22 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
   if (barriers.length) {
     const bg = barrierGeometry();
     const fMat = new THREE.MeshLambertMaterial({ color: 0xb9bcc0 });
-    const pMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    // Panneaux aux couleurs des sponsors fictifs : case de la planche par instance (`aSlot`),
+    // texte remis à l'endroit sur la face arrière.
+    const pMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, map: sponsorAtlas() });
+    pMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSlot;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + mod(aSlot, 4.0)) / 4.0, (uv.y + 3.0 - floor(aSlot / 4.0)) / 4.0);');
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec2 suv = vMapUv;
+        if (!gl_FrontFacing) { float cx = floor(suv.x * 4.0); suv.x = (cx + 1.0 - fract(suv.x * 4.0)) / 4.0; }
+        vec4 sampledDiffuseColor = texture2D(map, suv);
+        diffuseColor *= sampledDiffuseColor;`,
+      );
+    };
+    pMat.customProgramCacheKey = () => 'sponsor-panel1';
     const cells = new Map<string, { mt: THREE.Matrix4; col: number }[]>();
     const v = new THREE.Vector3();
     for (const b of barriers) {
@@ -841,12 +885,16 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     }
     for (const list of cells.values()) {
       const frame = new THREE.InstancedMesh(bg.frame, fMat, list.length);
-      const panel = new THREE.InstancedMesh(bg.panel, pMat, list.length);
+      const pg = bg.panel.clone();
+      const slots = new Float32Array(list.length);
+      const panel = new THREE.InstancedMesh(pg, pMat, list.length);
       list.forEach((b, k) => {
         frame.setMatrixAt(k, b.mt);
         panel.setMatrixAt(k, b.mt);
-        panel.setColorAt(k, new THREE.Color(b.col));
+        // Séries de 4 à 7 panneaux de la même marque, comme le long des vraies courses.
+        slots[k] = Math.floor(k / 5 + (b.col % 7)) % Math.min(16, SPONSORS.length);
       });
+      pg.setAttribute('aSlot', new THREE.InstancedBufferAttribute(slots, 1));
       frame.castShadow = ctx.shadows;
       frame.computeBoundingSphere();
       panel.computeBoundingSphere();

@@ -252,6 +252,7 @@ export class Bots {
       // Nom masqué tout près de la caméra (il remplirait l'écran) et, en course, au-delà de 60 m (fouillis).
       this.tags[k].visible = dc > 7 && (!this.stepper || dc < 60);
       if (far) return;
+      r.setDetail(dc);
       r.group.position.set(x, this.pt.y + 0.02, z);
       r.group.rotation.order = 'YXZ';
       r.group.rotation.y = Math.atan2(this.pt.dx, this.pt.dz);

@@ -352,6 +352,8 @@ export class Course {
     if (real) {
       const range = Math.max(maxY - minY, real ? reliefRange(real, this.x, this.z, this.n) : 0);
       this.vis = THREE.MathUtils.clamp(VISUAL_RELIEF - ((range - 150) / 300) * 0.9, 1.2, VISUAL_RELIEF);
+      // Paris (0.18.4) : immeubles hauts et rues réelles ; la butte Montmartre exagérée ×2,1 devenait une falaise.
+      if (real?.style === 'paris') this.vis = Math.min(this.vis, 1.3);
     }
     for (let i = 0; i < this.n; i++) this.y[i] *= this.vis;
     this.minY = minY * this.vis;
@@ -600,6 +602,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'piste-arcachon', nom: 'Piste cyclable de Saint-Selve à Arcachon', lieu: 'Gironde', meta: 'Gironde · voie verte dans les pins · 88,9 km · 195 m D+', km: 88.9, dplus: 195, aller: true },
   { id: 'dordogne', nom: 'Vallée de la Dordogne, Beynac et La Roque-Gageac', lieu: 'Dordogne', meta: 'Dordogne · rivière et châteaux · 18,4 km · 165 m D+', km: 18.4, dplus: 165 },
   // 0.15.0 : quinze parcours de plus, partout en France.
+  { id: 'montmartre', nom: 'Paris, la butte Montmartre', lieu: 'Paris', meta: 'Paris · Pigalle, rue Lepic, place du Tertre, Sacré-Cœur · 3,6 km · 65 m D+', km: 3.6, dplus: 65 },
   { id: 'paris', nom: 'Paris, de l\'Arc de Triomphe à la tour Eiffel', lieu: 'Paris', meta: 'Paris · Champs-Élysées, Concorde, quais de Seine · 9,5 km · 65 m D+', km: 9.5, dplus: 65 },
   { id: 'chevreuse', nom: 'Vallée de Chevreuse', lieu: 'Yvelines', meta: 'Yvelines · châteaux et forêts · 16,6 km · 180 m D+', km: 16.6, dplus: 180 },
   { id: 'granit-rose', nom: 'Côte de Granit rose, Ploumanac\'h', lieu: 'Côtes-d\'Armor', meta: 'Côtes-d\'Armor · rochers roses et phare · 16,8 km · 195 m D+', km: 16.8, dplus: 195 },

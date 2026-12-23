@@ -1,0 +1,22 @@
+{
+  "id": "montmartre",
+  "nom": "Paris, la butte Montmartre",
+  "lieu": "Paris",
+  "description": "De Pigalle à la place Blanche, la montée de la rue Lepic et de son épingle jusqu'au moulin de la Galette, la rue Norvins, la place du Tertre, le parvis du Sacré-Cœur, puis la descente de la rue de Clignancourt vers Barbès et le boulevard de Rochechouart.",
+  "waypoints": [
+    [
+      2.3374,
+      48.8822
+    ]
+  ],
+  "profil": "car",
+  "ville": true,
+  "pas": 10,
+  "marge": 1200,
+  "maille": 10,
+  "zoom_relief": 15,
+  "masque": 2048,
+  "rayon_bati": 420,
+  "style": "paris",
+  "trace": "outils/parcours/montmartre-trace.json"
+}

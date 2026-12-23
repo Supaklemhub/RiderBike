@@ -53,6 +53,8 @@ export interface RideParams {
   headwind: number;
   /** Inertie des roues en kg équivalents (0.8.8 : selon les roues montées ; défaut WHEEL_INERTIA). */
   inertia?: number;
+  /** Rendement de la transmission (0.18.4 ; absent = `DRIVETRAIN`). */
+  eff?: number;
 }
 
 /** Résistance totale à l'avancement (N) à la vitesse v (m/s). */
@@ -67,7 +69,7 @@ export function resistance(v: number, p: RideParams): number {
  * (v ≥ 2 m/s dans le calcul), et le vélo ne recule pas.
  */
 export function stepSpeed(v: number, powerW: number, dt: number, p: RideParams): number {
-  const push = (DRIVETRAIN * Math.max(0, powerW)) / Math.max(2, v);
+  const push = ((p.eff ?? DRIVETRAIN) * Math.max(0, powerW)) / Math.max(2, v);
   const acc = (push - resistance(v, p)) / (p.mass + (p.inertia ?? WHEEL_INERTIA));
   return Math.max(0, v + acc * dt);
 }
@@ -78,7 +80,7 @@ export function steadySpeed(powerW: number, p: RideParams): number {
   let hi = 40;
   for (let i = 0; i < 60; i++) {
     const v = (lo + hi) / 2;
-    if (DRIVETRAIN * Math.max(0, powerW) > v * resistance(v, p)) lo = v;
+    if ((p.eff ?? DRIVETRAIN) * Math.max(0, powerW) > v * resistance(v, p)) lo = v;
     else hi = v;
   }
   return lo;

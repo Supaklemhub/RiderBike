@@ -1244,3 +1244,6 @@ body { background: transparent; }
 @keyframes set-push { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes set-pop { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .set-body .card, .set-shell.open .set-panel, .set-shell:not(.open) .set-nav { animation: none; } }
+
+/* Marque fictive d'une pièce de la boutique (0.18.4). */
+.brand-tag { display: inline-block; align-self: flex-start; font: italic 900 10px/1 Arial, sans-serif; letter-spacing: .04em; padding: 3px 6px; border-radius: 4px; margin-bottom: 4px; }

@@ -2714,12 +2714,15 @@ export class World {
     const park = new THREE.Color(0.11, 0.2, 0.06);
     /** Part de litière (sous-bois) du dernier point de `colorAt`, rangée dans l'alpha de la carte de couleurs. */
     let litW = 0;
+    const parisGreen = c.real?.style === 'paris';
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
       litW = 0;
       if (city) {
         const sf = c.surface(x, z);
         if (sf === 'eau') return out.copy(water);
         out.copy(sf === 'foret' && d > 6 ? park : pave);
+        // Paris (0.18.4) : terrain libre loin des rues = squares et pelouses (pentes de la butte Montmartre).
+        if (parisGreen && sf === 'champ' && d > 12) out.lerp(park, Math.min(1, (d - 12) / 10) * 0.8);
         return out.multiplyScalar(0.9 + fbm(x / 25, z / 25, 2) * 0.2);
       }
       if (pix) {
@@ -2762,7 +2765,7 @@ export class World {
       photoGrass.repeat.set(2, 2);
       this.envSource += ' · herbe : photo Poly Haven';
     }
-    const ground = city ? pavingTexture(haussmann(c)) : photoGrass ?? groundTexture();
+    const ground = city ? pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)) : photoGrass ?? groundTexture();
     // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) ground.repeat.set(1.6, 1.6);
@@ -2910,7 +2913,7 @@ export class World {
       g.setIndex(idx);
       g.computeVertexNormals();
       const mat = paved
-        ? new THREE.MeshLambertMaterial({ map: pavingTexture(haussmann(c)), color: haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
+        ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)), color: c.real?.style === 'paris' ? 0xb4b2ae : haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
       const edge = new THREE.Mesh(g, mat); edge.name = "bordure";
@@ -3749,7 +3752,7 @@ export class World {
           sx /= m; sz /= m;
           return !clear.some(([x, z, r]) => Math.hypot(sx - x, sz - z) < r);
         }) : c.real.buildings;
-        const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? 'bordeaux' : regionOf(c.real.id, c.real.style).id, walls);
+        const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? (c.real.style === 'paris' ? 'paris' : 'bordeaux') : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {
           mesh.castShadow = q.shadows > 0;
@@ -4965,6 +4968,7 @@ export class World {
           // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
           mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
           mesh.receiveShadow = false;
+          mesh.name = `arbres-${k}-${geo === geos[k].solid ? 'bois' : 'feuilles'}`;
           this.scene.add(mesh);
           this.vegMeshes.push(mesh);
         }
@@ -5015,6 +5019,7 @@ export class World {
             list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
             mesh.computeBoundingSphere();
             mesh.userData.low = geo === lowGeo[k];
+            mesh.name = 'forets-loin';
             this.scene.add(mesh);
             this.farMeshes.push(mesh);
           }
@@ -5747,7 +5752,7 @@ export class World {
     if (race) {
       // Course : tenues variées (motifs, couleurs), puis le peloton avance d'un bloc à chaque image.
       const PATS = ['uni', 'bande', 'rayures', 'epaules', 'cotes', 'degrade', 'echarpe', 'chevrons', 'manches'];
-      const looks: RiderLook[] = race.racers.map((b, k) => ({ jersey: b.jersey, helmet: k % 5 === 2 ? 'aero' : 'route', helmetColor: b.helmetColor, jerseyPattern: PATS[k % PATS.length], jersey2: k % 2 ? '#f4f4f4' : '#15171b' }));
+      const looks: RiderLook[] = race.racers.map((b, k) => ({ jersey: b.jersey, helmet: k % 5 === 2 ? 'aero' : 'route', helmetColor: k % 3 === 0 && b.jersey2 ? b.jersey2 : b.helmetColor, jerseyPattern: PATS[Math.floor(k / 2) % PATS.length], jersey2: b.jersey2 ?? (k % 2 ? '#f4f4f4' : '#15171b') }));
       for (const b of race.racers) b.distance = this.racePos(b.raced);
       this.bots = new Bots(c, this.scene, 0, 0, undefined, { states: race.racers, looks });
       // Horloge réelle (comme la vitesse de l'utilisateur) : une image lente ne ralentit pas la course ;

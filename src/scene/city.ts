@@ -218,8 +218,9 @@ export function facadeTexture(city: boolean, bdx = false): THREE.CanvasTexture {
 }
 
 /** Dalles de trottoir et pavés clairs (niveaux de gris, teinte par les couleurs du sol). */
-export function pavingTexture(warm = false): THREE.CanvasTexture {
+export function pavingTexture(warm: boolean | 'paris' = false): THREE.CanvasTexture {
   const rnd = mulberry32(41);
+  if (warm === 'paris') return parisWalkTexture(rnd);
   return canvas(256, (ctx, s) => {
     const img = ctx.createImageData(s, s);
     for (let y = 0; y < s; y++) {
@@ -232,6 +233,29 @@ export function pavingTexture(warm = false): THREE.CanvasTexture {
         img.data[i] = warm ? g + 4 : g;
         img.data[i + 1] = warm ? g - 4 : g;
         img.data[i + 2] = warm ? g - 20 : g - 3;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+}
+
+/** Trottoir parisien (0.18.4) : asphalte coulé gris (grain fin, reprises plus sombres en bandes,
+ *  taches), au lieu des dalles de pierre blonde de Bordeaux. Même tuile de 256 px. */
+function parisWalkTexture(rnd: () => number): THREE.CanvasTexture {
+  return canvas(256, (ctx, s) => {
+    const img = ctx.createImageData(s, s);
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        // Reprises : bandes rectangulaires un peu plus sombres ou plus claires (raccordables).
+        const band = (Math.floor(x / 128) * 3 + Math.floor((y + (x < 128 ? 40 : 0)) / 96) * 5) % 4;
+        const patch = band === 1 ? -9 : band === 3 ? 6 : 0;
+        const grain = (rnd() - 0.5) * 26 + (rnd() < 0.04 ? 22 : 0);
+        const g = 132 + patch + (fbm(x / 18, y / 18, 3) - 0.5) * 18 + grain - Math.max(0, fbm(x / 9 + 30, y / 9, 2) - 0.68) * 70;
+        const i = (y * s + x) * 4;
+        img.data[i] = g;
+        img.data[i + 1] = g + 1;
+        img.data[i + 2] = g + 4;
         img.data[i + 3] = 255;
       }
     }
@@ -387,11 +411,13 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
   maskTex.needsUpdate = true;
   // Fleuve chargé de limon (Garonne) : brun « café au lait », moins de reflets, clapot plus doux.
   const muddy = r.eau === 'limon';
+  // Seine (0.18.4) : vert-de-gris, plutôt que le bleu des lacs.
+  const seine = r.style === 'paris';
   const mat = new THREE.MeshStandardMaterial({
-    color: muddy ? 0x6b5536 : 0x1b4450,
+    color: muddy ? 0x6b5536 : seine ? 0x34443a : 0x1b4450,
     roughness: muddy ? 0.22 : 0.06,
     metalness: 0.05,
-    envMapIntensity: muddy ? 0.55 : 1,
+    envMapIntensity: muddy ? 0.55 : seine ? 0.75 : 1,
     normalMap: waterNormalTexture(),
     normalScale: muddy ? new THREE.Vector2(0.14, 0.14) : new THREE.Vector2(0.22, 0.22),
   });
@@ -923,7 +949,9 @@ function touchesRoad(p: Float32Array, onRoad: (x: number, z: number) => boolean)
 }
 
 export function buildBuildings(list: Building[], groundAt: (x: number, z: number) => number, city: boolean, roadDist: (x: number, z: number) => number, margin: number, style = '', walls: WallSets | null = null): BuildingSet {
-  const bdx = style === 'bordeaux';
+  // Paris (0.18.4) : même immeuble en pierre que Bordeaux, avec balcons filants et devantures.
+  const paris = style === 'paris';
+  const bdx = style === 'bordeaux' || paris;
   // Style régional (0.11.0, regions.ts) : couleurs des murs et des toits, pente, brique, colombages.
   // `style` : 'bordeaux' ou identifiant de région ('gironde' = Graves).
   const R = facadeRegion(style);
@@ -1230,8 +1258,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   // reflet du ciel dans les vitres, comme les façades des autres cartes.
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
-  if (bdxRich) wallMat.defines = { RB_RICH: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? 'facade5r' : 'facade3');
+  if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '' };
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade7p' : 'facade5r') : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1281,6 +1309,41 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           sampledDiffuseColor.rgb *= (1.0 - 0.28 * wet) * (0.78 + 0.22 * smoothstep(0.0, 1.4, hM)) * (0.8 + 0.2 * smoothstep(0.0, 0.9, top));
         }
         #endif
+        #ifdef RB_PARIS
+        {
+          // Immeuble haussmannien : balcons filants en fer forgé au 2e et au 5e étage (sous l'appui
+          // des fenêtres), dalle de pierre et son ombre ; devantures au rez-de-chaussée (bandeau
+          // d'enseigne coloré par travée, vitrine sombre).
+          float fl = floor(vv + 1e-3);
+          float fv = vv - fl;
+          float nf = floor(vStyle.y + 0.01);
+          float along2 = vBw.x + vBw.z;
+          float pxF = length(fwidth(vBw));
+          bool bal = (fl == 2.0 && nf >= 4.0) || (fl == nf - 1.0 && nf >= 5.0 && fl != 2.0);
+          bool under = (fl == 1.0 && nf >= 4.0) || (fl == nf - 2.0 && nf >= 5.0 && fl != 1.0);
+          if (bal && fv < 0.27) {
+            float rail = step(0.235, fv) * step(fv, 0.265) + step(fv, 0.035);
+            float bar = step(fract(along2 / 0.13), 0.22);
+            float scroll = step(0.08, fv) * step(fv, 0.2) * step(abs(fract(along2 / 0.52) - 0.5), 0.09);
+            float iron = clamp(rail + bar + scroll, 0.0, 1.0);
+            // Au loin (pixel > 4 cm) : grille moyennée (≈ 45 % de fer).
+            iron = mix(iron, 0.45, smoothstep(0.03, 0.08, pxF));
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.07, 0.075, 0.08), iron);
+          }
+          if (bal && fv < 0.045) sampledDiffuseColor.rgb *= 1.12;
+          if (under && fv > 0.9) sampledDiffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.9, 1.0, 1.0 - (fv - 0.9) * 10.0);
+          if (fl == 0.0 && vStyle.z > 0.5) {
+            float bay = floor(vMapUv.x);
+            float hb = fract(sin(bay * 12.9898 + floor(along2 / 37.0) * 4.1) * 43758.5453);
+            vec3 sign_ = hb < 0.2 ? vec3(0.08, 0.2, 0.14) : hb < 0.4 ? vec3(0.32, 0.06, 0.08) : hb < 0.55 ? vec3(0.07, 0.1, 0.22) : hb < 0.7 ? vec3(0.05, 0.05, 0.05) : hb < 0.82 ? vec3(0.45, 0.33, 0.12) : vec3(0.55, 0.52, 0.47);
+            float band = step(0.74, fv) * step(fv, 0.9);
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sign_, band * 0.92);
+            // Lettres suggérées (traits clairs) au milieu du bandeau, de près seulement.
+            float letters = band * step(0.79, fv) * step(fv, 0.85) * step(0.55, fract(along2 * 3.1)) * step(abs(fract(vMapUv.x) - 0.5), 0.3);
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.9, 0.86, 0.7), letters * (1.0 - smoothstep(0.02, 0.05, pxF)));
+          }
+        }
+        #endif
         diffuseColor *= sampledDiffuseColor;
         #ifdef RB_RICH
         {
@@ -1288,7 +1351,13 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           float glass = 1.0 - smoothstep(0.14, 0.26, wl);
           vec3 vd = normalize(vViewPosition);
           float fres = pow(1.0 - clamp(abs(dot(normalize(vNormal), vd)), 0.0, 1.0), 3.0);
+          #ifdef RB_PARIS
+          // Vitres parisiennes plus sombres (rideaux, intérieur), reflet du ciel moins bleu.
+          diffuseColor.rgb *= 1.0 - 0.45 * glass;
+          totalEmissiveRadiance += mix(uSky, vec3(dot(uSky, vec3(0.333))), 0.5) * glass * (0.05 + 0.4 * fres);
+          #else
           totalEmissiveRadiance += uSky * glass * (0.12 + 0.6 * fres);
+          #endif
         }
         #endif
         float on = texture2D(uLit, (floor(vMapUv) + 0.5) / 64.0).r;

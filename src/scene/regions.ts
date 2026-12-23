@@ -273,7 +273,7 @@ const BY_ID: Record<string, RegionId> = {
   alsace: 'alsace',
   loire: 'loire',
   dordogne: 'perigord',
-  paris: 'paris', chevreuse: 'idf',
+  paris: 'paris', montmartre: 'paris', chevreuse: 'idf',
   'granit-rose': 'bretagne', carnac: 'bretagne',
   arenberg: 'nord', 'cote-opale': 'nord',
   'mont-saint-michel': 'normandie', etretat: 'normandie',

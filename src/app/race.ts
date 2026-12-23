@@ -3,6 +3,7 @@
 // Pur (sans DOM ni Three.js) et testé : tests/race.test.ts.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { teamOf } from './sponsors';
 import { DRAFT_SAVING, speedFromPower } from '../sim/simulator';
 
 export type RaceLevel = 'facile' | 'moyen' | 'costaud';
@@ -58,6 +59,9 @@ export interface Racer {
   name: string;
   kind: RacerKind;
   jersey: string;
+  /** Équipe fictive (0.18.4, `sponsors.ts`) : nom affiché et seconde couleur du maillot. */
+  team?: string;
+  jersey2?: string;
   helmetColor: string;
   /** Part de la FTP (W/kg) de l'utilisateur tenue en moyenne. */
   share: number;
@@ -207,7 +211,8 @@ export interface RankEntry {
 
 const FIRST = ['Lucas', 'Emma', 'Hugo', 'Chloé', 'Léo', 'Inès', 'Nathan', 'Manon', 'Jules', 'Camille', 'Théo', 'Lina', 'Maël', 'Rose', 'Arthur', 'Zoé', 'Noé', 'Jade', 'Sacha', 'Louise', 'Gabin', 'Anna', 'Malo', 'Alice'];
 const LAST = ['Marchal', 'Bertin', 'Lagarde', 'Rivière', 'Fabre', 'Mercier', 'Vasseur', 'Chauvin', 'Perrot', 'Lebrun', 'Delmas', 'Carré', 'Joubert', 'Barbier', 'Tessier', 'Guérin', 'Roussel', 'Collin', 'Brunet', 'Morin', 'Léger', 'Rey', 'Hamel', 'Vidal'];
-const JERSEYS = ['#c8102e', '#f2b705', '#1e8a5a', '#ff7a3d', '#6a3fb5', '#e5e5e5', '#0f9bd7', '#222428', '#e84393', '#2bb3a3', '#8b5a2b', '#3d5afe', '#9ccc65', '#ff5252', '#00838f', '#ffd54f', '#5d4037', '#7e57c2', '#26a69a', '#ef6c00'];
+/** Anciennes couleurs (avant les équipes fictives). */
+export const JERSEYS = ['#c8102e', '#f2b705', '#1e8a5a', '#ff7a3d', '#6a3fb5', '#e5e5e5', '#0f9bd7', '#222428', '#e84393', '#2bb3a3', '#8b5a2b', '#3d5afe', '#9ccc65', '#ff5252', '#00838f', '#ffd54f', '#5d4037', '#7e57c2', '#26a69a', '#ef6c00'];
 const HELMETS = ['#1b1b1b', '#f2f2f2', '#c8102e', '#f2b705'];
 const KINDS: RacerKind[] = ['rouleur', 'grimpeur', 'sprinteur', 'puncheur'];
 
@@ -291,7 +296,9 @@ export function makeField(setup: RaceSetup, seed: number): Racer[] {
       id: k,
       name,
       kind,
-      jersey: JERSEYS[k % JERSEYS.length],
+      jersey: teamOf(k).jersey,
+      team: teamOf(k).name,
+      jersey2: teamOf(k).jersey2,
       helmetColor: HELMETS[k % HELMETS.length],
       share,
       massKg: KIND[kind].kg + (r() - 0.5) * 6,

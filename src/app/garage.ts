@@ -131,6 +131,38 @@ export const WHEELS: WheelSpec[] = [
   { id: 'neon80', name: 'Néon 80', kg: 1.7, cda: -0.014, inertia: 1.25, depth: 0.08, neon: true, level: 26, desc: 'Jantes de 80 mm cerclées de lumière à la couleur de votre vélo : la récompense des plus hauts niveaux.' },
 ];
 
+/**
+ * Pneus (0.18.4) : coefficient de résistance au roulement relatif (1 = pneu d'origine) sur asphalte
+ * et sur route abîmée ou pavée (`rough`), masse ajoutée à la paire (kg). Ordres de grandeur des
+ * bancs de roulement : un pneu de course à tringle souple roule 10 à 15 % mieux qu'un pneu
+ * d'entraînement, un boyau latex de chrono jusqu'à 20 % ; un pneu large à basse pression perd sur
+ * le lisse mais gagne sur le pavé et le gravier. Marques fictives (`sponsors.ts`).
+ */
+export interface TireSpec { id: string; name: string; brand: string; crr: number; rough: number; kg: number; level: number; wall: number; desc: string }
+export const TIRES: TireSpec[] = [
+  { id: 'route', name: 'Strada 28', brand: 'pedalor', crr: 1, rough: 1, kg: 0, level: 1, wall: 0x141414, desc: 'Le pneu d’origine : 28 mm, solide et confortable.' },
+  { id: 'endurance', name: 'Increvable 32', brand: 'gripo', crr: 1.1, rough: 0.9, kg: 0.18, level: 3, wall: 0x141414, desc: 'Gomme épaisse et 32 mm : un peu plus lent sur le lisse, à l’aise sur les routes cassées et les pavés.' },
+  { id: 'gravel', name: 'Terre 35', brand: 'gravelune', crr: 1.18, rough: 0.8, kg: 0.3, level: 5, wall: 0xb08a5a, desc: 'Crampons fins et flancs beiges : le roi des chemins et des secteurs pavés, lourd sur l’asphalte.' },
+  { id: 'course', name: 'Vitesse 26', brand: 'gripo', crr: 0.88, rough: 1.04, kg: -0.06, level: 8, wall: 0x141414, desc: 'Carcasse souple de course : 12 % de résistance en moins sur bonne route.' },
+  { id: 'flancs', name: 'Classic 25 flancs beiges', brand: 'velocis', crr: 0.9, rough: 1.05, kg: -0.04, level: 11, wall: 0xc9a46a, desc: 'Le look des années 80 et une carcasse de course : rapide et élégant.' },
+  { id: 'latex', name: 'Chrono latex 25', brand: 'aerovent', crr: 0.8, rough: 1.12, kg: -0.1, level: 18, wall: 0x141414, desc: 'Chambre latex et gomme fine : le plus rapide du garage, à réserver aux belles routes.' },
+];
+export const tireOf = (id: string | undefined): TireSpec => TIRES.find((t) => t.id === id) ?? TIRES[0];
+
+/**
+ * Transmissions (0.18.4) : rendement de la chaîne au pédalier (0,976 d'origine) et masse ajoutée.
+ * Une chaîne cirée et des roulements céramique gagnent quelques dixièmes de point : 2 à 5 W à
+ * 250 W, ce que mesurent les bancs de transmission.
+ */
+export interface DriveSpec { id: string; name: string; brand: string; eff: number; kg: number; level: number; desc: string }
+export const DRIVES: DriveSpec[] = [
+  { id: 'meca', name: 'Mécanique 2×12', brand: 'cadencia', eff: 0.976, kg: 0, level: 1, desc: 'La transmission d’origine, câbles et chaîne huilée.' },
+  { id: 'electro', name: 'Électro 2×12', brand: 'cadencia', eff: 0.977, kg: -0.05, level: 6, desc: 'Passages de vitesse électriques, un peu plus légère.' },
+  { id: 'cire', name: 'Chaîne cirée', brand: 'chainon', eff: 0.981, kg: 0, level: 10, desc: 'Chaîne trempée dans la cire : propre et plus rendue (≈ 2 W de mieux).' },
+  { id: 'ceramique', name: 'Céramique 2×12', brand: 'cadencia', eff: 0.984, kg: -0.12, level: 16, desc: 'Roulements céramique, galets surdimensionnés et chaîne cirée : chaque watt arrive à la roue.' },
+];
+export const driveOf = (id: string | undefined): DriveSpec => DRIVES.find((d) => d.id === id) ?? DRIVES[0];
+
 export const frameOf = (id: string): FrameSpec => FRAMES.find((f) => f.id === id) ?? FRAMES[0];
 export const wheelOf = (id: string): WheelSpec => WHEELS.find((w) => w.id === id) ?? WHEELS[0];
 
@@ -138,19 +170,26 @@ export interface BikeBuild {
   kg: number;
   cda: number;
   inertia: number;
+  /** Résistance au roulement relative sur asphalte et sur route abîmée ou pavée (pneus). */
+  crr: number;
+  rough: number;
+  /** Rendement de la transmission. */
+  eff: number;
 }
 
-/** Vélo complet : cadre + roues. Le vélo d'origine (Polyvalent + Alu 30) = 8,2 kg, CdA 0,32. */
-export function buildOf(frame: string, wheels: string): BikeBuild {
+/** Vélo complet : cadre + roues (+ pneus, transmission). Le vélo d'origine = 8,2 kg, CdA 0,32. */
+export function buildOf(frame: string, wheels: string, tires?: string, drive?: string): BikeBuild {
   const f = frameOf(frame);
   const w = wheelOf(wheels);
-  return { kg: f.kg + w.kg, cda: f.cda + w.cda, inertia: w.inertia };
+  const t = tireOf(tires);
+  const d = driveOf(drive);
+  return { kg: f.kg + w.kg + t.kg + d.kg, cda: f.cda + w.cda, inertia: w.inertia, crr: t.crr, rough: t.rough, eff: d.eff };
 }
 
 /** Puissance (W) pour tenir une vitesse (km/h) sur une pente, vélo et cycliste donnés. */
 export function wattsAt(b: BikeBuild, riderKg: number, kmh: number, grade: number): number {
   const v = kmh / 3.6;
-  return (v * resistance(v, { mass: riderKg + b.kg, cda: b.cda, crr: 0.004, rho: 1.2, grade, headwind: 0 })) / DRIVETRAIN;
+  return (v * resistance(v, { mass: riderKg + b.kg, cda: b.cda, crr: 0.004 * (b.crr ?? 1), rho: 1.2, grade, headwind: 0 })) / (b.eff ?? DRIVETRAIN);
 }
 
 /** Watts gagnés (positif) ou perdus par rapport au vélo actuel : plat à 35 km/h, col à 7 % à 14 km/h. */
@@ -179,6 +218,8 @@ export const UNLOCKS: Record<string, number> = {
   'accessoire:prolongateurs': 9,
   ...Object.fromEntries(FRAMES.map((f) => [`cadre:${f.id}`, f.level])),
   ...Object.fromEntries(WHEELS.map((w) => [`roues:${w.id}`, w.level])),
+  ...Object.fromEntries(TIRES.filter((t) => t.level > 1).map((t) => [`pneus:${t.id}`, t.level])),
+  ...Object.fromEntries(DRIVES.filter((d) => d.level > 1).map((d) => [`transmission:${d.id}`, d.level])),
 };
 
 export const unlockLevel = (key: string): number => UNLOCKS[key] ?? 1;
@@ -198,6 +239,9 @@ export interface Progress {
   wheels: string;
   /** Prolongateurs aéro montés sur le cintre (0.8.31, accessoire : sur n'importe quel cadre). */
   aerobars?: boolean;
+  /** Pneus et transmission (0.18.4, `TIRES`, `DRIVES`) ; absents = d'origine. */
+  tires?: string;
+  drive?: string;
 }
 
 const KEY = 'riderbike.progression';
@@ -249,7 +293,7 @@ export function unlocked(key: string): boolean {
   return level() >= unlockLevel(key);
 }
 
-export function equip(part: 'frame' | 'wheels', id: string): void {
+export function equip(part: 'frame' | 'wheels' | 'tires' | 'drive', id: string): void {
   progress()[part] = id;
   save();
 }
@@ -341,17 +385,17 @@ export function gearCda(p: { helmet: string; kitCut?: string; glasses: boolean; 
 
 /** Vélo monté (pour la physique de la sortie), équipement du cycliste compris. */
 /** Vélo complet avec prolongateurs éventuels, position et équipement du cycliste (écart de CdA `gear`). */
-export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number, gearMass = 0): BikeBuild {
-  const b = buildOf(frame, wheels);
+export function buildFor(frame: string, wheels: string, bars: boolean | undefined, tucked: boolean, gear: number, gearMass = 0, tires?: string, drive?: string): BikeBuild {
+  const b = buildOf(frame, wheels, tires, drive);
   const clip = bars && frame !== 'chrono' ? AEROBAR_KG : 0;
   return { ...b, kg: b.kg + clip + gearMass, cda: b.cda + gear + tuckCda(frame, bars, tucked) };
 }
 
 export function currentBuild(tucked = false): BikeBuild {
   const p = progress();
-  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile), gearKg(profile));
+  return buildFor(p.frame, p.wheels, p.aerobars, tucked, gearCda(profile), gearKg(profile), p.tires, p.drive);
 }
 
 /** Roues montrées par l'aperçu de « Mon cycliste » (essai avant de les monter), sinon null. */
-export const preview: { wheels: string | null; frame: string | null; aerobars: boolean | null; helmet: string | null } = { wheels: null, frame: null, aerobars: null, helmet: null };
+export const preview: { wheels: string | null; frame: string | null; aerobars: boolean | null; helmet: string | null; tires: string | null } = { wheels: null, frame: null, aerobars: null, helmet: null, tires: null };
 

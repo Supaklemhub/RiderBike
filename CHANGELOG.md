@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.18.4 — 2026-12-23
+- Nouveau parcours : **Paris, la butte Montmartre** (3,6 km, 65 m D+) — Pigalle, place Blanche et le Moulin Rouge, la rue Lepic et son lacet jusqu'au moulin de la Galette, la place du Tertre, le parvis du Sacré-Cœur, puis la descente vers Barbès. Le Sacré-Cœur, le Moulin Rouge et le moulin Radet sont modélisés.
+- Paris plus parisien : balcons filants en fer forgé, devantures de boutiques, trottoirs gris, vitres plus sombres, Seine plus verte ; le relief de Paris n'est plus exagéré, et les pentes de la butte sont en pelouse.
+- Boutique : nouveaux rayons **Pneus** (6 modèles, du pneu increvable au boyau latex de chrono) et **Transmission** (4 modèles, jusqu'aux roulements céramique). Chaque pièce change vraiment la sortie : résistance au roulement (selon la route : un pneu large est meilleur sur les pavés), rendement de la chaîne et poids. Gain en watts affiché sur chaque fiche.
+- Marques et sponsors **fictifs** (Pédalor, Ventara, Gripo, Cadencia, Aérovent, Bidonix…) : sur les pièces de la boutique, sur les panneaux des barrières, et en course simulée les coureurs roulent par équipes (deux par maillot, casque assorti).
+- Optimisation : les autres cyclistes sont dessinés plus simplement quand ils sont loin (course à 20 : environ 40 % d'appels de dessin en moins pour le peloton).
+
 ## 0.18.3 — 2026-12-22
 - Premier rendu plus rapide : les shaders sont préparés pendant le chargement, au fur et à mesure que le décor se construit, au lieu de tous à la fin.
 - Les reflets des lacs et du miroir d'eau de Bordeaux apparaissent 2 à 3 secondes après l'ouverture (pendant le compte à rebours) au lieu de retarder l'écran de chargement.
