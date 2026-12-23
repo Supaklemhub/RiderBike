@@ -1264,3 +1264,17 @@ body { background: transparent; }
   .set-body > .set-sec { flex: 1; display: flex; flex-direction: column; }
   .set-sec > .card:only-child { flex: 1; }
 }
+
+/* ===== 0.18.7 : « bandeau télé » (demandé, maquette A validée) =====
+   Plus de cadres en bas : un seul voile sombre et flouté qui se fond dans le décor vers le haut ;
+   chiffres, profil et pente posés dessus avec une ombre douce. Le rapport à droite suit le même
+   principe (halo sombre fondu, sans bord). */
+.w-hud .w-shade { height: 40%; background: linear-gradient(to bottom, rgba(8,10,14,0), rgba(8,10,14,.35) 45%, rgba(8,10,14,.72));
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }
+.w-hud .w-stats, .w-hud .w-bottom, .w-hud .w-grade { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.w-hud .w-stats, .w-hud .w-bottom, .w-hud .w-grade, .w-hud .w-gear { text-shadow: 0 1px 6px rgba(0,0,0,.55); }
+.w-hud:not(.cockpit) .w-bottom { border-radius: 0; border-left: 1px solid rgba(255,255,255,.12); border-right: 1px solid rgba(255,255,255,.12); border-top: 0; border-bottom: 0; }
+.w-hud .w-gear { background: radial-gradient(closest-side, rgba(8,10,14,.5), rgba(8,10,14,.28) 60%, rgba(8,10,14,0)); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: 1; }
+.w-hud .w-gear .g-btns button { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); }
+.w-hud.flying .w-shade { display: none; }

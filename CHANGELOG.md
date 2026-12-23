@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.18.7 — 2026-12-23
+- Écran de sortie façon « bandeau télé » : plus de cadres en bas. Un seul voile sombre et flouté se fond dans le décor vers le haut ; chiffres, profil et pente sont posés dessus. Le rapport de vitesse à droite perd aussi son cadre (halo sombre fondu).
+
 ## 0.18.6 — 2026-12-23
 - Public plus varié : marinières, maillots à pois et maillots jaunes de supporters, pancartes (« ALLEZ ! », « COURAGE »…), quelques enfants au premier rang. Visages plus travaillés : lèvres, joues, nez, barbes, lunettes de soleil.
 - Arbres plus variés : plusieurs formes par essence (trois pour les platanes d'alignement), et chaque arbre a sa propre largeur et sa propre hauteur.
