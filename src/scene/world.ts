@@ -4240,7 +4240,10 @@ export class World {
           // Le relief grossier descend en talus vers l'eau : le mur est posé là où le sol passe sous
           // le niveau fixe de la Garonne (le quai recouvre le talus), à 40 m du masque au plus.
           if (this.riverLevel !== undefined) {
-            for (let d = Math.max(a + 10, w - 30); d < w + 40; d += 1) {
+            // 0.21.1 : borne fixe (avant, `w = d` repoussait la fin de la boucle : chargement bloqué à
+            // 47 % si le relief ne passait jamais sous le niveau du fleuve).
+            const w0 = w;
+            for (let d = Math.max(a + 10, w0 - 30); d < w0 + 40; d += 1) {
               w = d;
               if (c.terrain(this.pt.x + ox * d, this.pt.z + oz * d) < this.riverLevel - 0.3) break;
             }

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.21.1
+
+- Bordeaux, les quais et les ponts : le chargement restait bloqué à 47 %. La recherche du pied du mur des quais pouvait tourner sans fin ; elle est maintenant bornée à 40 m.
+
 ## 0.21.0 — 2026-12-23
 - Parcours gravel sur de vrais chemins de terre en forêt, pour un vélo de gravel (pas de sentiers de VTT) : le tracé évite le goudron et prend les chemins et routes forestières.
 - Deux nouvelles sorties gravel, longues et techniques : le massif du Donon dans les Vosges (53,7 km, 1 800 m D+, 95 % de chemins) et le mont Aigoual dans les Cévennes (46,8 km, 1 590 m D+, 95 % de chemins).
