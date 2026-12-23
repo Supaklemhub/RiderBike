@@ -1838,11 +1838,11 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
 /** Maillages masqués dans les reflets de l'eau (0.22.0, `World.mirrorHidden`). */
-const NO_REFLECT = /^(route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques)$/;
+const NO_REFLECT = /^(route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
 /** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
 interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
 /** Lot d'arbres proches d'une essence (0.22.0). */
-interface VegPool { p: Float32Array; m: Float32Array; c: Float32Array | null; cells: VegCell[]; lx: number; lz: number; fx: number; fz: number; main: number; shadow: number; order: Uint32Array; d: Float32Array }
+interface VegPool { r: number; p: Float32Array; m: Float32Array; c: Float32Array | null; cells: VegCell[]; lx: number; lz: number; fx: number; fz: number; main: number; shadow: number; order: Uint32Array; d: Float32Array }
 /** Accotements : au-delà de cette distance (m), une rangée sur `STRIP_COARSE` (0.22.0). */
 const STRIP_NEAR = 450;
 const STRIP_COARSE = 3;
@@ -1854,6 +1854,8 @@ const VEG_SHADOW_R = 150;
 /** Arbres gardés derrière la caméra (m) ; nouveau tri si elle tourne de plus de ≈ 15° (cos). */
 const VEG_BACK = 25;
 const VEG_TURN = 0.966;
+/** Herbes et sous-bois en lots autour de la caméra (0.22.2) : portée (fondu des touffes à 60 m). */
+const GRASS_R = 100;
 /** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
 const FAR_LOW = 450;
 /** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
@@ -3024,12 +3026,12 @@ export class World {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      // 0.21.0 : bordure découpée en cases de 800 m (mêmes sommets, index par case) masquées au-delà
+      // 0.21.0 : bordure découpée en cases de 800 m (1 200 m depuis 0.22.2) (mêmes sommets, index par case) masquées au-delà
       // du brouillard comme les accotements : elle était dessinée en entier (jusqu'à 157 k triangles).
       const cells = new Map<string, number[]>();
       for (let t = 0; t < idx.length; t += 3) {
         const v = idx[t] * 3;
-        const key = `${Math.floor(pos[v] / 800)},${Math.floor(pos[v + 2] / 800)}`;
+        const key = `${Math.floor(pos[v] / 1200)},${Math.floor(pos[v + 2] / 1200)}`;
         let l = cells.get(key);
         if (!l) cells.set(key, (l = []));
         l.push(idx[t], idx[t + 1], idx[t + 2]);
@@ -3381,7 +3383,8 @@ export class World {
     };
     {
       const cols = W.length * 2;
-      const rowsPerChunk = 150;
+      // 0.22.2 : 220 rangées par morceau (150 avant) : un tiers d'appels en moins pour les accotements.
+      const rowsPerChunk = 220;
       const rows: number[] = [];
       await this.slice();
       for (let i = 0; i < n; i += rowStep) rows.push(i);
@@ -5294,7 +5297,7 @@ export class World {
     await step(70, 'Forêts lointaines');
     {
       // Le long du tracé (au-delà des arbres détaillés, jusqu'à la distance de vue), regroupées par
-      // tronçons de ≈ 1,2 km masqués selon la distance (`farMeshes`).
+      // cases de 1,2 km masquées selon la distance (`farMeshes`).
       const groups = new Map<number, [THREE.Matrix4[], THREE.Matrix4[]]>();
       const want = Math.round(q.trees * 3 * Math.min(8, Math.max(1, c.length / 11400)));
       const vd = q.viewDistance;
@@ -5314,8 +5317,9 @@ export class World {
         if (near.d < 85) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
-        // Cases de 600 m (0.8.12) : sphères assez petites pour choisir la version selon la distance.
-        const gk = Math.floor(x / 600) * 8192 + Math.floor(z / 600);
+        // Cases de 1 200 m (600 avant 0.22.2) : ce sont des imposteurs de 2 triangles, une seule
+        // version ; des cases plus petites ne faisaient que multiplier les appels (12 à Annecy).
+        const gk = Math.floor(x / 1200) * 8192 + Math.floor(z / 1200);
         if (!groups.has(gk)) groups.set(gk, [[], []]);
         const g = groups.get(gk)!;
         g[rnd() < (mountain && look.farConKind === 'sapin' ? 0.55 : look.farConifer) ? 0 : 1].push(m.compose(p.set(x, groundAt(x, z, near) - 0.5, z), quat, scl.set(s, s, s)).clone());
@@ -5924,6 +5928,7 @@ export class World {
     }
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin
+    this.poolGrass();
     await step(84, 'Clôtures et lignes électriques');
     if (!c.real) {
       const wood = new THREE.MeshLambertMaterial({ color: 0x6b5440 });
@@ -6638,13 +6643,14 @@ export class World {
    * 0.22.0 : le reflet des lacs et du bassin redessinait toute la scène une image sur deux (Cap
    * Ferrat : ≈ 200 appels par reflet). Masqués pendant le reflet : ce qui est au ras de la route et
    * ne se voit pas dans l'eau (chaussée, bordures, accotements, rues, mobilier, voitures, herbes).
-   * Gardés : relief, bâtiments, arbres, rochers, monuments, cycliste.
+   * Gardés : relief, bâtiments, arbres, rochers, monuments, cycliste. Aussi masqués : les reflets
+   * d'objectif du soleil (`soleil`, calculés pour la caméra principale) et les noms des cyclistes.
    */
   private mirrorHidden(): THREE.Object3D[] {
     if (!this.noRefl) {
       const list: THREE.Object3D[] = [];
       this.scene.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && NO_REFLECT.test(o.name)) list.push(o);
+        if (((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite || o.name === 'soleil') && NO_REFLECT.test(o.name)) list.push(o);
       });
       this.noRefl = list;
     }
@@ -6661,13 +6667,13 @@ export class World {
   /** Direction horizontale de la caméra (tri des arbres, 0.22.0). */
   private vegFwd = new THREE.Vector3(0, 0, -1);
 
-  private trackVeg(mesh: THREE.InstancedMesh, cells: VegCell[]): void {
+  private trackVeg(mesh: THREE.InstancedMesh, cells: VegCell[], r = 0): void {
     const n = mesh.count;
     const m = (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16);
     const c = mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice(0, n * 3) : null;
     const p = new Float32Array(n * 3);
     for (let j = 0; j < n; j++) (p[j * 3] = m[j * 16 + 12], p[j * 3 + 1] = m[j * 16 + 13], p[j * 3 + 2] = m[j * 16 + 14]);
-    const data: VegPool = { p, m, c, cells, lx: Infinity, lz: Infinity, fx: 0, fz: 0, main: 0, shadow: 0, order: new Uint32Array(n), d: new Float32Array(n) };
+    const data: VegPool = { r, p, m, c, cells, lx: Infinity, lz: Infinity, fx: 0, fz: 0, main: 0, shadow: 0, order: new Uint32Array(n), d: new Float32Array(n) };
     this.vegData.set(mesh, data);
     mesh.count = 0;
     mesh.visible = false;
@@ -6681,6 +6687,54 @@ export class World {
    * cases à portée, à moins de `lodNear` + marge, triées par distance ; l'ombre ne reçoit que
    * celles à moins de `VEG_SHADOW_R` (le début du tampon).
    */
+  /**
+   * 0.22.2 : herbes, fleurs et sous-bois réunis en un lot par géométrie et matériau (au lieu d'un
+   * par tronçon de ≈ 600 m, 8 à 10 appels), remplis autour de la caméra comme les arbres
+   * (`compactVeg`, portée `GRASS_R`) ; chaque ancien lot devient une case.
+   */
+  private poolGrass(): void {
+    const groups = new Map<string, THREE.InstancedMesh[]>();
+    for (const g of this.grassMeshes) {
+      const key = g.geometry.uuid + (g.material as THREE.Material).uuid;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(g);
+    }
+    const out: THREE.InstancedMesh[] = [];
+    const mt = new THREE.Matrix4();
+    const col = new THREE.Color();
+    for (const list of groups.values()) {
+      const total = list.reduce((a, g) => a + g.count, 0);
+      if (!total) continue;
+      const first = list[0];
+      const mesh = new THREE.InstancedMesh(first.geometry, first.material, total);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const cells: VegCell[] = [];
+      let at = 0;
+      for (const g of list) {
+        const bs = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere!);
+        cells.push({ cx: bs.center.x, cz: bs.center.z, r: bs.radius, a: at, b: at + g.count });
+        for (let j = 0; j < g.count; j++, at++) {
+          g.getMatrixAt(j, mt);
+          mesh.setMatrixAt(at, mt);
+          if (g.instanceColor) {
+            g.getColorAt(j, col);
+            mesh.setColorAt(at, col);
+          }
+        }
+        this.scene.remove(g);
+        g.dispose();
+      }
+      mesh.name = first.name;
+      mesh.castShadow = first.castShadow;
+      mesh.receiveShadow = first.receiveShadow;
+      mesh.customDepthMaterial = first.customDepthMaterial;
+      this.scene.add(mesh);
+      this.trackVeg(mesh, cells, GRASS_R);
+      out.push(mesh);
+    }
+    this.grassMeshes = out;
+  }
+
   private compactVeg(mesh: THREE.InstancedMesh, cam: THREE.Vector3): void {
     const v = this.vegData.get(mesh);
     if (!v) return;
@@ -6690,7 +6744,7 @@ export class World {
     v.lz = cam.z;
     v.fx = f.x;
     v.fz = f.z;
-    const R = this.lodNear + VEG_RESORT + 8;
+    const R = v.r || this.lodNear + VEG_RESORT + 8;
     const keep = R * R;
     const shadowR = VEG_SHADOW_R ** 2;
     let k = 0;
@@ -7285,10 +7339,7 @@ export class World {
     }
     for (const m of this.vegMeshes) this.compactVeg(m, cam);
     this.vineUpdate?.(cam);
-    for (const m of this.grassMeshes) {
-      const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 90;
-    }
+    for (const m of this.grassMeshes) this.compactVeg(m, cam);
     for (const m of this.fenceMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260);

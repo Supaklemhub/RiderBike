@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.2 — 2026-12-23
+- Herbes, fleurs et sous-bois : un seul lot par type, rempli autour de vous comme les arbres (8 à 10 appels de dessin en moins).
+- Forêts lointaines, accotements et bordure regroupés par zones plus grandes.
+- Reflets des lacs : plus de reflets d'objectif du soleil ni de noms des cyclistes dans l'eau.
+- Mesuré en qualité haute : Cap Ferrat (km 7) environ 335 → 314 appels par image (529 en 0.21.0), Annecy 466 (0.22.0) → 312.
+
 ## 0.22.1 — 2026-12-23
 - Ombres, terrain et reflets allégés. Cap Ferrat (km 7, qualité haute) : environ 440 → 335 appels de dessin par image, après les 20–22 → presque 30 i/s de la 0.22.0 sur l'iPad.
 - Reflet des lacs et du bassin : la chaussée, les bordures, les accotements, le mobilier, les panneaux et les voitures ne sont plus redessinés dans l'eau (ils ne s'y voyaient pas) ; relief, bâtiments, arbres et rochers s'y reflètent toujours. Cap Ferrat : 98 → 45 appels pour le reflet.

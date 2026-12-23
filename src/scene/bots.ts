@@ -179,6 +179,7 @@ function nameSprite(name: string, color: string): THREE.Sprite {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: true }));
   sp.scale.set(1.1, 0.275, 1);
   sp.position.y = 2.15;
+  sp.name = 'etiquette';
   return sp;
 }
 
