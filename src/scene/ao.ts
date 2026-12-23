@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * mélange « multiplier » (rien n'est éclairé ni redessiné dans l'ombre portée), regroupés en un
  * maillage par case de `AO_CELL` m. Pas en qualité basse.
  */
-export const AO_CELL = 300;
+export const AO_CELL = 500; // 0.22.0 : 300 avant (moitié moins d’appels pour ces disques peu coûteux)
 /** Hauteur au-dessus du sol calculé (le sol dessiné en diffère de quelques dizaines de cm entre ses sommets). */
 const LIFT = 0.3;
 

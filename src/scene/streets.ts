@@ -9,7 +9,7 @@ import type { PbrSet } from './pbr';
 /** Pas d'échantillonnage le long d'une rue (m) : la chaussée suit le sol dessiné. */
 const STEP = 2;
 /** Taille des cases (m) : un maillage par case, écarté par la caméra hors du champ. */
-const CELL = 400;
+const CELL = 700; // 0.22.0 : 400 avant (moins d’appels ; rubans peu coûteux)
 const TEX_M = 5; // m par répétition de la texture
 
 /** Points d'une rue tous les STEP m au plus (x, z à la suite). */

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.1 — 2026-12-23
+- Ombres, terrain et reflets allégés. Cap Ferrat (km 7, qualité haute) : environ 440 → 335 appels de dessin par image, après les 20–22 → presque 30 i/s de la 0.22.0 sur l'iPad.
+- Reflet des lacs et du bassin : la chaussée, les bordures, les accotements, le mobilier, les panneaux et les voitures ne sont plus redessinés dans l'eau (ils ne s'y voyaient pas) ; relief, bâtiments, arbres et rochers s'y reflètent toujours. Cap Ferrat : 98 → 45 appels pour le reflet.
+- Voitures : un modèle absent de la route ne coûte plus rien (ni au rendu ni aux ombres).
+- Terrain en tuiles de 6 km au lieu de 3 : 16 → 6 appels à Cap Ferrat. Bâtiments, rues et ombres au pied des arbres regroupés par zones plus grandes.
+
 ## 0.22.0 — 2026-12-23
 - Grande passe d'optimisation sur toutes les cartes, mesurée sur les 41 parcours (3 points chacun, qualité haute) : 25 % d'appels de dessin et 44 % de triangles en moins en moyenne, sans rien retirer de ce qu'on voit.
 - Cap Ferrat (km 7) : 529 → 457 appels, 3,2 → 1,8 M de triangles. Médoc (km 50) : 573 → 393 appels, 5,0 → 1,3 M. Saint-Émilion (km 4) : 397 → 250 appels, 2,2 → 0,8 M. Graves : 30 à 40 % de triangles en moins.

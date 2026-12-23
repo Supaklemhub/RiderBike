@@ -1837,6 +1837,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 /** Case des arbres détaillés (m) : masquées au-delà de `lodNear` + rayon. */
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
+/** Maillages masqués dans les reflets de l'eau (0.22.0, `World.mirrorHidden`). */
+const NO_REFLECT = /^(route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques)$/;
 /** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
 interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
 /** Lot d'arbres proches d'une essence (0.22.0). */
@@ -3685,9 +3687,11 @@ export class World {
         colourMap.value = tex;
         colourMap.box.set(x0, z0, sizeX, sizeZ);
       }
-      // Tuiles d'environ 3 km ; celles qu'on ne peut voir depuis la route (au-delà du brouillard)
-      // ne sont pas construites.
-      const T = Math.max(6, Math.ceil(big / 3000));
+      // Tuiles d'environ 6 km (3 km avant 0.22.0 : à 80 m la maille, une tuile ne fait que ≈ 5 k
+      // triangles et le champ en voyait presque toutes, 16 appels à Cap Ferrat pour 72 k
+      // triangles) ; celles qu'on ne peut voir depuis la route (au-delà du brouillard) ne sont pas
+      // construites.
+      const T = Math.max(3, Math.ceil(big / 6000));
       const reach = q.viewDistance * 1.15 + 300;
       const every = Math.max(1, Math.round(60 / c.ds));
       const seen = (xa: number, xb: number, za: number, zb: number) => {
@@ -3895,7 +3899,7 @@ export class World {
       const mirrorOpts = q.name === 'basse' ? null : {
         size: q.name === 'haute' ? 512 : 256,
         every: q.name === 'haute' ? 2 : 3,
-        hide: () => [...this.grassMeshes, ...this.parkedMeshes],
+        hide: () => [...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes],
       };
       const w = buildWater(c, flat, mirrorOpts);
       if (w) {
@@ -6628,6 +6632,24 @@ export class World {
   private vegMeshes: THREE.InstancedMesh[] = [];
   /** Remplissage des rangs de vigne autour de la caméra (0.22.0, `buildVines`). */
   private vineUpdate: ((cam: THREE.Vector3) => void) | null = null;
+  /** Objets absents des reflets de l'eau (0.22.0), relevés une fois le monde construit. */
+  private noRefl: THREE.Object3D[] | null = null;
+  /**
+   * 0.22.0 : le reflet des lacs et du bassin redessinait toute la scène une image sur deux (Cap
+   * Ferrat : ≈ 200 appels par reflet). Masqués pendant le reflet : ce qui est au ras de la route et
+   * ne se voit pas dans l'eau (chaussée, bordures, accotements, rues, mobilier, voitures, herbes).
+   * Gardés : relief, bâtiments, arbres, rochers, monuments, cycliste.
+   */
+  private mirrorHidden(): THREE.Object3D[] {
+    if (!this.noRefl) {
+      const list: THREE.Object3D[] = [];
+      this.scene.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && NO_REFLECT.test(o.name)) list.push(o);
+      });
+      this.noRefl = list;
+    }
+    return this.noRefl;
+  }
   /**
    * 0.22.0 : un lot par essence et par partie (`VegPool`), instances gardées à part par case de
    * 300 m et recopiées triées par distance à la caméra : seules celles devant (`VEG_BACK`) et à

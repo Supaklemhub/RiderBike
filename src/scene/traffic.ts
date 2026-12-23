@@ -210,14 +210,19 @@ export class Traffic {
         this.wheels[wk].setMatrixAt(nw[wk]++, this.w.premultiply(this.m));
       }
     }
+    // 0.22.0 : modèle absent de la route = lot masqué (il coûtait un appel au rendu et un à l'ombre
+    // sans rien dessiner) ; rien n'est renvoyé à la carte graphique.
     this.meshes.forEach((mesh, k) => {
       mesh.count = Math.min(PER, counts[k]);
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) return;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
     this.wheels.forEach((w, k) => {
       w.count = nw[k];
-      w.instanceMatrix.needsUpdate = true;
+      w.visible = w.count > 0;
+      if (w.visible) w.instanceMatrix.needsUpdate = true;
     });
   }
 }

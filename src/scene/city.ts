@@ -631,7 +631,7 @@ const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
 /**
  * Bâtiments réels : murs extrudés depuis l'emprise BD TOPO (façades à fenêtres, une travée par
  * 3,4 m et un étage par 3,1 m), toit plat en ville, toit à deux pans pour les maisons simples
- * hors ville. Regroupés par cases de 260 m (seules les cases visibles sont dessinées).
+ * hors ville. Regroupés par cases de 600 m (seules les cases visibles sont dessinées).
  */
 const WHITE = new THREE.Color(0xffffff);
 
@@ -991,8 +991,9 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const R = facadeRegion(style);
   const avoid = (x: number, z: number) => roadDist(x, z) < margin;
   const rnd = mulberry32(77);
-  // 0.18.8 : 400 m (260 avant) : deux fois moins d'appels de rendu pour les murs et les toits.
-  const cell = 400;
+  // 0.18.8 : 400 m (260 avant) ; 0.22.0 : 600 m (Cap Ferrat : 14 cases de murs et 14 de toits
+  // dans le champ, ≈ 2 000 triangles chacune).
+  const cell = 600;
   type Acc = { wp: number[]; wu: number[]; wc: number[]; ws: number[]; wf: number[]; wg: number[]; wq: number[]; rp: number[]; rc: number[] };
   const cells = new Map<string, Acc>();
   const col = new THREE.Color();
