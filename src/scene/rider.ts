@@ -576,6 +576,7 @@ export const LOD_FAR = 45;
  */
 function noShadowPart(m: THREE.Mesh): boolean {
   if ((m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.keepShadow) return false;
+  if (m.userData.noShadow) return true;
   const g = m.geometry;
   if (!g.boundingSphere) g.computeBoundingSphere();
   const r = (g.boundingSphere?.radius ?? 1) * Math.max(m.scale.x, m.scale.y, m.scale.z);
@@ -845,7 +846,19 @@ export class Rider {
     const neonMat = new THREE.MeshBasicMaterial({ color: neonCol.clone().multiplyScalar(2.2), toneMapped: false, side: THREE.DoubleSide });
     const neonHalo = new THREE.MeshBasicMaterial({ color: neonCol, transparent: true, opacity: 0.5, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     const tanWall = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    // 0.22.3 : pièces de révolution (jante, pneu, roue pleine, décor) hors des groupes qui tournent :
+    // leur rotation ne change rien à l'image. Elles sont réunies par matériau pour les deux roues
+    // (3 appels de dessin et 2 d'ombre de moins par cycliste) ; rayons et moyeu tournent seuls.
+    const still = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; front: boolean[] }>();
+    let stillFront = false;
+    const keep = (g: THREE.BufferGeometry, m: THREE.Material) => {
+      if (!still.has(m)) still.set(m, { geos: [], front: [] });
+      const e = still.get(m)!;
+      e.geos.push(g);
+      e.front.push(stillFront);
+    };
     const makeWheel = (g: THREE.Group, withCassette: boolean) => {
+      stillFront = !withCassette;
       const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
       // Pneus larges (0.21.0) : Terre 35 et pneus de 32 mm et plus, un peu plus épais, flancs beiges.
       const tSpec = look ? null : tireOf((own && garagePreview.tires) || rideBike().tires);
@@ -867,7 +880,7 @@ export class Rider {
       const spokes: THREE.BufferGeometry[] = [];
       if (withCassette && wheelSpec.disc) {
         // Roue pleine : deux flasques légèrement bombées.
-        g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.001, -0.022), new THREE.Vector2(rin * 0.5, -0.018), new THREE.Vector2(rin + 0.002, -0.0105), new THREE.Vector2(rin + 0.002, 0.0105), new THREE.Vector2(rin * 0.5, 0.018), new THREE.Vector2(0.001, 0.022)], 48).rotateZ(Math.PI / 2), carbon));
+        keep(new THREE.LatheGeometry([new THREE.Vector2(0.001, -0.022), new THREE.Vector2(rin * 0.5, -0.018), new THREE.Vector2(rin + 0.002, -0.0105), new THREE.Vector2(rin + 0.002, 0.0105), new THREE.Vector2(rin * 0.5, 0.018), new THREE.Vector2(0.001, 0.022)], 48).rotateZ(Math.PI / 2), carbon);
       } else {
         const n = wheelSpec.depth > 0.05 ? 18 : 20;
         for (let i = 0; i < n; i++) {
@@ -879,7 +892,9 @@ export class Rider {
       spokes.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 12).rotateZ(Math.PI / 2));
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
       const sp = new THREE.Mesh(mergeGeometries(spokes)!, alu);
-      g.add(rim, tire, sp);
+      keep(rim.geometry, rim.material as THREE.Material);
+      keep(tire.geometry, tire.material as THREE.Material);
+      g.add(sp);
       // Décor des jantes (0.8.22) : bande claire, ou couleur d'accent au-delà de 80 mm ;
       // anneau sur la roue pleine.
       const disc = withCassette && wheelSpec.disc;
@@ -890,7 +905,7 @@ export class Rider {
           deco.push(new THREE.RingGeometry(rin + d * 0.32, rin + d * 0.62, 48).rotateY((s * Math.PI) / 2).translate(0.0131 * s, 0, 0));
           if (disc) deco.push(new THREE.RingGeometry(rin * 0.6, rin * 0.66, 48).rotateY((s * Math.PI) / 2).translate(0.0168 * s, 0, 0));
         }
-        g.add(new THREE.Mesh(mergeGeometries(deco)!, wheelSpec.neon ? neonMat : d >= 0.08 ? accentMat : rimDecal));
+        keep(mergeGeometries(deco)!, wheelSpec.neon ? neonMat : d >= 0.08 ? accentMat : rimDecal);
       }
       // Néon (0.8.22) : bande pleine sur la jante, liseré autour du pneu et halo additif.
       if (wheelSpec.neon) {
@@ -939,6 +954,20 @@ export class Rider {
     makeWheel(this.front, false);
     this.rear.position.copy(rearAxle);
     this.front.position.copy(frontAxle);
+    const wheelsStill: THREE.Mesh[] = [];
+    for (const [mat, e] of still) {
+      const geos = e.geos.map((g, k) => {
+        const at = e.front[k] ? frontAxle : rearAxle;
+        return g.clone().translate(at.x, at.y, at.z);
+      });
+      const merged = mergeGeometries(geos);
+      const made = merged ? [new THREE.Mesh(merged, mat)] : geos.map((g) => new THREE.Mesh(g, mat));
+      // Décors posés sur la jante (anneaux plats) : sans ombre, comme avant leur réunion.
+      for (const w of made) {
+        w.userData.noShadow = mat === rimDecal || mat === accentMat || mat === neonMat;
+        wheelsStill.push(w);
+      }
+    }
     // Dérailleur arrière (fixe) et chaîne.
     const drivetrain = new THREE.Mesh(
       mergeGeometries([
@@ -1004,7 +1033,7 @@ export class Rider {
     );
     this.handBottle.visible = false;
     this.group.add(this.handBottle);
-    this.group.add(frame, cockpit, this.bars, bottle, this.rear, this.front, drivetrain, this.crank);
+    this.group.add(frame, cockpit, this.bars, bottle, this.rear, this.front, ...wheelsStill, drivetrain, this.crank);
     // Compteur GPS sur support avancé, devant le cintre (lisible en vue cockpit).
     {
       const cv = document.createElement('canvas');

@@ -3901,7 +3901,9 @@ export class World {
       // haute, 256 px une sur trois en moyenne, rien en basse ; sans herbes ni voitures garées.
       const mirrorOpts = q.name === 'basse' ? null : {
         size: q.name === 'haute' ? 512 : 256,
-        every: q.name === 'haute' ? 2 : 3,
+        // 0.22.3 : une image sur 3 en haute (2 avant) : ≈ 8 % du temps de rendu à Cap Ferrat, et
+        // le décalage ne se voit pas sous les vaguelettes.
+        every: q.name === 'haute' ? 3 : 4,
         hide: () => [...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes],
       };
       const w = buildWater(c, flat, mirrorOpts);

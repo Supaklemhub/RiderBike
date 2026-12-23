@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.3 — 2026-12-23
+- Roues : jantes, pneus et décors des jantes ne tournent plus (ils sont ronds, ça ne se voit pas) et sont réunis pour les deux roues ; seuls les rayons et le moyeu tournent. 3 appels de dessin de moins par cycliste à l'écran et 2 à l'ombre, peloton compris.
+- Reflet des lacs et du bassin mis à jour une image sur trois en qualité haute (deux avant), une sur quatre en moyenne : environ 8 % du temps de rendu à Cap Ferrat.
+- Cap Ferrat (km 7, haute) : environ 314 → 288 appels par image.
+
 ## 0.22.2 — 2026-12-23
 - Herbes, fleurs et sous-bois : un seul lot par type, rempli autour de vous comme les arbres (8 à 10 appels de dessin en moins).
 - Forêts lointaines, accotements et bordure regroupés par zones plus grandes.
