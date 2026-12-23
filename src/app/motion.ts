@@ -10,6 +10,7 @@ import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
 import { launch } from './launch';
+import { brakeTo } from './bends';
 
 export { GEARS, NEUTRAL_GEAR, gearLabel, trainerGrade } from './gears';
 
@@ -31,6 +32,8 @@ class Motion {
   tuck = false;
   /** Mains en bas du cintre (0.9.6, `dropsNext`), hors prolongateurs. */
   drops = false;
+  /** Freine avant un virage (0.19.2). */
+  braking = false;
   private last = performance.now();
   private listeners = new Set<Listener>();
 
@@ -106,6 +109,10 @@ class Motion {
     this.idle = p <= 0 && (live.stale || live.cadenceRpm < 3) && !coffee.active ? this.idle + dt : 0;
     if (this.idle > 5 && this.grade > -1) v = Math.max(0, v - 1.5 * dt);
     if (v < 0.1 && p <= 0) v = 0;
+    // 0.19.2 : freinage avant les virages (vitesse limite selon le rayon, anticipée), pas en survol.
+    const lim = c.bendLimit(this.distance, 1, 'bike');
+    this.braking = v > lim + 0.05;
+    v = brakeTo(v, lim, dt);
     const before = this.distance;
     let next = this.distance + v * dt;
     // Départ lancé (0.10.0) : vitesse plafonnée pendant le décompte, le tour commence à la ligne.

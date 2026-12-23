@@ -50,8 +50,9 @@ const PASS_CLEAR = 1.5;
  * Pas d'une voiture (pur, testé) : elle roule à sa vitesse ; en arrivant sur le cycliste, elle se
  * décale à gauche, ou ralentit derrière lui si une voiture arrive en face.
  */
-export function stepCar(car: Car, user: { d: number; lane: number; v: number }, oncomingNear: boolean, dt: number): void {
-  let want = car.cruise;
+export function stepCar(car: Car, user: { d: number; lane: number; v: number }, oncomingNear: boolean, dt: number, limit = Infinity): void {
+  // 0.19.2 : vitesse limitée avant et dans les virages (`Course.bendLimit`, freinage anticipé).
+  let want = Math.min(car.cruise, limit);
   let lane = car.dir > 0 ? CAR_LANE : -CAR_LANE;
   if (car.dir > 0) {
     const gap = user.d - car.s; // > 0 : le cycliste est devant
@@ -178,7 +179,7 @@ export class Traffic {
       const car = this.cars[k];
       // Distance ramenée près de celle du cycliste (le tracé boucle).
       car.s = ud + rel(car.s);
-      stepCar(car, user, oncoming, dt);
+      stepCar(car, user, oncoming, dt, this.c.bendLimit(car.s, car.dir, 'car'));
       const r2 = rel(car.s);
       if ((car.dir > 0 && r2 > 520) || (car.dir < 0 && r2 < -520) || Math.abs(r2) > 600) {
         this.cars.splice(k, 1);

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.19.2 — 2026-12-23
+- Freinage avant les virages, comme sur Rouvy : la vitesse est limitée selon le rayon du virage (≈ 19 km/h dans une épingle, ≈ 37 km/h dans un virage de 30 m), le cycliste ralentit avant et repart à la sortie. Les autres cyclistes et le peloton des courses font de même.
+- Les voitures ralentissent aussi avant les virages (plus prudentes que le vélo).
+- Lanternes murales des bourgs : plus de lanterne sans mur derrière, et posées sous l'avant-toit des maisons basses (certaines flottaient au-dessus du mur).
+- En quittant une sortie, une démo ou une course : retour à l'Accueil.
+
 ## 0.19.1 — 2026-12-23
 - Fin d'une sortie sur un parcours : retour à l'Accueil (et non plus à Entraînement) ; le bilan « Bravo » s'affiche par-dessus. Après une course simulée, retour à la page Course comme avant.
 

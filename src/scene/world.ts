@@ -2456,11 +2456,25 @@ export class World {
     // à moins de 700 m d'une église : trottoir jusqu'aux murs, barrières bleues, bordure jaune,
     // lanternes murales au lieu des lampadaires.
     const frontS = [new Float32Array(n).fill(99), new Float32Array(n).fill(99)];
+    /** Murs dessinés (case de 1 m → hauteur du mur), pour accrocher les lanternes (0.19.2). */
+    const wallCells = new Map<number, number>();
+    /** Hauteur du plus haut mur dessiné à moins d'environ 1,5 m de (x, z), 0 si aucun. */
+    const wallNear = (x: number, z: number) => {
+      const cx = Math.floor(x), cz = Math.floor(z);
+      let top = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) top = Math.max(top, wallCells.get((cx + a) * 1e6 + cz + b) ?? 0);
+      return top;
+    };
     if (c.real?.buildings && !c.real.ville) {
       await this.slice();
       for (const b of c.real.buildings) {
         const np = b.pts.length / 2;
         await this.slice();
+        // 0.19.2 : murs réellement dessinés (bâtiment gardé, assez haut) pour accrocher les lanternes.
+        let minD = Infinity;
+        for (let k = 0; k < np; k++) minD = Math.min(minD, this.index.nearest(b.pts[k * 2], b.pts[k * 2 + 1], 2).d);
+        const top = b.eave ?? b.h;
+        const holds = minD > ROAD_WIDTH / 2 + 1.5 && top >= 2.9;
         for (let k = 0; k < np; k++) {
           const x0 = b.pts[k * 2], z0 = b.pts[k * 2 + 1];
           const x1 = b.pts[((k + 1) % np) * 2], z1 = b.pts[((k + 1) % np) * 2 + 1];
@@ -2468,6 +2482,10 @@ export class World {
           const m = Math.max(1, Math.ceil(L));
           for (let t = 0; t < m; t++) {
             const x = x0 + ((x1 - x0) * t) / m, z = z0 + ((z1 - z0) * t) / m;
+            if (holds) {
+              const key = Math.floor(x) * 1e6 + Math.floor(z);
+              wallCells.set(key, Math.max(wallCells.get(key) ?? 0, top));
+            }
             const nr = this.index.nearest(x, z, 2);
             if (nr.i < 0 || nr.d > 16) continue;
             const i = nr.i;
@@ -3136,8 +3154,14 @@ export class World {
         if (f > halfW[i] + 6) continue;
         c.at(i * c.ds, this.pt);
         const off = f - 0.02;
+        // 0.19.2 : pas de lanterne sans mur derrière (trou entre deux maisons, annexe basse, bâtiment
+        // retiré car trop près de la route) : elle flottait en l'air.
+        // Sous l'avant-toit des maisons basses (elle dépassait au-dessus du mur).
+        const wall = wallNear(c.x[i] - this.pt.dz * (off + 0.3) * sg, c.z[i] + this.pt.dx * (off + 0.3) * sg);
+        if (wall < 2.9) continue;
+        const ly = Math.min(3.7, wall - 0.55);
         bq.setFromAxisAngle(yA, Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? Math.PI / 2 : -Math.PI / 2));
-        lan.push(bm.compose(bp.set(c.x[i] - this.pt.dz * off * sg, c.y[i] + 3.7, c.z[i] + this.pt.dx * off * sg), bq, bs).clone());
+        lan.push(bm.compose(bp.set(c.x[i] - this.pt.dz * off * sg, c.y[i] + ly, c.z[i] + this.pt.dx * off * sg), bq, bs).clone());
       }
       if (lan.length) {
         const im = new THREE.InstancedMesh(wallLanternGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), lan.length);
@@ -5915,7 +5939,7 @@ export class World {
         while (left > 1e-4) {
           const dt = Math.min(0.1, left);
           left -= dt;
-          race.step(dt, { gradeAt: (r) => c.at(this.racePos(r)).grade, user: { raced: u.raced, speedKmh: u.speedKmh, lane: this.uLane, finishT: null }, ftp: profile.ftp, userKg: u.kg });
+          race.step(dt, { gradeAt: (r) => c.at(this.racePos(r)).grade, limitAt: (r) => c.bendLimit(this.racePos(r), 1, 'bike') * 3.6, user: { raced: u.raced, speedKmh: u.speedKmh, lane: this.uLane, finishT: null }, ftp: profile.ftp, userKg: u.kg });
         }
         for (const b of race.racers) b.distance = this.racePos(b.raced);
       };

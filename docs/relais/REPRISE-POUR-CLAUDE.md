@@ -1,10 +1,10 @@
-# Reprise après le relais — RiderBike 0.19.1
+# Reprise après le relais — RiderBike 0.19.2
 
 ## Prompt à coller (agent principal)
 
 ```text
 Tu reprends RiderBike après un relais assuré par un autre agent pendant ta pause.
-Son travail est déjà publié sur main (versions 0.7.0 à 0.19.1, déployées sur GitHub Pages) :
+Son travail est déjà publié sur main (versions 0.7.0 à 0.19.2, déployées sur GitHub Pages) :
 fais `git pull` avant toute chose.
 
 1. Lis docs/relais/REPRISE-POUR-CLAUDE.md en entier : état, ce qui a été fait, décisions,
@@ -17,7 +17,7 @@ fais `git pull` avant toute chose.
    d'IA nommé dans les commits).
 5. Images d'inspiration envoyées le 15/12 (concepts « NCT Ride » générés par IA : idées
    seulement) : feuillus touffus, murets et herbe haute, route mouillée, brume, puis modes de
-   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.19.1 sont dans CLAUDE.md (lot 2).
+   course, équipe et page « Garage ». Voir « Pas fini ». Les notes techniques 0.7.0 à 0.19.2 sont dans CLAUDE.md (lot 2).
 6. Demandes du 15/12 faites : coach vocal (0.7.7) et course simulée (0.8.0, onglet « Course »,
    commentateur). À faire tester sur l'iPad : voix du commentateur, i/s avec 12 à 20 coureurs.
 ```
@@ -150,8 +150,9 @@ fais `git pull` avant toute chose.
   - 0.18.7 : écran de sortie en « bandeau télé » (sans cadres).
   - 0.19.0 : imposteurs pour les arbres lointains, relief LiDAR HD et vraies haies près de la route, ombre au sol précalculée, toits plus lisibles.
   - 0.19.1 : retour à l'Accueil après une sortie.
+  - 0.19.2 : freinage avant les virages (cycliste, voitures, peloton), lanternes murales accrochées aux murs.
 - L'utilisateur a autorisé la publication au fur et à mesure (message du 15/12, d'après les consignes de l'agent principal).
-- La version est **0.19.1** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
+- La version est **0.19.2** (`package.json`). Les entrées sont en tête de `CHANGELOG.md`, les notes techniques dans `CLAUDE.md` (lot 2, juste avant « Demandes du 13/12 ») et les crédits dans `docs/CREDITS.md`.
 - `npx tsc --noEmit`, `npm test` (27 fichiers, 133 tests) et `npm run build` passent.
 - Les rendus ont été faits avec Playwright et SwiftShader (rendu logiciel, sans GPU). Ils montrent l'aspect, mais **pas les performances**.
 

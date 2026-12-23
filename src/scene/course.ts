@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { fbm, valueNoise } from './noise';
 import { bumpAt } from './bumps';
+import { BIKE_RULE, CAR_RULE, bendLimits, bendRadii, limitAt } from '../app/bends';
 
 /** Relief naturel de grande échelle (avant mise à l'échelle). */
 export function naturalHeight(x: number, z: number): number {
@@ -584,6 +585,20 @@ export class Course {
   }
 
   /** Point du parcours à une distance donnée (m), avec interpolation. */
+  private bends: { bike: { fwd: Float32Array; back: Float32Array }; car: { fwd: Float32Array; back: Float32Array } } | null = null;
+  /**
+   * Vitesse limite (m/s) à la distance `d` d'après les virages qui arrivent (0.19.2, `app/bends.ts`) :
+   * `dir` +1 dans le sens du parcours, −1 à rebours ; règle du vélo ou de la voiture.
+   */
+  bendLimit(d: number, dir: number, who: 'bike' | 'car'): number {
+    if (!this.bends) {
+      const r = bendRadii(this.x, this.z, this.ds, this.closed);
+      this.bends = { bike: bendLimits(r, this.ds, this.closed, BIKE_RULE), car: bendLimits(r, this.ds, this.closed, CAR_RULE) };
+    }
+    const b = this.bends[who];
+    return limitAt(dir >= 0 ? b.fwd : b.back, this.ds, this.closed, d);
+  }
+
   at(d: number, out: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 }): CoursePoint {
     const n = this.n;
     const u = ((((d % this.length) + this.length) % this.length) / this.ds);

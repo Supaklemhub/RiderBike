@@ -105,7 +105,7 @@ export function draftFactor(gapM: number, dLane: number): number {
  * Un pas de simulation : puissance (part de FTP, variations de ±8 % sur ~40 s, un peu plus en côte),
  * vitesse avec inertie, voie : à droite, se décale à gauche pour doubler un cycliste proche.
  */
-export function stepBot(b: BotState, all: { distance: number; lane: number; speedKmh?: number }[], grade: number, ftp: number, t: number, dt: number, length: number, user?: { distance: number }): void {
+export function stepBot(b: BotState, all: { distance: number; lane: number; speedKmh?: number }[], grade: number, ftp: number, t: number, dt: number, length: number, user?: { distance: number }, limitKmh = Infinity): void {
   const climb = Math.max(0, Math.min(1, grade / 6));
   // Partenaire : roule ensemble. Au-delà de 25 m devant, il lève le pied (jusqu’à −70 %) ;
   // au-delà de 25 m derrière, il appuie pour revenir (jusqu'à +30 %).
@@ -116,8 +116,11 @@ export function stepBot(b: BotState, all: { distance: number; lane: number; spee
     together = g > 0 ? 1 - 0.7 * over : 1 + 0.3 * over;
   }
   const watts = ftp * b.share * together * (1 + 0.08 * Math.sin(t / 41 + b.phase) + 0.04 * Math.sin(t / 13 + b.phase * 2) + 0.08 * climb);
-  const target = speedFromPower(watts, grade, b.massKg);
-  b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 5);
+  // 0.19.2 : freinage avant les virages (limite donnée par `Course.bendLimit`).
+  const free = speedFromPower(watts, grade, b.massKg);
+  const braking = limitKmh < free && limitKmh < b.speedKmh - 1;
+  const target = Math.min(limitKmh, free);
+  b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / (braking ? 1.2 : 5));
   b.distance = (b.distance + (b.speedKmh / 3.6) * dt) % length;
   // Dépassement : quelqu'un juste devant (moins de 9 m) sur la voie de droite → voie de gauche.
   // On compare à la voie de droite et non à sa propre voie (0.8.41) : sinon, en se décalant, le
@@ -239,7 +242,7 @@ export class Bots {
     const all = [...this.states, user];
     if (this.stepper) this.stepper(dt);
     this.states.forEach((b, k) => {
-      if (!this.stepper) stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length, user);
+      if (!this.stepper) stepBot(b, all, c.at(b.distance).grade, ftp, this.t, dt, c.length, user, c.bendLimit(b.distance, 1, 'bike') * 3.6);
       const r = this.riders[k];
       c.at(b.distance, this.pt);
       const rx = -this.pt.dz;

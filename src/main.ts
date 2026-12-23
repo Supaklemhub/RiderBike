@@ -612,14 +612,13 @@ const worldCtx: WorldCtx = {
   startFree: () => startRide(seanceCtx, null),
   startCoffee: () => startCoffee(),
   finish: async (save, extra) => {
-    // 0.19.1 (demandé) : retour à l'Accueil après une sortie (la page « Bravo » s'affiche par-dessus) ;
-    // Course après une course.
-    const racing = ride.racing;
+    // 0.19.2 (demandé) : toujours retour à l'Accueil en quittant une sortie, une démo ou une course
+    // (la page « Bravo », s'il y en a une, s'affiche par-dessus).
     await finishRide(seanceCtx, save, extra);
     // Balade libre : le parcours partagé était un tronçon ; on revient au parcours choisi.
     if (course().real?.ouvert) await useCourse(savedCourseId()).catch(() => undefined);
     refreshAccueil();
-    setTab(racing ? 'course' : 'accueil');
+    setTab('accueil');
   },
 };
 

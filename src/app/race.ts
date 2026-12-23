@@ -322,6 +322,8 @@ export function makeField(setup: RaceSetup, seed: number): Racer[] {
 export interface RaceInput {
   /** Pente (%) à une distance de course. */
   gradeAt: (raced: number) => number;
+  /** Vitesse limite (km/h) à une distance de course, avant les virages (0.19.2) ; absente = aucune. */
+  limitAt?: (raced: number) => number;
   user: RaceUser;
   /** FTP et masse (cycliste + vélo) de l'utilisateur. */
   ftp: number;
@@ -571,7 +573,11 @@ export class Race {
       if (!much) target = Math.min(target, ahead.speedKmh + (aheadGap > 1.8 ? 0.6 : 0));
       else blocked = true;
     }
-    b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / (sprint || b.attackS > 0 ? 2 : 4));
+    // Virage (0.19.2) : on freine franchement jusqu'à la limite.
+    const bendLim = inp.limitAt ? inp.limitAt(Math.max(0, b.raced)) : Infinity;
+    const braking = bendLim < target && bendLim < b.speedKmh - 1;
+    target = Math.min(target, bendLim);
+    b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / (braking ? 1.2 : sprint || b.attackS > 0 ? 2 : 4));
     b.raced += (b.speedKmh / 3.6) * dt;
     // Voie : on déboîte pour doubler, puis on revient à sa place dans le paquet.
     // Sinon on se cale dans la roue de devant (aspiration), ou à sa place sur la route.
@@ -647,8 +653,11 @@ export class Race {
     const toGo = this.total - b.raced;
     const mult = done ? 0.55 : toGo < 300 ? 1.12 : 1 + 0.02 * Math.sin(this.t / 23 + b.phase);
     const watts = wkg * b.share * b.massKg * terrain * mult;
-    const target = speedFromPower(watts, grade, b.massKg, CLM_CDA);
-    b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / 4);
+    let target = speedFromPower(watts, grade, b.massKg, CLM_CDA);
+    const bendLim = inp.limitAt ? inp.limitAt(Math.max(0, b.raced)) : Infinity;
+    const braking = bendLim < target && bendLim < b.speedKmh - 1;
+    target = Math.min(target, bendLim);
+    b.speedKmh += (target - b.speedKmh) * Math.min(1, dt / (braking ? 1.2 : 4));
     const was = b.raced;
     b.raced += (b.speedKmh / 3.6) * dt;
     b.draft = 0;
