@@ -627,12 +627,25 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
         }
       }
       if (mats.length) {
-        const im = new THREE.InstancedMesh(stone, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), mats.length);
-        mats.forEach((m, i) => im.setMatrixAt(i, m));
-        im.name = 'menhirs';
-        im.castShadow = true;
-        im.receiveShadow = true;
-        out.push(im);
+        // 0.22.0 : par cases de 400 m (`userData.far` : masquées au-delà de 700 m par le monde) ;
+        // avant, un seul lot de 190 k triangles dessiné en entier dès qu'un menhir était en vue.
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+        const cells = new Map<string, THREE.Matrix4[]>();
+        for (const m of mats) {
+          const key = `${Math.floor(m.elements[12] / 400)},${Math.floor(m.elements[14] / 400)}`;
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key)!.push(m);
+        }
+        for (const list of cells.values()) {
+          const im = new THREE.InstancedMesh(stone, mat, list.length);
+          list.forEach((m, i) => im.setMatrixAt(i, m));
+          im.computeBoundingSphere();
+          im.name = 'menhirs';
+          im.castShadow = true;
+          im.receiveShadow = true;
+          im.userData.far = 700;
+          out.push(im);
+        }
       }
     }
   }

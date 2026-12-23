@@ -86,6 +86,9 @@ function vineTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/** Rangs envoyés au passage d'ombre : à moins de ce rayon de la caméra (m, 0.22.0). */
+const VINE_SHADOW = 140;
+
 /** Tronçon de rang (axe x, centré) : deux faces verticales et le dessus de la haie. */
 function vineGeometry(): THREE.BufferGeometry {
   const L = VINE_LEN / 2;
@@ -131,6 +134,8 @@ function vineGeometry(): THREE.BufferGeometry {
 
 export interface VineSet {
   meshes: THREE.InstancedMesh[];
+  /** À appeler quand la caméra bouge (0.22.0) : ne garde que les rangs à portée. */
+  update(cam: THREE.Vector3): void;
   /** Matériau des feuilles et de leur ombre : seuil de transparence réglé par la saison. */
   mats: (THREE.MeshLambertMaterial | THREE.MeshDepthMaterial)[];
   count: number;
@@ -148,6 +153,8 @@ export function buildVines(
   minD: number,
   tint: { value: THREE.Vector3 },
   bare: { value: number } = { value: 0 },
+  /** Portée des rangs dessinés (m de la caméra, 0.22.0). */
+  range = 300,
 ): VineSet {
   const seen = new Set<string>();
   const byChunk = new Map<number, THREE.Matrix4[]>();
@@ -198,14 +205,17 @@ export function buildVines(
   // Saisons (0.13.23) : feuilles jetées l'hiver (ceps, fil et sarments restent) ; à l'automne, du
   // jaune au rouge selon le rang. Une feuille = vert nettement au-dessus du rouge dans la texture.
   const LEAF = 'float vnLeaf = step(texelColor.r * 1.15, texelColor.g);';
+  const vineR = { value: range };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLeafTint = tint;
     sh.uniforms.uBare = bare;
+    sh.uniforms.uVineR = vineR;
+    // 0.22.0 : au-delà de 72 % de la portée, les rangs s'enfoncent dans le sol (pas de coupure nette).
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vVnR;')
+      .replace('#include <common>', '#include <common>\nvarying float vVnR;\nuniform float uVineR;')
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvVnR = fract(sin(dot(instanceMatrix[3].xz, vec2(0.0731, 0.0217))) * 43758.5453);\n#else\nvVnR = 0.5;\n#endif',
+        '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvVnR = fract(sin(dot(instanceMatrix[3].xz, vec2(0.0731, 0.0217))) * 43758.5453);\n{ vec3 vnO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float vnK = 1.0 - smoothstep(uVineR * 0.72, uVineR, distance(vnO, cameraPosition)); transformed.y = transformed.y * vnK - (1.0 - vnK) * 0.15; }\n#else\nvVnR = 0.5;\n#endif',
       );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBare;\nvarying float vVnR;')
@@ -229,7 +239,7 @@ export function buildVines(
   }`,
       );
   };
-  mat.customProgramCacheKey = () => 'vine-season2';
+  mat.customProgramCacheKey = () => 'vine-season3';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
   depth.onBeforeCompile = (sh) => {
     sh.uniforms.uBare = bare;
@@ -248,6 +258,8 @@ export function buildVines(
   depth.customProgramCacheKey = () => 'vine-depth2';
   const geo = vineGeometry();
   const meshes: THREE.InstancedMesh[] = [];
+  type Kept = { mesh: THREE.InstancedMesh; m: Float32Array; p: Float32Array; main: number; shadow: number; lx: number; lz: number; d: Float32Array };
+  const kept: Kept[] = [];
   for (const list of byChunk.values()) {
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((mt, j) => mesh.setMatrixAt(j, mt));
@@ -256,6 +268,54 @@ export function buildVines(
     mesh.customDepthMaterial = depth;
     mesh.name = 'vigne';
     meshes.push(mesh);
+    const n = list.length;
+    const mm = (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16);
+    const pp = new Float32Array(n * 2);
+    for (let j = 0; j < n; j++) (pp[j * 2] = mm[j * 16 + 12], pp[j * 2 + 1] = mm[j * 16 + 14]);
+    const k: Kept = { mesh, m: mm, p: pp, main: n, shadow: n, lx: Infinity, lz: Infinity, d: new Float32Array(n) };
+    mesh.onBeforeShadow = () => { mesh.count = k.shadow; };
+    mesh.onAfterShadow = () => { mesh.count = k.main; };
+    kept.push(k);
   }
-  return { meshes, mats: [mat, depth], count };
+  // 0.22.0 : rangs recopiés en tête du tampon quand la caméra a bougé de 15 m : d'abord ceux à
+  // moins de `VINE_SHADOW` m (seuls envoyés au passage d'ombre), puis les autres jusqu'à la portée.
+  // Avant, tous les rangs des tronçons en vue étaient dessinés jusqu'à l'horizon (Saint-Émilion :
+  // plus d'un million de triangles).
+  const update = (cam: THREE.Vector3) => {
+    const keepR = (range + 10) ** 2;
+    const shR = VINE_SHADOW ** 2;
+    for (const k of kept) {
+      const bs = k.mesh.boundingSphere!;
+      if (Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius > range + 10) {
+        k.mesh.visible = false;
+        k.lx = Infinity;
+        continue;
+      }
+      k.mesh.visible = true;
+      if ((cam.x - k.lx) ** 2 + (cam.z - k.lz) ** 2 < 15 * 15) continue;
+      k.lx = cam.x;
+      k.lz = cam.z;
+      const dst = k.mesh.instanceMatrix.array as Float32Array;
+      const n = k.p.length / 2;
+      let q = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let j = 0; j < n; j++) {
+          const dd = pass === 0 ? (k.d[j] = (k.p[j * 2] - cam.x) ** 2 + (k.p[j * 2 + 1] - cam.z) ** 2) : k.d[j];
+          if (pass === 0 ? dd >= shR : dd < shR || dd >= keepR) continue;
+          dst.set(k.m.subarray(j * 16, j * 16 + 16), q * 16);
+          q++;
+        }
+        if (pass === 0) k.shadow = q;
+      }
+      k.main = q;
+      k.mesh.count = q;
+      if (q === 0) k.mesh.visible = false;
+      else {
+        k.mesh.instanceMatrix.clearUpdateRanges();
+        k.mesh.instanceMatrix.addUpdateRange(0, q * 16);
+        k.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  };
+  return { meshes, mats: [mat, depth], count, update };
 }

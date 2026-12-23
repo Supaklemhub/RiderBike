@@ -568,6 +568,21 @@ export function profileLook(): RiderLook {
 export const LOD_MID = 16;
 export const LOD_FAR = 45;
 
+/**
+ * Pièce rigide sans ombre portée (0.22.0) : moins de 25 cm et de 3 000 triangles (moyeux, pédalier,
+ * pédales, cales, plaque, branches) ou pièce fine (rayons, moins de 250 triangles). La carte d'ombre
+ * de la qualité haute fait ≈ 4 cm par pixel : leur ombre ne s'y voit pas, et chacune coûtait un appel
+ * de dessin. Corps (maillage à os), chaussures et casque (plus de 3 000 triangles) gardés.
+ */
+function noShadowPart(m: THREE.Mesh): boolean {
+  if ((m as THREE.SkinnedMesh).isSkinnedMesh || m.userData.keepShadow) return false;
+  const g = m.geometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const r = (g.boundingSphere?.radius ?? 1) * Math.max(m.scale.x, m.scale.y, m.scale.z);
+  const tri = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
+  return (r < 0.25 && tri < 3000) || tri < 250;
+}
+
 export class Rider {
   readonly group = new THREE.Group();
   private rear = new THREE.Group();
@@ -957,13 +972,24 @@ export class Rider {
       ];
       const plate = new THREE.BoxGeometry(0.05, 0.004, 0.05).translate(0, 0.0035, 0.004);
       const axle = new THREE.CylinderGeometry(0.0055, 0.0055, 0.03, 8).rotateZ(Math.PI / 2);
+      // 0.22.0 : une pédale = un seul maillage en couleurs de sommets (3 appels de dessin avant).
+      const paint = (g: THREE.BufferGeometry, hex: number) => {
+        const c = new THREE.Color(hex);
+        const n = g.attributes.position.count;
+        const col = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) col.set([c.r, c.g, c.b], k * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.deleteAttribute('uv');
+        return g.index ? g.toNonIndexed() : g;
+      };
+      const pedalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 });
       for (const s of [1, -1]) {
         const g = new THREE.Group();
-        g.add(new THREE.Mesh(mergeGeometries(body.map((x) => x.clone()))!, carbon));
-        g.add(new THREE.Mesh(plate, alu));
-        const ax = new THREE.Mesh(axle, darkMetal);
-        ax.position.x = -0.032 * s;
-        g.add(ax);
+        g.add(new THREE.Mesh(mergeGeometries([
+          ...body.map((x) => paint(x.clone(), 0x1a1b1e)),
+          paint(plate.clone(), 0xb8bcc2),
+          paint(axle.clone().translate(-0.032 * s, 0, 0), 0x3a3c40),
+        ])!, pedalMat));
         g.position.set(0.128 * s, 0, CRANK * s);
         g.userData.side = s;
         g.traverse((o) => { o.castShadow = true; });
@@ -1184,6 +1210,7 @@ export class Rider {
       const shoe = new THREE.Mesh(shoeGeo, shiny);
       shoe.position.x = k === 0 ? cx : -cx;
       shoe.castShadow = true;
+      shoe.userData.keepShadow = true;
       g.add(shoe);
     });
     void colors;
@@ -1191,6 +1218,12 @@ export class Rider {
     this.group.add(av.mesh);
     this.avatar = av;
     av.pose(this.angle);
+    // 0.22.0 : petites pièces sans ombre portée (`noShadowPart`).
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.castShadow && noShadowPart(m)) m.castShadow = false;
+    });
+    this.lodParts = null;
   }
 
   /**
@@ -1360,11 +1393,8 @@ export class Rider {
         const g = m.geometry;
         const tri = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
         const old = this.lodParts?.find((q) => q.o === m);
-        // 0.21.0 : les petites pièces (cales, pédales, plaque, < 6 cm) ne portent plus d'ombre :
-        // invisibles dans la carte d'ombre, un appel de dessin de moins chacune.
-        if (!g.boundingSphere) g.computeBoundingSphere();
-        const small = (g.boundingSphere?.radius ?? 1) * Math.max(m.scale.x, m.scale.y, m.scale.z) < 0.06;
-        parts.push({ o: m, tri, shadow: old ? old.shadow : m.castShadow && !small });
+        // Petites pièces sans ombre portée (`noShadowPart`, 0.22.0).
+        parts.push({ o: m, tri, shadow: old ? old.shadow : m.castShadow && !noShadowPart(m) });
       });
       this.lodParts = parts;
     }

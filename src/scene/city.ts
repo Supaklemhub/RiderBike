@@ -307,7 +307,10 @@ export function waterNormalTexture(): THREE.CanvasTexture {
 // ------------------------------------------------------------------ eau
 
 export interface Water {
-  mesh: THREE.Mesh;
+  /** Groupe des tuiles de la nappe (0.22.0). */
+  mesh: THREE.Object3D;
+  /** Tuiles (à masquer au-delà de la brume). */
+  tiles: THREE.Mesh[];
   tick(t: number): void;
   /** Reflet des rives (0.13.24) : sonde invisible à ajouter à la scène, ou null (pas de lac). */
   mirror?: THREE.Mesh | null;
@@ -557,10 +560,41 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       );
   };
   mat.customProgramCacheKey = () => 'water6';
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
+  // 0.22.0 : nappe découpée en tuiles de 1,5 km (mêmes sommets, index par tuile) : seules les
+  // tuiles dans le champ sont dessinées, et le monde masque celles au-delà de la brume. Avant,
+  // un seul maillage (235 k triangles pour l'estuaire du Médoc) était toujours dessiné en entier.
+  const mesh = new THREE.Group();
+  const tiles: THREE.Mesh[] = [];
+  {
+    const TILE = 1500;
+    const cells = new Map<string, number[]>();
+    for (let t = 0; t < idx.length; t += 3) {
+      const v = idx[t] * 3;
+      const key = `${Math.floor(pos[v] / TILE)},${Math.floor(pos[v + 2] / TILE)}`;
+      let l = cells.get(key);
+      if (!l) cells.set(key, (l = []));
+      l.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    const box = new THREE.Box3();
+    const pv = new THREE.Vector3();
+    for (const l of cells.values()) {
+      const tg = new THREE.BufferGeometry();
+      for (const k of ['position', 'uv', 'normal']) tg.setAttribute(k, geo.getAttribute(k));
+      tg.setIndex(l);
+      box.makeEmpty();
+      for (const vi of l) box.expandByPoint(pv.set(pos[vi * 3], pos[vi * 3 + 1], pos[vi * 3 + 2]));
+      tg.boundingBox = box.clone();
+      tg.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const tm = new THREE.Mesh(tg, mat);
+      tm.receiveShadow = true;
+      tm.name = 'eau';
+      mesh.add(tm);
+      tiles.push(tm);
+    }
+  }
   return {
     mesh,
+    tiles,
     mirror,
     tick: (t) => (uniforms.uTime.value = t),
     sky: (zen, hor, sun) => {

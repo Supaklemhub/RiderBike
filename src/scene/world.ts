@@ -1837,6 +1837,21 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 /** Case des arbres détaillés (m) : masquées au-delà de `lodNear` + rayon. */
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
+/** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
+interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
+/** Lot d'arbres proches d'une essence (0.22.0). */
+interface VegPool { p: Float32Array; m: Float32Array; c: Float32Array | null; cells: VegCell[]; lx: number; lz: number; fx: number; fz: number; main: number; shadow: number; order: Uint32Array; d: Float32Array }
+/** Accotements : au-delà de cette distance (m), une rangée sur `STRIP_COARSE` (0.22.0). */
+const STRIP_NEAR = 450;
+const STRIP_COARSE = 3;
+/** Déplacement de la caméra (m) après lequel une case d'arbres visible est retriée (0.22.0). */
+const VEG_RESORT = 12;
+/** Arbres envoyés au passage d'ombre : à moins de ce rayon de la caméra (zone d'ombre de 85 m
+ *  centrée 47 m devant, plus l'ombre portée d'un grand arbre au soleil bas). */
+const VEG_SHADOW_R = 150;
+/** Arbres gardés derrière la caméra (m) ; nouveau tri si elle tourne de plus de ≈ 15° (cos). */
+const VEG_BACK = 25;
+const VEG_TURN = 0.966;
 /** Distance (m, bord du groupe) au-delà de laquelle les arbres lointains passent à une masse unique. */
 const FAR_LOW = 450;
 /** Silhouette lointaine de chaque essence : 0 feuillu, 1 conifère, 2 pin maritime, −1 aucune. */
@@ -3467,7 +3482,36 @@ export class World {
         const mesh = new THREE.Mesh(g, groundMat); mesh.name = "accot";
         mesh.receiveShadow = true;
         this.scene.add(mesh);
-        this.stripMeshes.push(mesh);
+        // 0.22.0 : version allégée pour le lointain (une rangée sur `STRIP_COARSE`, mêmes sommets) :
+        // au-delà de `STRIP_NEAR` m, les accotements des lacets et des boucles vues de loin
+        // faisaient jusqu'à 130 k triangles.
+        const ci: number[] = [];
+        for (let r = r0; r < r1; r += STRIP_COARSE) {
+          const r2 = Math.min(r1, r + STRIP_COARSE);
+          let skip = false;
+          for (let t = r; t <= r2 && !skip; t++) if (c.bridge[rows[t] % n]) skip = true;
+          if (skip || (!closed && rows[r2] >= n)) continue;
+          const b0 = (r - r0) * cols;
+          const b2 = (r2 - r0) * cols;
+          for (let k = 0; k < cols - 1; k++) {
+            if (k === W.length - 1) continue;
+            const a0 = b0 + k;
+            const a2 = b2 + k;
+            if (off[a0] || off[a0 + 1] || off[a2] || off[a2 + 1]) continue;
+            ci.push(a0, a0 + 1, a2, a0 + 1, a2 + 1, a2);
+          }
+        }
+        if (ci.length && ci.length < si.length * 0.7) {
+          const g2 = new THREE.BufferGeometry();
+          for (const k of ['position', 'color', 'aBlend', 'uv', 'normal']) g2.setAttribute(k, g.getAttribute(k));
+          g2.setIndex(ci);
+          g2.boundingSphere = g.boundingSphere!.clone();
+          const far = new THREE.Mesh(g2, groundMat);
+          far.name = 'accot-loin';
+          far.visible = false;
+          this.scene.add(far);
+          this.stripLods.push({ near: mesh, far });
+        } else this.stripMeshes.push(mesh);
       }
     }
 
@@ -3857,6 +3901,8 @@ export class World {
       if (w) {
         this.water = w;
         this.scene.add(w.mesh);
+        // Tuiles au-delà de la brume masquées, comme les accotements (0.22.0).
+        this.stripMeshes.push(...w.tiles);
         if (w.mirror) this.scene.add(w.mirror);
       }
       const br = buildBridges(c, ROAD_WIDTH, city, (x, z) => c.terrain(x, z) - (c.surface(x, z) === 'eau' ? 2.5 : 0));
@@ -3927,7 +3973,7 @@ export class World {
       if (c.real.reperes?.length) {
         // Clochers, mairies, châteaux d'eau (0.8.44) : vus de loin, reconnaissables.
         for (const o of buildLandmarks(c.real.reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
-          o.castShadow = q.shadows > 0;
+          o.castShadow = q.shadows > 0 && !o.userData.noShadow;
           o.receiveShadow = true;
           this.scene.add(o);
         }
@@ -3943,6 +3989,7 @@ export class World {
         for (const o of mons) {
           if (q.shadows <= 0) o.castShadow = false;
           this.scene.add(o);
+          if ((o as THREE.InstancedMesh).isInstancedMesh && o.userData.far) this.nearMeshes.push({ m: o as THREE.InstancedMesh, far: o.userData.far });
         }
       }
       if (c.real.streets?.length) {
@@ -4898,6 +4945,9 @@ export class World {
       }),
     ) as Record<Kind, { h: number; r: number }>;
     await this.slice();
+    // 0.22.0 : silhouettes lointaines regroupées par trois tronçons (≈ 1,8 km) : 2 triangles par
+    // arbre, l'appel de dessin coûtait plus que les triangles.
+    let simpleAcc: { mt: THREE.Matrix4; k: Kind }[] = [];
     for (let start = 0; start < n; start += chunkLen) {
       const lists = Object.fromEntries(kinds.map((k) => [k, [] as THREE.Matrix4[]])) as Record<Kind, THREE.Matrix4[]>;
       let guard = 0;
@@ -5150,10 +5200,12 @@ export class World {
           cells.get(key)!.push(mt);
         }
       }
-      if (simple.length) {
-        const mesh = impMesh(simple, impNear, 'arbres-loin');
+      for (const e of simple) simpleAcc.push(e);
+      if (simpleAcc.length && ((start / chunkLen) % 3 === 2 || start + chunkLen >= n)) {
+        const mesh = impMesh(simpleAcc, impNear, 'arbres-loin');
         this.scene.add(mesh);
         this.farMeshes.push(mesh);
+        simpleAcc = [];
       }
       if (start % (chunkLen * 4) === 0) await step(48 + (start / n) * 20, 'Plantation des forêts');
     }
@@ -5195,24 +5247,42 @@ export class World {
       await this.slice();
       const [k, vs] = vk.split(':') as [Kind, string];
       const g = geoOf(k, Number(vs));
+      // 0.22.0 : un seul lot par essence et par partie pour tout le parcours (au lieu d'un par case
+      // de 300 m) : il est rempli autour de la caméra par `compactVeg`, qui ne parcourt que les cases
+      // à portée. Cap-Ferrat : ≈ 8 cases × 2 parties par essence → 1 appel par partie, au rendu et
+      // à l'ombre.
+      const list: THREE.Matrix4[] = [];
+      const ranges: VegCell[] = [];
       for (const cell of cells.values()) {
-        await this.slice();
-        for (const [geo, mat, depth] of [[g.solid, vegNear, null], [g.leaves, leafMat, leafDepth], [g.needles, needleMat, needleDepth]] as const) {
-          if (!geo) continue;
-          const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
-          if (depth) mesh.customDepthMaterial = depth;
-          cell.forEach((mt, j) => {
-            mesh.setMatrixAt(j, mt);
-            mesh.setColorAt(j, treeTone(mt, tone));
-          });
-          mesh.computeBoundingSphere();
-          // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
-          mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
-          mesh.receiveShadow = false;
-          mesh.name = `arbres-${k}-${geo === g.solid ? 'bois' : 'feuilles'}`;
-          this.scene.add(mesh);
-          this.vegMeshes.push(mesh);
-        }
+        if (!cell.length) continue;
+        let cx = 0;
+        let cz = 0;
+        for (const mt of cell) (cx += mt.elements[12], cz += mt.elements[14]);
+        cx /= cell.length;
+        cz /= cell.length;
+        let r = 0;
+        for (const mt of cell) r = Math.max(r, Math.hypot(mt.elements[12] - cx, mt.elements[14] - cz));
+        ranges.push({ cx, cz, r, a: list.length, b: list.length + cell.length });
+        list.push(...cell);
+      }
+      if (!list.length) continue;
+      await this.slice();
+      for (const [geo, mat, depth] of [[g.solid, vegNear, null], [g.leaves, leafMat, leafDepth], [g.needles, needleMat, needleDepth]] as const) {
+        if (!geo) continue;
+        const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+        if (depth) mesh.customDepthMaterial = depth;
+        list.forEach((mt, j) => {
+          mesh.setMatrixAt(j, mt);
+          mesh.setColorAt(j, treeTone(mt, tone));
+        });
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        // Ombres des arbres seulement en qualité haute.
+        mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
+        mesh.receiveShadow = false;
+        mesh.name = `arbres-${k}-${geo === g.solid ? 'bois' : 'feuilles'}`;
+        this.scene.add(mesh);
+        this.vegMeshes.push(mesh);
+        this.trackVeg(mesh, ranges);
       }
     }
 
@@ -5316,6 +5386,8 @@ export class World {
         rm.setColorAt(j, hh.roof);
       });
       await this.slice();
+      wm.name = 'hameaux-murs';
+      rm.name = 'hameaux-toits';
       for (const mesh of [wm, rm]) {
         mesh.computeBoundingSphere();
         mesh.castShadow = q.shadows > 0;
@@ -5353,12 +5425,9 @@ export class World {
         }
       }
       if (crosseList.length) {
-        const cl = new THREE.InstancedMesh(crosseLampGeometry(), this.lampMat, crosseList.length);
-        crosseList.forEach((mt, j) => cl.setMatrixAt(j, mt));
-        cl.computeBoundingSphere();
-        cl.castShadow = q.shadows > 0;
-        cl.name = 'lampadaires-crosse';
-        this.scene.add(cl);
+        // 0.22.0 : par cases de 500 m masquées au-delà de 650 m (un seul lot avant : 60 k triangles
+        // dans le Médoc, dessinés en entier dès qu'un lampadaire était en vue).
+        this.cellInstances(crosseList, crosseLampGeometry(), this.lampMat, 'lampadaires-crosse', 650, q.shadows > 0, 500);
         const pl = new THREE.InstancedMesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2).translate(2.2, 0.06, 0), this.poolMat, crosseList.length);
         crosseList.forEach((mt, j) => pl.setMatrixAt(j, mt));
         pl.computeBoundingSphere();
@@ -5366,11 +5435,7 @@ export class World {
         this.scene.add(pl);
         this.nightGlow.push(pl);
       }
-      const lamps = new THREE.InstancedMesh(lampGeometry(lot), this.lampMat, list.length);
-      list.forEach((mt, j) => lamps.setMatrixAt(j, mt));
-      lamps.computeBoundingSphere();
-      lamps.castShadow = q.shadows > 0;
-      this.scene.add(lamps);
+      if (list.length) this.cellInstances(list, lampGeometry(lot), this.lampMat, 'lampadaires', 650, q.shadows > 0, 500);
       // Nuit : flaque de lumière au sol et halo de la lanterne (additifs, sans vraie lumière).
       const pool = new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(1.6, 0.06, 0);
       const pools = new THREE.InstancedMesh(pool, this.poolMat, list.length);
@@ -5423,10 +5488,7 @@ export class World {
         list.push(m.compose(p.set(bx, lowest(bx, bz, 0.3) - 0.12, bz), quat, scl.set(1, 1, 1)).clone());
       }
       if (list.length) {
-        const bornes = new THREE.InstancedMesh(borneGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
-        list.forEach((mt, j) => bornes.setMatrixAt(j, mt));
-        bornes.computeBoundingSphere();
-        this.scene.add(bornes);
+        this.cellInstances(list, borneGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 'bornes', 450, false, 500);
       }
     }
     // ---------------- mobilier (0.7.0) : poteaux et fils, panneaux d'agglomération et de virage
@@ -5672,7 +5734,9 @@ export class World {
     if (!city) {
       const every = Math.round(50 / c.ds);
       const count = Math.floor(n / every) * 2;
-      const posts = new THREE.InstancedMesh(postGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), count);
+      // 0.22.0 : par cases de 400 m masquées au-delà de 450 m (un seul lot de tout le parcours avant :
+      // 1 656 balises, 40 k triangles dans le Médoc, toujours dessinés).
+      const list: THREE.Matrix4[] = [];
       let j = 0;
       for (let i = 0; i < n && j < count; i += every) {
         c.at(i * c.ds, this.pt);
@@ -5682,20 +5746,20 @@ export class World {
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz));
           const bx = c.x[i] - this.pt.dz * off * s;
           const bz = c.z[i] + this.pt.dx * off * s;
-          posts.setMatrixAt(j++, m.compose(p.set(bx, lowest(bx, bz, 0.15) - 0.1, bz), quat, scl.set(1, 1, 1)));
+          list.push(m.compose(p.set(bx, lowest(bx, bz, 0.15) - 0.1, bz), quat, scl.set(1, 1, 1)).clone());
+          j++;
         }
       }
-      posts.count = j;
-      posts.computeBoundingSphere();
-      this.scene.add(posts);
+      if (list.length) this.cellInstances(list, postGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 'balises', 450, false, 400);
     }
 
     // ---------------- rangs de vigne (parcelles BD TOPO, 0.6.21)
     if (c.real && !city) {
       await step(81, 'Vignes');
       const maxD = q.name === 'basse' ? 40 : q.name === 'moyenne' ? 65 : 90;
-      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint, this.bare);
+      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint, this.bare, q.name === 'basse' ? 380 : q.name === 'moyenne' ? 500 : 650);
       for (const mesh of vines.meshes) this.scene.add(mesh);
+      this.vineUpdate = vines.update;
       for (const mt of vines.mats) this.leafMats.push(mt);
       if (vines.count) log(`Monde 3D : ${vines.count} tronçons de vigne`);
     }
@@ -6562,6 +6626,91 @@ export class World {
   private buildingMeshes: THREE.Mesh[] = [];
   /** Tronçons d'arbres détaillés et lointains, masqués selon la distance (0.7.0). */
   private vegMeshes: THREE.InstancedMesh[] = [];
+  /** Remplissage des rangs de vigne autour de la caméra (0.22.0, `buildVines`). */
+  private vineUpdate: ((cam: THREE.Vector3) => void) | null = null;
+  /**
+   * 0.22.0 : un lot par essence et par partie (`VegPool`), instances gardées à part par case de
+   * 300 m et recopiées triées par distance à la caméra : seules celles devant (`VEG_BACK`) et à
+   * moins de `lodNear` + 20 m sont dessinées (`count`), et pour l'ombre seulement celles à moins de
+   * `VEG_SHADOW_R`. Avant, un lot par case, envoyé en entier (jusqu'à ≈ 600 m, replié dans le
+   * shader au-delà de `lodNear`) dans les deux passages.
+   */
+  private vegData = new Map<THREE.InstancedMesh, VegPool>();
+  /** Direction horizontale de la caméra (tri des arbres, 0.22.0). */
+  private vegFwd = new THREE.Vector3(0, 0, -1);
+
+  private trackVeg(mesh: THREE.InstancedMesh, cells: VegCell[]): void {
+    const n = mesh.count;
+    const m = (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16);
+    const c = mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice(0, n * 3) : null;
+    const p = new Float32Array(n * 3);
+    for (let j = 0; j < n; j++) (p[j * 3] = m[j * 16 + 12], p[j * 3 + 1] = m[j * 16 + 13], p[j * 3 + 2] = m[j * 16 + 14]);
+    const data: VegPool = { p, m, c, cells, lx: Infinity, lz: Infinity, fx: 0, fz: 0, main: 0, shadow: 0, order: new Uint32Array(n), d: new Float32Array(n) };
+    this.vegData.set(mesh, data);
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    mesh.onBeforeShadow = () => { mesh.count = data.shadow; };
+    mesh.onAfterShadow = () => { mesh.count = data.main; };
+  }
+
+  /**
+   * Remplit le lot d'une essence (0.22.0) quand la caméra a bougé de `VEG_RESORT` m : instances des
+   * cases à portée, à moins de `lodNear` + marge, triées par distance ; l'ombre ne reçoit que
+   * celles à moins de `VEG_SHADOW_R` (le début du tampon).
+   */
+  private compactVeg(mesh: THREE.InstancedMesh, cam: THREE.Vector3): void {
+    const v = this.vegData.get(mesh);
+    if (!v) return;
+    const f = this.vegFwd;
+    if ((cam.x - v.lx) ** 2 + (cam.z - v.lz) ** 2 < VEG_RESORT * VEG_RESORT && f.x * v.fx + f.z * v.fz > VEG_TURN) return;
+    v.lx = cam.x;
+    v.lz = cam.z;
+    v.fx = f.x;
+    v.fz = f.z;
+    const R = this.lodNear + VEG_RESORT + 8;
+    const keep = R * R;
+    const shadowR = VEG_SHADOW_R ** 2;
+    let k = 0;
+    for (const cl of v.cells) {
+      if (Math.hypot(cl.cx - cam.x, cl.cz - cam.z) - cl.r > R) continue;
+      for (let j = cl.a; j < cl.b; j++) {
+        const rx = v.p[j * 3] - cam.x;
+        const rz = v.p[j * 3 + 2] - cam.z;
+        // Derrière la caméra (au-delà de `VEG_BACK` m) : ni vu, ni dans la zone d'ombre (centrée devant).
+        if (rx * f.x + rz * f.z < -VEG_BACK) continue;
+        const dd = rx * rx + (v.p[j * 3 + 1] - cam.y) ** 2 + rz * rz;
+        if (dd < keep) { v.d[j] = dd; v.order[k++] = j; }
+      }
+    }
+    const ord = v.order.subarray(0, k).sort((a, b) => v.d[a] - v.d[b]);
+    const dst = mesh.instanceMatrix.array as Float32Array;
+    const dc = mesh.instanceColor?.array as Float32Array | undefined;
+    let sh = 0;
+    for (let q = 0; q < k; q++) {
+      const j = ord[q];
+      dst.set(v.m.subarray(j * 16, j * 16 + 16), q * 16);
+      if (dc && v.c) dc.set(v.c.subarray(j * 3, j * 3 + 3), q * 3);
+      if (v.d[j] < shadowR) sh = q + 1;
+    }
+    v.main = k;
+    v.shadow = sh;
+    mesh.count = k;
+    mesh.visible = k > 0;
+    // Sphère englobante = disque gardé autour de la caméra (test du champ par three).
+    mesh.boundingSphere!.center.set(cam.x, cam.y, cam.z);
+    mesh.boundingSphere!.radius = R + 30;
+    if (k) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, k * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) {
+        mesh.instanceColor.clearUpdateRanges();
+        mesh.instanceColor.addUpdateRange(0, k * 3);
+        mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
   private farMeshes: THREE.InstancedMesh[] = [];
   /** Planche des arbres lointains (0.18.8). */
   private impAtlas: ImpostorAtlas | null = null;
@@ -6569,6 +6718,8 @@ export class World {
   private orthoTex: THREE.Texture | null = null;
   /** Accotements (0.13.22) : masqués au-delà du brouillard (une ligne droite les dessinait sur 14 km). */
   private stripMeshes: THREE.Mesh[] = [];
+  /** Accotements en deux versions (0.22.0) : détaillée près, allégée au loin. */
+  private stripLods: { near: THREE.Mesh; far: THREE.Mesh }[] = [];
   /** Rues voisines (0.13.22) : masquées au-delà de 600 m. */
   private streetMeshes: THREE.Mesh[] = [];
   private rockMeshes: THREE.InstancedMesh[] = [];
@@ -7105,10 +7256,13 @@ export class World {
       m.visible = cam.distanceTo(bs.center) - bs.radius < far;
     }
     // Arbres détaillés jusqu'à ≈ 0,6 × la distance de vue (relais des silhouettes lointaines).
-    for (const m of this.vegMeshes) {
-      const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < this.lodNear;
+    {
+      this.camera.getWorldDirection(this.vegFwd);
+      const h = Math.hypot(this.vegFwd.x, this.vegFwd.z) || 1;
+      this.vegFwd.set(this.vegFwd.x / h, 0, this.vegFwd.z / h);
     }
+    for (const m of this.vegMeshes) this.compactVeg(m, cam);
+    this.vineUpdate?.(cam);
     for (const m of this.grassMeshes) {
       const bs = m.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 90;
@@ -7130,6 +7284,12 @@ export class World {
     for (const m of this.stripMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < fogFar;
+    }
+    for (const l of this.stripLods) {
+      const bs = l.near.geometry.boundingSphere!;
+      const d = cam.distanceTo(bs.center) - bs.radius;
+      l.near.visible = d < STRIP_NEAR;
+      l.far.visible = d >= STRIP_NEAR && d < fogFar;
     }
     for (const m of this.rockMeshes) {
       const bs = m.boundingSphere;

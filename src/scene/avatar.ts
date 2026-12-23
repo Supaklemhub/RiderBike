@@ -4,6 +4,7 @@
 
 import { dancePose, groundToBike } from './dance';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PATTERN_IDS } from '../app/kits';
 import type { JerseyPattern } from '../app/profile';
 import type { HelmetShape } from '../app/helmets';
@@ -952,6 +953,7 @@ export class Avatar {
       return c.clone().addScaledVector(d, reach(d) + thick * 0.6);
     };
     const chin = eye.clone().add(V(0, -0.118, -0.012));
+    const straps: THREE.BufferGeometry[] = [];
     for (const sgn of [1, -1]) {
       const fr = rimAt(sgn * (Math.PI / 2 - 0.3));
       const bk = rimAt(sgn * (Math.PI / 2 + 0.55));
@@ -959,13 +961,16 @@ export class Avatar {
       const jaw = V(sgn * 0.045, eye.y - 0.1, eye.z - 0.045);
       for (const pts2 of [[fr, buckle], [bk, buckle], [buckle, jaw, chin]]) {
         const curve = new THREE.CatmullRomCurve3(pts2.map((q) => q.clone().add(off)));
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.0032, 5, false), strapMat);
-        m.add(tube);
+        straps.push(new THREE.TubeGeometry(curve, 10, 0.0032, 5, false).toNonIndexed());
       }
-      const bk2 = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.016), strapMat);
-      bk2.position.copy(buckle).add(off);
-      m.add(bk2);
+      const p = buckle.clone().add(off);
+      straps.push(new THREE.BoxGeometry(0.004, 0.012, 0.016).translate(p.x, p.y, p.z).toNonIndexed());
     }
+    // 0.22.0 : sangles et passants en un seul maillage (8 appels de dessin auparavant), sans ombre.
+    for (const g of straps) { g.deleteAttribute('uv'); }
+    const strapMesh = new THREE.Mesh(mergeGeometries(straps)!, strapMat);
+    strapMesh.castShadow = false;
+    m.add(strapMesh);
     return m;
   }
 
@@ -1116,13 +1121,19 @@ export class Avatar {
     const m = new THREE.Mesh(g, material);
     // Branches fines jusqu'aux oreilles.
     const armMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4 });
+    const arms: THREE.BufferGeometry[] = [];
     for (const a of temple) {
       const ear = V(Math.sign(a.x) * (Math.abs(a.x) + 0.004), a.y + 0.003, eye.z - 0.1 + off.z);
       const len = a.distanceTo(ear);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, len, 6), armMat);
-      arm.position.copy(a).add(ear).multiplyScalar(0.5);
-      arm.quaternion.setFromUnitVectors(V(0, 1, 0), ear.clone().sub(a).normalize());
-      m.add(arm);
+      const mid = a.clone().add(ear).multiplyScalar(0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), ear.clone().sub(a).normalize());
+      arms.push(new THREE.CylinderGeometry(0.0022, 0.0022, len, 6).applyQuaternion(q).translate(mid.x, mid.y, mid.z));
+    }
+    // 0.22.0 : les deux branches en un seul maillage.
+    if (arms.length) {
+      const armMesh = new THREE.Mesh(mergeGeometries(arms)!, armMat);
+      armMesh.castShadow = false;
+      m.add(armMesh);
     }
     return m;
   }
@@ -1133,13 +1144,18 @@ export class Avatar {
     const e = this.header.eyeL ? V(...this.header.eyeL) : V(...this.header.eyes).add(V(0.03, 0, 0));
     const white = new THREE.MeshStandardMaterial({ color: 0xe8e4de, roughness: 0.3 });
     const iris = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.2 });
+    // 0.22.0 : deux maillages (blancs, iris) au lieu de quatre.
+    const balls: THREE.BufferGeometry[] = [];
+    const pupils: THREE.BufferGeometry[] = [];
     for (const sx of [1, -1]) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0118, 16, 12), white);
-      ball.position.set(e.x * sx, e.y, e.z - 0.009).sub(this.headCenter);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 12, 8), iris);
-      pupil.position.set(0, 0, 0.0085);
-      ball.add(pupil);
-      g.add(ball);
+      const c = V(e.x * sx, e.y, e.z - 0.009).sub(this.headCenter);
+      balls.push(new THREE.SphereGeometry(0.0118, 16, 12).translate(c.x, c.y, c.z));
+      pupils.push(new THREE.SphereGeometry(0.0055, 12, 8).translate(c.x, c.y, c.z + 0.0085));
+    }
+    for (const [geos, mat] of [[balls, white], [pupils, iris]] as const) {
+      const mm = new THREE.Mesh(mergeGeometries(geos)!, mat);
+      mm.castShadow = false;
+      g.add(mm);
     }
     return g;
   }

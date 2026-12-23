@@ -1,5 +1,15 @@
 # Journal des versions — RiderBike
 
+## 0.22.0 — 2026-12-23
+- Grande passe d'optimisation sur toutes les cartes, mesurée sur les 41 parcours (3 points chacun, qualité haute) : 25 % d'appels de dessin et 44 % de triangles en moins en moyenne, sans rien retirer de ce qu'on voit.
+- Cap Ferrat (km 7) : 529 → 457 appels, 3,2 → 1,8 M de triangles. Médoc (km 50) : 573 → 393 appels, 5,0 → 1,3 M. Saint-Émilion (km 4) : 397 → 250 appels, 2,2 → 0,8 M. Graves : 30 à 40 % de triangles en moins.
+- Arbres proches : un seul lot par essence, rempli autour de vous ; seuls les arbres devant et à portée sont dessinés, et seuls les plus proches projettent une ombre.
+- Vignes : les rangs lointains ne sont plus dessinés jusqu'à l'horizon ; les coteaux restent visibles (650 m en haute), les rangs s'enfoncent doucement au bord de la portée.
+- Eau : fleuves, estuaires et lacs découpés en tuiles, dessinées seulement dans le champ et avant la brume.
+- Accotements : version allégée au loin. Lampadaires, bornes, balises et menhirs de Carnac rangés par zones et masqués au loin. Silhouettes des arbres lointains regroupées.
+- Mairies : plaque, hampe et drapeau de toutes les mairies réunis (le drapeau ondule toujours).
+- Cycliste : moins de pièces séparées (sangles du casque, branches des lunettes, yeux, pédales) ; les petites pièces du vélo ne projettent plus d'ombre (invisible à cette échelle).
+
 ## 0.21.1
 
 - Bordeaux, les quais et les ponts : le chargement restait bloqué à 47 %. La recherche du pied du mur des quais pouvait tourner sans fin ; elle est maintenant bornée à 40 m.

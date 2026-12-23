@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Building } from './course';
 
 /**
@@ -309,9 +310,14 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
   const out: THREE.Object3D[] = [];
   const m = new Mesher();
   const extra: THREE.BufferGeometry[] = [];
-  let flagTex: THREE.CanvasTexture | null = null;
-  let plaqueTex: THREE.CanvasTexture | null = null;
-  const flags: THREE.Mesh[] = [];
+  // 0.22.0 : plaques, hampes et drapeaux de toutes les mairies réunis en trois maillages (avant :
+  // trois objets par mairie, jusqu'à 27 appels de dessin à Annecy, et chaque drapeau renvoyait ses
+  // sommets à chaque image). Le drapeau ondule dans le shader (`aFl` : normale x z, u, phase).
+  const plaques: THREE.BufferGeometry[] = [];
+  const poles: THREE.BufferGeometry[] = [];
+  const flags: THREE.BufferGeometry[] = [];
+  const mt = new THREE.Matrix4();
+  const eu = new THREE.Euler();
   for (const L of list) {
     const kind = L[0];
     if (kind === 'eglise') {
@@ -326,51 +332,25 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
       const b = buildings?.[bi];
       const eave = b ? (b.eave ?? b.h) : 6;
       const g = groundAt(x, z);
-      flagTex ??= canvasTex(96, 64, (c) => {
-        c.fillStyle = '#1f3f8f';
-        c.fillRect(0, 0, 32, 64);
-        c.fillStyle = '#f4f4f2';
-        c.fillRect(32, 0, 32, 64);
-        c.fillStyle = '#d6343a';
-        c.fillRect(64, 0, 32, 64);
-      });
-      plaqueTex ??= canvasTex(512, 112, (c) => {
-        c.fillStyle = '#efe7d6';
-        c.fillRect(0, 0, 512, 112);
-        c.strokeStyle = '#8a7a5c';
-        c.lineWidth = 6;
-        c.strokeRect(6, 6, 500, 100);
-        c.fillStyle = '#2b2a28';
-        c.font = 'bold 72px Georgia, serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText('MAIRIE', 256, 60);
-      });
       // Plaque au-dessus de la porte, à 0,06 m du mur, tournée vers la route.
       const yaw = Math.atan2(nx, nz);
-      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.57), new THREE.MeshLambertMaterial({ map: plaqueTex }));
-      plaque.position.set(x + nx * 0.06, g + Math.max(2.4, eave - 1.1), z + nz * 0.06);
-      plaque.rotation.y = yaw;
-      out.push(plaque);
+      plaques.push(new THREE.PlaneGeometry(2.6, 0.57).rotateY(yaw).translate(x + nx * 0.06, g + Math.max(2.4, eave - 1.1), z + nz * 0.06));
       // Hampe inclinée vers la route depuis le haut du mur, drapeau tricolore pendant.
       const hy = g + Math.max(3, eave - 0.3);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0xd9d9d9 }));
       const tilt = 0.7;
-      pole.position.set(x + nx * Math.sin(tilt) * 1.1, hy + Math.cos(tilt) * 1.1, z + nz * Math.sin(tilt) * 1.1);
-      pole.rotation.order = 'YXZ';
-      pole.rotation.y = yaw;
-      pole.rotation.x = tilt;
-      out.push(pole);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.9, 6, 1), new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide }));
-      const tipX = x + nx * Math.sin(tilt) * 2.1;
-      const tipZ = z + nz * Math.sin(tilt) * 2.1;
-      const tipY = hy + Math.cos(tilt) * 2.1;
+      eu.set(tilt, yaw, 0, 'YXZ');
+      mt.makeRotationFromEuler(eu).setPosition(x + nx * Math.sin(tilt) * 1.1, hy + Math.cos(tilt) * 1.1, z + nz * Math.sin(tilt) * 1.1);
+      poles.push(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6).deleteAttribute('uv').applyMatrix4(mt));
       // Drapeau dans le plan de la façade, accroché au bout de la hampe.
-      flag.position.set(tipX, tipY - 0.5, tipZ);
-      flag.rotation.y = yaw + Math.PI / 2;
-      flag.userData.wave = Math.random() * 6;
-      flags.push(flag);
-      out.push(flag);
+      const fg = new THREE.PlaneGeometry(1.35, 0.9, 6, 1);
+      const fp = fg.getAttribute('position');
+      const fl = new Float32Array(fp.count * 4);
+      const fy = yaw + Math.PI / 2;
+      const wave = Math.random() * 6;
+      for (let i = 0; i < fp.count; i++) fl.set([Math.sin(fy), Math.cos(fy), (fp.getX(i) + 0.675) / 1.35, wave], i * 4);
+      fg.setAttribute('aFl', new THREE.BufferAttribute(fl, 4));
+      fg.rotateY(fy).translate(x + nx * Math.sin(tilt) * 2.1, hy + Math.cos(tilt) * 2.1 - 0.5, z + nz * Math.sin(tilt) * 2.1);
+      flags.push(fg);
     }
   }
   if (m.pos.length) extra.push(m.geometry());
@@ -380,22 +360,45 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
     mesh.name = 'reperes';
     out.unshift(mesh);
   }
-  if (flags.length) {
-    // Le drapeau ondule (sommets décalés selon le temps), à l'image près sans coût notable.
-    const base = flags.map((f) => Float32Array.from(f.geometry.getAttribute('position').array));
-    const g0 = out[0];
-    g0.onBeforeRender = () => {
-      const t = performance.now() / 1000;
-      flags.forEach((f, k) => {
-        const p = f.geometry.getAttribute('position');
-        const b = base[k];
-        for (let i = 0; i < p.count; i++) {
-          const u = (b[i * 3] + 0.675) / 1.35;
-          p.setZ(i, Math.sin(t * 3.1 + u * 5 + f.userData.wave) * 0.08 * u);
-        }
-        p.needsUpdate = true;
-      });
+  if (plaques.length) {
+    const plaqueTex = canvasTex(512, 112, (c) => {
+      c.fillStyle = '#efe7d6';
+      c.fillRect(0, 0, 512, 112);
+      c.strokeStyle = '#8a7a5c';
+      c.lineWidth = 6;
+      c.strokeRect(6, 6, 500, 100);
+      c.fillStyle = '#2b2a28';
+      c.font = 'bold 72px Georgia, serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('MAIRIE', 256, 60);
+    });
+    const flagTex = canvasTex(96, 64, (c) => {
+      c.fillStyle = '#1f3f8f';
+      c.fillRect(0, 0, 32, 64);
+      c.fillStyle = '#f4f4f2';
+      c.fillRect(32, 0, 32, 64);
+      c.fillStyle = '#d6343a';
+      c.fillRect(64, 0, 32, 64);
+    });
+    const pl = new THREE.Mesh(mergeGeometries(plaques)!, new THREE.MeshLambertMaterial({ map: plaqueTex }));
+    pl.name = 'mairies-plaques';
+    pl.userData.noShadow = true;
+    const po = new THREE.Mesh(mergeGeometries(poles)!, new THREE.MeshLambertMaterial({ color: 0xd9d9d9 }));
+    po.name = 'mairies-hampes';
+    const fMat = new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide });
+    const uTime = { value: 0 };
+    fMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFlagT = uTime;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 aFl;\nuniform float uFlagT;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += aFl.xy * sin(uFlagT * 3.1 + aFl.z * 5.0 + aFl.w) * 0.08 * aFl.z;');
     };
+    fMat.customProgramCacheKey = () => 'mairie-flag1';
+    const fm = new THREE.Mesh(mergeGeometries(flags)!, fMat);
+    fm.name = 'mairies-drapeaux';
+    fm.onBeforeRender = () => { uTime.value = (performance.now() / 1000) % 1000; };
+    out.push(pl, po, fm);
   }
   return out;
 }
