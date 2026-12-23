@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.4 — 2026-12-23
+- Hiver en montagne : plus de touffes d'herbe vertes en pleine neige.
+- Sol : le calcul de la neige est sauté quand il n'y en a pas (toute l'année hors hiver en montagne).
+- Bilan de la série 0.22 sur 21 parcours (3 points chacun, qualité haute), par rapport à la 0.21.0 : 44 % d'appels de dessin et 47 % de triangles en moins. Le plus lourd reste Cap Ferrat (270 appels au lieu de 529) ; Médoc 573 → 256, Saint-Émilion 397 → 213, Graves 358 → 214, Aiguebelette 505 → 253.
+
 ## 0.22.3 — 2026-12-23
 - Roues : jantes, pneus et décors des jantes ne tournent plus (ils sont ronds, ça ne se voit pas) et sont réunis pour les deux roues ; seuls les rayons et le moyeu tournent. 3 appels de dessin de moins par cycliste à l'écran et 2 à l'ombre, peloton compris.
 - Reflet des lacs et du bassin mis à jour une image sur trois en qualité haute (deux avant), une sur quatre en moyenne : environ 8 % du temps de rendu à Cap Ferrat.

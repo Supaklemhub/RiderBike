@@ -555,7 +555,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
-        float sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y + (rkN(vRkP.xz * 0.02) - 0.5) * 70.0) * smoothstep(0.55, 0.78, vRkN.y);
+        // 0.22.3 : rien à calculer sans neige (uSnowY ≥ 1e8 hors hiver).
+        float sn = 0.0;
+        if (uSnowY < 1e8) sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y + (rkN(vRkP.xz * 0.02) - 0.5) * 70.0) * smoothstep(0.55, 0.78, vRkN.y);
         // 0.13.27 : neige moins plate : congères (ondulations de 6–20 m), grain, herbes et pierres qui
         // percent en bord de couche, neige tassée et salie près de la route (accotements).
         if (sn > 0.0) {
@@ -577,7 +579,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or2' : 'ground-cm-rk8') : 'ground-rk8') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or3' : 'ground-cm-rk9') : 'ground-rk9') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -6749,6 +6751,8 @@ export class World {
     const R = v.r || this.lodNear + VEG_RESORT + 8;
     const keep = R * R;
     const shadowR = VEG_SHADOW_R ** 2;
+    // Herbes (0.22.3) : pas de touffes vertes en pleine neige (bord de la couche ≈ ±35 m).
+    const snowCut = v.r ? SEASON_U.uSnowY.value + 15 : Infinity;
     let k = 0;
     for (const cl of v.cells) {
       if (Math.hypot(cl.cx - cam.x, cl.cz - cam.z) - cl.r > R) continue;
@@ -6756,7 +6760,7 @@ export class World {
         const rx = v.p[j * 3] - cam.x;
         const rz = v.p[j * 3 + 2] - cam.z;
         // Derrière la caméra (au-delà de `VEG_BACK` m) : ni vu, ni dans la zone d'ombre (centrée devant).
-        if (rx * f.x + rz * f.z < -VEG_BACK) continue;
+        if (rx * f.x + rz * f.z < -VEG_BACK || v.p[j * 3 + 1] > snowCut) continue;
         const dd = rx * rx + (v.p[j * 3 + 1] - cam.y) ** 2 + rz * rz;
         if (dd < keep) { v.d[j] = dd; v.order[k++] = j; }
       }
