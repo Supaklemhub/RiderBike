@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.18.6 — 2026-12-23
+- Public plus varié : marinières, maillots à pois et maillots jaunes de supporters, pancartes (« ALLEZ ! », « COURAGE »…), quelques enfants au premier rang. Visages plus travaillés : lèvres, joues, nez, barbes, lunettes de soleil.
+- Arbres plus variés : plusieurs formes par essence (trois pour les platanes d'alignement), et chaque arbre a sa propre largeur et sa propre hauteur.
+- Accueil : les deux colonnes finissent au même niveau, la liste des entraînements se complète avec la bibliothèque.
+- Réglages : le menu de gauche descend jusqu'au bas du panneau.
+
 ## 0.18.5 — 2026-12-23
 - Boutique : nouveau rayon **Équipement** — chaussures (jusqu'aux couvre-chaussures aéro), gants (les gants aéro passent le cycliste en gants longs), selles et cintres (jusqu'au cintre étroit de 36 cm). Chaque pièce change le poids ou l'aérodynamisme, avec le gain en watts affiché.
 - **Packs** par niveau (Premier club, Classiques et pavés, Grimpeur, Rouleur, Contre-la-montre) : tout le vélo monté d'un bouton, seulement avec les pièces déjà débloquées.

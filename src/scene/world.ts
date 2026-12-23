@@ -4563,7 +4563,8 @@ export class World {
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane', 'parasol', 'cedre'];
     const tone = new THREE.Color();
-    const vegCells = new Map<Kind, Map<number, THREE.Matrix4[]>>();
+    const vegCells = new Map<string, Map<number, THREE.Matrix4[]>>();
+    const scl2 = new THREE.Matrix4();
     // Essences selon la région (0.7.0) : pins maritimes et chênes en Gironde, pins et chênes verts
     // au sud-est, feuillus mêlés ailleurs ; sapins seulement en montagne, d'autant plus qu'on monte.
     // 0.8.47 : Graves, Saint-Émilion et Médoc : bois de chênes mêlés de grands pins maritimes (photos de
@@ -4580,6 +4581,10 @@ export class World {
     };
     const lonelyKind = (): Kind => pickWeighted(look.lonely, rnd());
     const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
+    // 0.18.6 (capture iPad : « toujours les mêmes arbres ») : plusieurs formes par essence (autre tirage
+    // des branches et des masses), choisies d'après la position ; 3 pour les platanes d'alignement.
+    const VARIANTS: Partial<Record<Kind, number>> = { platane: 3, feuillu: 2, feuillu2: 2, chene: 2, peuplier: 2, pinmar: 2, parasol: 2, cedre: 2, pin: 2 };
+    const geoOf = (k: Kind, v: number): ObjectGeo => (v === 0 ? geos[k] : cachedObject(k, 10 + kinds.indexOf(k) + 101 * v));
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
     const simpleGeo = [cachedFar(false), cachedFar(true), cachedFar('pinmar')];
@@ -4920,14 +4925,28 @@ export class World {
       for (const k of kinds) {
         const list = lists[k];
         if (!list.length) continue;
+        // 0.18.6 : silhouette propre à chaque arbre (largeurs x/z et hauteur légèrement différentes,
+        // ±8 % en hauteur pour ne pas fausser les arbres mesurés par le LiDAR).
+        if (k !== 'rocher') {
+          for (const mt of list) {
+            const e = mt.elements;
+            const h1 = hash01(e[12] * 0.37 + e[14] * 1.13);
+            const h2 = hash01(e[12] * 1.71 - e[14] * 0.29);
+            const h3 = hash01(e[12] * 0.53 + e[14] * 0.77 + 3.1);
+            mt.multiply(scl2.makeScale(0.86 + 0.28 * h1, 0.92 + 0.16 * h3, 0.86 + 0.28 * h2));
+          }
+        }
         const sk = SIMPLE_OF[k];
         if (sk >= 0) simple[sk].push(...list);
         // Cases communes à tout le parcours (0.8.34) : une case touchée par plusieurs tronçons
         // (lacets, retour de boucle) ne donne plus qu'un lot par essence.
-        let cells = vegCells.get(k);
-        if (!cells) vegCells.set(k, (cells = new Map()));
+        const nv = VARIANTS[k] ?? 1;
         await this.slice();
         for (const mt of list) {
+          const v = nv > 1 ? Math.min(nv - 1, Math.floor(hash01(mt.elements[12] * 0.61 + mt.elements[14] * 0.43 + 7.7) * nv)) : 0;
+          const vk = `${k}:${v}`;
+          let cells = vegCells.get(vk);
+          if (!cells) vegCells.set(vk, (cells = new Map()));
           const key = Math.floor(mt.elements[12] / LOD_CELL) * 4096 + Math.floor(mt.elements[14] / LOD_CELL);
           if (!cells.has(key)) cells.set(key, []);
           cells.get(key)!.push(mt);
@@ -4952,11 +4971,13 @@ export class World {
     }
     this.treeCount = placedTotal;
     await this.slice();
-    for (const [k, cells] of vegCells) {
+    for (const [vk, cells] of vegCells) {
       await this.slice();
+      const [k, vs] = vk.split(':') as [Kind, string];
+      const g = geoOf(k, Number(vs));
       for (const cell of cells.values()) {
         await this.slice();
-        for (const [geo, mat, depth] of [[geos[k].solid, vegNear, null], [geos[k].leaves, leafMat, leafDepth], [geos[k].needles, needleMat, needleDepth]] as const) {
+        for (const [geo, mat, depth] of [[g.solid, vegNear, null], [g.leaves, leafMat, leafDepth], [g.needles, needleMat, needleDepth]] as const) {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, mat, cell.length);
           if (depth) mesh.customDepthMaterial = depth;
@@ -4968,7 +4989,7 @@ export class World {
           // Ombres des arbres seulement en qualité haute (le passage d'ombre redessine toute la case).
           mesh.castShadow = q.shadows >= 2048 && k !== 'rocher';
           mesh.receiveShadow = false;
-          mesh.name = `arbres-${k}-${geo === geos[k].solid ? 'bois' : 'feuilles'}`;
+          mesh.name = `arbres-${k}-${geo === g.solid ? 'bois' : 'feuilles'}`;
           this.scene.add(mesh);
           this.vegMeshes.push(mesh);
         }

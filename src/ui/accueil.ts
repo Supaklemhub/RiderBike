@@ -12,6 +12,7 @@ import { ico } from './icons';
 import { NEW_IDS, sectorOf } from '../app/catalog';
 import { formatMinutes } from '../app/estimate';
 import { BUILTIN } from '../workout/builtin';
+import { LIBRARY } from '../workout/library';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
 import { openRide } from './seance';
@@ -271,7 +272,23 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
       ),
     );
   }
-  const trainings = h('section', { class: 'card' }, h('div', { class: 'sec-head' }, h('h2', {}, 'Entraînements'), h('button', { class: 'link', onclick: () => ctx.go('seance') }, 'Tout voir ›')), h('div', { class: 'items' }, ...items));
+  // 0.18.6 : sur grand écran, la colonne de gauche se complète avec la bibliothèque (une séance par famille)
+  // pour finir au même niveau que la colonne de droite ; masquées en une colonne.
+  for (const g of LIBRARY) {
+    if (items.length >= 8) break;
+    const b = g.workouts[0];
+    if (!b) continue;
+    items.push(
+      h(
+        'button',
+        { class: 'item extra', onclick: () => ctx.showWorkout(b) },
+        zoneBars(b, 26),
+        h('div', {}, h('div', { class: 't' }, b.name), h('div', { class: 's' }, `${g.name.toLowerCase()} · ${Math.round(workoutTss(b))} TSS`)),
+        h('span', { class: 'go' }, 'Voir ›'),
+      ),
+    );
+  }
+  const trainings = h('section', { class: 'card home-train' }, h('div', { class: 'sec-head' }, h('h2', {}, 'Entraînements'), h('button', { class: 'link', onclick: () => ctx.go('seance') }, 'Tout voir ›')), h('div', { class: 'items' }, ...items));
 
   // --- colonne de droite : semaine (‹ › pour remonter l'historique, toucher un jour = ses sorties)
   const ws = weekStats(rides ?? [], weekOffset);
@@ -397,5 +414,16 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
         )
       : null;
 
+  // Séances qui ne tiennent pas entières dans la carte : masquées (pas de carte coupée en deux).
+  const fit = () => {
+    const box = trainings.querySelector<HTMLElement>('.items');
+    if (!box || !box.isConnected) return;
+    const kids = [...box.children] as HTMLElement[];
+    kids.forEach((k) => (k.style.visibility = ''));
+    const bottom = box.getBoundingClientRect().bottom + 1;
+    kids.forEach((k) => { if (k.getBoundingClientRect().bottom > bottom) k.style.visibility = 'hidden'; });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(fit));
+  setTimeout(fit, 700);
   return h('div', { class: 'home home2' }, hero, todayLine, tiles, h('div', { class: 'home-cols' }, h('div', { class: 'home-main' }, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard)), modal);
 }

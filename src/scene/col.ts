@@ -113,7 +113,7 @@ function flagGeometry(hand: number[] = FLAG_HAND): THREE.BufferGeometry {
 /** Quatre drapeaux (atlas 4 × 1) : tricolores et maillot à pois, motifs simples. */
 function flagTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
-  cv.width = 512;
+  cv.width = 1024;
   cv.height = 96;
   const g = cv.getContext('2d')!;
   const tri = (x: number, cols: string[], vertical: boolean) => {
@@ -134,6 +134,21 @@ function flagTexture(): THREE.CanvasTexture {
     g.arc(x, y, 6, 0, Math.PI * 2);
     g.fill();
   }
+  // Pancartes (0.18.6) : carton clair, lettres peintes à la main.
+  const SIGNS: [string, string, string][] = [['ALLEZ !', '#f7f4ec', '#d0202c'], ['VAS-Y !', '#fff3a8', '#1b1b1b'], ['COURAGE', '#f7f4ec', '#1f4aa0'], ['♥ FONCE ♥', '#ffd9e2', '#c2185b']];
+  SIGNS.forEach(([txt, bg, fg], k) => {
+    const x = 512 + k * 128;
+    g.fillStyle = bg;
+    g.fillRect(x, 0, 128, 96);
+    g.strokeStyle = fg;
+    g.lineWidth = 3;
+    g.strokeRect(x + 4, 4, 120, 88);
+    g.fillStyle = fg;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '900 26px "Comic Sans MS", "Chalkboard SE", Arial, sans-serif';
+    g.fillText(txt, x + 64, 50, 116);
+  });
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -437,6 +452,8 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         varying vec3 vHair;
         varying float vStyle;
         varying float vJacket;
+        varying float vFan;
+        varying float vFace;
         ${CROWD_GLSL}`,
       )
       .replace(
@@ -466,6 +483,9 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         vPart = aPart;
         vStyle = fract(aLook.x * 41.0 + aLook.y * 7.0);
         vJacket = jacket;
+        // Maillots de supporters (0.18.6) et traits du visage, tirés par spectateur.
+        vFan = fract(aLook.z * 29.0 + aLook.y * 3.7);
+        vFace = fract(aLook.x * 13.0 + aLook.z * 19.0);
         float capOn = step(0.66, fract(aLook.z * 13.0));
         float longOn = step(0.62, fract(aLook.x * 7.0 + aLook.z * 3.0)) * (1.0 - capOn);
         bool phone = t >= 0.82 && t < 0.93;
@@ -501,7 +521,7 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
           : aPart < 6.5 ? (shorts > 0.5 ? skin : pants) : aPart < 7.5 ? (longSl > 0.5 ? shirt : skin) : aPart < 8.5 ? skin : aPart < 9.5 ? vHair : aPart < 10.5 ? vec3(0.05) : skin * 0.96;`,
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;\nvarying vec3 vObj;\nvarying float vPart;\nvarying float vShout;\nvarying vec3 vHair;\nvarying float vStyle;\nvarying float vJacket;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;\nvarying vec3 vObj;\nvarying float vPart;\nvarying float vShout;\nvarying vec3 vHair;\nvarying float vStyle;\nvarying float vJacket;\nvarying float vFan;\nvarying float vFace;')
       .replace(
         '#include <color_fragment>',
         `vec3 cc = vCrowd;
@@ -519,9 +539,27 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
           float mw = 0.02 + 0.006 * vShout;
           float mh = 0.0025 + 0.011 * vShout;
           float mouth = 1.0 - smoothstep(0.75, 1.0, length(vec2(q.x / mw, (ey + 0.068) / mh)));
+          // Lèvres, joues, ombre sous le nez, barbe (un homme sur trois environ), lunettes de soleil.
+          float lips = (1.0 - smoothstep(0.75, 1.0, length(vec2(q.x / (mw + 0.004), (ey + 0.068) / (mh + 0.004))))) * (1.0 - mouth);
+          cc = mix(cc, cc * vec3(0.82, 0.58, 0.55), lips * 0.8 * near);
+          float cheek = 1.0 - smoothstep(0.0, 0.022, length(vec2(ex - 0.006, ey + 0.035)));
+          cc = mix(cc, cc * vec3(1.06, 0.88, 0.86), cheek * 0.5 * near);
+          float nose = (1.0 - smoothstep(0.0, 0.012, abs(q.x))) * (1.0 - smoothstep(0.0, 0.008, abs(ey + 0.048)));
+          cc *= 1.0 - 0.25 * nose * near;
+          if (vFace < 0.3) {
+            float beard = smoothstep(-0.05, -0.062, ey) * (1.0 - mouth) * (1.0 - smoothstep(0.045, 0.06, abs(q.x)));
+            float grain = 0.75 + 0.25 * sin(q.x * 900.0) * sin(q.y * 870.0);
+            cc = mix(cc, vHair * 0.9, beard * (vFace < 0.12 ? 0.9 : 0.45) * grain);
+          }
           cc = mix(cc, vec3(0.06, 0.05, 0.05), eye * near);
           cc = mix(cc, vHair * 0.8, brow * near);
           cc = mix(cc, vec3(0.38, 0.14, 0.12), mouth * near);
+          if (vFace > 0.82) {
+            // Lunettes de soleil : deux verres sombres reliés par un pont.
+            float lens = 1.0 - smoothstep(0.013, 0.016, length(vec2(ex * 0.85, ey * 1.35)));
+            float bridge = (1.0 - smoothstep(0.002, 0.004, abs(ey - 0.004))) * (1.0 - smoothstep(0.012, 0.016, abs(q.x)));
+            cc = mix(cc, vec3(0.04, 0.05, 0.07) + 0.12 * vec3(0.2, 0.4, 0.6) * smoothstep(0.0, 0.01, ey), max(lens, bridge) * near);
+          }
         }
         if (vPart > 0.5 && vPart < 1.5) {
           // Haut : veste ouverte sur un t-shirt clair, ou imprimé ; plis.
@@ -530,6 +568,16 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
             cc = mix(cc, vec3(0.88, 0.87, 0.84) * (0.6 + 0.4 * vStyle), open);
             float zip = 1.0 - smoothstep(0.044, 0.05, abs(abs(vObj.x) - 0.042));
             cc *= 1.0 - 0.3 * zip;
+          } else if (vFan < 0.07) {
+            // Marinière : rayures bleu marine sur fond blanc.
+            cc = mix(vec3(0.92, 0.91, 0.88), vec3(0.1, 0.14, 0.3), step(0.5, fract(vObj.y * 28.0)));
+          } else if (vFan < 0.12) {
+            // Maillot à pois rouges des supporters de la montagne.
+            vec2 g = vec2(vObj.x * 22.0 + 0.5 * floor(vObj.y * 22.0), vObj.y * 22.0);
+            cc = mix(vec3(0.95, 0.94, 0.92), vec3(0.82, 0.1, 0.13), 1.0 - smoothstep(0.24, 0.3, length(fract(g) - 0.5)));
+          } else if (vFan < 0.16) {
+            // Maillot jaune, bande sombre de sponsor sur la poitrine.
+            cc = vec3(0.98, 0.8, 0.12) * (1.0 - 0.75 * (1.0 - smoothstep(0.02, 0.03, abs(vObj.y - 1.3))) * step(0.0, vObj.z));
           } else if (vStyle < 0.3 && vObj.z > 0.05 && vPart < 1.5) {
             float print = (1.0 - smoothstep(0.06, 0.07, abs(vObj.x))) * (1.0 - smoothstep(0.04, 0.05, abs(vObj.y - 1.3)));
             cc = mix(cc, vec3(1.0) - cc * 0.6, print);
@@ -543,7 +591,7 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         diffuseColor.rgb *= cc;`,
       );
   };
-  mat.customProgramCacheKey = () => 'spectator2';
+  mat.customProgramCacheKey = () => 'spectator3';
   return mat;
 }
 
@@ -560,7 +608,7 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         `#include <uv_vertex>
         vPole = uv.x < 0.0 ? 1.0 : 0.0;
         #ifdef USE_MAP
-          vMapUv = vec2((aFlag + clamp(uv.x, 0.0, 1.0)) * 0.25, uv.y);
+          vMapUv = vec2((aFlag + clamp(uv.x, 0.0, 1.0)) * 0.125, uv.y);
         #endif`,
       )
       .replace(
@@ -571,8 +619,17 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
         float e = 1.0 - smoothstep(14.0, 55.0, distance(ip, uRider));
         float u = max(0.0, uv.x);
         float wave = (1.0 + 2.0 * e);
-        transformed.z += sin(uTime * 5.0 * wave + u * 5.0 + ph) * 0.12 * u;
-        transformed.x -= u * u * 0.08;
+        if (aFlag > 3.5) {
+          // Pancarte rigide centrée sur le bâton, un peu plus petite, secouée quand le cycliste passe.
+          if (uv.x >= 0.0) {
+            transformed.x -= 0.45;
+            transformed.y -= 0.12;
+          }
+          transformed.y += sin(uTime * 9.0 + ph) * 0.04 * e;
+        } else {
+          transformed.z += sin(uTime * 5.0 * wave + u * 5.0 + ph) * 0.12 * u;
+          transformed.x -= u * u * 0.08;
+        }
         // Agité de gauche à droite quand le cycliste passe.
         float headYaw;
         transformed = rbRotY(transformed, rbBodyYaw(instanceMatrix, uRider, headYaw));
@@ -582,7 +639,7 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
       .replace('#include <common>', '#include <common>\nvarying float vPole;')
       .replace('#include <map_fragment>', '#include <map_fragment>\nif (vPole > 0.5) diffuseColor.rgb = vec3(0.35);');
   };
-  mat.customProgramCacheKey = () => 'crowd-flag2';
+  mat.customProgramCacheKey = () => 'crowd-flag3';
   return mat;
 }
 
@@ -628,10 +685,13 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     // Face à la route, un peu tourné vers l'arrivée du cycliste.
     const yaw = Math.atan2(-rx, -rz) + (rnd() - 0.5) * 0.7 - sd * 0.35;
     q.setFromAxisAngle(yAxis, yaw);
-    const sc = 0.9 + rnd() * 0.2;
-    const wide = 0.88 + rnd() * 0.3;
+    // Tailles variées, quelques enfants (0.18.6) au premier rang.
+    const kid = off < 1.6 && rnd() < 0.08;
+    const sc = kid ? 0.6 + rnd() * 0.12 : 0.88 + rnd() * 0.24;
+    const wide = kid ? 0.92 : 0.86 + rnd() * 0.34;
     const mt = new THREE.Matrix4().compose(p.set(x, y - 0.03, z), q, s.set(sc * wide, sc, sc * (0.9 + (wide - 0.88) * 0.6)));
-    const flag = rnd() < 0.16 ? Math.floor(rnd() * 4) : -1;
+    // Drapeaux (0–3) ou pancartes (4–7).
+    const flag = !kid && rnd() < 0.2 ? Math.floor(rnd() * 8) : -1;
     // aLook.y = attitude (voir crowdMaterial) : ≥ 0,93 réservé aux porteurs de drapeau.
     const look: [number, number, number] = [rnd(), flag >= 0 ? 0.94 + rnd() * 0.05 : rnd() * 0.93, rnd()];
     people.push({ mt, look, shirt: SHIRTS[Math.floor(rnd() * SHIRTS.length)], flag });
