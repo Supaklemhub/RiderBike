@@ -2253,6 +2253,8 @@ export class World {
   longestSlices: { ms: number; label: string }[] = [];
   /** Durée de chaque étape de `build` (ms), dans l'ordre. */
   buildTimes: { label: string; ms: number }[] = [];
+  /** Nombre de programmes et compilation parallèle (Journal, 0.22.13). */
+  shaderInfo = '';
   /** Rend la main au navigateur si le calcul dure depuis plus de 10 ms (arrière-plan seulement). */
   private async slice(): Promise<void> {
     // Premier plan (0.13.3) : rend aussi la main toutes les 30 ms (écran de présentation fluide).
@@ -2295,13 +2297,20 @@ export class World {
     // Compilation anticipée (0.18.2) : `compile` ne fait que soumettre les programmes (le pilote
     // les compile dans le processus graphique pendant que la construction continue) ; seuls les
     // nouveaux matériaux sont soumis à chaque fois. Le premier rendu n'attend plus que la fin.
+    // 0.22.13 : temps de `compile` compté à part (Journal iPad : sur Safari la compilation bloque,
+    // elle était comptée dans l'étape précédente : « Plantation des forêts » 15 s).
+    let warmMs = 0;
     const warm = () => {
       if (this.background) return;
+      const t0 = performance.now();
       try {
         this.renderer.compile(this.scene, this.camera);
       } catch {
         /* sans gravité : le rendu compilera */
       }
+      const dt = performance.now() - t0;
+      warmMs += dt;
+      stepAt += dt;
     };
     const step = async (pct: number, label: string) => {
       if (pct >= 28 && pct < 100 && pct !== 90) warm();
@@ -6163,6 +6172,7 @@ export class World {
 
     // ---------------- cycliste
     await step(86, 'Préparation du cycliste');
+    lap('Cyclistes IA');
     this.scene.add(this.rider.group);
     this.scene.add(this.contact);
     this.scene.add(this.spray.points, this.speedFx.group);
@@ -6191,12 +6201,14 @@ export class World {
         for (const b of race.racers) b.distance = this.racePos(b.raced);
       };
     } else if (traffic + this.partners.count > 0) this.bots = new Bots(c, this.scene, traffic, this.state().distance, this.partners);
+    lap('Voitures');
     // Voitures : plus nombreuses en ville, rares en montagne.
     const carRate = city ? 1.6 : (c.maxY - c.minY) / c.vis > 500 ? 0.35 : 0.6;
     // Voie verte (0.7.0) : aucune voiture.
     // Course simulée : route fermée.
     if (!c.real?.piste && !race) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0, true, q.name !== 'basse');
 
+    lap('Ambiance et saison');
     this.setAmbiance(this.ambiance);
     this.setSeason(this.season);
     await step(90, 'Compilation des shaders');
@@ -6207,11 +6219,15 @@ export class World {
       if (m && !Array.isArray(m) && m.alphaTest > 0 && !m.transparent && o.renderOrder === 0) o.renderOrder = 1;
     });
     this.place(0);
+    const progs0 = this.renderer.info.programs?.length ?? 0;
     await this.renderer.compileAsync(this.scene, this.camera);
     lap('Premier rendu');
     this.renderer.render(this.scene, this.camera);
     await step(100, 'Prêt');
     lap('');
+    if (warmMs > 0) this.buildTimes.push({ label: 'Shaders pendant la construction', ms: warmMs });
+    const gl = this.renderer.getContext();
+    this.shaderInfo = `${this.renderer.info.programs?.length ?? 0} programmes (${progs0} avant la compilation finale), compilation parallèle ${gl.getExtension('KHR_parallel_shader_compile') ? 'oui' : 'non'}`;
   }
 
   treeCount = 0;

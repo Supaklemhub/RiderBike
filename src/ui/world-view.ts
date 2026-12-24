@@ -1231,6 +1231,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (world !== wd) return;
   intro.close();
   log(`Monde 3D : qualité ${q.name}, ${wd.treeCount} arbres proches, ombres ${q.shadows || 'non'}, ${wd.envSource}`);
+  if (wd.shaderInfo) log(`Monde 3D : shaders ${wd.shaderInfo}`);
   const startedAt = performance.now();
   let autoDone = !auto;
   // Qualité automatique (0.8.37) : mesure de 15 à 30 s après l'ouverture (les premières
