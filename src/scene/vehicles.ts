@@ -284,7 +284,9 @@ function ring(k: Key, counts: number[]): number[][] {
   // Points ajoutés sur les longs segments (bords nets des passages de roue et des joints).
   const sm: number[][] = [];
   // `counts` vide : calculé sur cette section (référence), puis réutilisé (même nombre de points).
-  const maxSeg = LITE ? 0.22 : wb > 1.1 ? 0.1 : 0.045;
+  // 0.22.23 : 8 cm (4,5 avant) et 14 cm pour les autocars (10) : un tiers de sommets en moins
+  // (Graves : 17,8 → 11,8 Mo envoyés au chargement), aucune différence visible à 4 m.
+  const maxSeg = LITE ? 0.22 : wb > 1.1 ? 0.14 : 0.08;
   const fill = counts.length === 0;
   for (let i = 0; i < sm0.length; i++) {
     const a = sm0[i];

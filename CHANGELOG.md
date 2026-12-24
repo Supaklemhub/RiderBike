@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.23 — 2026-12-24
+
+- Chargement : les voitures de la circulation ont un tiers de sommets en moins (6 Mo de moins à envoyer à la carte graphique). Aucune différence visible, même à 4 m.
+- Les autres cyclistes qui ont le même cadre ou les mêmes roues partagent leur géométrie. Le gain est surtout pour les courses à nombreux coureurs.
+
 ## 0.22.22 — 2026-12-24
 
 - Piana : les deux grands poteaux gris dans le ciel ont disparu. C'étaient des rues voisines au pied de la falaise, tirées jusqu'à la route en corniche 400 m plus haut. Les rues ne sont plus raccordées à une chaussée qui n'est pas à leur niveau, ni dessinées sur une falaise.

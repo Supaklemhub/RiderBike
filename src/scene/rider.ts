@@ -584,6 +584,23 @@ function noShadowPart(m: THREE.Mesh): boolean {
   return (r < 0.25 && tri < 3000) || tri < 250;
 }
 
+/**
+ * 0.22.23 : géométries fusionnées des autres cyclistes (cadre, manchons, poste de pilotage, rayons),
+ * communes à ceux qui ont le même cadre ou la même roue : chacun envoyait sa copie au GPU (≈ 0,9 Mo
+ * par cycliste). Le vélo de l'utilisateur reste construit à part (selle, prolongateurs, essais).
+ */
+const SHARED = new Map<string, THREE.BufferGeometry>();
+function sharedGeo(key: string | null, parts: THREE.BufferGeometry[], prep?: (g: THREE.BufferGeometry) => THREE.BufferGeometry): THREE.BufferGeometry {
+  const hit = key ? SHARED.get(key) : undefined;
+  if (hit) {
+    for (const g of parts) g.dispose();
+    return hit;
+  }
+  const g = mergeGeometries(prep ? parts.map(prep) : parts)!;
+  if (key) SHARED.set(key, g);
+  return g;
+}
+
 export class Rider {
   readonly group = new THREE.Group();
   private rear = new THREE.Group();
@@ -761,10 +778,10 @@ export class Rider {
         }
       }
     }
-    const frame = new THREE.Mesh(mergeGeometries(frameParts)!, frameMat);
+    const frame = new THREE.Mesh(sharedGeo(look ? 'cadre:' + fSpec.id : null, frameParts), frameMat);
     if (lugParts.length) {
       const lm = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.16, metalness: 1 });
-      frame.add(new THREE.Mesh(mergeGeometries(lugParts)!, lm));
+      frame.add(new THREE.Mesh(sharedGeo(look ? 'manchons:' + fSpec.id : null, lugParts), lm));
     }
     // Logo lisible (0.20.0) : blanc sur cadre sombre ; sur cadre clair, couleur de rappel si elle est foncée, sinon presque noir.
     const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -817,7 +834,7 @@ export class Rider {
       // Levier de frein : lame courbe qui part du nez de la cocotte et descend devant le cintre.
       cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.212 * s, 0.872, 0.622), P(0.212 * s, 0.83, 0.636), P(0.213 * s, 0.785, 0.637), P(0.214 * s, 0.752, 0.626)]), 12, 0.0065, 6));
     }
-    const cockpit = new THREE.Mesh(mergeGeometries(cockpitParts.map((g) => (g.index ? g.toNonIndexed() : g)))!, carbon);
+    const cockpit = new THREE.Mesh(sharedGeo(look && !saddleCol ? 'poste:' + fSpec.id : null, cockpitParts, (g) => (g.index ? g.toNonIndexed() : g)), carbon);
     if (saddleCol) {
       const sc = new THREE.Color(saddleCol);
       const leather = saddleId === 'cuir';
@@ -896,7 +913,7 @@ export class Rider {
       }
       spokes.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 12).rotateZ(Math.PI / 2));
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
-      const sp = new THREE.Mesh(mergeGeometries(spokes)!, alu);
+      const sp = new THREE.Mesh(sharedGeo(look ? `rayons:${wheelSpec.id}:${withCassette ? 1 : 0}` : null, spokes), alu);
       keep(rim.geometry, rim.material as THREE.Material);
       keep(tire.geometry, tire.material as THREE.Material);
       g.add(sp);
