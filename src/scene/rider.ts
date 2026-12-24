@@ -1159,8 +1159,16 @@ export class Rider {
       .then((data) => {
         // Autre cycliste : couleurs propres, donc géométrie copiée (le maillot est peint dans les sommets).
         if (this.look || this.own) {
-          const geometry = data.geometry.clone();
-          geometry.userData = { ...data.geometry.userData };
+          // 0.22.10 : seules les couleurs changent d'un cycliste à l'autre (positions, normales,
+          // os et index partagés) ; `clone()` recopiait 1,9 Mo par cycliste.
+          const src = data.geometry;
+          const geometry = new THREE.BufferGeometry();
+          for (const [k, at] of Object.entries(src.attributes)) geometry.setAttribute(k, k === 'color' ? (at as THREE.BufferAttribute).clone() : at);
+          geometry.setIndex(src.index);
+          for (const gr of src.groups) geometry.addGroup(gr.start, gr.count, gr.materialIndex);
+          if (src.boundingSphere) geometry.boundingSphere = src.boundingSphere.clone();
+          if (src.boundingBox) geometry.boundingBox = src.boundingBox.clone();
+          geometry.userData = { ...src.userData };
           data = { header: data.header, geometry };
         }
         this.attachAvatar(data, colors, helmetGeo, shiny, glasses.material as THREE.Material);

@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.11 — 2026-12-24
+- Moins de mémoire : voitures en formats compacts (34 → ≈ 17 Mo sur chaque parcours) et corps des autres cyclistes partagés (seules leurs couleurs sont propres : ≈ 1,9 Mo de moins par cycliste). Rien ne change à l'image.
+
 ## 0.22.10 — 2026-12-24
 - Moins de mémoire : clôtures, haies, bas-côtés et ombres au sol des bâtiments stockés en formats compacts (faces indexées, normales sur un octet, couleurs en demi-précision), sans changement à l'image. Piste d'Arcachon : 371 → 280 Mo de géométrie.
 

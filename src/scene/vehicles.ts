@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { halfAttr, normalAttr } from './compact';
 
 /** Section clé : z (m, + = avant), bas, ceinture, pavillon (y), demi-largeurs bas, ceinture, pavillon. */
 type Key = [z: number, yb: number, ybelt: number, ytop: number, wb: number, wbelt: number, wtop: number];
@@ -216,10 +217,11 @@ class Builder {
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aLight', new THREE.Float32BufferAttribute(this.light, 1));
-    g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 1));
+    // 0.22.10 : formats compacts (normales en octets, couleurs en demi-flottants, matière et feux en octets).
+    g.setAttribute('normal', normalAttr(this.nrm));
+    g.setAttribute('color', halfAttr(this.col, 3));
+    g.setAttribute('aLight', new THREE.BufferAttribute(Uint8Array.from(this.light), 1));
+    g.setAttribute('aMat', new THREE.BufferAttribute(Uint8Array.from(this.mat), 1));
     return g;
   }
 }

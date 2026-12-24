@@ -165,10 +165,12 @@ const STAND_ARM = 0.84;
  * sommets liés aux os de la cuisse et de la jambe sont poussés radialement autour de l'axe de l'os :
  * mollet (jumeaux, côté interne plus marqué), quadriceps et vaste interne au-dessus du genou.
  */
+// Positions déjà sculptées (0.22.10 : les autres cyclistes partagent l'attribut du modèle).
+const SCULPTED = new WeakSet<THREE.BufferAttribute>();
 function sculptLegs(g: THREE.BufferGeometry, rest: THREE.Vector3[], n: (name: string) => number): void {
-  if (g.userData.sculpted) return;
-  g.userData.sculpted = true;
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  if (SCULPTED.has(pos)) return;
+  SCULPTED.add(pos);
   const si = g.getAttribute('skinIndex') as THREE.BufferAttribute;
   const sw = g.getAttribute('skinWeight') as THREE.BufferAttribute | undefined;
   const seg: { a: THREE.Vector3; b: THREE.Vector3; bones: Set<number>; kind: 'cuisse' | 'jambe'; side: number }[] = [];
