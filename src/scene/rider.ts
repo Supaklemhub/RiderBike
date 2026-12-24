@@ -1241,7 +1241,8 @@ export class Rider {
     const helmetId = (!this.look && this.own && garagePreview.helmet) || look.helmet;
     const shape = helmetShape(helmetId);
     if (shape) {
-      const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide, alphaTest: 0.5 });
+      const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide, alphaTest: shape.earHole ? 0.5 : 0 });
+      // 0.22.25 : découpe seulement avec le trou d'oreille (un programme d'ombre de moins sinon).
       av.headGroup.add(av.helmet(shape, look.helmetColor, hm, look.lensColor ?? '#2a3a55', look.helmetPattern, look.helmetColor2));
     }
     void helmetGeo;

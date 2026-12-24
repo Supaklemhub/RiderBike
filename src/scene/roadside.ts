@@ -288,8 +288,11 @@ export function railMeshes(runs: { pts: RailPoint[]; stone: boolean }[], shadows
   masonry(wallMat);
   strip(wall, wallMat, 'parapets');
   if (posts.length) {
+    // 0.22.25 : Lambert à couleurs de sommets, comme les poteaux et les bornes (un programme de moins).
     const g = new THREE.BoxGeometry(0.1, 1, 0.12).translate(0, 0.5, 0);
-    const im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x8e9397, metalness: 0.5, roughness: 0.5 }), posts.length);
+    const pc = new THREE.Color(0x8e9397);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [pc.r, pc.g, pc.b]).flat(), 3));
+    const im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), posts.length);
     posts.forEach((p, k) => im.setMatrixAt(k, p));
     im.computeBoundingSphere();
     im.castShadow = shadows;

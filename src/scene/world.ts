@@ -2005,6 +2005,13 @@ function skyDome(): THREE.Mesh {
  * le matériau d'ombre même sans découpe (`map` sans `alphaTest`), d'où deux programmes d'ombre de
  * plus, identiques (texture lue pour rien) ; ici `map` et `alphaMap` restent toujours nulles.
  */
+// 0.22.25 : `toNonIndexed` sur une géométrie déjà sans index (polyèdres de three) rend la même
+// géométrie, mais écrit un avertissement à chaque appel (≈ 100 par chargement, 40 ms). Même
+// résultat, sans l'avertissement.
+const toNonIndexed = THREE.BufferGeometry.prototype.toNonIndexed;
+THREE.BufferGeometry.prototype.toNonIndexed = function (this: THREE.BufferGeometry) {
+  return this.index ? toNonIndexed.call(this) : this;
+};
 const OPAQUE_DEPTH = new THREE.MeshDepthMaterial();
 for (const k of ['map', 'alphaMap']) Object.defineProperty(OPAQUE_DEPTH, k, { get: () => null, set: () => {} });
 
@@ -5833,26 +5840,26 @@ export class World {
         const geo = kind === 'agglo' ? signGeometry(1.3, 0.65, 1.9) : signGeometry(0.9, 0.9, 2.1);
         const mat = new THREE.MeshLambertMaterial({ map: kind === 'agglo' ? named.tex : signTexture(kind), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
         // La texture ne s'applique qu'à la plaque (uv ≥ 0), le reste garde sa couleur.
+        // 0.22.25 : un seul programme pour les deux sortes : planche des noms en uniformes (une case
+        // de 1 × 1 pour les virages, où le calcul rend les coordonnées telles quelles).
+        const cols = kind === 'agglo' ? TOWN_SLOT.cols : 1;
+        const rows = kind === 'agglo' ? named.rows : 1;
         mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uSCols = { value: cols };
+          sh.uniforms.uSRows = { value: rows };
           sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.0) { vec4 sc = texture2D(map, vMapUv); diffuseColor *= sc; }\n#endif');
-          if (kind === 'agglo') {
-            // Case de la planche des noms (attribut d'instance `aSlot`).
-            const C = TOWN_SLOT.cols.toFixed(1);
-            const R = named.rows.toFixed(1);
-            sh.vertexShader = 'attribute float aSlot;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+          // Case de la planche des noms (attribut d'instance `aSlot`).
+          sh.vertexShader = 'attribute float aSlot;\nuniform float uSCols;\nuniform float uSRows;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
 #ifdef USE_MAP
   if (vMapUv.x >= 0.0) {
-    float sCol = mod(aSlot, ${C});
-    float sRow = floor(aSlot / ${C} + 0.01);
-    vMapUv = vec2((vMapUv.x + sCol) / ${C}, 1.0 - (sRow + 1.0 - vMapUv.y) / ${R});
+    float sCol = mod(aSlot, uSCols);
+    float sRow = floor(aSlot / uSCols + 0.01);
+    vMapUv = vec2((vMapUv.x + sCol) / uSCols, 1.0 - (sRow + 1.0 - vMapUv.y) / uSRows);
   }
 #endif`);
-          }
         };
-        mat.customProgramCacheKey = () => (kind === 'agglo' ? `sign-town${named.rows}` : 'sign1');
-        if (kind === 'agglo') {
-          geo.setAttribute('aSlot', new THREE.InstancedBufferAttribute(Float32Array.from(list, (sg) => named.slot(sg.name ?? null, !!sg.exit)), 1));
-        }
+        mat.customProgramCacheKey = () => 'sign2';
+        geo.setAttribute('aSlot', new THREE.InstancedBufferAttribute(Float32Array.from(list, (sg) => (kind === 'agglo' ? named.slot(sg.name ?? null, !!sg.exit) : 0)), 1));
         const sm = new THREE.InstancedMesh(geo, mat, list.length);
         list.forEach((sg, j) => sm.setMatrixAt(j, sg.m));
         sm.computeBoundingSphere();

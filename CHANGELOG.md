@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.25 — 2026-12-24
+
+- Encore 4 shaders de moins à compiler au chargement (Verdon 78 → 74, Graves 79 → 75). Les panneaux de virage et d'entrée de bourg partagent un shader. Les poteaux de glissière utilisent celui des poteaux et des bornes. L'ombre du casque et celle des panneaux de carrefour n'ont plus de variante propre.
+- Chargement un peu plus léger : une centaine d'avertissements inutiles ne sont plus écrits au Journal du navigateur.
+
 ## 0.22.24 — 2026-12-24
 
 - Parcours avec un lac (Annecy, Aiguebelette, Paladru…) et quais de Bordeaux : le reflet de l'eau ne fait plus compiler une seconde série de shaders. Il y en avait 50 à 60 de plus, compilés juste après le départ. Annecy passe de 129 à 79 programmes, Bordeaux de 121 à 66. Le gros à-coup des premières secondes devrait disparaître sur ces parcours.

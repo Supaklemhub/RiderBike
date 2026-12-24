@@ -210,6 +210,8 @@ function signMaterial(): THREE.MeshLambertMaterial {
     );
   };
   m.customProgramCacheKey = () => 'jsign1';
+  // 0.22.25 : ombre double face, comme les grilles et les panneaux de giratoire (même programme d'ombre).
+  m.shadowSide = THREE.DoubleSide;
   return m;
 }
 

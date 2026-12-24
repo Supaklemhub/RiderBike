@@ -384,6 +384,17 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
     - Verdon 86 → 78, Graves 87 → 79.
     - Sondes : `decode.js` (programmes décodés : drapeaux, côtés, clé, maillages), `late2.js` (programmes après 12 s, dont « srgb-linear »), `ctime.js` (temps de compilation par programme dans un second contexte : 7–28 ms chacun en swiftshader, pas de gros shader isolé).
     - La planche des imposteurs garde ses programmes (lumières propres, ombres coupées).
+  - 0.22.25 (compilation) :
+    - Panneaux `sign2` : planche des noms en uniformes `uSCols`/`uSRows`, `aSlot` à 0 pour les virages (case 1 × 1).
+    - `glissieres-poteaux` en Lambert à couleurs de sommets (programme des poteaux et bornes).
+    - Casque : `alphaTest` seulement si `shape.earHole` (ombre opaque commune).
+    - Panneaux de carrefour : `shadowSide` double (programme d'ombre des grilles).
+    - `BufferGeometry.prototype.toNonIndexed` enveloppé (world.ts) : rend la géométrie si elle n'a pas d'index, sans l'avertissement de three (≈ 100 par chargement).
+    - Mesure (haute, après 12 s) : Verdon 74, Graves 75.
+    - Vu en mesurant (swiftshader, Verdon) :
+      - après le premier rendu, l'attente du processeur graphique dure ≈ 5 s, sans nouveau programme ; une image normale dure 0,9 s. C'est la préparation des états à la première utilisation ;
+      - les envois d'images au GPU (`texSubImage2D` d'images 1024 px, 20–50 ms chacune, ≈ 0,7 s) décodent sur le fil principal, même après `img.decode()` ; `ImageBitmap` demanderait de retourner les cartes de relief.
+    - Le côté d'un matériau ne fait pas changer de programme au rendu (`setProgram`), mais il entre dans la clé : les variantes d'ombre par côté restent nécessaires.
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).
