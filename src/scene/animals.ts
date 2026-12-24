@@ -60,10 +60,13 @@ function grazeMaterial(time: { value: number }, sheep: boolean): THREE.MeshLambe
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const pivotY = sheep ? 0.8 : 1.2;
   const pivotZ = sheep ? 0.55 : 0.8;
+  // 0.22.24 : pivot de la tête en uniforme : vaches et moutons partagent un programme.
+  const piv = { value: new THREE.Vector2(pivotY, pivotZ) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
+    sh.uniforms.uPiv = piv;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aHead;\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute float aHead;\nuniform float uTime;\nuniform vec2 uPiv;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -72,14 +75,14 @@ function grazeMaterial(time: { value: number }, sheep: boolean): THREE.MeshLambe
           float ph = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.28;
           // Broute : la tête descend vers l'herbe la plupart du temps, se relève de temps en temps.
           float a = 0.95 * smoothstep(-0.3, 0.6, sin(uTime * 0.35 + ph)) + 0.05 * sin(uTime * 3.0 + ph);
-          vec3 p = transformed - vec3(0.0, ${pivotY.toFixed(2)}, ${pivotZ.toFixed(2)});
+          vec3 p = transformed - vec3(0.0, uPiv);
           float cs = cos(a);
           float sn = sin(a);
-          transformed = vec3(0.0, ${pivotY.toFixed(2)}, ${pivotZ.toFixed(2)}) + vec3(p.x, p.y * cs - p.z * sn, p.y * sn + p.z * cs);
+          transformed = vec3(0.0, uPiv) + vec3(p.x, p.y * cs - p.z * sn, p.y * sn + p.z * cs);
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `graze-${sheep}`;
+  mat.customProgramCacheKey = () => 'graze2';
   return mat;
 }
 

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.24 — 2026-12-24
+
+- Parcours avec un lac (Annecy, Aiguebelette, Paladru…) et quais de Bordeaux : le reflet de l'eau ne fait plus compiler une seconde série de shaders. Il y en avait 50 à 60 de plus, compilés juste après le départ. Annecy passe de 129 à 79 programmes, Bordeaux de 121 à 66. Le gros à-coup des premières secondes devrait disparaître sur ces parcours.
+- Tous les parcours : 6 à 8 shaders de moins à compiler au chargement (Verdon 86 → 78, Graves 87 → 79). Herbes, fougères et ronces partagent maintenant un shader, de même que vaches et moutons, et les ombres des objets opaques.
+- Les panneaux de sommet et de dernier kilomètre se lisent dans le bon sens vus de dos.
+
 ## 0.22.23 — 2026-12-24
 
 - Chargement : les voitures de la circulation ont un tiers de sommets en moins (6 Mo de moins à envoyer à la carte graphique). Aucune différence visible, même à 4 m.

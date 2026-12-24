@@ -32,6 +32,18 @@ function canvas(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) =
 const BDX_FLOOR = 4.2;
 const BDX_BAY = 3.3;
 
+/**
+ * 0.22.24 : image miroir rendue avec la tonalité et l'espace de couleur de l'écran. three rend
+ * une cible ordinaire sans tonalité et en linéaire, donc avec une seconde série de programmes
+ * (60 de plus au bord d'un lac, compilés juste après le départ) ; une cible marquée « XR » prend
+ * les réglages de l'écran. La texture est en demi-flottants : rien n'est décodé à la lecture, le
+ * shader qui la lit appelle `sRGBTransferEOTF` et mélange l'image après sa propre tonalité.
+ */
+export function screenLike(rt: THREE.WebGLRenderTarget): void {
+  (rt as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+}
+
 export function facadeTexture(city: boolean, bdx = false): THREE.CanvasTexture {
   const rnd = mulberry32(city ? 31 : 37);
   const S = 256;
@@ -463,6 +475,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
         clipBias: 0.02,
         multisample: 0,
       });
+      screenLike(probe.getRenderTarget());
       probe.rotation.x = -Math.PI / 2;
       probe.position.set(g.x0 + W / 2, yL, g.z0 + H / 2);
       probe.updateMatrixWorld();
@@ -527,7 +540,9 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       // rives (turquoise sur le sable, brune dans un fleuve), écume qui bat sur la rive.
       .replace(
         '#include <opaque_fragment>',
-        `{
+        `vec3 wRefC = vec3(0.0);
+        float wRefK = 0.0;
+        {
           vec3 wV = normalize(vViewPosition);
           float wCos = clamp(dot(normalize(normal), -wV), 0.0, 1.0);
           float wF = 0.02 + 0.98 * pow(1.0 - wCos, 5.0);
@@ -540,16 +555,19 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
           outgoingLight = mix(outgoingLight, wSky, clamp(wK * 0.8, 0.0, 0.7));
           // Reflet des rives (0.13.24) : image miroir déformée par les vaguelettes, d'autant plus
           // forte que le regard est rasant ; seulement sur la nappe au niveau du miroir.
+          // 0.22.24 : l'image miroir est rendue comme l'écran (tonalité et sRGB, screenLike) :
+          // décodée ici, mélangée après la tonalité (plus bas).
           if (uReflOn > 0.5 && abs(vWy - uReflY) < 1.2) {
             vec2 wRuv = vReflP.xy / vReflP.w + mapN.xy * 0.035;
-            vec3 wRef = texture2D(uRefl, clamp(wRuv, 0.002, 0.998)).rgb;
+            vec3 wRef = sRGBTransferEOTF(texture2D(uRefl, clamp(wRuv, 0.002, 0.998))).rgb;
             // 0.13.25 : reflet un peu assombri (l'eau absorbe) : le lac sortait laiteux.
-            float wRk = mix(0.38, 0.85, pow(1.0 - wCos, 2.0)) * (0.75 + 0.25 * wRip);
-            outgoingLight = mix(outgoingLight, wRef * vec3(0.66, 0.74, 0.78), wRk);
+            wRefK = mix(0.38, 0.85, pow(1.0 - wCos, 2.0)) * (0.75 + 0.25 * wRip);
+            wRefC = wRef * vec3(0.66, 0.74, 0.78);
           }
           float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
           vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
           outgoingLight = mix(outgoingLight, wClear, wShallow * 0.55);
+          wRefK *= 1.0 - wShallow * 0.55;
           // 0.22.5 : écume calculée seulement sur la bande de rive (masque < 0,74).
           if (wM < 0.74) {
             vec2 wP = vMaskUv * 900.0;
@@ -557,12 +575,14 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
             float wBand = smoothstep(0.5, 0.56, wM) * (1.0 - smoothstep(0.56 + 0.05 * wWave, 0.68 + 0.05 * wWave, wM));
             float wFoam = wBand * smoothstep(0.35, 0.75, wNoise(wP * 3.0 + vec2(uTime * 0.4, 0.0))) * (1.0 - 0.7 * uMuddy);
             outgoingLight = mix(outgoingLight, vec3(0.92, 0.94, 0.95) * (0.45 + 0.55 * uSunK), wFoam * 0.8);
+            wRefK *= 1.0 - wFoam * 0.8;
           }
         }
         #include <opaque_fragment>`,
-      );
+      )
+      .replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, wRefC, wRefK);');
   };
-  mat.customProgramCacheKey = () => 'water7';
+  mat.customProgramCacheKey = () => 'water8';
   // 0.22.0 : nappe découpée en tuiles de 1,5 km (mêmes sommets, index par tuile) : seules les
   // tuiles dans le champ sont dessinées, et le monde masque celles au-delà de la brume. Avant,
   // un seul maillage (235 k triangles pour l'estuaire du Médoc) était toujours dessiné en entier.

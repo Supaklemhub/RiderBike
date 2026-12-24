@@ -2000,6 +2000,14 @@ function skyDome(): THREE.Mesh {
 }
 
 /** Tache sombre et floue sous le vélo et le cycliste, posée sur la route. */
+/**
+ * 0.22.24 : matériau d'ombre commun aux objets opaques. three recopie la texture de l'objet dans
+ * le matériau d'ombre même sans découpe (`map` sans `alphaTest`), d'où deux programmes d'ombre de
+ * plus, identiques (texture lue pour rien) ; ici `map` et `alphaMap` restent toujours nulles.
+ */
+const OPAQUE_DEPTH = new THREE.MeshDepthMaterial();
+for (const k of ['map', 'alphaMap']) Object.defineProperty(OPAQUE_DEPTH, k, { get: () => null, set: () => {} });
+
 function contactShadow(): THREE.Group {
   const cv = document.createElement('canvas');
   cv.width = 64;
@@ -2013,7 +2021,8 @@ function contactShadow(): THREE.Group {
   g.fillStyle = gr;
   g.fillRect(0, 0, 64, 128);
   const tex = new THREE.CanvasTexture(cv);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true });
+  // 0.22.24 : double face en une passe, comme le flou des rayons : même programme.
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 2.1), mat);
   m.rotation.x = -Math.PI / 2;
   m.renderOrder = 1;
@@ -5962,37 +5971,39 @@ export class World {
         (flowers) => new THREE.MeshLambertMaterial({ map: grassTexture(flowers), alphaTest: 0.5, vertexColors: true }),
       );
       this.grassMats = mats;
-      for (const mt of mats) {
-        windSway(mt, this.wind, 0.07, 0.05);
-        // Au loin, les touffes s'amincissent au lieu de devenir des carrés (mipmaps).
-        const sway = mt.onBeforeCompile.bind(mt);
-        mt.onBeforeCompile = (sh, r) => {
-          sway(sh, r);
-          sh.fragmentShader = sh.fragmentShader.replace(
-            '#include <alphatest_fragment>',
-            'if (diffuseColor.a < 0.5 + 0.4 * smoothstep(14.0, 60.0, length(vViewPosition))) discard;',
+      // 0.22.24 : herbes, fougères et ronces partagent un seul programme (balancement et teinte
+      // d'hiver en uniformes) : trois programmes compilés au chargement avant.
+      const tuftShader = (mt: THREE.MeshLambertMaterial, amount: number, from: number, fern: number) => {
+        const u = { uSwA: { value: amount }, uSwF: { value: from }, uFern: { value: fern } };
+        mt.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, u);
+          sh.uniforms.uWind = this.wind;
+          sh.uniforms.uBare = this.bare;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;\nuniform float uSwA;\nuniform float uSwF;').replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vec3 ip = instanceMatrix[3].xyz;
+            float hk = max(0.0, transformed.y - uSwF);
+            float ph = ip.x * 0.23 + ip.z * 0.17;
+            transformed.x += (sin(uWind * 1.3 + ph) * 0.7 + sin(uWind * 3.1 + ph * 2.0 + transformed.y) * 0.3) * uSwA * hk;
+            transformed.z += cos(uWind * 1.1 + ph * 1.3) * uSwA * 0.6 * hk;`,
           );
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uBare;\nuniform float uFern;')
+            .replace(
+              '#include <alphatest_fragment>',
+              `if (diffuseColor.a < 0.5 + 0.4 * smoothstep(14.0, 60.0, length(vViewPosition))) discard;
+              if (uFern > 0.5 && uBare > 0.5) diffuseColor.rgb = vec3(0.62, 0.36, 0.17) * dot(diffuseColor.rgb, vec3(0.5, 0.9, 0.2));`,
+            );
         };
-        mt.customProgramCacheKey = () => 'tuft2';
-      }
+        mt.customProgramCacheKey = () => 'tuft3';
+      };
+      for (const mt of mats) tuftShader(mt, 0.07, 0.05, 0);
       // Sous-bois (0.13.9) : fougères et ronces en forêt et en lisière, mêmes règles d'affichage que
       // les herbes. Fougères rousses en hiver, ronces vertes toute l'année.
       const unders = [0, 1].map((kd) => {
         const mt = new THREE.MeshLambertMaterial({ map: underTexture(kd), alphaTest: 0.5, vertexColors: true });
-        windSway(mt, this.wind, 0.05, 0.08);
-        const sway = mt.onBeforeCompile.bind(mt);
-        mt.onBeforeCompile = (sh, r) => {
-          sway(sh, r);
-          sh.uniforms.uBare = this.bare;
-          sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uBare;')
-            .replace(
-              '#include <alphatest_fragment>',
-              `if (diffuseColor.a < 0.5 + 0.4 * smoothstep(14.0, 60.0, length(vViewPosition))) discard;
-              ${kd === 0 ? 'if (uBare > 0.5) diffuseColor.rgb = vec3(0.62, 0.36, 0.17) * dot(diffuseColor.rgb, vec3(0.5, 0.9, 0.2));' : ''}`,
-            );
-        };
-        mt.customProgramCacheKey = () => `under${kd}`;
+        tuftShader(mt, 0.05, 0.08, kd === 0 ? 1 : 0);
         return { mat: mt, geo: underGeometry(kd) };
       });
             const chunk = 300;
@@ -6327,6 +6338,8 @@ export class World {
       if (!mesh.castShadow || (mesh as THREE.SkinnedMesh).isSkinnedMesh) continue;
       const m = mats[0];
       if (!m) continue;
+      // 0.22.24 : objets opaques : un seul matériau d'ombre, sans texture (voir `OPAQUE_DEPTH`).
+      if (!mesh.customDepthMaterial && mats.length === 1 && !((m.alphaToCoverage ? 0.5 : m.alphaTest) > 0) && !(m as THREE.MeshStandardMaterial).displacementMap) mesh.customDepthMaterial = OPAQUE_DEPTH;
       const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
       const side = m.shadowSide !== null ? m.shadowSide : SIDE[m.side];
       const cut = (m.alphaToCoverage ? 0.5 : m.alphaTest) > 0;
@@ -6381,66 +6394,6 @@ export class World {
     made.length = 0;
   }
   private warmTarget = new THREE.WebGLRenderTarget(1, 1);
-  /**
-   * 0.22.16 : programmes des images miroir (lacs, miroir d'eau) préparés au chargement. Une image
-   * miroir est rendue dans une cible (espace linéaire, sans tonalité) : chaque matériau y a son
-   * propre programme. Ils étaient compilés 2,5 s après le départ (31 d'un coup à Aiguebelette).
-   * Tous les objets sauf ceux que le miroir cache (eau, herbes, voitures garées).
-   */
-  private async warmMirrors(): Promise<void> {
-    if (this.background) return;
-    let any = false;
-    this.scene.traverse((o) => {
-      if ((o as { isReflector?: boolean }).isReflector || o.name === 'reflet-lac') any = true;
-    });
-    if (!any) return;
-    const skip = new Set<THREE.Object3D>([...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes]);
-    const tmp = new THREE.Scene();
-    const seen = new Set<string>();
-    const walk = (o: THREE.Object3D) => {
-      // Cases cachées par la distance comprises : le miroir les montre en roulant.
-      if (skip.has(o) || (o as { isReflector?: boolean }).isReflector || o.name === 'reflet-lac') return;
-      const mesh = o as THREE.Mesh;
-      if ((mesh.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) && mesh.material) {
-        const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
-        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-          const key = [m.uuid, inst ? 1 : 0, inst?.instanceColor ? 1 : 0, inst?.morphTexture ? 1 : 0, mesh.geometry?.morphAttributes?.position ? 1 : 0, o.type].join(':');
-          if (seen.has(key)) continue;
-          seen.add(key);
-          let p: THREE.Object3D;
-          if (inst) {
-            const pi = new THREE.InstancedMesh(mesh.geometry, m, 1);
-            if (inst.instanceColor) pi.instanceColor = inst.instanceColor;
-            if (inst.morphTexture) pi.morphTexture = inst.morphTexture;
-            p = pi;
-          } else if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-            const ps = new THREE.SkinnedMesh(mesh.geometry, m);
-            ps.skeleton = (mesh as THREE.SkinnedMesh).skeleton;
-            p = ps;
-          } else if ((o as THREE.Sprite).isSprite) p = new THREE.Sprite(m as THREE.SpriteMaterial);
-          else if ((o as THREE.Points).isPoints) p = new THREE.Points(mesh.geometry, m);
-          else if ((o as THREE.Line).isLine) p = (o as THREE.LineSegments).isLineSegments ? new THREE.LineSegments(mesh.geometry, m) : new THREE.Line(mesh.geometry, m);
-          else p = new THREE.Mesh(mesh.geometry, m);
-          if (mesh.morphTargetInfluences) (p as THREE.Mesh).morphTargetInfluences = mesh.morphTargetInfluences.slice();
-          tmp.add(p);
-        }
-      }
-      for (const ch of o.children) walk(ch);
-    };
-    walk(this.scene);
-    const prev = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.warmTarget);
-    let done: Promise<unknown> = Promise.resolve();
-    try {
-      // La partie synchrone de `compileAsync` choisit les programmes avec la cible posée ici.
-      done = this.renderer.compileAsync(tmp, this.camera, this.scene);
-    } catch {
-      /* sans gravité */
-    }
-    this.renderer.setRenderTarget(prev);
-    await done.catch(() => undefined);
-    tmp.clear();
-  }
   private warmMats: THREE.Material[] = [];
 
   treeCount = 0;
@@ -7520,12 +7473,9 @@ export class World {
 
   start(onStats?: (s: WorldStats) => void): void {
     if (!this.background) {
-      // 0.22.17 : reflets retenus jusqu'à ce que leurs shaders soient prêts (compilés en tâche de fond).
-      MIRROR_HOLD.until = Infinity;
-      const t0 = performance.now();
-      void this.warmMirrors().then(() => {
-        if (!this.closing) MIRROR_HOLD.until = Math.max(performance.now(), t0 + 2500);
-      });
+      // 0.22.24 : les images miroir sont rendues comme l'écran (`screenLike`) : mêmes programmes,
+      // plus rien à préparer (`warmMirrors` compilait 60 programmes de plus au bord d'un lac).
+      MIRROR_HOLD.until = performance.now() + 1500;
     }
     this.running = true;
     this.startedAt = performance.now();

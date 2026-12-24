@@ -686,12 +686,14 @@ export class Rider {
     const fSpec = frameOf(look ? (look.frame ?? 'polyvalent') : (own && garagePreview.frame) || rideBike().frame);
     const fl = fSpec.shape;
     const frameMat = new THREE.MeshPhysicalMaterial({ color: colors.frame, roughness: 0.38, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 });
-    if (fl.finish === 'mat') Object.assign(frameMat, { roughness: 0.62, metalness: 0.05, clearcoat: 0 });
+    // 0.22.24 : vernis presque nul plutôt que nul : un cadre mat ou brut gardait sinon son propre
+    // programme (sans vernis) à compiler au chargement.
+    if (fl.finish === 'mat') Object.assign(frameMat, { roughness: 0.62, metalness: 0.05, clearcoat: 0.002, clearcoatRoughness: 1 });
     else if (fl.finish === 'satin') Object.assign(frameMat, { roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.35 });
     else if (fl.finish === 'brut') {
       // Titane ou alu brossé, sans peinture : la couleur choisie ne sert qu'aux décors.
       frameMat.color.set(0x9a9ea4);
-      Object.assign(frameMat, { roughness: 0.34, metalness: 0.82, clearcoat: 0 });
+      Object.assign(frameMat, { roughness: 0.34, metalness: 0.82, clearcoat: 0.002, clearcoatRoughness: 1 });
     }
     const accentMat = new THREE.MeshPhysicalMaterial({ color: colors.frameAccent, roughness: 0.35, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.15 });
     const alu = new THREE.MeshStandardMaterial({ color: 0xaeb3b9, roughness: 0.28, metalness: 0.9 });

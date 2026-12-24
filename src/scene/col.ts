@@ -648,6 +648,16 @@ function flagMaterial(ctx: ColCtx): THREE.MeshLambertMaterial {
 const SHIRTS = [0x1d2a44, 0x2b3a55, 0x6b7a8f, 0xe9e6df, 0xf4f4f2, 0x3d3d40, 0x8a2f35, 0x5a6b3a, 0xb59a6a, 0x2f5f8a, 0x7c8b99, 0x9b4a2f, 0xd8283a, 0xf2c230, 0x1f4aa0, 0x2f9e55, 0xe56b1f, 0xff7aa8];
 const PANELS = [0xd8283a, 0x1f4aa0, 0xf2c230, 0x2f9e55, 0xf4f4f4];
 
+/**
+ * 0.22.24 : panneau lisible des deux côtés, en deux faces simples (la seconde tournée d'un
+ * demi-tour) : le texte n'est plus à l'envers vu de dos, et le matériau simple face partage son
+ * programme avec les autres panneaux au lieu d'en compiler un en double face.
+ */
+function twoFaced(w: number, h: number): THREE.BufferGeometry {
+  const a = new THREE.PlaneGeometry(w, h);
+  return mergeGeometries([a, a.clone().rotateY(Math.PI)])!;
+}
+
 export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []): ColSet | null {
   const { c, halfW } = ctx;
   const n = c.n;
@@ -753,8 +763,8 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
       const post = new THREE.Mesh(solidColor(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), 0x8a8a8a), new THREE.MeshLambertMaterial({ vertexColors: true }));
       post.position.y = 1.15;
       const board = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.2, 0.6),
-        new THREE.MeshLambertMaterial({ map: textTexture([`Sommet ${k} km`, `${Math.round(cl.topAlt).toLocaleString('fr-FR')} m`], '#f6f6f2', '#1b1b1b', 384, 192), side: THREE.DoubleSide }),
+        twoFaced(1.2, 0.6),
+        new THREE.MeshLambertMaterial({ map: textTexture([`Sommet ${k} km`, `${Math.round(cl.topAlt).toLocaleString('fr-FR')} m`], '#f6f6f2', '#1b1b1b', 384, 192) }),
       );
       board.position.y = 2.0;
       sign.add(post, board);
@@ -1074,8 +1084,8 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[
     const arch = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ map: st }));
     arch.castShadow = ctx.shadows;
     const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(span * 1.25, 1.0),
-      new THREE.MeshLambertMaterial({ map: textTexture(front, color, '#ffffff', 768, 200), side: back ? THREE.FrontSide : THREE.DoubleSide }),
+      back ? new THREE.PlaneGeometry(span * 1.25, 1.0) : twoFaced(span * 1.25, 1.0),
+      new THREE.MeshLambertMaterial({ map: textTexture(front, color, '#ffffff', 768, 200) }),
     );
     banner.position.set(0, 4.4, -0.02);
     // Le cycliste arrive par -z (repère local) : la bannière regarde vers lui.
@@ -1124,7 +1134,7 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[
     for (let k = 0; k < fn.count; k++) fn.setXYZ(k, -fn.getX(k), -fn.getY(k), -fn.getZ(k));
     const flame = new THREE.Mesh(solidColor(mergeGeometries([fl0, fl1])!, 0xd61f2c), mat);
     flame.position.y = 5.28;
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshLambertMaterial({ map: textTexture(['1 km'], '#d61f2c', '#ffffff', 256, 72), side: THREE.DoubleSide }));
+    const label = new THREE.Mesh(twoFaced(1.4, 0.4), new THREE.MeshLambertMaterial({ map: textTexture(['1 km'], '#d61f2c', '#ffffff', 256, 72) }));
     label.position.set(0, 4.95, -0.01);
     label.rotation.y = Math.PI;
     g.add(beam, flame, label);

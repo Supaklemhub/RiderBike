@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MIRROR_HOLD } from './city';
+import { MIRROR_HOLD, screenLike } from './city';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
@@ -338,6 +338,11 @@ function mirrorMesh(mr: NonNullable<QuayOpts['mirror']>, reflect: number): THREE
   const g = new THREE.PlaneGeometry(mr.hl * 2, mr.hw * 2).rotateX(-Math.PI / 2);
   if (reflect > 0) {
     const r = new Reflector(new THREE.PlaneGeometry(mr.hl * 2, mr.hw * 2), { textureWidth: reflect, textureHeight: reflect, color: 0x868f97, clipBias: 0.003 });
+    // 0.22.24 : rendu comme l'écran (`screenLike`), image décodée et sans seconde tonalité.
+    screenLike(r.getRenderTarget());
+    const rm = r.material as THREE.ShaderMaterial;
+    rm.fragmentShader = rm.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );', 'vec4 base = sRGBTransferEOTF( texture2DProj( tDiffuse, vUv ) );');
+    rm.toneMapped = false;
     r.rotation.set(-Math.PI / 2, mr.yaw, 0, 'YXZ');
     const center = new THREE.Vector3(mr.x, mr.y + 0.2, mr.z);
     r.position.copy(center);
