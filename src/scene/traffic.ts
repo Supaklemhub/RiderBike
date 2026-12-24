@@ -6,7 +6,11 @@
 import * as THREE from 'three';
 import type { Course, CoursePoint } from './course';
 import { mulberry32 } from './noise';
-import { VEHICLES, pickModel, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
+import { VEHICLES, parkedGeometries, pickModel, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
+
+/** Au-delà (m de la caméra), modèle allégé des voitures garées (0.22.6). */
+const CAR_NEAR = 70;
+const _sph = new THREE.Sphere();
 
 export interface Car {
   /** Position le long du tracé (m, non bouclée : peut dépasser la longueur). */
@@ -88,6 +92,8 @@ const WHEELS = 64;
 export class Traffic {
   readonly cars: Car[] = [];
   private meshes: THREE.InstancedMesh[];
+  /** Modèles allégés (≈ 6 200 triangles au lieu de 40 000), mêmes matériaux. */
+  private far: THREE.InstancedMesh[];
   /** Roues : jantes alliage (0) et enjoliveurs (1). */
   private wheels: THREE.InstancedMesh[];
   private night = { value: 0 };
@@ -124,6 +130,17 @@ export class Traffic {
       scene.add(mesh);
       return mesh;
     });
+    const lite = parkedGeometries();
+    this.far = this.meshes.map((m, k) => {
+      const f = new THREE.InstancedMesh(lite[k], m.material, PER);
+      f.count = 0;
+      f.frustumCulled = false;
+      f.castShadow = shadows;
+      f.name = 'voitures-loin';
+      for (let j = 0; j < PER; j++) f.setColorAt(j, this.col.set(0xffffff));
+      scene.add(f);
+      return f;
+    });
     const wm = vehicleMaterial(this.night, null, false);
     this.wheels = [false, true].map((hub) => {
       const w = new THREE.InstancedMesh(wheelGeometry(hub), wm, WHEELS);
@@ -152,7 +169,11 @@ export class Traffic {
     this.cars.push({ s: dir > 0 ? user - 420 : user + 480, dir, cruise, v: cruise, lane: dir > 0 ? CAR_LANE : -CAR_LANE, kind, color, half: md.half, spin: 0 });
   }
 
-  update(dt: number, user: { d: number; lane: number; v: number }): void {
+  /**
+   * `view` (0.22.6) : caméra et volume de vue. Une voiture hors du champ (sphère de 8 m : son ombre
+   * comprise) n'est pas envoyée ; au-delà de `CAR_NEAR`, modèle allégé.
+   */
+  update(dt: number, user: { d: number; lane: number; v: number }, view?: { pos: THREE.Vector3; frustum: THREE.Frustum }): void {
     const L = this.c.length;
     const ud = user.d;
     this.nextSame -= dt;
@@ -173,6 +194,7 @@ export class Traffic {
     };
     const oncoming = this.cars.some((k) => k.dir < 0 && rel(k.s) > -10 && rel(k.s) < 140);
     const counts = this.meshes.map(() => 0);
+    const countsF = this.meshes.map(() => 0);
     const nw = [0, 0];
     this.nearest = Infinity;
     for (let k = this.cars.length - 1; k >= 0; k--) {
@@ -186,14 +208,19 @@ export class Traffic {
         continue;
       }
       this.nearest = Math.min(this.nearest, Math.hypot(r2, car.lane - user.lane));
-      const mesh = this.meshes[car.kind];
-      const idx = counts[car.kind]++;
-      if (idx >= PER) continue;
       const md = VEHICLES[car.kind];
       const c = this.c;
       c.at(car.s, this.pt);
       const x = this.pt.x - this.pt.dz * car.lane;
       const z = this.pt.z + this.pt.dx * car.lane;
+      let near = true;
+      if (view) {
+        if (!view.frustum.intersectsSphere(_sph.set(this.p.set(x, this.pt.y + 1, z), 8))) continue;
+        near = Math.hypot(x - view.pos.x, z - view.pos.z) < CAR_NEAR;
+      }
+      const mesh = near ? this.meshes[car.kind] : this.far[car.kind];
+      const idx = (near ? counts : countsF)[car.kind]++;
+      if (idx >= PER) continue;
       this.e.set(-Math.atan((this.pt.grade * c.vis) / 100) * car.dir, Math.atan2(this.pt.dx, this.pt.dz) + (car.dir < 0 ? Math.PI : 0) + carYaw(car), 0);
       this.q.setFromEuler(this.e);
       this.m.compose(this.p.set(x, this.pt.y + 0.02, z), this.q, this.one);
@@ -212,8 +239,9 @@ export class Traffic {
     }
     // 0.22.0 : modèle absent de la route = lot masqué (il coûtait un appel au rendu et un à l'ombre
     // sans rien dessiner) ; rien n'est renvoyé à la carte graphique.
-    this.meshes.forEach((mesh, k) => {
-      mesh.count = Math.min(PER, counts[k]);
+    [...this.meshes, ...this.far].forEach((mesh, j) => {
+      const k = j % this.meshes.length;
+      mesh.count = Math.min(PER, (j < this.meshes.length ? counts : countsF)[k]);
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) return;
       mesh.instanceMatrix.needsUpdate = true;

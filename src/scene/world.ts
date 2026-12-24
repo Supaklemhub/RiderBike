@@ -4603,11 +4603,13 @@ export class World {
           const rr = (r / rings) * 6;
           const ca = Math.cos(a);
           const sa = Math.sin(a);
-          const ridge = fbm(ca * 6 + 50, sa * 6 + 50, 4);
+          // 0.22.6 : crête qui varie aussi avec la profondeur (indexée sur l'angle seul, chaque sommet
+          // était un coin rayonnant, vu de face comme une pyramide pâle isolée) ; pics adoucis.
+          const ridge = fbm(ca * 6 + 50 + rr * 0.3, sa * 6 + 50 - rr * 0.22, 4);
           // Détail : crêtes et ravines (bruit plus fin, différent pour chaque anneau).
           const fine = fbm(ca * 40 + rr * 0.9, sa * 40 - rr * 0.6, 4);
           const crest = 1 - Math.abs(fbm(ca * 18 + rr * 0.35 + 9, sa * 18 - rr * 0.45, 3) * 2 - 1);
-          const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : hills ? 40 + ridge * (60 + span * 0.55) : 250 + ridge * ridge * 2200;
+          const hmax = city ? 25 + ridge * 90 : flat ? 12 + ridge * 45 : hills ? 40 + ridge * (60 + span * 0.55) : 250 + ridge * (0.35 + 0.65 * ridge) * 1900;
           const prof = r === 0 ? 0 : r === rings ? 0.3 : Math.sin((r / rings) * Math.PI * 0.92);
           const det = city || flat ? 1 : hills ? 0.85 + fine * 0.3 : 0.7 + fine * 0.35 + crest * crest * 0.35;
           const hgt = hmax * prof * det + (r === 0 ? -30 : 0);
@@ -6682,6 +6684,8 @@ export class World {
   }
   /** Voitures (0.6.16). */
   traffic: Traffic | null = null;
+  private carFrustum = new THREE.Frustum();
+  private carPv = new THREE.Matrix4();
   /** Centres des troupeaux (cloches). */
   private herdCenters: THREE.Vector3[] = [];
   private water: Water | null = null;
@@ -7280,7 +7284,9 @@ export class World {
       this.latV += ((dt > 0 ? (this.uLane - lane0) / dt : 0) - this.latV) * Math.min(1, dt * 6);
       if (this.traffic) {
         const st = this.state();
-        this.traffic.update(dt, { d: this.shown, lane: this.uLane, v: st.speedKmh / 3.6 });
+        // Volume de vue de l'image précédente (0.22.6 : voitures hors champ non envoyées).
+        this.carFrustum.setFromProjectionMatrix(this.carPv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+        this.traffic.update(dt, { d: this.shown, lane: this.uLane, v: st.speedKmh / 3.6 }, { pos: this.camera.position, frustum: this.carFrustum });
       }
       this.animate(now / 1000);
       this.moveRain(dt);

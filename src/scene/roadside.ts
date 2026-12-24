@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { masonry } from './city';
 import { VEHICLES, parkedGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
 
 /**
@@ -228,8 +229,9 @@ export function railMeshes(runs: { pts: RailPoint[]; stone: boolean }[], shadows
       for (let k = 0; k + 1 < P.length; k++) {
         const a = P[k], b = P[k + 1];
         const v = 0.84 + 0.16 * Math.abs(Math.sin(k * 12.9898) * 43758.5453 % 1);
-        const kc = [0.62 * v, 0.58 * v, 0.5 * v];
-        const kt = [0.7 * v, 0.67 * v, 0.6 * v];
+        // Couleurs linéaires (≈ pierre 0x9a9282 des ponts ; 0,62 sortait presque blanc au soleil).
+        const kc = [0.3 * v, 0.28 * v, 0.24 * v];
+        const kt = [0.38 * v, 0.36 * v, 0.31 * v];
         const q = (p: RailPoint, o: number, y: number) => [p.x + p.ox * o, y, p.z + p.oz * o];
         const in0 = (p: RailPoint) => q(p, 0, p.ground - 0.1);
         const in1 = (p: RailPoint) => q(p, 0, p.y + 0.55);
@@ -281,7 +283,10 @@ export function railMeshes(runs: { pts: RailPoint[]; stone: boolean }[], shadows
     out.push(mesh);
   };
   strip(rail, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42, side: THREE.DoubleSide }), 'glissieres');
-  strip(wall, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'parapets');
+  // 0.22.6 : moellons au pixel (motif des ponts) ; le muret sortait en bloc gris uni.
+  const wallMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  masonry(wallMat);
+  strip(wall, wallMat, 'parapets');
   if (posts.length) {
     const g = new THREE.BoxGeometry(0.1, 1, 0.12).translate(0, 0.5, 0);
     const im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x8e9397, metalness: 0.5, roughness: 0.5 }), posts.length);

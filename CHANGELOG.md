@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.22.6 — 2026-12-24
+- Fluidité avec d'autres cyclistes et de la circulation :
+  - les corps des cyclistes (30 000 triangles chacun) ne sont plus dessinés quand ils sont hors de l'image, ni dans les ombres loin du cycliste ; avant, ils l'étaient jusqu'à 320 m, même derrière la caméra ;
+  - voitures : hors de l'image, plus rien n'est envoyé ; au-delà de 70 m, modèle allégé (6 fois moins de triangles).
+- Montagnes de l'horizon : plus de pointe pâle isolée (massifs qui varient aussi en profondeur, sommets adoucis).
+- Parapets des lacets (Corse, Alpes, Provence…) : moellons de pierre au lieu d'un bloc gris clair uni.
+
 ## 0.22.5 — 2026-12-24
 - Fluidité (calcul par pixel), mesurée sur trois parcours en qualité haute : environ 15 % de travail en moins par image.
   - Sol : grain de l'herbe et relief non lus au-delà de 400 m (on n'en voit plus que la moyenne) ; litière lue seulement sous les arbres ; roche calculée seulement sur les pentes.

@@ -284,7 +284,14 @@ export class Avatar {
     this.mesh.add(this.bones[0]);
     this.mesh.updateMatrixWorld(true);
     this.mesh.bind(new THREE.Skeleton(this.bones));
-    this.mesh.frustumCulled = false;
+    // 0.22.6 : sphère englobante fixe et large (pose de repos + 0,9 m : pédalage, danseuse, gorgée)
+    // au lieu de `frustumCulled` faux. Les corps des autres cyclistes (30 000 triangles à os chacun)
+    // étaient dessinés derrière la caméra et dans la carte d'ombres jusqu'à 320 m.
+    data.geometry.computeBoundingSphere();
+    const bs = data.geometry.boundingSphere!.clone();
+    bs.radius += 0.9;
+    this.mesh.boundingSphere = bs;
+    this.mesh.computeBoundingSphere = () => this.mesh.boundingSphere!.copy(bs);
     this.mesh.castShadow = true;
     const H = (n: string) => this.restHead[this.n(n)];
     this.thigh = H('lowerleg01.L').distanceTo(H('upperleg01.L'));
@@ -628,7 +635,10 @@ export class Avatar {
         );
     };
     const hair = new THREE.SkinnedMesh(hg, mat);
-    hair.frustumCulled = false;
+    // Même sphère fixe que le corps (0.22.6).
+    const hbs = this.mesh.boundingSphere!.clone();
+    hair.boundingSphere = hbs;
+    hair.computeBoundingSphere = () => hair.boundingSphere!.copy(hbs);
     hair.castShadow = false;
     this.mesh.add(hair);
     hair.bind(this.mesh.skeleton, this.mesh.bindMatrix);

@@ -1459,7 +1459,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
  * 45 cm, blocs de 0,9 m décalés, joints, nuance par bloc, coulures ; dessus en béton grenu.
  * Repère monde ; le détail s'efface entre 60 et 160 m.
  */
-function masonry(mat: THREE.MeshLambertMaterial): void {
+export function masonry(mat: THREE.MeshLambertMaterial): void {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMsW;\nvarying vec3 vMsN;')
