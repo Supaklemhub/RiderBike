@@ -550,16 +550,19 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
           float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
           vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
           outgoingLight = mix(outgoingLight, wClear, wShallow * 0.55);
-          vec2 wP = vMaskUv * 900.0;
-          float wWave = sin(uTime * 1.3 + wNoise(wP * 0.7) * 6.0);
-          float wBand = smoothstep(0.5, 0.56, wM) * (1.0 - smoothstep(0.56 + 0.05 * wWave, 0.68 + 0.05 * wWave, wM));
-          float wFoam = wBand * smoothstep(0.35, 0.75, wNoise(wP * 3.0 + vec2(uTime * 0.4, 0.0))) * (1.0 - 0.7 * uMuddy);
-          outgoingLight = mix(outgoingLight, vec3(0.92, 0.94, 0.95) * (0.45 + 0.55 * uSunK), wFoam * 0.8);
+          // 0.22.5 : écume calculée seulement sur la bande de rive (masque < 0,74).
+          if (wM < 0.74) {
+            vec2 wP = vMaskUv * 900.0;
+            float wWave = sin(uTime * 1.3 + wNoise(wP * 0.7) * 6.0);
+            float wBand = smoothstep(0.5, 0.56, wM) * (1.0 - smoothstep(0.56 + 0.05 * wWave, 0.68 + 0.05 * wWave, wM));
+            float wFoam = wBand * smoothstep(0.35, 0.75, wNoise(wP * 3.0 + vec2(uTime * 0.4, 0.0))) * (1.0 - 0.7 * uMuddy);
+            outgoingLight = mix(outgoingLight, vec3(0.92, 0.94, 0.95) * (0.45 + 0.55 * uSunK), wFoam * 0.8);
+          }
         }
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'water6';
+  mat.customProgramCacheKey = () => 'water7';
   // 0.22.0 : nappe découpée en tuiles de 1,5 km (mêmes sommets, index par tuile) : seules les
   // tuiles dans le champ sont dessinées, et le monde masque celles au-delà de la brume. Avant,
   // un seul maillage (235 k triangles pour l'estuaire du Médoc) était toujours dessiné en entier.

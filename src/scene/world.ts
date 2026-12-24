@@ -392,6 +392,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <color_fragment>',
       `float gLit = 0.0;
+      float gNearF = 1.0 - smoothstep(300.0, 420.0, length(vViewPosition));
       #ifdef USE_COLOR
         vec3 gBase = vColor.rgb;
         ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
@@ -458,12 +459,21 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
             }
           }
         }
-        vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
-        vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
-        vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
-        vec3 lB = texture2D(uLitC, vMapUv * 0.23 + vec2(0.71, 0.29)).rgb / uLMean;
         float gC = texture2D(map, vMapUv * 0.021 + vec2(0.57, 0.13)).g / uGMean.g;
-        vec3 gDet = mix(mix(gA, gB, 0.45), mix(lA, lB, 0.4), gLit);
+        // 0.22.5 : au-delà de ~400 m le grain de l'herbe (tuile de 1,5 m) n'est plus que sa
+        // moyenne (1 après division) : textures non lues. Litière lue seulement là où il y en a.
+        vec3 gDet = vec3(1.0);
+        if (gNearF > 0.0) {
+          vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
+          vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
+          vec3 gNd = mix(gA, gB, 0.45);
+          if (gLit > 0.002) {
+            vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
+            vec3 lB = texture2D(uLitC, vMapUv * 0.23 + vec2(0.71, 0.29)).rgb / uLMean;
+            gNd = mix(gNd, mix(lA, lB, 0.4), gLit);
+          }
+          gDet = mix(vec3(1.0), gNd, gNearF);
+        }
         // 0.3 : niveau de l'ancienne texture photo (moyenne 140/255 en sRGB, × macro), sur lequel la palette est réglée.
         // Herbe : luminance bornée et teinte réduite (les zones de terre de la photo d'herbe, divisées par
         // une moyenne verte, faisaient des taches orange) ; litière : teinte 0,5.
@@ -492,9 +502,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         .replace(
           '#include <normal_fragment_maps>',
           `#ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 gNg = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-          vec3 gNl = texture2D(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0;
-          vec3 mapN = mix(gNg, gNl, gLit);
+          vec3 gNg = gNearF > 0.0 ? texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
+          if (gLit > 0.002 && gNearF > 0.0) gNg = mix(gNg, texture2D(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0, gLit);
+          vec3 mapN = mix(vec3(0.0, 0.0, 1.0), gNg, gNearF);
           // Herbe projetée de haut : sur les talus raides elle s'étirait en traits verticaux (0.13.27).
           mapN.xy *= normalScale * smoothstep(0.55, 0.85, vRkN.y);
           normal = normalize(tbn * mapN);
@@ -536,7 +546,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.085, 0.03) * (0.6 + 0.7 * rkN(vRkP.xz * 31.0)), clamp(lf * 1.3, 0.0, 0.6));
         }
         // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
-        float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (0.75 + 0.5 * rkN(vRkP.xz * 0.08)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
+        // 0.22.5 : bruit de la roche calculé seulement sur les pentes.
+        float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
+        if (rk > 0.0) rk *= 0.75 + 0.5 * rkN(vRkP.xz * 0.08);
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
@@ -579,7 +591,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or3' : 'ground-cm-rk9') : 'ground-rk9') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or5' : 'ground-cm-rk11') : 'ground-rk11') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -4732,6 +4744,10 @@ export class World {
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+            // 0.22.5 : découpe avant tout calcul (la plupart des pixels d'une carte sont vides).
+            #ifdef USE_ALPHATEST
+            if (diffuseColor.a < alphaTest) discard;
+            #endif
             // Automne (uLeafTint.r > 1,5) : chaque essence a ses couleurs (chêne roux, peuplier or).
             float autumn = step(1.5, uLeafTint.r);
             vec3 tint = uLeafTint;
@@ -4782,7 +4798,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season6';
+      leafMat.customProgramCacheKey = () => 'leaf-season7';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
@@ -4794,6 +4810,24 @@ export class World {
     // un grain de 4 cm qui scintille sur les façades et la route en roulant.
     const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(leafMat.map!), alphaTest: 0.4 });
     this.leafMats.push(leafDepth);
+    // 0.22.5 : une carte de feuilles sur deux dans la carte d'ombres (12 sommets par carte, deux
+    // faces ; tirage par carte et par arbre). Les houppiers en ont 6 à 10 épaisseurs : l'ombre reste
+    // pleine au cœur, et le remplissage de la carte d'ombres (2048², cinq fois l'écran) est divisé par
+    // deux pour les feuilles, de loin le premier poste des ombres.
+    leafDepth.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        {
+          float lfCard = float(gl_VertexID / 12);
+          #ifdef USE_INSTANCING
+            lfCard += dot(instanceMatrix[3].xz, vec2(0.37, 0.71));
+          #endif
+          if (fract(sin(lfCard * 12.9898) * 43758.5453) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }`,
+      );
+    };
+    leafDepth.customProgramCacheKey = () => 'leaf-depth-half1';
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane', 'parasol', 'cedre'];
     const tone = new THREE.Color();
@@ -4996,7 +5030,16 @@ export class World {
           }
           const dm = dims[kind];
           const sy = Math.max(0.3, Math.min(2.4, h / dm.h));
-          const sxz = Math.max(0.4, Math.min(2.2, sy * 1.8, cr / dm.r));
+          let sxz = Math.max(0.4, Math.min(2.2, sy * 1.8, cr / dm.r));
+          // 0.22.5 : branches basses (sapin, cèdre, cyprès, buisson) jamais au-dessus de la chaussée
+          // (capture gravel de l'Aigoual : sapin à hauteur du cycliste).
+          if (kind === 'pin' || kind === 'cedre' || kind === 'cypres' || kind === 'buisson') {
+            const room = near.d - halfW[near.i] - 0.6;
+            if (room < dm.r * sxz) {
+              if (room < dm.r * 0.4) continue;
+              sxz = room / dm.r;
+            }
+          }
           let y = g0;
           for (const [ox, oz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) y = Math.min(y, groundAt(x + ox, z + oz));
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
@@ -6090,6 +6133,12 @@ export class World {
     this.setAmbiance(this.ambiance);
     this.setSeason(this.season);
     await step(90, 'Compilation des shaders');
+    // 0.22.5 : opaque d'abord, découpés (feuilles, aiguilles, herbes) ensuite. Recommandation des
+    // GPU Apple : un objet découpé dessiné avant l'opaque qu'il cache empêche d'éliminer ses pixels.
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && !Array.isArray(m) && m.alphaTest > 0 && !m.transparent && o.renderOrder === 0) o.renderOrder = 1;
+    });
     this.place(0);
     await this.renderer.compileAsync(this.scene, this.camera);
     lap('Premier rendu');

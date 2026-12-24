@@ -134,15 +134,22 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         }
         // Bords effrités : l'asphalte s'arrête sur une ligne déchiquetée, terre et herbe rase dessous.
         // 0.13.26 : cassure moins large (bande sombre trop marquée en montagne), terre plus claire.
-        float rdBite = min(0.45, (0.04 + (0.1 + vNarrow * 0.18) * rdN(vec2(rdM.y * 0.55, rdSide * 17.0)) + 0.16 * smoothstep(0.75, 0.95, rdN(vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0)))) * (0.6 + 0.6 * rdWear)) * rdRural;
-        float rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
+        // 0.22.5 : bruits des rives calculés seulement à moins de 0,95 m du bord (cassure ≤ 0,45 m,
+        // gravillons 0,35 m au-delà) : plus de 4 bruits par pixel au milieu de la chaussée.
+        float rdBite = 0.0;
+        float rdEdge = 0.0;
+        if (rdEx < 0.95 && rdRural > 0.0) {
+          rdBite = min(0.45, (0.04 + (0.1 + vNarrow * 0.18) * rdN(vec2(rdM.y * 0.55, rdSide * 17.0)) + 0.16 * smoothstep(0.75, 0.95, rdN(vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0)))) * (0.6 + 0.6 * rdWear)) * rdRural;
+          rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
+        }
         // Terre sombre et peu saturée (la photo, divisée par sa moyenne, virait au lilas, 0.7.1).
         vec3 rdDt = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM;
         vec3 rdDirt = mix(vec3(dot(rdDt, vec3(0.333))), rdDt, 0.35) * vec3(0.23, 0.2, 0.155);
         diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
         // Gravillons projetés le long des rives.
         // Grains fins (bruit, pas de cases visibles), dans les 35 cm au-delà de la cassure.
-        float rdGrv = smoothstep(0.78, 0.9, rdN(rdM * 55.0)) * (1.0 - smoothstep(0.0, 0.35, rdEx - rdBite)) * rdRural * (1.0 - rdEdge);
+        float rdGrv = 0.0;
+        if (rdEx < 0.95 && rdRural > 0.0) rdGrv = smoothstep(0.78, 0.9, rdN(rdM * 55.0)) * (1.0 - smoothstep(0.0, 0.35, rdEx - rdBite)) * rdRural * (1.0 - rdEdge);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.28, 0.25), rdGrv * 0.5);
         // Terre aux entrées de champs (traînées depuis un bord, tous les ~140 m selon un tirage).
         float rdFc = floor(rdAlong / 140.0);
@@ -159,17 +166,23 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt * 1.25, rdMud * 0.85);
         }
         // Taches d'humidité près des bords (ombre des arbres, ruissellement).
-        float rdStain = smoothstep(0.55, 0.85, rdN(rdM * 0.18 + 11.0)) * (1.0 - smoothstep(0.3, 2.2, rdEx)) * rdRural;
+        float rdStain = 0.0;
+        if (rdEx < 2.2 && rdRural > 0.0) rdStain = smoothstep(0.55, 0.85, rdN(rdM * 0.18 + 11.0)) * (1.0 - smoothstep(0.3, 2.2, rdEx)) * rdRural;
         diffuseColor.rgb *= 1.0 - rdStain * 0.22;
         // Mouillé : l'ambiance baisse la rugosité (0,93 sec, 0,28 sous la pluie).
         float rdWet = clamp((0.9 - roughness) / 0.55, 0.0, 1.0);
-        float rdTrack = 0.0;
-        { float u = vMapUv.x; for (int k = 0; k < 4; k++) { float t = k == 0 ? 0.2 : k == 1 ? 0.36 : k == 2 ? 0.64 : 0.8; rdTrack += exp(-pow((u - t) * 26.0, 2.0)); } }
-        // Flaques : nids-de-poule, ornières, taches d'humidité, creux larges et eau le long des rives.
-        float rdLow = smoothstep(0.66, 0.8, rdN(rdM * vec2(0.32, 0.09) + 4.0));
-        float rdRiv = smoothstep(0.55, 0.75, rdN(rdM * vec2(1.4, 0.3) + 21.0)) * (1.0 - smoothstep(0.15, 0.9, rdEx - rdBite)) * (1.0 - rdEdge);
-        float rdPuddle = rdWet * clamp(rdPot + rdStain * 0.6 + smoothstep(0.62, 0.8, rdN(rdM * vec2(0.6, 0.12))) * rdTrack * 0.8 + rdLow * 0.9 + rdRiv, 0.0, 1.0);
-        rdPuddle = smoothstep(0.25, 0.6, rdPuddle) * rdWet;
+        // Flaques : nids-de-poule, ornières, taches d'humidité, creux larges et eau le long des rives
+        // (0.22.5 : rien à calculer sur route sèche).
+        float rdPuddle = 0.0;
+        float rdLow = 0.0;
+        if (rdWet > 0.0 || vCobble > 1.2) rdLow = smoothstep(0.66, 0.8, rdN(rdM * vec2(0.32, 0.09) + 4.0));
+        if (rdWet > 0.0) {
+          float rdTrack = 0.0;
+          { float u = vMapUv.x; for (int k = 0; k < 4; k++) { float t = k == 0 ? 0.2 : k == 1 ? 0.36 : k == 2 ? 0.64 : 0.8; rdTrack += exp(-pow((u - t) * 26.0, 2.0)); } }
+          float rdRiv = smoothstep(0.55, 0.75, rdN(rdM * vec2(1.4, 0.3) + 21.0)) * (1.0 - smoothstep(0.15, 0.9, rdEx - rdBite)) * (1.0 - rdEdge);
+          rdPuddle = rdWet * clamp(rdPot + rdStain * 0.6 + smoothstep(0.62, 0.8, rdN(rdM * vec2(0.6, 0.12))) * rdTrack * 0.8 + rdLow * 0.9 + rdRiv, 0.0, 1.0);
+          rdPuddle = smoothstep(0.25, 0.6, rdPuddle) * rdWet;
+        }
         // La terre et les gravillons des bords foncent davantage une fois trempés (sinon bande claire
         // déchiquetée autour d'une chaussée très sombre).
         diffuseColor.rgb *= (1.0 - rdWet * 0.34 - rdPuddle * 0.3) * (1.0 - rdWet * 0.5 * max(max(rdEdge, rdMud), rdGrv));
@@ -278,7 +291,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // Mouillé : Fresnel du reflet calculé sur la normale lisse de la chaussée. Avec la normale
         // en relief, la limite entre route sombre (vue plongeante) et route brillante (vue rasante)
         // suivait le grain et dessinait une grande tache déchiquetée devant le cycliste.
-        material.dfg = mix(material.dfg, texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normalize(vNormal), geometryViewDir)))).rg, rdWet);`,
+        if (rdWet > 0.0) material.dfg = mix(material.dfg, texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normalize(vNormal), geometryViewDir)))).rg, rdWet);`,
       )
       .replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
@@ -290,5 +303,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr14';
+  mat.customProgramCacheKey = () => 'road-pbr15';
 }

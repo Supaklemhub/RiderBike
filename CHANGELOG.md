@@ -1,5 +1,14 @@
 # Journal des versions — RiderBike
 
+## 0.22.5 — 2026-12-24
+- Fluidité (calcul par pixel), mesurée sur trois parcours en qualité haute : environ 15 % de travail en moins par image.
+  - Sol : grain de l'herbe et relief non lus au-delà de 400 m (on n'en voit plus que la moyenne) ; litière lue seulement sous les arbres ; roche calculée seulement sur les pentes.
+  - Route : bords effrités et gravillons calculés seulement près des rives ; flaques et ornières seulement sous la pluie.
+  - Ombres : une carte de feuilles sur deux dans l'ombre portée des arbres (les houppiers en ont 6 à 10 épaisseurs, l'ombre reste pleine) ; c'était le premier poste des ombres.
+  - Feuillage : les objets découpés (feuilles, aiguilles, herbes) sont dessinés après les objets pleins, comme le recommande Apple pour les puces des iPad ; pixels vides des feuilles écartés avant tout calcul.
+  - Eau : écume calculée seulement sur la bande de rivage.
+- Chemins de gravel : plus de sapins ni de buissons dont les branches basses passent au-dessus du chemin.
+
 ## 0.22.4 — 2026-12-23
 - Hiver en montagne : plus de touffes d'herbe vertes en pleine neige.
 - Sol : le calcul de la neige est sauté quand il n'y en a pas (toute l'année hors hiver en montagne).
