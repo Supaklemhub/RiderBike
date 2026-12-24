@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { halfAttr, normalAttr } from './compact';
 import type { PbrSet } from './pbr';
 import type { Fence } from './course';
 import { valueNoise } from './noise';
@@ -34,6 +35,7 @@ export function fenceHeight(kind: number, seed: number): number {
 
 class Builder {
   pos: number[] = [];
+  idx: number[] = [];
   nrm: number[] = [];
   col: number[] = [];
   /** Uv en mètres / 1,6 (murs de moellons, 0.8.53). */
@@ -50,7 +52,10 @@ class Builder {
       // u : le long de la face (horizontal), v : hauteur ; dessus : u le long du mur, v en travers.
       const top = n[1] > 0.5;
       const tx = top ? ux : -n[2], tz = top ? uz : n[0];
-      for (const i of [0, 1, 2, 0, 2, 3]) {
+      // Face indexée (0.22.10) : 4 sommets au lieu de 6.
+      const base = this.pos.length / 3;
+      this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      for (let i = 0; i < 4; i++) {
         this.pos.push(...p[i]);
         this.nrm.push(...n);
         this.col.push(this.c.r * k, this.c.g * k, this.c.b * k);
@@ -68,9 +73,11 @@ class Builder {
     if (!this.pos.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('normal', normalAttr(this.nrm));
+    g.setAttribute('color', halfAttr(this.col, 3));
+    // uv en mètres (jusqu'à des milliers) : précision des flottants gardée.
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.name = name;
@@ -254,9 +261,10 @@ class HedgeBuilder {
     if (!this.pos.length) return out;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setIndex(this.idx);
     g.computeVertexNormals();
+    g.setAttribute('normal', normalAttr(g.attributes.normal.array as Float32Array));
+    g.setAttribute('color', halfAttr(this.col, 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, body);
     m.name = name;
@@ -264,9 +272,9 @@ class HedgeBuilder {
     if (cards && this.cp.length) {
       const cg = new THREE.BufferGeometry();
       cg.setAttribute('position', new THREE.Float32BufferAttribute(this.cp, 3));
-      cg.setAttribute('normal', new THREE.Float32BufferAttribute(this.cn, 3));
-      cg.setAttribute('color', new THREE.Float32BufferAttribute(this.cc, 3));
-      cg.setAttribute('uv', new THREE.Float32BufferAttribute(this.cu, 2));
+      cg.setAttribute('normal', normalAttr(this.cn));
+      cg.setAttribute('color', halfAttr(this.cc, 3));
+      cg.setAttribute('uv', halfAttr(this.cu, 2));
       cg.computeBoundingSphere();
       const cm = new THREE.Mesh(cg, cards);
       cm.name = `${name}-feuilles`;

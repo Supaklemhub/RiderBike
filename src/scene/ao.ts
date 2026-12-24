@@ -131,8 +131,9 @@ export class AoBuilder {
       if (!c.p.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(c.c, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(c.u, 2));
+      // 0.22.10 : couleurs et uv entre 0 et 1 sur un octet (normalisés).
+      g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(c.c, (v) => Math.round(Math.max(0, Math.min(1, v)) * 255)), 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(Uint8Array.from(c.u, (v) => Math.round(Math.max(0, Math.min(1, v)) * 255)), 2, true));
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
       mesh.name = 'occlusion';

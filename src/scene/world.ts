@@ -77,6 +77,7 @@ function makeGlowTexture(): THREE.Texture {
 }
 
 import { type Ambiance, type WeatherStep, weatherAt } from './weather';
+import { halfAttr, normalAttr } from './compact';
 export type { Ambiance } from './weather';
 
 const ROAD_WIDTH = 6.5;
@@ -3710,6 +3711,14 @@ export class World {
           nor.needsUpdate = true;
         }
       }
+      // 0.22.10 : bas-côtés en formats compacts (normales en octets, couleurs et mélange en
+      // demi-flottants) ; la version lointaine partage les mêmes attributs.
+      for (const [g] of stripGeos) {
+        g.setAttribute('normal', normalAttr(g.attributes.normal.array));
+        g.setAttribute('color', halfAttr(g.attributes.color.array, 3));
+        g.setAttribute('aBlend', halfAttr(g.attributes.aBlend.array, 1));
+      }
+      for (const { near, far } of this.stripLods) for (const k of ['normal', 'color', 'aBlend']) far.geometry.setAttribute(k, near.geometry.getAttribute(k));
       if (!city) {
         // Carte de couleurs du sol, de 5 à 8 m par pixel, filtrée (bords des champs adoucis).
         await step(44, 'Couleurs des champs');

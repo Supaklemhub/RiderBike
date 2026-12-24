@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.10 — 2026-12-24
+- Moins de mémoire : clôtures, haies, bas-côtés et ombres au sol des bâtiments stockés en formats compacts (faces indexées, normales sur un octet, couleurs en demi-précision), sans changement à l'image. Piste d'Arcachon : 371 → 280 Mo de géométrie.
+
 ## 0.22.9 — 2026-12-24
 - Chargement plus rapide : recherche de la route la plus proche réécrite (grille compacte, cases larges pour le terrain lointain, distance propagée sur la grille du terrain). Mesures sur ordinateur sans carte graphique : Graves 24 → 16 s, piste d'Arcachon 40 → 22 s, Cap-Ferrat 18 → 13 s.
 
