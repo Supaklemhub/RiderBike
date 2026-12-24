@@ -359,6 +359,8 @@ export function buildFences(
       for (let k = 0; k < nr; k++) {
         const x0 = f.x1 + ux * pr * k, z0 = f.z1 + uz * pr * k;
         const ga = ground(x0, z0), gb = ground(x0 + ux * pr, z0 + uz * pr);
+        // 0.22.20 : pas de mur au-dessus d'une falaise (Piana : murs de 100 m de haut).
+        if (Math.abs(ga - gb) > Math.max(1.5, pr)) continue;
         const y0 = Math.min(ga, gb) - 0.15;
         const h = Math.max(ga, gb) + Hr * (0.96 + 0.08 * hash01(f.seed, k + 40)) - y0;
         const x = x0 + ux * pr * 0.5, z = z0 + uz * pr * 0.5;
@@ -373,6 +375,8 @@ export function buildFences(
       const x0 = f.x1 + ux * pl * k, z0 = f.z1 + uz * pl * k;
       const x = x0 + ux * pl * 0.5, z = z0 + uz * pl * 0.5;
       const ga = ground(x0, z0), gb = ground(x0 + ux * pl, z0 + uz * pl);
+      // 0.22.20 : rien au-dessus d'une falaise (pente de plus de 45° sous le tronçon).
+      if (Math.abs(ga - gb) > Math.max(1.5, pl)) continue;
       const y0 = Math.min(ga, gb) - 0.15;
       const top = Math.max(ga, gb) + H;
       const h = top - y0;

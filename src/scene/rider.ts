@@ -784,7 +784,12 @@ export class Rider {
     // Pièces construites sous les coudes et les mains du cycliste une fois son corps chargé
     // (`attachAvatar`) ; d'ici là, position type.
     this.barsClip = clip;
-    this.bars = new THREE.Mesh(new THREE.BufferGeometry(), carbon);
+    // 0.22.20 : géométrie vide mais avec position et normale : sans elles, le matériau carbone
+    // recevait un second programme (ombrage plat, sans normales) compilé au chargement pour rien.
+    const none = new THREE.BufferGeometry();
+    none.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+    none.setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+    this.bars = new THREE.Mesh(none, carbon);
     this.bars.visible = this.aerobars;
     if (this.aerobars) this.bars.geometry = aerobarGeometry(P(0.075, 0.93, 0.47), P(0.068, 0.975, 0.72), clip);
     // Selle (0.8.22) : coque galbée par sections, bec étroit vers l'avant, arrière large et un peu
@@ -1694,5 +1699,7 @@ function spokeBlurMat(): THREE.MeshBasicMaterial {
     blurTex = new THREE.CanvasTexture(cv);
     blurTex.colorSpace = THREE.SRGBColorSpace;
   }
-  return new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: true });
+  // 0.22.20 : disque plat vu d'un seul côté à la fois : une passe suffit (image identique, un
+  // programme et un dessin de moins par roue).
+  return new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: true });
 }

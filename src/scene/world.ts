@@ -77,7 +77,7 @@ function makeGlowTexture(): THREE.Texture {
 }
 
 import { type Ambiance, type WeatherStep, weatherAt } from './weather';
-import { halfAttr, normalAttr } from './compact';
+import { halfAttr, normalAttr, solidColor } from './compact';
 export type { Ambiance } from './weather';
 
 const ROAD_WIDTH = 6.5;
@@ -2320,14 +2320,26 @@ export class World {
     // 0.22.13 : temps de `compile` compté à part (Journal iPad : sur Safari la compilation bloque,
     // elle était comptée dans l'étape précédente : « Plantation des forêts » 15 s).
     let warmMs = 0;
+    // 0.22.20 : matériaux à ne pas encore compiler (sol tant que sa carte de couleurs manque : son
+    // shader en dépend, il était compilé deux fois). `compile` saute un objet sans matériau.
+    let holdMat = (_m: THREE.Material): boolean => false;
     const warm = () => {
       if (this.background) return;
       const t0 = performance.now();
+      const held: [THREE.Mesh, THREE.Material][] = [];
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m && !Array.isArray(m) && holdMat(m)) {
+          held.push([o as THREE.Mesh, m]);
+          (o as unknown as { material: null }).material = null;
+        }
+      });
       try {
         this.renderer.compile(this.scene, this.camera);
       } catch {
         /* sans gravité : le rendu compilera */
       }
+      for (const [o, m] of held) o.material = m;
       const dt = performance.now() - t0;
       warmMs += dt;
       stepAt += dt;
@@ -2928,7 +2940,11 @@ export class World {
       colourMap.ortho = { value: orthoKeep };
       colourMap.obox = new THREE.Vector4(R.x0, R.z0, (R.nx - 1) * R.maille, (R.nz - 1) * R.maille);
     }
-    if (!city) detailGround(groundMat, colourMap, groundPbr);
+    if (!city) {
+      detailGround(groundMat, colourMap, groundPbr);
+      groundMat.userData.waitCm = true;
+      holdMat = (m) => !colourMap.value && m.userData.waitCm === true;
+    }
     // 0.22.15 : cycliste, poussière et effet de vitesse ajoutés tôt : leurs shaders (les plus lourds)
     // partent avec le premier `warm()` et se compilent pendant la construction (iPad).
     this.scene.add(this.rider.group, this.contact, this.spray.points, this.speedFx.group);
@@ -3177,8 +3193,8 @@ export class World {
         }
       }
       if (list.length) {
-        const g = new THREE.CylinderGeometry(0.06, 0.065, 1, 7).translate(0, 0.5, 0);
-        this.cellInstances(list, g, new THREE.MeshLambertMaterial({ color: 0x7a6e60 }), 'potelets', 220, q.shadows > 0);
+        const g = solidColor(new THREE.CylinderGeometry(0.06, 0.065, 1, 7).translate(0, 0.5, 0), 0x7a6e60);
+        this.cellInstances(list, g, new THREE.MeshLambertMaterial({ vertexColors: true }), 'potelets', 220, q.shadows > 0);
       }
     }
 
@@ -3212,7 +3228,7 @@ export class World {
         flushRun();
       }
       if (bars.length) {
-        this.cellInstances(bars, barrierGeometry(), new THREE.MeshLambertMaterial({ color: c.real?.style === 'gironde' ? BARRIER_BLUE : 0x2f4638 }), 'barrieres', 260, q.shadows > 0);
+        this.cellInstances(bars, solidColor(barrierGeometry(), c.real?.style === 'gironde' ? BARRIER_BLUE : 0x2f4638), new THREE.MeshLambertMaterial({ vertexColors: true }), 'barrieres', 260, q.shadows > 0);
       }
       // Bordure peinte en jaune (stationnement interdit) au pied du trottoir.
       const pos: number[] = [];

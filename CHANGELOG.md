@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.20 — 2026-12-24
+
+- Chargement : moins de shaders à compiler (Verdon 92 → 87, Bordeaux 71 → 69). Le sol (le plus gros shader) n'est plus compilé une première fois pour rien avant sa carte de couleurs. Poteaux, barrières et hampes partagent un même matériau. Les disques de flou des roues et l'occlusion au sol se dessinent en une passe. Images inchangées.
+- Piana : plus de grandes traînées grises ni de poteaux dans le ciel. L'ombre au sol et les clôtures ne sont plus posées au bord des falaises.
+
 ## 0.22.19 — 2026-12-24
 - Chargement : les shaders des silhouettes d'arbres lointains sont lancés dès la plantation, au lieu d'attendre la toute fin de la construction.
 

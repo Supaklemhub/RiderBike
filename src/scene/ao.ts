@@ -40,6 +40,9 @@ export function aoMaterial(): THREE.MeshBasicMaterial {
     blending: THREE.MultiplyBlending,
     premultipliedAlpha: true,
     side: THREE.DoubleSide,
+    // 0.22.20 : une seule passe (three dessine sinon les faces arrière puis avant, avec un second
+    // programme) ; le mélange multiplicatif ne dépend pas de l'ordre : image identique.
+    forceSinglePass: true,
     // Sans tonalité : le blanc doit rester exactement 1 (sinon chaque carré assombrit le sol).
     toneMapped: false,
     depthWrite: false,
@@ -78,8 +81,8 @@ export class AoBuilder {
     const out = area < 0 ? -1 : 1; // côté extérieur de chaque arête (sens des sommets)
     const c = this.cell(cx / m, cz / m);
     const y = (x: number, z: number) => this.ground(x, z) + LIFT;
-    const push = (x: number, z: number, v: number) => {
-      c.p.push(x, y(x, z), z);
+    const push = (x: number, z: number, v: number, yy = y(x, z)) => {
+      c.p.push(x, yy, z);
       c.c.push(v, v, v);
       c.u.push(0, 0);
     };
@@ -94,13 +97,17 @@ export class AoBuilder {
         const t0 = s / st, t1 = (s + 1) / st;
         const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0;
         const x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
-        // Deux triangles : pied du mur (k) → extérieur (1).
-        push(x0 + nx * 0.02, z0 + nz * 0.02, k);
-        push(x1 + nx * 0.02, z1 + nz * 0.02, k);
-        push(x1 + nx * w, z1 + nz * w, 1);
-        push(x0 + nx * 0.02, z0 + nz * 0.02, k);
-        push(x1 + nx * w, z1 + nz * w, 1);
-        push(x0 + nx * w, z0 + nz * w, 1);
+        // Deux triangles : pied du mur (k) → extérieur (1). Hauteurs lues une fois par coin.
+        const ya = y(x0 + nx * 0.02, z0 + nz * 0.02), yb = y(x1 + nx * 0.02, z1 + nz * 0.02);
+        const yc = y(x1 + nx * w, z1 + nz * w), yd = y(x0 + nx * w, z0 + nz * w);
+        // 0.22.20 : bande coupée si le sol tombe de plus de `w` m sur sa largeur (falaise).
+        if (Math.abs(yd - ya) > w || Math.abs(yc - yb) > w) continue;
+        push(x0 + nx * 0.02, z0 + nz * 0.02, k, ya);
+        push(x1 + nx * 0.02, z1 + nz * 0.02, k, yb);
+        push(x1 + nx * w, z1 + nz * w, 1, yc);
+        push(x0 + nx * 0.02, z0 + nz * 0.02, k, ya);
+        push(x1 + nx * w, z1 + nz * w, 1, yc);
+        push(x0 + nx * w, z0 + nz * w, 1, yd);
       }
       // Coin : éventail vers l'arête suivante (pas de trou aux angles saillants).
       const k2 = (j + 1) % m;
@@ -115,11 +122,15 @@ export class AoBuilder {
 
   /** Disque sous un houppier (rayon `r` m). */
   disc(x: number, z: number, r: number): void {
+    // 0.22.20 : rien au bord d'une falaise (Piana : un coin au niveau de la mer, les autres à
+    // 550 m, d'où des murs gris translucides dans le ciel) ni sur une pente de plus de 45°.
+    const h = [this.ground(x - r, z - r), this.ground(x + r, z - r), this.ground(x + r, z + r), this.ground(x - r, z + r)];
+    if (Math.max(...h) - Math.min(...h) > 2 * r) return;
     const c = this.cell(x, z);
-    const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-    for (const [i, j] of q) {
+    const q = [[-1, -1, 0], [1, -1, 1], [1, 1, 2], [-1, -1, 0], [1, 1, 2], [-1, 1, 3]];
+    for (const [i, j, k] of q) {
       const px = x + i * r, pz = z + j * r;
-      c.p.push(px, this.ground(px, pz) + LIFT + 0.02, pz);
+      c.p.push(px, h[k] + LIFT + 0.02, pz);
       c.c.push(1, 1, 1);
       c.u.push((i + 1) / 2, (j + 1) / 2);
     }

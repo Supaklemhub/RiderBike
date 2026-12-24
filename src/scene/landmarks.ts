@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Building } from './course';
+import { solidColor } from './compact';
 
 /**
  * ['eglise', bâtiment, x, z, demi-largeur u, demi-largeur v, angle, haut des murs, pointe, 'fleche' | 'dome' (facultatif)]
@@ -384,7 +385,7 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
     const pl = new THREE.Mesh(mergeGeometries(plaques)!, new THREE.MeshLambertMaterial({ map: plaqueTex }));
     pl.name = 'mairies-plaques';
     pl.userData.noShadow = true;
-    const po = new THREE.Mesh(mergeGeometries(poles)!, new THREE.MeshLambertMaterial({ color: 0xd9d9d9 }));
+    const po = new THREE.Mesh(solidColor(mergeGeometries(poles)!, 0xd9d9d9), new THREE.MeshLambertMaterial({ vertexColors: true }));
     po.name = 'mairies-hampes';
     const fMat = new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide });
     const uTime = { value: 0 };

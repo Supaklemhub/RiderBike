@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Course, CoursePoint } from './course';
 import type { Climb } from '../app/climbs';
 import { mulberry32 } from './noise';
+import { solidColor } from './compact';
 import { SPONSORS } from '../app/sponsors';
 import { spectatorWeights, TARGETS, type SpectatorDims, type SpectatorModel } from './spectator';
 
@@ -749,7 +750,7 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
       const x = c.x[i] - pt.dz * w;
       const z = c.z[i] + pt.dx * w;
       const sign = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), new THREE.MeshLambertMaterial({ color: 0x8a8a8a }));
+      const post = new THREE.Mesh(solidColor(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), 0x8a8a8a), new THREE.MeshLambertMaterial({ vertexColors: true }));
       post.position.y = 1.15;
       const board = new THREE.Mesh(
         new THREE.PlaneGeometry(1.2, 0.6),
@@ -920,7 +921,8 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
   const barrierCells: THREE.InstancedMesh[] = [];
   if (barriers.length) {
     const bg = barrierGeometry();
-    const fMat = new THREE.MeshLambertMaterial({ color: 0xb9bcc0 });
+    const fMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    solidColor(bg.frame, 0xb9bcc0);
     // Panneaux aux couleurs des sponsors fictifs : case de la planche par instance (`aSlot`),
     // texte remis à l'endroit sur la face arrière.
     const pMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, map: sponsorAtlas() });
@@ -1100,13 +1102,13 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[
     line.position.y = 0.04;
     g.add(line);
   } else {
-    const mat = new THREE.MeshLambertMaterial({ color: 0x3a3d42 });
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.4, 6), mat);
+      const post = new THREE.Mesh(solidColor(new THREE.CylinderGeometry(0.08, 0.08, 5.4, 6), 0x3a3d42), mat);
       post.position.set(sx * span, 2.7, 0);
       g.add(post);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.2, 0.14, 0.14), mat);
+    const beam = new THREE.Mesh(solidColor(new THREE.BoxGeometry(span * 2 + 0.2, 0.14, 0.14), 0x3a3d42), mat);
     beam.position.y = 5.35;
     const shape = new THREE.Shape();
     shape.moveTo(-1.1, 0);
