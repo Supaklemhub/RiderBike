@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.14 — 2026-12-24
+- Chargement : la planche des arbres lointains n'est plus peinte deux fois (une fois à la plantation, une fois au réglage de la saison) ; les reflets du ciel ne sont plus calculés deux fois, et leurs shaders ne sont préparés qu'une fois (aussi par temps de pluie ou couvert). Images inchangées.
+
 ## 0.22.13 — 2026-12-24
 - Journal : la préparation des shaders pendant le chargement est comptée à part (« Shaders pendant la construction »), l'étape « Préparation du cycliste » est détaillée (cyclistes IA, voitures, ambiance et saison), et une ligne « Monde 3D : shaders » donne le nombre de programmes et la prise en charge de la compilation parallèle. Sert à mesurer sur l'iPad où partent les 48 s de chargement.
 

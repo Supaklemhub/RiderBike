@@ -47,6 +47,7 @@ export function bakeImpostors(
   sources: ImpostorSource[],
   mats: { solid: THREE.Material; leaves: THREE.Material; needles: THREE.Material },
   frameW = 128,
+  defer = false,
 ): ImpostorAtlas {
   const frameH = frameW * 2;
   const n = sources.length * FRAMES;
@@ -126,7 +127,9 @@ export function bakeImpostors(
     CLOUD.z = cloud;
     MIST.x = mist;
   };
-  bake();
+  // 0.22.13 : `defer` = la planche sera peinte par `rebake` (le monde l'appelle dans `setSeason`
+  // à la fin du chargement : elle était peinte deux fois).
+  if (!defer) bake();
   return {
     texture: rt.texture,
     dims,

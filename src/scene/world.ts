@@ -2123,6 +2123,14 @@ function haussmann(c: Course): boolean {
   return c.real?.style === 'bordeaux' || c.real?.style === 'paris';
 }
 
+/** Générateur PMREM partagé par moteur (0.22.13) : ses shaders ne sont compilés qu'une fois. */
+const pmremCache = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
+function pmremOf(r: THREE.WebGLRenderer): THREE.PMREMGenerator {
+  let g = pmremCache.get(r);
+  if (!g) pmremCache.set(r, (g = new THREE.PMREMGenerator(r)));
+  return g;
+}
+
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -2358,12 +2366,9 @@ export class World {
         this.skyMesh = sky;
       }
     } else {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const skyScene = new THREE.Scene();
-      skyScene.add(sky);
-      this.scene.environment = pmrem.fromScene(skyScene, 0, 0.1, 1000).texture;
-      // Le ciel calculé est très lumineux : reflets atténués, sinon tout paraît délavé.
-      this.scene.environmentIntensity = 0.35;
+      // 0.22.13 : un seul générateur PMREM par moteur (ses trois shaders ne sont compilés qu'une
+      // fois) ; le reflet du ciel calculé ne sert plus que si la photo HDR manque.
+      const pmrem = pmremOf(this.renderer);
       sky.material.fog = false;
       this.scene.add(sky);
       this.skyMesh = sky;
@@ -2382,9 +2387,14 @@ export class World {
           this.skyMesh = null;
         }
       } catch {
+        const skyScene = new THREE.Scene();
+        skyScene.add(sky);
+        this.scene.environment = pmrem.fromScene(skyScene, 0, 0.1, 1000).texture;
+        // Le ciel calculé est très lumineux : reflets atténués, sinon tout paraît délavé.
+        this.scene.environmentIntensity = 0.35;
+        this.scene.add(sky);
         this.envSource = 'ciel calculé (HDRI absent)';
       }
-      pmrem.dispose();
       skyMemo = { renderer: this.renderer, env: this.scene.environment as THREE.Texture, hdr: (this.scene.background as THREE.Texture | null) ?? null, source: this.envSource };
     }
     if (this.ownSky) {
@@ -4987,7 +4997,7 @@ export class World {
     const IMP_KINDS = kinds.filter((k) => SIMPLE_OF[k] >= 0);
     const impOf = (k: Kind) => Math.max(0, IMP_KINDS.indexOf(k));
     this.impAtlas?.dispose();
-    this.impAtlas = bakeImpostors(this.renderer, IMP_KINDS.map((k) => geos[k]), { solid: vegMat, leaves: leafMat, needles: needleMat }, q.name === 'basse' ? 64 : 128);
+    this.impAtlas = bakeImpostors(this.renderer, IMP_KINDS.map((k) => geos[k]), { solid: vegMat, leaves: leafMat, needles: needleMat }, q.name === 'basse' ? 64 : 128, true);
     const impGeo = impostorGeometry();
     const impNear = impostorMaterial(this.impAtlas, lodNear, 'near');
     const impFar = impostorMaterial(this.impAtlas, null, 'far');
@@ -6305,9 +6315,7 @@ export class World {
       t.flipY = false;
       t.magFilter = t.minFilter = THREE.LinearFilter;
       t.needsUpdate = true;
-      const pm = new THREE.PMREMGenerator(this.renderer);
-      this.envs[a] = pm.fromEquirectangular(t).texture;
-      pm.dispose();
+      this.envs[a] = pmremOf(this.renderer).fromEquirectangular(t).texture;
       t.dispose();
     }
     return this.envs[a]!;
