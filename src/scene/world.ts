@@ -2676,16 +2676,13 @@ export class World {
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
     const smooth = THREE.MathUtils.smoothstep;
-    // Distance à la route au-delà de la grille : recherche sur un point sur dix.
-    const coarse: number[] = [];
+    // Distance à la route au-delà de la grille fine : grandes cases de l'index (0.22.9 ; avant,
+    // un point sur dix de tout le tracé était parcouru, 2–3 s du chargement des Graves).
     await this.slice();
-    for (let i = 0; i < n; i += 10) coarse.push(i);
     const road = (x: number, z: number): { d: number; i: number } => {
       const near = this.index.nearest(x, z);
       if (near.i >= 0) return near;
-      let best = Infinity;
-      for (const i of coarse) best = Math.min(best, (c.x[i] - x) ** 2 + (c.z[i] - z) ** 2);
-      return { d: Math.sqrt(best), i: -1 };
+      return { d: this.index.far(x, z).d, i: -1 };
     };
     this.roadDistance = (x, z) => road(x, z).d;
     /** Cases occupées par les rues voisines (0.8.46) : rien n'y est planté, le trottoir s'interrompt. */
@@ -3557,12 +3554,64 @@ export class World {
       const H = new Float32Array(nx * nz);
       const Cc = new Float32Array(nx * nz * 3);
       const Dd = new Float32Array(nx * nz); // distance à la route (carte de couleurs)
+      // 0.22.9 : point de route le plus proche propagé sur la grille (deux passes, chaque sommet
+      // garde le meilleur des points de ses voisins, distance exacte à ce point). Recherche exacte
+      // seulement à moins de 300 m ; au-delà, cette distance (piste d'Arcachon : 12 s → < 1 s).
+      const seed = new Int32Array(nx * nz).fill(-1);
+      const sd = new Float32Array(nx * nz).fill(Infinity);
+      {
+        const tryAt = (v: number, i: number, j: number, k: number) => {
+          const dx = x0 + i * hx - c.x[k];
+          const dz = z0 + j * hz - c.z[k];
+          const d = dx * dx + dz * dz;
+          if (d < sd[v]) {
+            sd[v] = d;
+            seed[v] = k;
+          }
+        };
+        for (let k = 0; k < n; k += 2) {
+          const i = Math.round((c.x[k] - x0) / hx);
+          const j = Math.round((c.z[k] - z0) / hz);
+          if (i >= 0 && i < nx && j >= 0 && j < nz) tryAt(j * nx + i, i, j, k);
+        }
+        await this.slice();
+        const pull = (v: number, i: number, j: number, u: number) => {
+          const k = seed[u];
+          if (k >= 0) tryAt(v, i, j, k);
+        };
+        for (let j = 0; j < nz; j++) {
+          for (let i = 0; i < nx; i++) {
+            const v = j * nx + i;
+            if (i > 0) pull(v, i, j, v - 1);
+            if (j > 0) {
+              pull(v, i, j, v - nx);
+              if (i > 0) pull(v, i, j, v - nx - 1);
+              if (i < nx - 1) pull(v, i, j, v - nx + 1);
+            }
+          }
+          for (let i = nx - 2; i >= 0; i--) pull(j * nx + i, i, j, j * nx + i + 1);
+        }
+        await this.slice();
+        for (let j = nz - 1; j >= 0; j--) {
+          for (let i = nx - 1; i >= 0; i--) {
+            const v = j * nx + i;
+            if (i < nx - 1) pull(v, i, j, v + 1);
+            if (j < nz - 1) {
+              pull(v, i, j, v + nx);
+              if (i < nx - 1) pull(v, i, j, v + nx + 1);
+              if (i > 0) pull(v, i, j, v + nx - 1);
+            }
+          }
+          for (let i = 1; i < nx; i++) pull(j * nx + i, i, j, j * nx + i - 1);
+        }
+      }
       for (let j = 0; j < nz; j++) {
         await this.slice();
         for (let i = 0; i < nx; i++) {
           const x = x0 + i * hx;
           const z = z0 + j * hz;
-          const near = road(x, z);
+          const far = Math.sqrt(sd[j * nx + i]);
+          const near = far < 300 ? road(x, z) : { d: far, i: -1 };
           // Sous les accotements fins, le terrain général s'efface (enfoncé).
           // Nul dès 52 m : au bord des accotements (58 m), le terrain est à sa vraie hauteur.
           // Sous un pont, pas d'accotement : le terrain reste à sa hauteur et garde sa couleur.

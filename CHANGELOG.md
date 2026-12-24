@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.9 — 2026-12-24
+- Chargement plus rapide : recherche de la route la plus proche réécrite (grille compacte, cases larges pour le terrain lointain, distance propagée sur la grille du terrain). Mesures sur ordinateur sans carte graphique : Graves 24 → 16 s, piste d'Arcachon 40 → 22 s, Cap-Ferrat 18 → 13 s.
+
 ## 0.22.8 — 2026-12-24
 - Route moins coûteuse : textures du gravillonné (couleur, rugosité, relief) lues seulement sur les routes étroites de campagne, terre seulement sur les bords effrités, la boue et les pavés.
 
