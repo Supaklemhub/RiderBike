@@ -4816,20 +4816,27 @@ export class World {
     // faces ; tirage par carte et par arbre). Les houppiers en ont 6 à 10 épaisseurs : l'ombre reste
     // pleine au cœur, et le remplissage de la carte d'ombres (2048², cinq fois l'écran) est divisé par
     // deux pour les feuilles, de loin le premier poste des ombres.
+    // 0.22.7 : une sur quatre au-delà de 60 m de la caméra (`uEye` : dans la passe d'ombre,
+    // `cameraPosition` est celle de la lumière) ; ces ombres-là sont petites à l'écran.
+    const eyeU = this.eyeU;
     leafDepth.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace(
+      sh.uniforms.uEye = eyeU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye;').replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         {
           float lfCard = float(gl_VertexID / 12);
+          float lfKeep = 0.5;
           #ifdef USE_INSTANCING
             lfCard += dot(instanceMatrix[3].xz, vec2(0.37, 0.71));
+            vec3 lfP = (modelMatrix * instanceMatrix[3]).xyz;
+            if (distance(lfP.xz, uEye.xz) > 60.0) lfKeep = 0.25;
           #endif
-          if (fract(sin(lfCard * 12.9898) * 43758.5453) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          if (fract(sin(lfCard * 12.9898) * 43758.5453) >= lfKeep) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       );
     };
-    leafDepth.customProgramCacheKey = () => 'leaf-depth-half1';
+    leafDepth.customProgramCacheKey = () => 'leaf-depth-half2';
     const needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowBlobs(needleTex), alphaTest: 0.4, side: THREE.DoubleSide });
     const kinds: Kind[] = ['pin', 'feuillu', 'cypres', 'buisson', 'rocher', 'pinmar', 'chene', 'peuplier', 'feuillu2', 'platane', 'parasol', 'cedre'];
     const tone = new THREE.Color();
@@ -6685,6 +6692,8 @@ export class World {
   /** Voitures (0.6.16). */
   traffic: Traffic | null = null;
   private carFrustum = new THREE.Frustum();
+  /** Position de la caméra pour le shader d'ombre des feuilles (0.22.7). */
+  private eyeU = { value: new THREE.Vector3() };
   private carPv = new THREE.Matrix4();
   /** Centres des troupeaux (cloches). */
   private herdCenters: THREE.Vector3[] = [];
@@ -7376,6 +7385,7 @@ export class World {
 
   /** Vent et eau ; bâtiments lointains masqués (au-delà de la distance de vue). */
   private animate(t: number): void {
+    this.eyeU.value.copy(this.camera.position);
     this.wind.value = t;
     // Les nuages glissent avec le vent (≈ 18 km/h, direction fixe).
     CLOUD.x = (t * 4.4) % 1e5;

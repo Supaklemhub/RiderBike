@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.7 — 2026-12-24
+- Ombres plus légères :
+  - au-delà de 60 m, une carte de feuilles sur quatre seulement dans l'ombre des arbres (une sur deux plus près) ; aucune différence visible ;
+  - filtrage des ombres réécrit : même résultat, moins de calculs par pixel.
+
 ## 0.22.6 — 2026-12-24
 - Fluidité avec d'autres cyclistes et de la circulation :
   - les corps des cyclistes (30 000 triangles chacun) ne sont plus dessinés quand ils sont hors de l'image, ni dans les ombres loin du cycliste ; avant, ils l'étaient jusqu'à 320 m, même derrière la caméra ;

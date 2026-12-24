@@ -62,6 +62,22 @@ export function installHaze(): void {
   if (installed) return;
   installed = true;
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  // 0.22.7 : filtrage des ombres (PCF de three r187) : mêmes 5 points du disque de Vogel, tournés par
+  // une seule rotation (un sinus, un cosinus) au lieu de 5 sinus, 5 cosinus et 5 racines par pixel.
+  {
+    const sp = C.shadowmap_pars_fragment;
+    const tap = (k: number) => `texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( ${k}, 5, phi ) * radius, shadowCoord.z ) )`;
+    const old = [0, 1, 2, 3, 4].map(tap).join(' +\n\t\t\t\t\t');
+    const at = sp.indexOf('vogelDiskSample( 0, 5, phi )');
+    if (at > 0 && sp.indexOf(old) > 0) {
+      const V = ['0.316228, 0.0', '-0.403874, 0.369981', '0.061819, -0.704399', '0.509056, 0.663974', '-0.934181, -0.165244'];
+      const fresh = V.map((v) => `texture( shadowMap, vec3( shadowCoord.xy + rbRot * vec2( ${v} ) * radius, shadowCoord.z ) )`).join(' +\n');
+      C.shadowmap_pars_fragment = sp.replace(old, fresh).replace(
+        'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;',
+        'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\t\t\t\tfloat rbC = cos( phi ), rbS = sin( phi );\n\t\t\t\tmat2 rbRot = mat2( rbC, rbS, -rbS, rbC );',
+      );
+    }
+  }
   C.fog_pars_vertex = `#ifdef USE_FOG
   varying float vFogDepth;
   varying float vFogH;
