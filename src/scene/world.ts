@@ -2265,6 +2265,8 @@ export class World {
   buildTimes: { label: string; ms: number }[] = [];
   /** Nombre de programmes et compilation parallèle (Journal, 0.22.13). */
   shaderInfo = '';
+  /** Programmes à la fin du chargement (sondes : comparer avec `renderer.info.programs`). */
+  loadPrograms = 0;
   /** Rend la main au navigateur si le calcul dure depuis plus de 10 ms (arrière-plan seulement). */
   private async slice(): Promise<void> {
     // Premier plan (0.13.3) : rend aussi la main toutes les 30 ms (écran de présentation fluide).
@@ -6249,6 +6251,8 @@ export class World {
       if (m && !Array.isArray(m) && m.alphaTest > 0 && !m.transparent && o.renderOrder === 0) o.renderOrder = 1;
     });
     this.place(0);
+    this.warmShadows();
+    this.warmMirrors();
     const progs0 = this.renderer.info.programs?.length ?? 0;
     await this.renderer.compileAsync(this.scene, this.camera);
     lap('Premier rendu');
@@ -6257,8 +6261,157 @@ export class World {
     lap('');
     if (warmMs > 0) this.buildTimes.push({ label: 'Shaders pendant la construction', ms: warmMs });
     const gl = this.renderer.getContext();
+    this.loadPrograms = (this.renderer.info.programs ?? []).length;
     this.shaderInfo = `${this.renderer.info.programs?.length ?? 0} programmes (${progs0} avant la compilation finale), compilation parallèle ${gl.getExtension('KHR_parallel_shader_compile') ? 'oui' : 'non'}`;
   }
+
+  /**
+   * 0.22.15 : shaders d'ombre de tous les objets qui projettent une ombre (cases cachées comprises)
+   * et textures envoyées pendant le chargement. Sans cela, un objet qui entre dans la carte d'ombres
+   * en roulant compile son programme d'ombre (à-coup de plusieurs centaines de ms sur l'iPad).
+   * Reproduit le choix de `WebGLShadowMap.getDepthMaterial` (r187) : matériau d'ombre propre,
+   * sinon `MeshDepthMaterial` ; face opposée, carte et seuil alpha copiés du matériau ; rendu dans
+   * une cible (pas de tonalité, espace linéaire).
+   */
+  private warmShadows(): void {
+    if (this.background || !this.renderer.shadowMap.enabled) return;
+    const SIDE: Record<number, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+    const tmp = new THREE.Scene();
+    const made: THREE.Object3D[] = [];
+    const seen = new Set<string>();
+    const textures = new Set<THREE.Texture>();
+    const depthOf = new Map<string, THREE.MeshDepthMaterial>();
+    // La carte d'ombres est rendue sans scène (ni brouillard) mais avec les lumières de la scène.
+    const fog = this.scene.fog;
+    const list: THREE.Object3D[] = [];
+    this.scene.traverse((o) => list.push(o));
+    this.scene.fog = null;
+    for (const o of list) {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) continue;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap'] as const) {
+          const t = (m as THREE.MeshStandardMaterial)[k];
+          if (t && t.isTexture && !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) textures.add(t);
+        }
+      }
+      if (!mesh.castShadow || (mesh as THREE.SkinnedMesh).isSkinnedMesh) continue;
+      const m = mats[0];
+      if (!m) continue;
+      const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+      const side = m.shadowSide !== null ? m.shadowSide : SIDE[m.side];
+      const cut = (m.alphaToCoverage ? 0.5 : m.alphaTest) > 0;
+      const map = (m as THREE.MeshLambertMaterial).map ?? null;
+      const custom = mesh.customDepthMaterial ?? null;
+      const key = [custom ? custom.uuid : 'd', inst ? 1 : 0, inst?.instanceColor ? 1 : 0, inst?.morphTexture ? 1 : 0, mesh.geometry.morphAttributes.position ? 1 : 0, side, cut ? 1 : 0, map ? 1 : 0, cut && !custom ? m.uuid : ''].join(':');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let dm: THREE.Material;
+      if (custom) dm = custom;
+      else {
+        const dk = `${side}:${cut ? m.uuid : map ? 'm' : '-'}`;
+        let d = depthOf.get(dk);
+        if (!d) depthOf.set(dk, (d = new THREE.MeshDepthMaterial()));
+        dm = d;
+      }
+      dm.side = side;
+      dm.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;
+      (dm as THREE.MeshDepthMaterial).map = map;
+      (dm as THREE.MeshDepthMaterial).alphaMap = (m as THREE.MeshLambertMaterial).alphaMap ?? null;
+      let proxy: THREE.Mesh;
+      if (inst) {
+        const pi = new THREE.InstancedMesh(mesh.geometry, dm, 1);
+        if (inst.instanceColor) pi.instanceColor = inst.instanceColor;
+        if (inst.morphTexture) pi.morphTexture = inst.morphTexture;
+        proxy = pi;
+      } else proxy = new THREE.Mesh(mesh.geometry, dm);
+      if (mesh.morphTargetInfluences) proxy.morphTargetInfluences = mesh.morphTargetInfluences.slice();
+      tmp.add(proxy);
+      made.push(proxy);
+      // Compilé tout de suite : le matériau partagé change de réglages pour la variante suivante.
+      const prev = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(this.warmTarget);
+      try {
+        this.renderer.compile(proxy, this.camera, this.scene);
+      } catch {
+        /* sans gravité : compilé au besoin */
+      }
+      this.renderer.setRenderTarget(prev);
+    }
+    this.scene.fog = fog;
+    for (const t of textures) {
+      try {
+        this.renderer.initTexture(t);
+      } catch {
+        /* sans gravité */
+      }
+    }
+    // Les matériaux d'ombre restent : les libérer libérerait aussi leurs programmes.
+    this.warmMats.push(...depthOf.values());
+    tmp.clear();
+    made.length = 0;
+  }
+  private warmTarget = new THREE.WebGLRenderTarget(1, 1);
+  /**
+   * 0.22.15 : programmes des images miroir (lacs, miroir d'eau) préparés au chargement. Une image
+   * miroir est rendue dans une cible (espace linéaire, sans tonalité) : chaque matériau y a son
+   * propre programme. Ils étaient compilés 2,5 s après le départ (31 d'un coup à Aiguebelette).
+   * Tous les objets sauf ceux que le miroir cache (eau, herbes, voitures garées).
+   */
+  private warmMirrors(): void {
+    if (this.background) return;
+    let any = false;
+    this.scene.traverse((o) => {
+      if ((o as { isReflector?: boolean }).isReflector || o.name === 'reflet-lac') any = true;
+    });
+    if (!any) return;
+    const skip = new Set<THREE.Object3D>([...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes]);
+    const tmp = new THREE.Scene();
+    const seen = new Set<string>();
+    const walk = (o: THREE.Object3D) => {
+      // Cases cachées par la distance comprises : le miroir les montre en roulant.
+      if (skip.has(o) || (o as { isReflector?: boolean }).isReflector || o.name === 'reflet-lac') return;
+      const mesh = o as THREE.Mesh;
+      if ((mesh.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) && mesh.material) {
+        const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          const key = [m.uuid, inst ? 1 : 0, inst?.instanceColor ? 1 : 0, inst?.morphTexture ? 1 : 0, mesh.geometry?.morphAttributes?.position ? 1 : 0, o.type].join(':');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          let p: THREE.Object3D;
+          if (inst) {
+            const pi = new THREE.InstancedMesh(mesh.geometry, m, 1);
+            if (inst.instanceColor) pi.instanceColor = inst.instanceColor;
+            if (inst.morphTexture) pi.morphTexture = inst.morphTexture;
+            p = pi;
+          } else if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+            const ps = new THREE.SkinnedMesh(mesh.geometry, m);
+            ps.skeleton = (mesh as THREE.SkinnedMesh).skeleton;
+            p = ps;
+          } else if ((o as THREE.Sprite).isSprite) p = new THREE.Sprite(m as THREE.SpriteMaterial);
+          else if ((o as THREE.Points).isPoints) p = new THREE.Points(mesh.geometry, m);
+          else if ((o as THREE.Line).isLine) p = (o as THREE.LineSegments).isLineSegments ? new THREE.LineSegments(mesh.geometry, m) : new THREE.Line(mesh.geometry, m);
+          else p = new THREE.Mesh(mesh.geometry, m);
+          if (mesh.morphTargetInfluences) (p as THREE.Mesh).morphTargetInfluences = mesh.morphTargetInfluences.slice();
+          tmp.add(p);
+        }
+      }
+      for (const ch of o.children) walk(ch);
+    };
+    walk(this.scene);
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.warmTarget);
+    try {
+      this.renderer.compile(tmp, this.camera, this.scene);
+    } catch {
+      /* sans gravité */
+    }
+    this.renderer.setRenderTarget(prev);
+    tmp.clear();
+  }
+  private warmMats: THREE.Material[] = [];
 
   treeCount = 0;
   buildingCount = 0;
@@ -7683,6 +7836,9 @@ export class World {
 
   dispose(keepRenderer = false, keep?: World): void {
     this.stop();
+    for (const m of this.warmMats) m.dispose();
+    this.warmMats = [];
+    this.warmTarget.dispose();
     this.impAtlas?.dispose();
     this.impAtlas = null;
     this.orthoTex?.dispose();

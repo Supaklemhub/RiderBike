@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.16 — 2026-12-24
+- À-coups en roulant : les shaders d'ombre des objets qui apparaissent plus loin, les textures et les shaders des reflets (lacs, miroir d'eau de Bordeaux) sont préparés pendant le chargement. Avant, les reflets compilaient une trentaine de shaders d'un coup 2,5 s après le départ (Aiguebelette), et un objet qui entrait dans la carte d'ombres compilait le sien en pleine sortie.
+- Images inchangées.
+
 ## 0.22.15 — 2026-12-24
 - Chargement : les shaders du cycliste (les plus lourds) sont préparés dès le début, pendant la construction du décor, et non plus à la fin.
 - Casques et cheveux des cyclistes IA calculés une seule fois ; hauteurs des bas-côtés gardées en mémoire (10 fois moins de calcul pour poser les objets).
