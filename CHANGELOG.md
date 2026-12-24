@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.18 — 2026-12-24
+- Sol : le dessin des champs cultivés n'est plus calculé sur l'herbe verte, où il ne se voyait pas (une dizaine de calculs de bruit en moins par pixel sur la plus grande partie de l'écran). Image identique.
+
 ## 0.22.17 — 2026-12-24
 - Chargement des parcours avec un lac ou le miroir d'eau : les shaders des reflets ne sont plus préparés pendant le chargement (45 de plus à Aiguebelette), mais en tâche de fond après le départ, pendant le compte à rebours. Les reflets apparaissent dès qu'ils sont prêts, sans à-coup.
 

@@ -428,15 +428,23 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         // la route ; blés dorés l'été, lavande en Provence. Fondus quand les rangs deviennent trop fins.
         {
           float gFar = ${useCm ? 'vBlend' : '1.0'};
-          vec2 cpP = vRkP.xz / 170.0 + vec2(rkN(vRkP.xz * 0.004), rkN(vRkP.xz * 0.004 + 5.3)) * 0.8;
-          vec2 ci = floor(cpP);
-          float ch = rkH(ci + 0.37);
           float ratio = gBase.g / max(0.02, gBase.r);
-          float lav = step(0.5, uLav) * step(0.6, rkH(ci + 4.4));
-          // 0.13.27 : seulement les teintes franchement terre ou paille (des prés clairs de Dordogne
-          // se couvraient de rangs) ; une parcelle sur deux au plus.
-          float tilled = max(1.0 - smoothstep(1.04, 1.2, ratio), lav);
-          float gCrop = step(0.5, ch) * tilled * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
+          // 0.22.18 : facteurs bon marché d'abord (majorant exact de gCrop) : sur l'herbe verte, ni
+          // bruit de parcelle ni hachage.
+          float gPre = max(1.0 - smoothstep(1.04, 1.2, ratio), step(0.5, uLav)) * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
+          float gCrop = 0.0;
+          vec2 ci = vec2(0.0);
+          float ch = 0.0, lav = 0.0;
+          if (gPre > 0.01) {
+            vec2 cpP = vRkP.xz / 170.0 + vec2(rkN(vRkP.xz * 0.004), rkN(vRkP.xz * 0.004 + 5.3)) * 0.8;
+            ci = floor(cpP);
+            ch = rkH(ci + 0.37);
+            lav = step(0.5, uLav) * step(0.6, rkH(ci + 4.4));
+            // 0.13.27 : seulement les teintes franchement terre ou paille (des prés clairs de Dordogne
+            // se couvraient de rangs) ; une parcelle sur deux au plus.
+            float tilled = max(1.0 - smoothstep(1.04, 1.2, ratio), lav);
+            gCrop = step(0.5, ch) * tilled * gFar * (1.0 - gLit) * smoothstep(0.93, 0.985, vRkN.y);
+          }
           if (gCrop > 0.01) {
             float ang = rkH(ci + 1.7) * 3.14159;
             vec2 dir = vec2(cos(ang), sin(ang));
@@ -592,7 +600,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or5' : 'ground-cm-rk11') : 'ground-rk11') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or6' : 'ground-cm-rk12') : 'ground-rk12') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
