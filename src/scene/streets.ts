@@ -88,7 +88,9 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
     let g = cells.get(key);
     if (!g) cells.set(key, (g = { kind: s.kind, pos: [], uv: [], idx: [] }));
     const base = g.pos.length / 3;
+    let nearPrev = false;
     for (let k = 0; k < n; k++) {
+      let near = false;
       const x = p[k * 2], z = p[k * 2 + 1];
       const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
       let dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1];
@@ -100,7 +102,10 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
         const vz = z + dx * hw * side;
         let y = ctx.ground(vx, vz) + 0.05;
         const cr = ctx.course(vx, vz);
-        if (cr.d < 14) {
+        // 0.22.22 : seulement si la chaussée du parcours est à peu près au niveau du sol (une rue au
+        // pied d'une falaise, sous une route en corniche, montait jusqu'à elle).
+        if (cr.d < 14 && Math.abs(cr.y - y) < 8) {
+          near = true;
           // Sous la chaussée du parcours, puis rampe jusqu'au sol à 14 m (le fossé est enjambé).
           const under = cr.y - 0.09;
           const t = Math.min(1, Math.max(0, (cr.d - cr.half) / (14 - cr.half)));
@@ -112,8 +117,14 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
       }
       if (k > 0) {
         const v = base + k * 2;
-        g.idx.push(v - 2, v - 1, v, v - 1, v + 1, v);
+        // 0.22.22 : pas de quadrilatère sur une falaise (pente > 60 % le long ou en travers : à Piana,
+        // une rue passait du haut au bas de la falaise et dessinait un « poteau » de 400 m dans le ciel).
+        const P = g.pos, step = Math.hypot(x - p[(k - 1) * 2], z - p[(k - 1) * 2 + 1]);
+        const yA = P[(v - 2) * 3 + 1], yB = P[(v - 1) * 3 + 1], yC = P[v * 3 + 1], yD = P[(v + 1) * 3 + 1];
+        const lim = Math.max(1.5, 0.6 * step), cross = Math.max(1.5, 0.6 * s.w);
+        if (near || nearPrev || (Math.abs(yC - yA) <= lim && Math.abs(yD - yB) <= lim && Math.abs(yB - yA) <= cross && Math.abs(yD - yC) <= cross)) g.idx.push(v - 2, v - 1, v, v - 1, v + 1, v);
       }
+      nearPrev = near;
     }
   }
   const meshes: THREE.Mesh[] = [];

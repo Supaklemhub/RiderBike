@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.22 — 2026-12-24
+
+- Piana : les deux grands poteaux gris dans le ciel ont disparu. C'étaient des rues voisines au pied de la falaise, tirées jusqu'à la route en corniche 400 m plus haut. Les rues ne sont plus raccordées à une chaussée qui n'est pas à leur niveau, ni dessinées sur une falaise.
+
 ## 0.22.21 — 2026-12-24
 
 - Chargement : la planche des arbres lointains est peinte après la compilation des shaders. Avant, elle bloquait la fin de la construction (étape « Préparation du cycliste ») jusqu'à la fin des compilations en file. Un shader de moins pour la flamme rouge du dernier kilomètre. Images inchangées.
