@@ -6252,7 +6252,6 @@ export class World {
     });
     this.place(0);
     this.warmShadows();
-    this.warmMirrors();
     const progs0 = this.renderer.info.programs?.length ?? 0;
     await this.renderer.compileAsync(this.scene, this.camera);
     lap('Premier rendu');
@@ -6355,12 +6354,12 @@ export class World {
   }
   private warmTarget = new THREE.WebGLRenderTarget(1, 1);
   /**
-   * 0.22.15 : programmes des images miroir (lacs, miroir d'eau) préparés au chargement. Une image
+   * 0.22.16 : programmes des images miroir (lacs, miroir d'eau) préparés au chargement. Une image
    * miroir est rendue dans une cible (espace linéaire, sans tonalité) : chaque matériau y a son
    * propre programme. Ils étaient compilés 2,5 s après le départ (31 d'un coup à Aiguebelette).
    * Tous les objets sauf ceux que le miroir cache (eau, herbes, voitures garées).
    */
-  private warmMirrors(): void {
+  private async warmMirrors(): Promise<void> {
     if (this.background) return;
     let any = false;
     this.scene.traverse((o) => {
@@ -6403,12 +6402,15 @@ export class World {
     walk(this.scene);
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.warmTarget);
+    let done: Promise<unknown> = Promise.resolve();
     try {
-      this.renderer.compile(tmp, this.camera, this.scene);
+      // La partie synchrone de `compileAsync` choisit les programmes avec la cible posée ici.
+      done = this.renderer.compileAsync(tmp, this.camera, this.scene);
     } catch {
       /* sans gravité */
     }
     this.renderer.setRenderTarget(prev);
+    await done.catch(() => undefined);
     tmp.clear();
   }
   private warmMats: THREE.Material[] = [];
@@ -7489,7 +7491,14 @@ export class World {
   }
 
   start(onStats?: (s: WorldStats) => void): void {
-    if (!this.background) MIRROR_HOLD.until = performance.now() + 2500;
+    if (!this.background) {
+      // 0.22.17 : reflets retenus jusqu'à ce que leurs shaders soient prêts (compilés en tâche de fond).
+      MIRROR_HOLD.until = Infinity;
+      const t0 = performance.now();
+      void this.warmMirrors().then(() => {
+        if (!this.closing) MIRROR_HOLD.until = Math.max(performance.now(), t0 + 2500);
+      });
+    }
     this.running = true;
     this.startedAt = performance.now();
     // Shaders compilés tout de suite (sinon saccades des premières secondes).

@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.17 — 2026-12-24
+- Chargement des parcours avec un lac ou le miroir d'eau : les shaders des reflets ne sont plus préparés pendant le chargement (45 de plus à Aiguebelette), mais en tâche de fond après le départ, pendant le compte à rebours. Les reflets apparaissent dès qu'ils sont prêts, sans à-coup.
+
 ## 0.22.16 — 2026-12-24
 - À-coups en roulant : les shaders d'ombre des objets qui apparaissent plus loin, les textures et les shaders des reflets (lacs, miroir d'eau de Bordeaux) sont préparés pendant le chargement. Avant, les reflets compilaient une trentaine de shaders d'un coup 2,5 s après le départ (Aiguebelette), et un objet qui entrait dans la carte d'ombres compilait le sien en pleine sortie.
 - Images inchangées.
