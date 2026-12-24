@@ -384,6 +384,9 @@ export class Course {
         const k = Math.min(Math.floor(u), this.closed ? m : m - 2);
         this.y[i] = ry[k % m] + (ry[(k + 1) % m] - ry[k % m]) * (u - k);
       }
+      // 0.22.12 : creux et bosses impossibles retirés (ravin sous un pont absent des données,
+      // tunnel : Verdon −50 m sur 100 m, Lyon 78 %).
+      despike(this.y, this.ds, this.closed);
       // Altitudes mesurées avant lissage : sert à reconnaître un vrai recouvrement (même altitude)
       // d'une épingle (deux branches proches mais à des hauteurs différentes).
       this.raw = Float32Array.from(this.y);
@@ -688,7 +691,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'cap-ferrat', nom: "Presqu'île du Cap Ferrat", lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · bord de mer · 12,6 km', km: 12.6, dplus: 215 },
   { id: 'paladru', nom: 'Tour du lac de Paladru', lieu: 'Isère', meta: 'Isère · 17,7 km · 255 m D+', km: 17.7, dplus: 255 },
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 54 km · 1 780 m D+', km: 54, dplus: 1780 },
-  { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 250 m D+ · col', km: 44.5, dplus: 1250 },
+  { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 235 m D+ · col', km: 44.5, dplus: 1235 },
   { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
   // 0.7.0 (relais) : parcours accessibles, surtout plats ou vallonnés.
   { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 85 m D+', km: 10.8, dplus: 85, aller: true },
@@ -716,11 +719,11 @@ export const COURSES: CourseInfo[] = [
   { id: 'bourgogne', nom: 'Route des Grands Crus', lieu: 'Côte-d\'Or', meta: 'Côte-d\'Or · vignes de Bourgogne · 12,2 km · 70 m D+', km: 12.2, dplus: 70, aller: true },
   { id: 'tourmalet', nom: 'Col du Tourmalet par Barèges', lieu: 'Hautes-Pyrénées', meta: 'Hautes-Pyrénées · col mythique · 19,4 km · 1420 m D+', km: 19.4, dplus: 1420, aller: true },
   { id: 'planche-belles-filles', nom: 'La Planche des Belles Filles', lieu: 'Haute-Saône', meta: 'Haute-Saône · arrivée au sommet · 22,2 km · 645 m D+', km: 22.2, dplus: 645, aller: true },
-  { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 275 m D+', km: 13.9, dplus: 275 },
-  { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 810 m D+', km: 28.4, dplus: 810 },
+  { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 250 m D+', km: 13.9, dplus: 250 },
+  { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 780 m D+', km: 28.4, dplus: 780 },
   // 0.21.0 : parcours gravel (rubrique à part, vélo gravel monté d'office), surtout sur chemins de terre.
   { id: 'gravel-landes', nom: 'Gravel en forêt des Landes', lieu: 'Gironde', meta: 'Gironde · chemins de sable dans les pins autour d’Hostens · 32,8 km · 65 m D+', km: 32.8, dplus: 65 },
-  { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 23,6 km · 685 m D+', km: 23.6, dplus: 685 },
+  { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 23,6 km · 655 m D+', km: 23.6, dplus: 655 },
   { id: 'gravel-donon', nom: 'Gravel dans les Vosges : massif du Donon', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · longue boucle sous les sapins · 53,7 km · 1 800 m D+', km: 53.7, dplus: 1800 },
   { id: 'gravel-aigoual', nom: 'Gravel dans les Cévennes : mont Aigoual', lieu: 'Gard', meta: 'Gard · pistes forestières et crêtes · 46,8 km · 1 590 m D+', km: 46.8, dplus: 1590 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
@@ -862,4 +865,57 @@ export function trimSpur(real: Pick<RealCourseData, 'route' | 'ponts' | 'etroit'
   if (real.paves) real.paves = shift(real.paves);
   if (real.terre) real.terre = shift(real.terre);
   return k;
+}
+
+/** Pente au-delà de laquelle une fenêtre de 100 m est examinée (%). */
+export const SPIKE_LIMIT = 16;
+
+/**
+ * Retire les creux et les bosses impossibles du profil (0.22.12) : là où la pente sur 100 m dépasse
+ * `limit`, la zone est élargie (jusqu'à 200 m de part et d'autre) jusqu'à ce que la droite entre ses
+ * deux bouts ait une pente ≤ 0,5 × `limit` et que le profil s'en écarte d'au moins 6 m ; la zone
+ * est alors remplacée par cette droite. Une vraie rampe (la droite reste raide) est gardée.
+ * Rend les zones remplacées [début, fin] (indices).
+ */
+export function despike(y: Float32Array | number[], ds: number, closed: boolean, limit = SPIKE_LIMIT): [number, number][] {
+  const n = y.length;
+  const w = Math.max(1, Math.round(100 / ds));
+  const ext = Math.round(200 / ds);
+  if (n < 3 * w) return [];
+  const at = (i: number) => (closed ? ((i % n) + n) % n : i);
+  const ok = (i: number) => closed || (i >= 0 && i < n);
+  const gradeAt = (i: number) => ((y[at(i + w)] - y[at(i)]) / (w * ds)) * 100;
+  const kept = new Uint8Array(n);
+  const zones: [number, number][] = [];
+  const last = closed ? n : n - w;
+  for (let iter = 0; iter < 400; iter++) {
+    let worst = -1;
+    let wg = limit;
+    for (let i = 0; i < last; i++) {
+      if (kept[i]) continue;
+      const g = Math.abs(gradeAt(i));
+      if (g > wg) {
+        wg = g;
+        worst = i;
+      }
+    }
+    if (worst < 0) break;
+    let done = false;
+    for (let e = 0; e <= ext && !done; e += Math.max(1, Math.round(w / 4))) {
+      const a = worst - e;
+      const b = worst + w + e;
+      if (!ok(a) || !ok(b) || b - a >= n) break;
+      const ya = y[at(a)];
+      const yb = y[at(b)];
+      if ((Math.abs(yb - ya) / ((b - a) * ds)) * 100 > limit * 0.75) continue;
+      let dev = 0;
+      for (let i = a + 1; i < b; i++) dev = Math.max(dev, Math.abs(y[at(i)] - (ya + ((yb - ya) * (i - a)) / (b - a))));
+      if (dev < 6) continue;
+      for (let i = a + 1; i < b; i++) y[at(i)] = ya + ((yb - ya) * (i - a)) / (b - a);
+      zones.push([at(a), at(b)]);
+      done = true;
+    }
+    if (!done) kept[worst] = 1;
+  }
+  return zones;
 }

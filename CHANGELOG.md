@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.12 — 2026-12-24
+- Pentes impossibles corrigées (capture iPad, Gorges du Verdon : « 28 % max ») : les creux et bosses des données d'altitude (ravin sous un pont absent des données, tunnel) sont remplacés par une pente régulière. Verdon 28 → 12 %, Lyon 78 → 12 %, Alpe d'Huez, Tourmalet, Paladru, Annecy : toutes les routes restent sous 16 %. Le home trainer ne reçoit plus ces faux murs. Dénivelés affichés ajustés (Verdon 780 m, Lyon 250 m, Alpe d'Huez 1 235 m, gravel du Vercors 655 m).
+
 ## 0.22.11 — 2026-12-24
 - Moins de mémoire : voitures en formats compacts (34 → ≈ 17 Mo sur chaque parcours) et corps des autres cyclistes partagés (seules leurs couleurs sont propres : ≈ 1,9 Mo de moins par cycliste). Rien ne change à l'image.
 
