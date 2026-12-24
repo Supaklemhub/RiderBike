@@ -6267,7 +6267,9 @@ export class World {
 
     lap('Ambiance et saison');
     this.setAmbiance(this.ambiance);
-    this.setSeason(this.season);
+    // 0.22.21 : planche des arbres lointains peinte après `compileAsync` (son rendu attend toutes
+    // les compilations en file : la fin de la construction attendait au lieu d'avancer).
+    this.setSeason(this.season, true);
     await step(90, 'Compilation des shaders');
     // 0.22.5 : opaque d'abord, découpés (feuilles, aiguilles, herbes) ensuite. Recommandation des
     // GPU Apple : un objet découpé dessiné avant l'opaque qu'il cache empêche d'éliminer ses pixels.
@@ -6279,6 +6281,7 @@ export class World {
     this.warmShadows();
     const progs0 = this.renderer.info.programs?.length ?? 0;
     await this.renderer.compileAsync(this.scene, this.camera);
+    this.impAtlas?.rebake();
     lap('Premier rendu');
     this.renderer.render(this.scene, this.camera);
     await step(100, 'Prêt');
@@ -6843,7 +6846,7 @@ export class World {
   private bloom = { value: 0 };
   /** Hiver (0.8.40) : feuillus dénudés (ramure gris-brun), chênes aux feuilles sèches. */
   private bare = { value: 0 };
-  setSeason(s: Season): void {
+  setSeason(s: Season, noBake = false): void {
     this.season = s;
     const L = SEASON_LOOK[s];
     for (const m of this.leafMats) {
@@ -6857,7 +6860,7 @@ export class World {
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
     SEASON_U.uCrop.value = s === 'hiver' ? 0 : s === 'printemps' ? 1 : s === 'ete' ? 2 : 3;
-    this.impAtlas?.rebake();
+    if (!noBake) this.impAtlas?.rebake();
   }
   /** Lieu autour du cycliste pour les sons (0.8.38), relevé deux fois par seconde. */
   private spot = { sea: 0, forest: 0, town: 0, bridge: 0, t: 0 };

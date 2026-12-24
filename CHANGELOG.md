@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.21 — 2026-12-24
+
+- Chargement : la planche des arbres lointains est peinte après la compilation des shaders. Avant, elle bloquait la fin de la construction (étape « Préparation du cycliste ») jusqu'à la fin des compilations en file. Un shader de moins pour la flamme rouge du dernier kilomètre. Images inchangées.
+
 ## 0.22.20 — 2026-12-24
 
 - Chargement : moins de shaders à compiler (Verdon 92 → 87, Bordeaux 71 → 69). Le sol (le plus gros shader) n'est plus compilé une première fois pour rien avant sa carte de couleurs. Poteaux, barrières et hampes partagent un même matériau. Les disques de flou des roues et l'occlusion au sol se dessinent en une passe. Images inchangées.

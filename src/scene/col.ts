@@ -1115,7 +1115,14 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[
     shape.lineTo(1.1, 0);
     shape.lineTo(0, -1.5);
     shape.closePath();
-    const flame = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ color: 0xd61f2c, side: THREE.DoubleSide }));
+    // 0.22.21 : triangle doublé (face arrière retournée) avec le matériau du portique : un
+    // programme de moins (il était seul en Lambert uni double face).
+    const fl0 = new THREE.ShapeGeometry(shape);
+    const fl1 = fl0.clone();
+    fl1.setIndex(Array.from(fl0.index!.array).reverse());
+    const fn = fl1.attributes.normal;
+    for (let k = 0; k < fn.count; k++) fn.setXYZ(k, -fn.getX(k), -fn.getY(k), -fn.getZ(k));
+    const flame = new THREE.Mesh(solidColor(mergeGeometries([fl0, fl1])!, 0xd61f2c), mat);
     flame.position.y = 5.28;
     const label = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshLambertMaterial({ map: textTexture(['1 km'], '#d61f2c', '#ffffff', 256, 72), side: THREE.DoubleSide }));
     label.position.set(0, 4.95, -0.01);
