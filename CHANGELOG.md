@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.19 — 2026-12-24
+- Chargement : les shaders des silhouettes d'arbres lointains sont lancés dès la plantation, au lieu d'attendre la toute fin de la construction.
+
 ## 0.22.18 — 2026-12-24
 - Sol : le dessin des champs cultivés n'est plus calculé sur l'herbe verte, où il ne se voyait pas (une dizaine de calculs de bruit en moins par pixel sur la plus grande partie de l'écran). Image identique.
 

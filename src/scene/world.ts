@@ -5028,6 +5028,7 @@ export class World {
     const impOf = (k: Kind) => Math.max(0, IMP_KINDS.indexOf(k));
     this.impAtlas?.dispose();
     this.impAtlas = bakeImpostors(this.renderer, IMP_KINDS.map((k) => geos[k]), { solid: vegMat, leaves: leafMat, needles: needleMat }, q.name === 'basse' ? 64 : 128, true);
+    if (!this.background) this.impAtlas.warm();
     const impGeo = impostorGeometry();
     const impNear = impostorMaterial(this.impAtlas, lodNear, 'near');
     const impFar = impostorMaterial(this.impAtlas, null, 'far');

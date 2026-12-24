@@ -24,6 +24,8 @@ export interface ImpostorAtlas {
   grid: THREE.Vector2;
   /** Repeint la planche (changement de saison) avec les mêmes cadres. */
   rebake: () => void;
+  /** Soumet les programmes de la peinture (sans rendu). */
+  warm: () => void;
   dispose: () => void;
 }
 
@@ -130,11 +132,27 @@ export function bakeImpostors(
   // 0.22.13 : `defer` = la planche sera peinte par `rebake` (le monde l'appelle dans `setSeason`
   // à la fin du chargement : elle était peinte deux fois).
   if (!defer) bake();
+  // 0.22.19 : programmes de la planche soumis tout de suite (même cible, ombres coupées), sans
+  // rendu : la peinture à la fin du chargement ne les compile plus au point d'attente.
+  const warm = () => {
+    const prevTarget = renderer.getRenderTarget();
+    const prevShadow = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = false;
+    renderer.setRenderTarget(rt);
+    try {
+      renderer.compile(scene, cam);
+    } catch {
+      /* sans gravité : compilé au premier rendu */
+    }
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.enabled = prevShadow;
+  };
   return {
     texture: rt.texture,
     dims,
     grid: new THREE.Vector2(cols, rows),
     rebake: bake,
+    warm,
     dispose: () => rt.dispose(),
   };
 }
