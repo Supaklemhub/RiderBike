@@ -1,5 +1,8 @@
 # Journal des versions — RiderBike
 
+## 0.22.8 — 2026-12-24
+- Route moins coûteuse : textures du gravillonné (couleur, rugosité, relief) lues seulement sur les routes étroites de campagne, terre seulement sur les bords effrités, la boue et les pavés.
+
 ## 0.22.7 — 2026-12-24
 - Ombres plus légères :
   - au-delà de 60 m, une carte de feuilles sur quatre seulement dans l'ombre des arbres (une sur deux plus près) ; aucune différence visible ;
