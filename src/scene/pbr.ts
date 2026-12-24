@@ -16,6 +16,27 @@ export interface PbrSet {
   mean: THREE.Vector3;
 }
 
+/**
+ * Couleurs moyennes des cartes `_c` (0.22.15), calculées une fois par `meanLinear` dans le
+ * navigateur (sonde `means.cjs`) : la lecture de l'image coûtait 0,25 s par chargement. À refaire
+ * si une texture change ; une texture absente d'ici est mesurée comme avant.
+ */
+const MEANS: Record<string, [number, number, number]> = {
+  aiguilles: [0.327485, 0.209518, 0.124552],
+  ardoise: [0.270767, 0.231155, 0.172015],
+  asphalte: [0.098587, 0.096665, 0.085432],
+  brique: [0.353729, 0.265837, 0.175755],
+  enduit: [0.054176, 0.049066, 0.035317],
+  gravillon: [0.047565, 0.042132, 0.033918],
+  moellon: [0.23278, 0.177505, 0.119415],
+  muret: [0.109759, 0.056261, 0.026892],
+  pierre: [0.417952, 0.30224, 0.179283],
+  prairie: [0.14886, 0.112869, 0.044714],
+  sable: [0.278, 0.151283, 0.068328],
+  terre: [0.273477, 0.234397, 0.105189],
+  tuiles: [0.097065, 0.03123, 0.010085],
+};
+
 const cache = new Map<string, Promise<PbrSet | null>>();
 const loader = new THREE.TextureLoader();
 
@@ -27,7 +48,11 @@ function load(url: string, srgb: boolean, aniso: number): Promise<THREE.Texture>
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         t.anisotropy = aniso;
-        ok(t);
+        // 0.22.15 : image décodée hors du fil principal avant usage (sinon décodée d'un bloc au
+        // premier tracé ou au premier envoi vers la carte graphique).
+        const img = t.image as HTMLImageElement;
+        if (img && typeof img.decode === 'function') img.decode().then(() => ok(t), () => ok(t));
+        else ok(t);
       },
       undefined,
       ko,
@@ -61,7 +86,7 @@ export function loadPbr(name: string, aniso = 8): Promise<PbrSet | null> {
   if (!p) {
     const base = `${import.meta.env.BASE_URL}pbr/${name}`;
     p = Promise.all([load(`${base}_c.webp`, true, aniso), load(`${base}_n.webp`, false, aniso), load(`${base}_r.webp`, false, aniso)])
-      .then(([c, n, r]) => ({ c, n, r, mean: meanLinear(c.image as CanvasImageSource) }))
+      .then(([c, n, r]) => ({ c, n, r, mean: MEANS[name] ? new THREE.Vector3(...MEANS[name]) : meanLinear(c.image as CanvasImageSource) }))
       .catch((e) => {
         console.warn('Textures PBR', name, e);
         return null;

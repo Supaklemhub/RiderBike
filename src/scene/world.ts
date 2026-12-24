@@ -2092,6 +2092,8 @@ async function loadOrtho(r: RealCourse, size: number, anisotropy: number): Promi
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('délai dépassé')), 15000)),
     ]);
     tex.colorSpace = THREE.SRGBColorSpace;
+    // 0.22.15 : décodée hors du fil principal (2048 px), pas au premier tracé.
+    await (tex.image as HTMLImageElement).decode?.().catch(() => undefined);
     log('Monde 3D : photo aérienne du parcours chargée');
     return tex;
   } catch {
@@ -2321,7 +2323,7 @@ export class World {
       stepAt += dt;
     };
     const step = async (pct: number, label: string) => {
-      if (pct >= 28 && pct < 100 && pct !== 90) warm();
+      if (pct >= 22 && pct < 100 && pct !== 90) warm();
       lap(label);
       progress(pct, label);
       if (this.background) this.noteSlice(performance.now());
@@ -2917,6 +2919,9 @@ export class World {
       colourMap.obox = new THREE.Vector4(R.x0, R.z0, (R.nx - 1) * R.maille, (R.nz - 1) * R.maille);
     }
     if (!city) detailGround(groundMat, colourMap, groundPbr);
+    // 0.22.15 : cycliste, poussière et effet de vitesse ajoutés tôt : leurs shaders (les plus lourds)
+    // partent avec le premier `warm()` et se compilent pendant la construction (iPad).
+    this.scene.add(this.rider.group, this.contact, this.spray.points, this.speedFx.group);
     await step(22, 'Bas-côtés et talus');
 
     /**
@@ -3378,6 +3383,18 @@ export class World {
      * Hauteur des accotements telle qu'elle est dessinée : mêmes sommets et même découpage
      * en triangles que le maillage (les objets posés dessus ne flottent plus).
      */
+    // 0.22.15 : sommets des accotements gardés (chaque objet posé en recalculait quatre, avec
+    // recherche de la route la plus proche : 0,3 s par chargement).
+    const svRows = Math.ceil(n / rowStep) + 1;
+    const svCache = new Float64Array(svRows * W.length * 2).fill(NaN);
+    const stripCached = (i: number, k: number, sg: number) => {
+      const im = ((i % n) + n) % n;
+      if (im % rowStep !== 0) return stripVertex(im, W[k] * sg);
+      const at = ((im / rowStep) * W.length + k) * 2 + (sg < 0 ? 1 : 0);
+      let h = svCache[at];
+      if (h !== h) svCache[at] = h = stripVertex(im, W[k] * sg);
+      return h;
+    };
     const stripAt = (x: number, z: number, near: { d: number; i: number }) => {
       const i0 = near.i;
       c.at(i0 * c.ds, stripPt);
@@ -3405,10 +3422,12 @@ export class World {
         [wa, wb] = [wb, wa];
         u = 1 - u;
       }
-      const h00 = stripVertex(ia, wa);
-      const h10 = stripVertex(ia, wb);
-      const h01 = stripVertex(ib, wa);
-      const h11 = stripVertex(ib, wb);
+      const ka = sg < 0 ? k + 1 : k;
+      const kb = sg < 0 ? k : k + 1;
+      const h00 = stripCached(ia, ka, sg);
+      const h10 = stripCached(ia, kb, sg);
+      const h01 = stripCached(ib, ka, sg);
+      const h11 = stripCached(ib, kb, sg);
       if (u + v <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
       return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
     };
@@ -4095,7 +4114,8 @@ export class World {
       if (c.real.streets?.length) {
         // Rues voisines (0.8.46) : carrefours, lotissements, ronds-points reconnaissables.
         await step(46.5, 'Rues');
-        const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], 4);
+        // 0.22.15 : mêmes textures que la route (même filtrage : sinon chargées et envoyées deux fois).
+        const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], this.quality.name === 'haute' ? 16 : 8);
         const st = buildStreets(c.real.streets, {
           ground: (x, z) => groundAt(x, z),
           course: (x, z) => {

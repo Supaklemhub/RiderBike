@@ -239,6 +239,11 @@ const DROP_BAR = { x: 0.215, y: 0.722, z: 0.5 };
 /** Plat du cintre (0.13.3, vue cockpit, demandé « comme sur un VTT ») : partie droite de part et d'autre de la potence. */
 const TOP_BAR = { x: 0.13, y: 0.85, z: 0.48 };
 
+/** Portée du crâne par direction, par attribut de positions (0.22.15). */
+const REACH = new WeakMap<THREE.BufferAttribute, Map<string, number>>();
+/** Géométrie des cheveux par modèle (0.22.15) ; null = modèle sans cheveux. */
+const HAIR_GEO = new WeakMap<THREE.BufferAttribute, THREE.BufferGeometry | null>();
+
 export class Avatar {
   readonly mesh: THREE.SkinnedMesh;
   /** Point d'attache du casque et des lunettes (suit la tête). */
@@ -557,6 +562,9 @@ export class Avatar {
       for (let i = 0; i < col.count; i++) if (isHair(i)) col.setXYZ(i, hc.r, hc.g, hc.b);
       col.needsUpdate = true;
     }
+    // 0.22.15 : géométrie des cheveux calculée une fois par modèle (elle ne dépend pas de la couleur).
+    let hg = HAIR_GEO.get(pos) ?? null;
+    if (!hg) {
     const key = (i: number) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
     // Lisière : sommets de cheveux qui touchent un triangle de peau.
     const skinPts = new Set<string>();
@@ -566,7 +574,10 @@ export class Avatar {
       if (isHair(a) && isHair(b) && isHair(c)) tris.push(a, b, c);
       else for (const v of [a, b, c]) skinPts.add(key(v));
     }
-    if (!tris.length) return null;
+    if (!tris.length) {
+      HAIR_GEO.set(pos, null);
+      return null;
+    }
     const verts = [...new Set(tris)];
     const map = new Map<number, number>();
     verts.forEach((v, k) => map.set(v, k));
@@ -601,7 +612,7 @@ export class Avatar {
       });
       for (const v of tris) I.push(l * nv + map.get(v)!);
     }
-    const hg = new THREE.BufferGeometry();
+    hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.BufferAttribute(P, 3));
     hg.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     hg.setAttribute('rest', new THREE.BufferAttribute(R, 3));
@@ -609,6 +620,9 @@ export class Avatar {
     hg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
     hg.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
     hg.setIndex(I);
+    HAIR_GEO.set(pos, hg);
+    }
+    if (!hg) return null;
     const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, metalness: 0, envMapIntensity: 0.25 });
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader
@@ -728,9 +742,17 @@ export class Avatar {
       if (y < eye.y - 0.06) continue;
       pts.push(pos.getX(i) - c.x, y - c.y, pos.getZ(i) - c.z);
     }
+    // 0.22.15 : portées gardées par direction (même crâne pour tous les cyclistes : chaque casque
+    // de cycliste IA refaisait 200 ms de calcul au chargement).
+    let memo = REACH.get(pos);
+    if (!memo) REACH.set(pos, (memo = new Map()));
     const reach = (d: THREE.Vector3): number => {
+      const k = `${d.x.toFixed(6)},${d.y.toFixed(6)},${d.z.toFixed(6)}`;
+      const hit = memo!.get(k);
+      if (hit !== undefined) return hit;
       let m = 0;
       for (let i = 0; i < pts.length; i += 3) m = Math.max(m, pts[i] * d.x + pts[i + 1] * d.y + pts[i + 2] * d.z);
+      memo!.set(k, m);
       return m;
     };
     const dir = (th: number, v: number, out: THREE.Vector3) => out.set(Math.sin(v) * Math.sin(th), Math.cos(v), Math.sin(v) * Math.cos(th));

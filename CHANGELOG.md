@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.15 — 2026-12-24
+- Chargement : les shaders du cycliste (les plus lourds) sont préparés dès le début, pendant la construction du décor, et non plus à la fin.
+- Casques et cheveux des cyclistes IA calculés une seule fois ; hauteurs des bas-côtés gardées en mémoire (10 fois moins de calcul pour poser les objets).
+- Textures : enrobé et gravillon des rues partagés avec la route (6 textures de moins à envoyer), images décodées en arrière-plan, couleurs moyennes des textures précalculées.
+- Images inchangées.
+
 ## 0.22.14 — 2026-12-24
 - Chargement : la planche des arbres lointains n'est plus peinte deux fois (une fois à la plantation, une fois au réglage de la saison) ; les reflets du ciel ne sont plus calculés deux fois, et leurs shaders ne sont préparés qu'une fois (aussi par temps de pluie ou couvert). Images inchangées.
 
