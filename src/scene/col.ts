@@ -431,12 +431,16 @@ const v3 = (a: [number, number, number]) => `vec3(${a.map((x) => x.toFixed(4)).j
  * cycliste et saute. Vêtements de tous les jours : t-shirt, manches longues ou veste plus ample
  * (décalage le long de la normale), jean, pantalon ou short, baskets ; casquette, cheveux longs.
  */
+/** Froid (0.22.35) : 0 été, 0,5 automne et printemps, 1 hiver ; posé par `World.setSeason`. */
+export const CROWD_COLD = { value: 0 };
+
 function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: false });
   const eyes = d.eyes;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = ctx.time;
     sh.uniforms.uRider = ctx.rider;
+    sh.uniforms.uCold = CROWD_COLD;
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
@@ -446,6 +450,7 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         attribute vec3 aLook;
         uniform float uTime;
         uniform vec3 uRider;
+        uniform float uCold;
         varying vec3 vCrowd;
         varying vec3 vObj;
         varying float vPart;
@@ -475,7 +480,10 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         float jacket = step(0.7, top);
         float longSl = step(0.45, top);
         float bottom = fract(aLook.x * 23.0 + aLook.z * 5.0);
-        float shorts = step(0.74, bottom);`,
+        float shorts = step(0.74, bottom);
+        // Saison : plus de short dès l'automne, manches longues et surtout des vestes l'hiver.
+        if (uCold > 0.25) shorts = 0.0;
+        if (uCold > 0.75) { longSl = 1.0; jacket = step(0.25, top); }`,
       )
       .replace(
         '#include <morphtarget_vertex>',

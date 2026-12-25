@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.35 — 2026-12-25
+
+- Hiver : la neige se pose par paquets sur les sapins, qui restent verts dessous. Avant, ils sortaient blancs avec un cœur noir.
+- Spectateurs habillés selon la saison : plus de short dès l'automne ; l'hiver, manches longues et surtout des vestes.
+
 ## 0.22.34 — 2026-12-25
 
 - Automne : les arbres changent vraiment de couleur (un quart encore verts, les autres jaunes, orange ou roux ; chênes roux, peupliers dorés). Avant, ils restaient presque verts.

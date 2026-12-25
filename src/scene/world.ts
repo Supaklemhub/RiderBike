@@ -41,7 +41,7 @@ import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
 import { profile } from '../app/profile';
 import { findClimbs, type Climb } from '../app/climbs';
-import { buildCols, type ColSet, type FinishMark } from './col';
+import { buildCols, CROWD_COLD, type ColSet, type FinishMark } from './col';
 import { loadSpectators } from './spectator';
 import { cloudLayer } from './clouds';
 import { SunFlare } from './sunflare';
@@ -5042,7 +5042,7 @@ export class World {
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
     windSway(needleMat, this.wind, 0.008, 2);
     // Neige sur les branches des sapins au-dessus de la limite (0.13.27).
-    addSnow(needleMat, 0.75, 0.1);
+    addSnow(needleMat, 0.85, 0.1, 0.4);
     // Ombres découpées (sinon chaque carte projette un carré).
     // Ombres des feuilles en taches (0.8.13) : une version 8 × 8 de la carte, sinon chaque brin fait
     // un grain de 4 cm qui scintille sur les façades et la route en roulant.
@@ -6913,6 +6913,7 @@ export class World {
     this.leafTint.value.set(...L.leaf);
     this.bloom.value = L.bloom > 0.5 ? 1 : 0;
     this.bare.value = s === 'hiver' ? 1 : 0;
+    CROWD_COLD.value = s === 'hiver' ? 1 : s === 'ete' ? 0 : 0.5;
     SEASON_U.uSeaTint.value.set(...L.ground);
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
