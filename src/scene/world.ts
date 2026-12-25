@@ -4204,6 +4204,27 @@ export class World {
           this.scene.add(mesh);
         }
         this.buildingMeshes = set.meshes;
+        // 0.22.41 : cheminées qui fument (hiver, soirs d'automne) : maisons à moins de 160 m de la
+        // route, une sur quatre, au faîtage (LiDAR) ou à la hauteur des murs + 2,5 m.
+        if (!city) {
+          const spots: [number, number, number, number][] = [];
+          for (const b of kept) {
+            if (b.kind !== 0 || b.flat) continue;
+            const m = b.pts.length / 2;
+            if (m < 3) continue;
+            let sx = 0, sz = 0;
+            for (let k = 0; k < m; k++) { sx += b.pts[2 * k]; sz += b.pts[2 * k + 1]; }
+            sx /= m; sz /= m;
+            if (hash01(Math.round(sx * 3.1) * 13 + Math.round(sz * 1.7)) > 0.25) continue;
+            const dr = road(sx, sz).d;
+            if (dr < 12 || dr > 160) continue;
+            const top = groundAt(sx, sz) + (b.ridge ?? b.h + 2.5) + 0.6;
+            spots.push([sx + 1.2, top, sz + 0.8, dr]);
+          }
+          // Au plus 400 (un sur deux s'il y en a trop) : 9 points chacun, un seul appel.
+          const step = Math.max(1, Math.ceil(spots.length / 400));
+          this.smokeSpots = spots.filter((_, k) => k % step === 0).map(([x, y, z]) => [x, y, z]);
+        }
         this.windowGlow = set.glow;
         this.windowSky = set.sky;
         this.buildingCount = set.count;
@@ -7105,6 +7126,73 @@ export class World {
     this.balloons.group.visible = true;
     this.balloons.update(dt, this.camera.position, this.pt.dx, this.pt.dz, this.heightAt);
   }
+  // 0.22.41 : fumée des cheminées (points doux qui montent, grossissent et s'effacent, poussés par
+  // le vent), un seul appel ; hiver (sauf pluie) et soirs/aubes d'automne, hors basse.
+  private smokeSpots: [number, number, number][] = [];
+  private smoke: THREE.Points | null = null;
+  private smokeU = { t: { value: 0 } };
+  private static SMOKE_WHITE = new THREE.Color(0x6c7078);
+  private moveSmoke(dt: number): void {
+    const a = this.ambiance;
+    const want = this.smokeSpots.length > 0 && this.quality.name !== 'basse' && a !== 'pluie' &&
+      (this.season === 'hiver' || (this.season === 'automne' && (a === 'soir' || a === 'aube' || a === 'nuit')));
+    if (!want) {
+      if (this.smoke) this.smoke.visible = false;
+      return;
+    }
+    if (!this.smoke) {
+      const P = 9;
+      const n = this.smokeSpots.length * P;
+      const pos = new Float32Array(n * 3), sm = new Float32Array(n * 2);
+      this.smokeSpots.forEach(([x, y, z], i) => {
+        const seed = hash01(i * 17 + 5);
+        for (let k = 0; k < P; k++) {
+          pos.set([x, y, z], (i * P + k) * 3);
+          sm.set([k / P, seed], (i * P + k) * 2);
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('aSm', new THREE.BufferAttribute(sm, 2));
+      const m = new THREE.PointsMaterial({ color: 0xcfd0d0, size: 2.4, sizeAttenuation: true, transparent: true, opacity: 0.78, fog: false, depthWrite: false });
+      const U = this.smokeU;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = U.t;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec2 aSm;\nuniform float uT;\nvarying float vSmA;')
+          .replace(
+            '#include <begin_vertex>',
+            `float smL = fract(uT * (0.075 + aSm.y * 0.03) + aSm.x + aSm.y * 7.0);
+            vec3 transformed = position + vec3(0.9, 0.0, 0.45) * smL * smL * 3.2
+              + vec3(sin(uT * 0.5 + aSm.y * 30.0) * 0.4, smL * 11.0, cos(uT * 0.4 + aSm.y * 20.0) * 0.4) * smL;
+            float smS = 0.5 + smL * 2.6;
+            vSmA = (1.0 - smL) * smoothstep(0.0, 0.12, smL);`,
+          )
+          .replace('gl_PointSize = size;', 'gl_PointSize = size * smS;')
+          .replace('#include <logdepthbuf_vertex>', 'vSmA *= 1.0 - smoothstep(260.0, 460.0, -mvPosition.z);\ngl_PointSize = min(gl_PointSize, 96.0);\n#include <logdepthbuf_vertex>');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vSmA;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec2 smP = gl_PointCoord - 0.5;
+            float smD = dot(smP, smP) * 4.0;
+            if (smD > 1.0 || vSmA < 0.01) discard;
+            diffuseColor.a *= vSmA * (1.0 - smD);`,
+          );
+      };
+      m.customProgramCacheKey = () => 'chimney-smoke1';
+      this.smoke = new THREE.Points(g, m);
+      this.smoke.frustumCulled = false;
+      this.smoke.name = 'fumees';
+      this.scene.add(this.smoke);
+    }
+    this.smoke.visible = true;
+    // Couleur : gris clair teinté par l'ambiance (orangée le soir, sombre la nuit).
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) (this.smoke.material as THREE.PointsMaterial).color.copy(fog.color).lerp(World.SMOKE_WHITE, a === "nuit" ? 0.15 : 0.72);
+    this.smokeU.t.value = (this.smokeU.t.value + dt) % 10000;
+  }
   private moveRain(dt: number): void {
     const r = this.rain;
     if (!r) return;
@@ -7927,6 +8015,7 @@ export class World {
       this.moveLeaves(dt);
       this.moveBirds(dt);
       this.moveBalloons(dt);
+      this.moveSmoke(dt);
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();

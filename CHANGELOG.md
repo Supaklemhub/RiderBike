@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.41 — 2026-12-25
+
+- Cheminées : en hiver (et les soirs et matins d'automne), une maison sur quatre près de la route laisse monter un filet de fumée grise poussé par le vent. Un seul appel de dessin pour tout le parcours ; rien en qualité basse ni sous la pluie.
+
 ## 0.22.40 — 2026-12-25
 
 - Montgolfières : trois ballons à fuseaux colorés, avec nacelle, dérivent lentement au-dessus de la Dordogne, de la Loire, de la Bourgogne, de la Champagne, du Luberon, de l'Alsace et de la vallée de Chevreuse, le matin et le jour.
