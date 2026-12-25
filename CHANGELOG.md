@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.22.36 — 2026-12-25
+
+- Ombres plus légères sur tablette (carte de 1536 px pour ±64 m, même finesse, 44 % de pixels d'ombre en moins) ; partout, les ombres finissent en fondu au lieu de s'arrêter net.
+- Pluie calculée par la carte graphique (plus de mise à jour des 4 000 gouttes à chaque image) ; les gouttes restent en place, on roule à travers.
+- Neige qui tombe en hiver au-dessus de la limite de la neige quand il pleut en bas.
+- Feuilles mortes qui tombent en tournoyant en automne, plus nombreuses près des bois.
+- Public d'hiver : bonnets de laine et écharpes.
+
 ## 0.22.35 — 2026-12-25
 
 - Hiver : la neige se pose par paquets sur les sapins, qui restent verts dessous. Avant, ils sortaient blancs avec un cœur noir.

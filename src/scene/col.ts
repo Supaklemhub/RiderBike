@@ -507,10 +507,15 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         else if (aPart > 3.5 && aPart < 4.5) loose = 0.009;
         transformed += rbN * loose;
         vec3 hide = vec3(0.0, 1.6, 0.0);
-        if (aPart > 2.5 && aPart < 3.5 && capOn < 0.5) transformed = hide;
+        // Hiver (0.22.36) : bonnet de laine sur les cheveux (sans casquette) et écharpe au cou.
+        float woolT = fract(aLook.y * 23.0 + aLook.x * 5.0);
+        bool beanie = uCold > 0.75 && woolT < 0.75;
+        if (aPart > 2.5 && aPart < 3.5 && (capOn < 0.5 || beanie)) transformed = hide;
         if (aPart > 8.5 && aPart < 9.5 && longOn < 0.5) transformed = hide;
         if (aPart > 9.5 && aPart < 10.5 && !phone) transformed = vec3(0.0, 1.0, 0.0);
         vec3 Nk = ${v3(d.neck)};
+        bool scarf = uCold > 0.75 && aPart < 0.5 && fract(aLook.z * 31.0 + aLook.y * 11.0) < 0.55 && abs(transformed.y - Nk.y + 0.025) < 0.055;
+        if (scarf) transformed += rbN * 0.012;
         transformed = mix(transformed, Nk + rbRotY(transformed - Nk, headYaw), aHead);
         transformed = rbRotY(transformed, bodyYaw);
         transformed.y += step(0.55, t) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.16;
@@ -527,7 +532,12 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         vec3 shoe = sh > 0.5 ? vec3(0.9, 0.89, 0.87) : sh > 0.25 ? vec3(0.1, 0.1, 0.11) : vec3(0.45, 0.3, 0.2);
         vec3 cap = fract(aLook.y * 19.0) > 0.5 ? vec3(0.92, 0.9, 0.86) : shirt.bgr * 0.85;
         vCrowd = aPart < 0.5 ? skin : aPart < 1.5 ? shirt : aPart < 2.5 ? pants : aPart < 3.5 ? cap : aPart < 4.5 ? shoe : aPart < 5.5 ? vHair
-          : aPart < 6.5 ? (shorts > 0.5 ? skin : pants) : aPart < 7.5 ? (longSl > 0.5 ? shirt : skin) : aPart < 8.5 ? skin : aPart < 9.5 ? vHair : aPart < 10.5 ? vec3(0.05) : skin * 0.96;`,
+          : aPart < 6.5 ? (shorts > 0.5 ? skin : pants) : aPart < 7.5 ? (longSl > 0.5 ? shirt : skin) : aPart < 8.5 ? skin : aPart < 9.5 ? vHair : aPart < 10.5 ? vec3(0.05) : skin * 0.96;
+        if (beanie || scarf) {
+          vec3 wool = woolT < 0.22 ? vec3(0.5, 0.07, 0.09) : woolT < 0.4 ? vec3(0.09, 0.11, 0.2) : woolT < 0.52 ? vec3(0.8, 0.77, 0.7) : woolT < 0.64 ? vec3(0.13, 0.28, 0.22) : vec3(0.55, 0.42, 0.12);
+          if (beanie && aPart > 4.5 && aPart < 5.5) vCrowd = wool;
+          if (scarf) vCrowd = mix(wool.gbr, wool, 0.35);
+        }`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;\nvarying vec3 vObj;\nvarying float vPart;\nvarying float vShout;\nvarying vec3 vHair;\nvarying float vStyle;\nvarying float vJacket;\nvarying float vFan;\nvarying float vFace;')
@@ -600,7 +610,7 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         diffuseColor.rgb *= cc;`,
       );
   };
-  mat.customProgramCacheKey = () => 'spectator3';
+  mat.customProgramCacheKey = () => 'spectator4';
   return mat;
 }
 

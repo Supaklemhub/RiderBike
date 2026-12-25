@@ -72,7 +72,14 @@ export function installHaze(): void {
     if (at > 0 && sp.indexOf(old) > 0) {
       const V = ['0.316228, 0.0', '-0.403874, 0.369981', '0.061819, -0.704399', '0.509056, 0.663974', '-0.934181, -0.165244'];
       const fresh = V.map((v) => `texture( shadowMap, vec3( shadowCoord.xy + rbRot * vec2( ${v} ) * radius, shadowCoord.z ) )`).join(' +\n');
-      C.shadowmap_pars_fragment = sp.replace(old, fresh).replace(
+      // 0.22.36 : ombres fondues sur le dernier 1/10 de la zone (elles s'arrêtaient net) ; rien
+      // n'est lu au-delà (5 lectures épargnées au bord).
+      const pcfEnd = sp.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');
+      const head = sp.slice(0, pcfEnd)
+        .replace('if ( frustumTest ) {', 'vec2 rbE = abs( shadowCoord.xy * 2.0 - 1.0 );\n\t\t\tfloat rbEdge = 1.0 - smoothstep( 0.84, 0.98, max( rbE.x, rbE.y ) );\n\t\t\tif ( frustumTest && rbEdge > 0.0 ) {')
+        .replace('return mix( 1.0, shadow, shadowIntensity );', 'return mix( 1.0, shadow, shadowIntensity * rbEdge );');
+      const sp2 = head + sp.slice(pcfEnd);
+      C.shadowmap_pars_fragment = sp2.replace(old, fresh).replace(
         'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;',
         'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\t\t\t\tfloat rbC = cos( phi ), rbS = sin( phi );\n\t\t\t\tmat2 rbRot = mat2( rbC, rbS, -rbS, rbC );',
       );

@@ -2465,11 +2465,15 @@ export class World {
     this.sunDir.copy(sunDir);
     if (q.shadows > 0) {
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(q.shadows, q.shadows);
+      // 0.22.36 : sur tablette, carte de 1536 px pour ±64 m (même finesse que 2048 px pour ±85 m,
+      // 44 % de pixels d'ombre en moins ; les ombres finissent en fondu, voir haze.ts).
+      const touch = (navigator.maxTouchPoints || 0) > 1;
+      const mapPx = touch && q.shadows >= 2048 ? 1536 : q.shadows;
+      this.sun.shadow.mapSize.set(mapPx, mapPx);
       const cam = this.sun.shadow.camera;
       // Zone d'ombres large (≈ 170 m) : les bâtiments ombrent la rue et leurs voisins, pas
       // seulement autour du cycliste (référence : captures Biketerra, idée seulement).
-      const span = q.shadows >= 2048 ? 85 : 60;
+      const span = q.shadows >= 2048 ? (touch ? 64 : 85) : 60;
       cam.left = cam.bottom = -span;
       cam.right = cam.top = span;
       this.shadowSpan = span;
@@ -6527,6 +6531,10 @@ export class World {
   roundabouts: { x: number; z: number; r: number }[] = [];
   private stars: THREE.Points | null = null;
   private rain: THREE.LineSegments | null = null;
+  /** Flocons (pluie au-dessus de la limite de la neige, 0.22.36). */
+  private snow: THREE.Points | null = null;
+  private rainAmt = 0;
+  private precipU = { fall: { value: 0 }, snowFall: { value: 0 }, t: { value: 0 }, cam: { value: new THREE.Vector3() } };
   private headlight: THREE.SpotLight | null = null;
   ambiance: Ambiance = 'jour';
   private skyBg: THREE.Color | THREE.Texture | null | undefined = undefined;
@@ -6745,10 +6753,9 @@ export class World {
       (this.stars.material as THREE.PointsMaterial).opacity = P.stars;
       this.stars.visible = P.stars > 0.01;
     }
-    if (this.rain) {
-      (this.rain.material as THREE.LineBasicMaterial).opacity = P.rain;
-      this.rain.visible = P.rain > 0.01;
-    }
+    this.rainAmt = P.rain;
+    if (this.rain) (this.rain.material as THREE.LineBasicMaterial).opacity = P.rain;
+    if (this.snow) (this.snow.material as THREE.PointsMaterial).opacity = Math.min(0.95, P.rain * 2.7);
     if (this.headlight) {
       this.headlight.intensity = P.head;
       this.headlight.visible = P.head > 0.5;
@@ -6788,22 +6795,75 @@ export class World {
       l.target.position.set(0, 0, 14);
       this.headlight = l;
     }
-    // Pluie : gouttes en traits autour de la caméra.
+    // Pluie : gouttes en traits autour de la caméra. 0.22.36 : chute calculée dans le shader (plus
+    // de mise à jour ni d'envoi du tampon à chaque image), gouttes fixes dans le monde en plan (on les
+    // traverse) ; au-dessus de la limite de la neige, flocons (points ronds qui ondulent).
     if (a === 'pluie' && !this.rain) {
-      const n = this.quality.name === 'basse' ? 1500 : 4000;
+      const low = this.quality.name === 'basse';
+      const n = low ? 1500 : 4000;
       const pos = new Float32Array(n * 6);
+      const tail = new Float32Array(n * 2);
       const rnd = mulberry32(4);
       for (let k = 0; k < n; k++) {
-        const x = (rnd() - 0.5) * 60;
+        const x = rnd() * 60;
         const y = rnd() * 30;
-        const z = (rnd() - 0.5) * 60;
-        pos.set([x, y, z, x + 0.03, y - 0.55, z], k * 6);
+        const z = rnd() * 60;
+        pos.set([x, y, z, x, y, z], k * 6);
+        tail[k * 2 + 1] = 1;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0, fog: false }));
+      g.setAttribute('aTail', new THREE.BufferAttribute(tail, 1));
+      const U = this.precipU;
+      const rm = new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0, fog: false });
+      rm.onBeforeCompile = (sh) => {
+        sh.uniforms.uFall = U.fall;
+        sh.uniforms.uCam = U.cam;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float aTail;\nuniform float uFall;\nuniform vec3 uCam;')
+          .replace(
+            '#include <begin_vertex>',
+            `vec3 transformed = vec3(mod(position.x - uCam.x, 60.0) - 30.0, mod(position.y - uFall, 30.0), mod(position.z - uCam.z, 60.0) - 30.0);
+            transformed += vec3(0.03, -0.55, 0.0) * aTail;`,
+          );
+      };
+      rm.customProgramCacheKey = () => 'rain2';
+      this.rain = new THREE.LineSegments(g, rm);
       this.rain.frustumCulled = false;
+      this.rain.visible = false;
+      this.rain.name = 'pluie';
       this.scene.add(this.rain);
+      const ns = low ? 1200 : 3000;
+      const sp = new Float32Array(ns * 3);
+      for (let k = 0; k < ns; k++) sp.set([rnd() * 40, rnd() * 24, rnd() * 40], k * 3);
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      const sm = new THREE.PointsMaterial({ color: 0xf4f7fb, size: 0.12, sizeAttenuation: true, transparent: true, opacity: 0, fog: false, depthWrite: false });
+      sm.onBeforeCompile = (sh) => {
+        sh.uniforms.uFall = U.snowFall;
+        sh.uniforms.uCam = U.cam;
+        sh.uniforms.uT = U.t;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uFall;\nuniform float uT;\nuniform vec3 uCam;')
+          .replace(
+            '#include <begin_vertex>',
+            `float ph = position.y * 1.7 + position.x * 0.31;
+            vec3 transformed = vec3(mod(position.x - uCam.x, 40.0) - 20.0 + sin(uT * 0.9 + ph) * 0.35,
+              mod(position.y - uFall, 24.0), mod(position.z - uCam.z, 40.0) - 20.0 + cos(uT * 0.7 + ph * 1.3) * 0.3);`,
+          );
+        // Flocons tout près de l'objectif : 7 px au plus (sinon de grosses taches blanches).
+        sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, 7.0);\n#include <logdepthbuf_vertex>');
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\nvec2 pc = gl_PointCoord - 0.5;\nif (dot(pc, pc) > 0.25) discard;',
+        );
+      };
+      sm.customProgramCacheKey = () => 'snowfall2';
+      this.snow = new THREE.Points(sg, sm);
+      this.snow.frustumCulled = false;
+      this.snow.visible = false;
+      this.snow.name = 'flocons';
+      this.scene.add(this.snow);
     }
   }
 
@@ -6828,23 +6888,117 @@ export class World {
     if (this.spray.kind === 'dust') this.spray.setDust((this.roadKindAt(this.shown) === 'terre' ? 1.6 : this.roadKindAt(this.shown) === 'petite' ? 1 : 0.35));
     this.spray.update(dt, this.rider.stop > 0.5 ? 0 : st.speedKmh, this.sprayAt, this.sprayBack);
   }
+  /**
+   * Feuilles mortes (0.22.36) : en automne, losanges qui tombent en tournoyant dans une boîte de
+   * 36 × 12 × 36 m autour de la caméra (chute, dérive et rotation dans le shader ; rien à envoyer
+   * par image). Plus nombreuses près des bois ; ni en ville ni en qualité basse.
+   */
+  private leaves: THREE.Mesh | null = null;
+  private leafU = { t: { value: 0 }, cam: { value: new THREE.Vector3() } };
+  private static LEAF_N = 320;
+  private moveLeaves(dt: number): void {
+    const want = this.season === 'automne' && this.quality.name !== 'basse' && !this.isCity && !this.fly;
+    if (!want) {
+      if (this.leaves) this.leaves.visible = false;
+      return;
+    }
+    if (!this.leaves) {
+      const N = World.LEAF_N;
+      const pos = new Float32Array(N * 4 * 3);
+      const seed = new Float32Array(N * 4 * 3);
+      const cor = new Float32Array(N * 4 * 2);
+      const col = new Float32Array(N * 4 * 3);
+      const idx: number[] = [];
+      const rnd = mulberry32(77);
+      const C = [[0.62, 0.28, 0.05], [0.7, 0.45, 0.08], [0.45, 0.18, 0.05], [0.55, 0.5, 0.12], [0.36, 0.2, 0.08]];
+      const corner = [[0, 1], [0.45, 0], [0, -1], [-0.45, 0]];
+      for (let k = 0; k < N; k++) {
+        const bx = rnd() * 36, by = rnd() * 12, bz = rnd() * 36;
+        const sx = rnd(), sy = rnd(), sz = rnd();
+        const c = C[Math.floor(rnd() * C.length)];
+        const f = 0.8 + rnd() * 0.4;
+        for (let j = 0; j < 4; j++) {
+          const v = k * 4 + j;
+          pos.set([bx, by, bz], v * 3);
+          seed.set([sx, sy, sz], v * 3);
+          cor.set(corner[j], v * 2);
+          col.set([c[0] * f, c[1] * f, c[2] * f], v * 3);
+        }
+        idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+      g.setAttribute('aCorner', new THREE.BufferAttribute(cor, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+      g.setIndex(idx);
+      const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const U = this.leafU;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = U.t;
+        sh.uniforms.uCam = U.cam;
+        sh.vertexShader = sh.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            attribute vec3 aSeed;
+            attribute vec2 aCorner;
+            uniform float uT;
+            uniform vec3 uCam;
+            vec3 lfRot(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }`,
+          )
+          .replace(
+            '#include <beginnormal_vertex>',
+            `vec2 lfC = aCorner;
+            vec3 lfS = aSeed;
+            vec3 lfK = normalize(vec3(sin(lfS.z * 6.3), 0.6, cos(lfS.z * 6.3)));
+            float lfA = uT * (1.2 + lfS.x * 2.5) + lfS.y * 6.3;
+            vec3 objectNormal = lfRot(vec3(0.0, 0.0, 1.0), lfK, lfA);`,
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `float lfF = uT * (0.75 + lfS.x * 0.5);
+            vec3 transformed = vec3(
+              mod(position.x - uCam.x + sin(uT * 0.7 + lfS.y * 6.3) * 1.1 + uT * 0.4, 36.0) - 18.0,
+              mod(position.y - lfF, 12.0),
+              mod(position.z - uCam.z + cos(uT * 0.55 + lfS.x * 6.3) * 1.1, 36.0) - 18.0);
+            transformed += lfRot(vec3(lfC.x, lfC.y, 0.0) * 0.08, lfK, lfA);`,
+          );
+      };
+      m.customProgramCacheKey = () => 'leaf-fall1';
+      this.leaves = new THREE.Mesh(g, m);
+      this.leaves.frustumCulled = false;
+      this.leaves.name = 'feuilles-mortes';
+      this.scene.add(this.leaves);
+    }
+    const share = 0.45 + 0.55 * this.spot.forest;
+    const n = Math.round(World.LEAF_N * share);
+    this.leaves.geometry.setDrawRange(0, n * 6);
+    this.leaves.visible = n > 0;
+    this.leafU.t.value = (this.leafU.t.value + dt) % 10000;
+    const cp = this.camera.position;
+    this.leafU.cam.value.copy(cp);
+    this.leaves.position.set(cp.x, cp.y - 4, cp.z);
+  }
   private moveRain(dt: number): void {
     const r = this.rain;
-    if (!r?.visible) return;
-    const a = r.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const p = a.array as Float32Array;
-    const fall = 9 * dt;
-    for (let k = 0; k < p.length; k += 6) {
-      p[k + 1] -= fall;
-      p[k + 4] -= fall;
-      if (p[k + 1] < 0) {
-        p[k + 1] += 30;
-        p[k + 4] += 30;
-      }
-    }
-    a.needsUpdate = true;
-    // Le nuage de gouttes suit la caméra (au sol).
-    r.position.set(this.camera.position.x, this.camera.position.y - 12, this.camera.position.z);
+    if (!r) return;
+    const cp = this.camera.position;
+    // Neige au-dessus de la limite (avec 60 m de marge : il neige un peu plus bas qu'il n'en reste).
+    const snowing = cp.y > SNOW_Y.value - 60;
+    const on = this.rainAmt > 0.01;
+    r.visible = on && !snowing;
+    if (this.snow) this.snow.visible = on && snowing;
+    if (!on) return;
+    const U = this.precipU;
+    U.fall.value = (U.fall.value + 9 * dt) % 3000;
+    U.snowFall.value = (U.snowFall.value + 1.1 * dt) % 2400;
+    U.t.value = (U.t.value + dt) % 10000;
+    U.cam.value.copy(cp);
+    // Le nuage de gouttes est centré sur la caméra (au sol) ; le shader le replie autour d'elle.
+    r.position.set(cp.x, cp.y - 12, cp.z);
+    this.snow?.position.set(cp.x, cp.y - 8, cp.z);
   }
   /** Voie du cycliste (m à droite de l'axe) et aspiration (0–1) derrière un cycliste IA. */
   private uLane = LANE;
@@ -7646,6 +7800,7 @@ export class World {
       }
       this.animate(now / 1000);
       this.moveRain(dt);
+      this.moveLeaves(dt);
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();
