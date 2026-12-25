@@ -282,7 +282,9 @@ export function railMeshes(runs: { pts: RailPoint[]; stone: boolean }[], shadows
     mesh.name = name;
     out.push(mesh);
   };
-  strip(rail, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42, side: THREE.DoubleSide }), 'glissieres');
+  // 0.22.28 : Lambert à couleurs de sommets double face (même programme que bordures et repères,
+  // un shader de moins à compiler) ; le métal Standard ne se voyait guère sous l'éclairage du jour.
+  strip(rail, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'glissieres');
   // 0.22.6 : moellons au pixel (motif des ponts) ; le muret sortait en bloc gris uni.
   const wallMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   masonry(wallMat);

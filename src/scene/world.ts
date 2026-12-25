@@ -829,16 +829,17 @@ function needleBranches(levels: number, height: number, base: number, radius: nu
     const f = i / (levels - 1);
     const y = base + f * (height - base);
     const r = radius * Math.pow(1 - f, 0.9) + 0.35;
-    const count = Math.max(3, Math.round(7 - f * 3));
+    const count = Math.max(4, Math.round(8 - f * 3.5));
     for (let k = 0; k < count; k++) {
       const a = (k / count) * Math.PI * 2 + rnd() * 0.8 + i * 0.9;
       const droop = -(0.25 + rnd() * 0.25) * (1 - f * 0.6);
       out.set(Math.cos(a), droop, Math.sin(a)).normalize();
       side.set(-Math.sin(a), 0, Math.cos(a));
       // Carte un peu tournée autour du rameau (volume vu de côté).
-      side.applyAxisAngle(out, (rnd() - 0.5) * 0.9);
+      // 0.22.28 : inclinée de 25 à 55° (sens alterné) : à plat, vue du vélo, la carte n'était qu'un trait.
+      side.applyAxisAngle(out, (k % 2 ? 1 : -1) * (0.45 + rnd() * 0.5));
       const L = r * (0.85 + rnd() * 0.3);
-      const W = L * 0.42;
+      const W = L * 0.5;
       const y0 = y + (rnd() - 0.5) * 0.3;
       const P = (u: number, v: number) => [out.x * L * u + side.x * W * v, y0 + out.y * L * u + side.y * W * v, out.z * L * u + side.z * W * v];
       const q = [P(0, -1), P(1, -1), P(1, 1), P(0, 1)];
@@ -1580,10 +1581,12 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(trunk(0.26, 0.1, 10.5, rnd, bark));
     // 0.13.10 : un peu plus clair (les sapins sortaient presque noirs, cœur en aplat sombre).
     const green = new THREE.Color(0x36673a);
-    const core = new THREE.ConeGeometry(0.8, 8.2, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
+    const core = new THREE.ConeGeometry(0.6, 8.2, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
     // 0.13.25 : cœur sans écorce (il recevait la texture d'écorce : cône noir) et moins sombre.
-    parts.push(noBark(soft(paint(core, green.clone().multiplyScalar(1.05), 0.25, rnd), new THREE.Vector3(0, 6, 0), 0.4)));
-    needles = needleBranches(11, 10.6, 2.2, 2.7, green, rnd);
+    // 0.22.28 : cœur à 0,62 (ombre de l'intérieur) et 15 verticilles plus fournis : le cône vert
+    // vif se voyait entre les branches (Alpe d'Huez).
+    parts.push(noBark(soft(paint(core, green.clone().multiplyScalar(0.5), 0.25, rnd), new THREE.Vector3(0, 6, 0), 0.4)));
+    needles = needleBranches(15, 10.6, 2.0, 2.8, green, rnd);
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));
     const green = new THREE.Color(0x3d6236);
@@ -3271,7 +3274,10 @@ export class World {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.computeVertexNormals();
-        const yl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xc9a83c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+        // 0.22.28 : couleur en sommets, même programme que les clôtures (un shader de moins).
+        const yc = new THREE.Color(0xc9a83c);
+        g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(0).flatMap(() => [yc.r, yc.g, yc.b]), 3));
+        const yl = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
         yl.name = 'bordure-jaune';
         yl.receiveShadow = true;
         this.scene.add(yl);

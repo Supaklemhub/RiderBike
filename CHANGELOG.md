@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.28 — 2026-12-25
+
+- Sapins plus fournis : 15 étages de branches au lieu de 11, branches inclinées (de côté, ce n'étaient que des traits) et cœur sombre au lieu d'un cône vert vif bien visible.
+- Deux shaders de moins à compiler au chargement : les glissières et la bordure jaune des bourgs partagent ceux des bordures et des clôtures.
+
 ## 0.22.27 — 2026-12-25
 
 - Hostens (km 24,3) : la lame sombre plantée dans la colline a disparu. Là où deux passages d'une boucle se rapprochent, l'accotement se resserre maintenant en éventail au lieu de passer d'un coup de 64 m à 16 m de large.
