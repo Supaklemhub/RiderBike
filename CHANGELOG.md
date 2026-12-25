@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.30 — 2026-12-25
+
+- Haies : les bouts sont arrondis, au lieu de finir en mur vertical (très visible au Mont-Saint-Michel).
+- Platanes taillés : un vrai houppier de feuilles ; la boule vert lisse du centre ne se voit plus (Champagne).
+
 ## 0.22.29 — 2026-12-25
 
 - Tourmalet : plus de plaques d'eau bleu pâle qui flottaient sur l'herbe du talus, le long du torrent.

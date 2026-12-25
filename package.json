@@ -1,7 +1,7 @@
 {
   "name": "riderbike",
   "private": true,
-  "version": "0.22.29",
+  "version": "0.22.30",
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "scripts": {

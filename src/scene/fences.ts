@@ -198,11 +198,16 @@ class HedgeBuilder {
       const x = f.x1 + ux * (a + ex), z = f.z1 + uz * (a + ex);
       const g = ground(x, z);
       const y0 = g - 0.15;
-      const hh = H + 0.15;
+      // 0.22.29 : bouts arrondis (la haie finissait en mur vertical, Mont-Saint-Michel).
+      const tR = Math.min(b * 1.3 + 0.3, L * 0.3);
+      const te = Math.min(1, Math.max(0, Math.min(a, L - a) / tR));
+      const tp = Math.sqrt(te * (2 - te));
+      const hh = (H + 0.15) * (0.45 + 0.55 * tp);
+      const bw = b * (0.3 + 0.7 * tp);
       for (let p = 0; p < P; p++) {
         const [v, t] = HEDGE_PROF[p];
         const [nv, ny] = pn[p];
-        let px = x + vx * v * b, pz = z + vz * v * b, py = y0 + t * hh;
+        let px = x + vx * v * bw, pz = z + vz * v * bw, py = y0 + t * hh;
         const bump = t < 0.05 ? 0 : wild
           ? (valueNoise(px * 0.33 + pz * 0.11, py * 0.4 + pz * 0.07) - 0.5) * 0.26 * amp * (0.6 + t) + (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.5
           : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
@@ -215,7 +220,7 @@ class HedgeBuilder {
         if (t > 0.9) this.c.offsetHSL(0.015, 0.03, 0.025);
         this.col.push(this.c.r, this.c.g, this.c.b);
         // Touffes qui dépassent du flanc et du dessus.
-        if (cards && t > 0.2 && k < st && hash01(f.seed * 31 + k, p) < 0.55) {
+        if (cards && t > 0.2 && k < st && te > 0.5 && hash01(f.seed * 31 + k, p) < 0.55) {
           this.card(px, py, pz, vx * nv, ny, vz * nv, ux, uz, this.c, hash01(k * 7 + p, f.seed));
         }
       }

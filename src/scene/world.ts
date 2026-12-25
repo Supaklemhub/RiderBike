@@ -1811,7 +1811,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const head = new THREE.Vector3(Math.cos(a) * d, 4.6 + rnd() * 1.0, Math.sin(a) * d);
       parts.push(limb(base, head, 0.2, 0.15, rnd, barkP));
       // Tête noueuse.
-      const knob = jitter(new THREE.IcosahedronGeometry(0.27, 1), 0.25, rnd).scale(1, 0.8, 1).translate(head.x, head.y + 0.05, head.z);
+      const knob = jitter(new THREE.IcosahedronGeometry(0.2, 1), 0.22, rnd).scale(1, 0.75, 1).translate(head.x, head.y + 0.05, head.z);
       parts.push(barkUv(paint(knob.toNonIndexed(), barkP.clone().multiplyScalar(0.9), 0.15, rnd), 0.5));
       // Rejets de l'année.
       for (let k = 0; k < 6; k++) {
@@ -1820,9 +1820,11 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
         const tip = head.clone().add(new THREE.Vector3(Math.cos(b) * L * 0.35 + Math.cos(a) * 0.3, L, Math.sin(b) * L * 0.35 + Math.sin(a) * 0.3));
         parts.push(limb(head, tip, 0.035, 0.012, rnd, barkP.clone().multiplyScalar(0.75)));
       }
-      leaves.push(leafCloud(1.25 + rnd() * 0.3, head.x * 1.1, head.y + 1.0, head.z * 1.1, 0.85, 20, 1.5, leafy, rnd));
+      leaves.push(leafCloud(1.35 + rnd() * 0.3, head.x * 1.1, head.y + 1.1, head.z * 1.1, 0.9, 28, 1.5, leafy, rnd));
     }
-    parts.push(leafyUv(crown(1.0, 0, 0, 5.9, 0, 0.6, dark(green), rnd)));
+    // 0.22.29 : cœur plus petit, caché par un nuage central (il se voyait en boule lisse, Champagne).
+    parts.push(leafyUv(crown(0.7, 0, 0, 5.8, 0, 0.55, dark(green), rnd)));
+    leaves.push(leafCloud(1.3, 0, 6.0, 0, 0.8, 22, 1.5, leafy, rnd));
   } else if (kind === 'feuillu2') {
     // Châtaignier / frêne : fût plus haut, houppier ovale ouvert, branches visibles.
     const barkF = new THREE.Color(0x544637);
