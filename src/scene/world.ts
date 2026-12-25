@@ -2951,7 +2951,40 @@ export class World {
     const ground = city ? pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)) : photoGrass ?? groundTexture();
     // Deux faces : dans les virages serrés, l'accotement intérieur se replie (triangles retournés).
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
-    if (city) ground.repeat.set(1.6, 1.6);
+    if (city) {
+      ground.repeat.set(1.6, 1.6);
+      // 0.22.29 : dallage seulement sur le plat (Lyon, Fourvière : falaises carrelées). Au-delà de
+      // ≈ 25° de pente, roche et terre en grain aux couleurs des sommets.
+      groundMat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCsN = normalize(mat3(modelMatrix) * objectNormal);\nvCsP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;\nfloat csH(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat csN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(csH(i), csH(i + vec2(1, 0)), f.x), mix(csH(i + vec2(0, 1)), csH(i + vec2(1, 1)), f.x), f.y); }')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            vec3 fN = normalize(cross(dFdx(vCsP), dFdy(vCsP)));
+            float up = abs(fN.y);
+            float k = 1.0 - smoothstep(0.82, 0.92, up);
+            if (k > 0.0) {
+              vec2 q = vec2(abs(fN.x) > abs(fN.z) ? vCsP.z : vCsP.x, vCsP.y);
+              float g = csN(q * 0.9) * 0.55 + csN(q * 3.1) * 0.3 + csN(vCsP.xz * 0.15) * 0.15;
+              vec3 rock = vec3(0.5, 0.47, 0.41) * (0.75 + 0.5 * g);
+              vec3 soil = mix(rock, vec3(0.34, 0.4, 0.22) * (0.8 + 0.4 * g), smoothstep(0.55, 0.78, up) * 0.7);
+              // Presque vertical : mur de soutènement en moellons (assises de 45 cm, pierres décalées).
+              float row = floor(vCsP.y / 0.45);
+              vec2 st = vec2(q.x / 0.85 + csH(vec2(row, 3.0)) + row * 0.5, vCsP.y / 0.45);
+              vec2 fs = fract(st);
+              float joint = smoothstep(0.0, 0.06, fs.x) * smoothstep(1.0, 0.94, fs.x) * smoothstep(0.0, 0.1, fs.y) * smoothstep(1.0, 0.9, fs.y);
+              float stone = csH(floor(st) + 7.0);
+              vec3 wall = vec3(0.62, 0.57, 0.48) * (0.82 + 0.3 * stone) * mix(0.55, 1.0, joint) * (0.9 + 0.2 * g);
+              soil = mix(soil, wall, 1.0 - smoothstep(0.45, 0.6, up));
+              diffuseColor.rgb = mix(diffuseColor.rgb, soil, k);
+            }
+          }`);
+      };
+      groundMat.customProgramCacheKey = () => 'city-slope1';
+    }
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
     if (orthoKeep && c.real) {
@@ -4097,7 +4130,15 @@ export class World {
         every: q.name === 'haute' ? 3 : 4,
         hide: () => [...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes],
       };
-      const w = buildWater(c, flat, mirrorOpts);
+      // 0.22.29 : torrent le long de la route (Tourmalet) : à moins de 30 m, le sol affiché reste au
+      // niveau de la chaussée ; une nappe presque à ce niveau flottait sur l'herbe du talus. Ces
+      // mailles d'eau sont retirées (les lacs, plus bas que la route, ne sont pas touchés).
+      const capWater = (x: number, z: number, y: number) => {
+        const nr = road(x, z);
+        if (nr.i < 0 || nr.d > 30 || c.bridge[nr.i] || y < c.y[nr.i] - 1.5) return y;
+        return Math.min(y, groundAt(x, z, nr) - 0.4);
+      };
+      const w = buildWater(c, flat, mirrorOpts, capWater);
       if (w) {
         this.water = w;
         this.scene.add(w.mesh);

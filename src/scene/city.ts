@@ -347,7 +347,7 @@ export interface MirrorOpts {
   hide: () => THREE.Object3D[];
 }
 
-export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | null): Water | null {
+export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | null, cap?: (x: number, z: number, y: number) => number): Water | null {
   const r = c.real;
   if (!r?.mask) return null;
   const { w, h, data } = r.mask;
@@ -394,13 +394,18 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
+  const dropped = new Set<number>();
   const vert = (i: number, j: number) => {
     const k = j * (cx + 1) + i;
     if (vid[k] < 0) {
       vid[k] = pos.length / 3;
       const x = g.x0 + Math.min(W, i * sp);
       const z = g.z0 + Math.min(H, j * sp);
-      pos.push(x, level(x, z), z);
+      const y0 = level(x, z);
+      const y1 = cap ? cap(x, z, y0) : y0;
+      // 0.22.29 : sommet qui flotterait sur le sol affiché : maille d'eau retirée.
+      if (y1 < y0 - 0.01) dropped.add(vid[k]);
+      pos.push(x, y0, z);
       uv.push(x / 9, z / 9);
     }
     return vid[k];
@@ -412,6 +417,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       const b = vert(i + 1, j);
       const d = vert(i, j + 1);
       const e = vert(i + 1, j + 1);
+      if (dropped.has(a) || dropped.has(b) || dropped.has(d) || dropped.has(e)) continue;
       idx.push(a, d, b, b, d, e);
     }
   }

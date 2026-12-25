@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.29 — 2026-12-25
+
+- Tourmalet : plus de plaques d'eau bleu pâle qui flottaient sur l'herbe du talus, le long du torrent.
+- Lyon : les pentes raides de la ville ne sont plus carrelées comme un trottoir. Murs de soutènement en moellons sur les faces presque verticales, roche et terre sur les pentes moyennes, dallage seulement sur le plat.
+
 ## 0.22.28 — 2026-12-25
 
 - Sapins plus fournis : 15 étages de branches au lieu de 11, branches inclinées (de côté, ce n'étaient que des traits) et cœur sombre au lieu d'un cône vert vif bien visible.
