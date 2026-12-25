@@ -3481,6 +3481,63 @@ export class World {
       await this.slice();
       for (let i = 0; i < n; i += rowStep) rows.push(i);
       rows.push(n); // fermeture de la boucle
+      // Près d'un autre passage de la route, l'accotement s'arrête à mi-chemin (là où
+      // l'autre tronçon devient le plus proche) : les deux accotements se rejoignent,
+      // sans trou sur le terrain enfoncé dessous. Les colonnes suivantes s'y replient.
+      // 0.22.27 : limites calculées d'abord pour toutes les rangées, puis lissées (au plus
+      // l'écart entre rangées de plus d'une rangée à la suivante) : une rangée coupée à 16 m à
+      // côté d'une rangée entière à 64 m donnait une longue lame en pente (Hostens km 24,3).
+      const limAll = new Float64Array(rows.length * 2).fill(Infinity);
+      const firstAll: boolean[] = new Array(rows.length * 2).fill(false);
+      for (let r = 0; r < rows.length; r++) {
+        if (r % 400 === 0) await this.slice();
+        const i = rows[r] % n;
+        c.at(i * c.ds, this.pt);
+        const rx = -this.pt.dz;
+        const rz = this.pt.dx;
+        const lim = [Infinity, Infinity];
+        const first = [false, false];
+        for (let sd = 0; sd < 2; sd++) {
+          const sg = sd === 0 ? -1 : 1;
+          let prev = 0;
+          for (let k = 0; k < W.length; k++) {
+            const w = W[k] * sg;
+            if (!foreign(i, c.x[i] + rx * w, c.z[i] + rz * w, w)) {
+              prev = W[k];
+              continue;
+            }
+            if (k === 0) first[sd] = true; // l'autre chaussée touche celle-ci
+            let lo = prev;
+            let hi = W[k];
+            for (let it = 0; it < 9; it++) {
+              const m = (lo + hi) / 2;
+              if (foreign(i, c.x[i] + rx * m * sg, c.z[i] + rz * m * sg, Math.max(m, W[0]) * sg)) hi = m;
+              else lo = m;
+            }
+            lim[sd] = Math.max(lo, W[0]);
+            break;
+          }
+        }
+        limAll[r * 2] = lim[0];
+        limAll[r * 2 + 1] = lim[1];
+        firstAll[r * 2] = first[0];
+        firstAll[r * 2 + 1] = first[1];
+      }
+      {
+        const gapM = rowStep * c.ds;
+        const K = Math.ceil(W[W.length - 1] / Math.max(1, gapM));
+        const src = limAll.slice();
+        for (let r = 0; r < rows.length; r++) {
+          for (let sd = 0; sd < 2; sd++) {
+            let m = src[r * 2 + sd];
+            for (let j = Math.max(0, r - K); j <= Math.min(rows.length - 1, r + K); j++) {
+              const v = src[j * 2 + sd];
+              if (v < Infinity) m = Math.min(m, Math.max(v, W[0]) + Math.abs(j - r) * gapM);
+            }
+            limAll[r * 2 + sd] = m;
+          }
+        }
+      }
       for (let r0 = 0; r0 < rows.length - 1; r0 += rowsPerChunk) {
         const r1 = Math.min(rows.length - 1, r0 + rowsPerChunk);
         const sp: number[] = [];
@@ -3496,32 +3553,8 @@ export class World {
           c.at(i * c.ds, this.pt);
           const rx = -this.pt.dz;
           const rz = this.pt.dx;
-          // Près d'un autre passage de la route, l'accotement s'arrête à mi-chemin (là où
-          // l'autre tronçon devient le plus proche) : les deux accotements se rejoignent,
-          // sans trou sur le terrain enfoncé dessous. Les colonnes suivantes s'y replient.
-          const lim = [Infinity, Infinity];
-          const first = [false, false];
-          for (let sd = 0; sd < 2; sd++) {
-            const sg = sd === 0 ? -1 : 1;
-            let prev = 0;
-            for (let k = 0; k < W.length; k++) {
-              const w = W[k] * sg;
-              if (!foreign(i, c.x[i] + rx * w, c.z[i] + rz * w, w)) {
-                prev = W[k];
-                continue;
-              }
-              if (k === 0) first[sd] = true; // l'autre chaussée touche celle-ci
-              let lo = prev;
-              let hi = W[k];
-              for (let it = 0; it < 9; it++) {
-                const m = (lo + hi) / 2;
-                if (foreign(i, c.x[i] + rx * m * sg, c.z[i] + rz * m * sg, Math.max(m, W[0]) * sg)) hi = m;
-                else lo = m;
-              }
-              lim[sd] = Math.max(lo, W[0]);
-              break;
-            }
-          }
+          const lim = [limAll[r * 2], limAll[r * 2 + 1]];
+          const first = [firstAll[r * 2], firstAll[r * 2 + 1]];
           for (let k = 0; k < cols; k++) {
             // Colonnes de gauche (de loin vers la route), puis de droite.
             const sd = k < W.length ? 0 : 1;

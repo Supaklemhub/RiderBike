@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.27 — 2026-12-25
+
+- Hostens (km 24,3) : la lame sombre plantée dans la colline a disparu. Là où deux passages d'une boucle se rapprochent, l'accotement se resserre maintenant en éventail au lieu de passer d'un coup de 64 m à 16 m de large.
+
 ## 0.22.26 — 2026-12-25
 
 - Menu ☰ refait dans le style de l'appli : tuiles Pause, Pause café et Terminer en haut, rubriques Affichage et Réglages, icônes en pastilles, état à droite et interrupteurs pour le son, le coach et les images par seconde.
