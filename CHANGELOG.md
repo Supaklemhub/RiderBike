@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.38 — 2026-12-25
+
+- Haies : les deux bouts étaient fermés à l'envers, donc invisibles ; vue de face, une haie montrait son creux en forme d'arche. C'est corrigé, et le pied de chaque côté suit maintenant le sol en pente.
+- iPad : les nouvelles lectures de texture de bruit (route, haies, nuages, sol) donnent elles-mêmes leur niveau de détail, pour éviter des points parasites au bord des zones sur le processeur graphique d'Apple.
+- Sol : les nuances des forêts lointaines, des parcelles cultivées et de la roche sont aussi lues dans la texture de bruit (moins de calcul par pixel).
+
 ## 0.22.37 — 2026-12-25
 
 - Moins de calcul par pixel : les bruits du sol, des nuages, de leurs ombres, de la route et des haies sont lus dans une petite texture préparée une fois (au lieu de dizaines de calculs par pixel).

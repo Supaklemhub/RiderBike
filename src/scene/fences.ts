@@ -134,6 +134,7 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
         // 0.22.37 : touffes lues dans la texture de bruit partagée (noisetex.ts) ; feuilles (Voronoï, 27
         // hachages) calculées seulement là où elles ne sont pas encore fondues (près de la caméra).
         vec2 hgQ = vHw.xz + vHw.y * vec2(0.71, 1.37);
+        vec2 hgQx = dFdx(hgQ) * 0.1031, hgQy = dFdy(hgQ) * 0.1031;
         float hgC = texture2D(uHgNz, hgQ * 0.0531).r * 0.6 + texture2D(uHgNz, hgQ * 0.1344 + 0.37).g * 0.4;
         diffuseColor.rgb *= 0.8 + 0.45 * hgC;
         // Feuilles : cellules de ~9 cm sur le plan le plus en face (clarté tirée par cellule, bord
@@ -157,12 +158,12 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
           float edge = smoothstep(0.0, 0.18, sqrt(d2) - sqrt(d1));
           // Feuille bombée : plus claire du côté du ciel, creux sombre au bord ; touffes à 30 cm.
           float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
-          leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * texture2D(uHgNz, hgQ * 0.1031 + 0.71).b);
+          leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge7';
+  m.customProgramCacheKey = () => 'hedge8';
   return m;
 }
 
@@ -213,10 +214,16 @@ class HedgeBuilder {
       const tp = Math.sqrt(te * (2 - te));
       const hh = (H + 0.15) * (0.45 + 0.55 * tp);
       const bw = b * (0.3 + 0.7 * tp);
+      // 0.22.38 : pied de chaque flanc posé sur le sol de son côté (en pente, le flanc aval flottait
+      // et laissait voir le creux de la haie, Tourmalet).
+      const gP = Math.min(g, ground(x + vx * bw, z + vz * bw)) - 0.25;
+      const gM = Math.min(g, ground(x - vx * bw, z - vz * bw)) - 0.25;
+      const top = y0 + hh;
       for (let p = 0; p < P; p++) {
         const [v, t] = HEDGE_PROF[p];
         const [nv, ny] = pn[p];
-        let px = x + vx * v * bw, pz = z + vz * v * bw, py = y0 + t * hh;
+        const foot = Math.min(y0, v >= 0 ? y0 + (gP - y0) * v : y0 + (gM - y0) * -v);
+        let px = x + vx * v * bw, pz = z + vz * v * bw, py = foot + t * (top - foot);
         const bump = t < 0.05 ? 0 : wild
           ? (valueNoise(px * 0.33 + pz * 0.11, py * 0.4 + pz * 0.07) - 0.5) * 0.26 * amp * (0.6 + t) + (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.5
           : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
@@ -240,12 +247,14 @@ class HedgeBuilder {
         this.idx.push(a, c, a + 1, a + 1, c, c + 1);
       }
     }
-    // Bouts : éventail fermé.
+    // Bouts : éventail fermé. 0.22.38 : sens des triangles inversé (les deux bouts regardaient
+    // vers l'intérieur : invisibles de dehors, la haie vue de face montrait son creux en arche) et
+    // dernier triangle ajouté.
     for (const k of [0, st]) {
       const r = ring0 + k * P;
-      for (let p = 1; p < P - 2; p++) {
-        if (k === 0) this.idx.push(r, r + p + 1, r + p);
-        else this.idx.push(r, r + p, r + p + 1);
+      for (let p = 1; p < P - 1; p++) {
+        if (k === 0) this.idx.push(r, r + p, r + p + 1);
+        else this.idx.push(r, r + p + 1, r + p);
       }
     }
   }

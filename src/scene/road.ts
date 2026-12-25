@@ -68,7 +68,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         }
         // 0.22.37 : bruits de basse fréquence lus dans la texture partagée (noisetex.ts).
         uniform sampler2D uRdNz;
-        #define RDT(p) texture2D(uRdNz, (p) * 0.03125)`,
+        #define RDT(p) texture2D(uRdNz, (p) * 0.03125)
+        #define RDG(p, s) textureGrad(uRdNz, (p) * 0.03125, rdGx * (s), rdGy * (s))`,
       )
       .replace(
         '#include <map_fragment>',
@@ -76,6 +77,9 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // ---- chaussée abîmée (road.ts) ----
         float rdHw = 3.25 - vNarrow * 0.95;
         vec2 rdM = vec2(vMapUv.x * 2.0 * rdHw, vMapUv.y * 12.0);
+        // Dérivées prises hors des conditions : une lecture de texture dans une branche qui varie
+        // d'un pixel à l'autre a un niveau de mipmap indéfini (points parasites sur le GPU Apple).
+        vec2 rdGx = dFdx(rdM) * 0.03125, rdGy = dFdy(rdM) * 0.03125;
         float rdEx = min(vMapUv.x, 1.0 - vMapUv.x) * 2.0 * rdHw;
         float rdSide = step(0.5, vMapUv.x);
         float rdRural = 1.0 - vTown;
@@ -145,7 +149,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         float rdBite = 0.0;
         float rdEdge = 0.0;
         if (rdEx < 0.95 && rdRural > 0.0) {
-          rdBite = min(0.45, (0.04 + (0.1 + vNarrow * 0.18) * RDT(vec2(rdM.y * 0.55, rdSide * 17.0)).g + 0.16 * smoothstep(0.75, 0.95, RDT(vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0)).b)) * (0.6 + 0.6 * rdWear)) * rdRural;
+          rdBite = min(0.45, (0.04 + (0.1 + vNarrow * 0.18) * textureGrad(uRdNz, vec2(rdM.y * 0.55, rdSide * 17.0) * 0.03125, vec2(rdGx.y * 0.55, 0.0), vec2(rdGy.y * 0.55, 0.0)).g + 0.16 * smoothstep(0.75, 0.95, textureGrad(uRdNz, vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0) * 0.03125, vec2(rdGx.y * 2.3, 0.0), vec2(rdGy.y * 2.3, 0.0)).b)) * (0.6 + 0.6 * rdWear)) * rdRural;
           rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
         }
         // Terre sombre et peu saturée (la photo, divisée par sa moyenne, virait au lilas, 0.7.1).
@@ -181,7 +185,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         }
         // Taches d'humidité près des bords (ombre des arbres, ruissellement).
         float rdStain = 0.0;
-        if (rdEx < 2.2 && rdRural > 0.0) rdStain = smoothstep(0.55, 0.85, RDT(rdM * 0.18 + 11.0).a) * (1.0 - smoothstep(0.3, 2.2, rdEx)) * rdRural;
+        if (rdEx < 2.2 && rdRural > 0.0) rdStain = smoothstep(0.55, 0.85, RDG(rdM * 0.18 + 11.0, 0.18).a) * (1.0 - smoothstep(0.3, 2.2, rdEx)) * rdRural;
         diffuseColor.rgb *= 1.0 - rdStain * 0.22;
         // Mouillé : l'ambiance baisse la rugosité (0,93 sec, 0,28 sous la pluie).
         float rdWet = clamp((0.9 - roughness) / 0.55, 0.0, 1.0);
@@ -189,7 +193,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // (0.22.5 : rien à calculer sur route sèche).
         float rdPuddle = 0.0;
         float rdLow = 0.0;
-        if (rdWet > 0.0 || vCobble > 1.2) rdLow = smoothstep(0.66, 0.8, RDT(rdM * vec2(0.32, 0.09) + 4.0).r);
+        if (rdWet > 0.0 || vCobble > 1.2) rdLow = smoothstep(0.66, 0.8, RDG(rdM * vec2(0.32, 0.09) + 4.0, vec2(0.32, 0.09)).r);
         if (rdWet > 0.0) {
           float rdTrack = 0.0;
           { float u = vMapUv.x; for (int k = 0; k < 4; k++) { float t = k == 0 ? 0.2 : k == 1 ? 0.36 : k == 2 ? 0.64 : 0.8; rdTrack += exp(-pow((u - t) * 26.0, 2.0)); } }
@@ -329,5 +333,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr18';
+  mat.customProgramCacheKey = () => 'road-pbr19';
 }

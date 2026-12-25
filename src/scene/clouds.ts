@@ -34,13 +34,14 @@ export function cloudLayer(): THREE.Mesh {
       varying vec3 vDir;
       // 0.22.37 : bruit lu dans la texture partagée (noisetex.ts), comme les ombres (haze.ts).
       uniform sampler2D uNz;
-      // Niveau de mipmap baissé de 2 : au loin, la moyenne du bruit passait sous le seuil des nuages.
-      vec4 nz(vec2 p) { return texture(uNz, p * ${(1 / NOISE_CELLS).toFixed(6)}, -2.0); }
+      // Dérivées données (textureGrad) : dens() est lue après un discard et dans des conditions.
+      vec2 gX, gY;
+      vec4 nz(vec2 p, float s) { return textureGrad(uNz, p * ${(1 / NOISE_CELLS).toFixed(6)}, gX * s, gY * s); }
       // Même forme que les ombres (haze.ts), plus du détail fin pour les bords cotonneux.
       float dens(vec2 w, float detail) {
         vec2 p = (w + uCloud.xy) * ${(1 / CLOUD_CELL).toFixed(6)};
-        float n = nz(p).r * 0.68 + nz(p * 2.37 + 17.3).g * 0.32;
-        float d = detail > 0.0 ? nz(p * 6.1 + 3.7).b * 0.6 + nz(p * 13.7 - 9.1).a * 0.4 : 0.5;
+        float n = nz(p, 1.0).r * 0.68 + nz(p * 2.37 + 17.3, 2.37).g * 0.32;
+        float d = detail > 0.0 ? nz(p * 6.1 + 3.7, 6.1).b * 0.6 + nz(p * 13.7 - 9.1, 13.7).a * 0.4 : 0.5;
         n += (d - 0.5) * 0.2 * detail;
         float lo = mix(0.62, 0.48, uCover);
         return smoothstep(lo, lo + 0.17, n);
@@ -50,6 +51,10 @@ export function cloudLayer(): THREE.Mesh {
         if (d.y < 0.015) discard;
         float t = ${CLOUD_ALT.toFixed(1)} / d.y;
         vec2 w = uCam.xz + d.xz * t;
+        // Quart de la dérivée : niveau de mipmap baissé de 2 (au loin, la moyenne du bruit passait
+        // sous le seuil des nuages).
+        gX = dFdx(w) * ${(0.25 / CLOUD_CELL / NOISE_CELLS).toExponential(6)};
+        gY = dFdy(w) * ${(0.25 / CLOUD_CELL / NOISE_CELLS).toExponential(6)};
         float far = smoothstep(4000.0, 26000.0, t);
         float a = dens(w, 1.0 - far);
         if (a < 0.003) discard;

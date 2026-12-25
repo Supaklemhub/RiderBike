@@ -395,6 +395,10 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       '#include <color_fragment>',
       `float gLit = 0.0;
       float gNearF = 1.0 - smoothstep(300.0, 420.0, length(vViewPosition));
+      // 0.22.38 : bruit de texture avec dérivées prises ici (hors des conditions : sur le GPU Apple,
+      // une lecture dans une branche qui varie d'un pixel à l'autre a un mipmap indéfini).
+      vec2 gPx = dFdx(vRkP.xz) * ${(1 / NOISE_CELLS).toFixed(6)}, gPy = dFdy(vRkP.xz) * ${(1 / NOISE_CELLS).toFixed(6)};
+      #define GNZ(p, s) textureGrad(uNz, (p) * ${(1 / NOISE_CELLS).toFixed(6)}, gPx * (s), gPy * (s))
       #ifdef USE_COLOR
         vec3 gBase = vColor.rgb;
         ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
@@ -439,7 +443,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           vec2 ci = vec2(0.0);
           float ch = 0.0, lav = 0.0;
           if (gPre > 0.01) {
-            vec2 cpP = vRkP.xz / 170.0 + vec2(rkN(vRkP.xz * 0.004), rkN(vRkP.xz * 0.004 + 5.3)) * 0.8;
+            vec2 cpP = vRkP.xz / 170.0 + GNZ(vRkP.xz * 0.004, 0.004).rg * 0.8;
             ci = floor(cpP);
             ch = rkH(ci + 0.37);
             lav = step(0.5, uLav) * step(0.6, rkH(ci + 4.4));
@@ -498,11 +502,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         {
           float gFc = gLit * smoothstep(110.0, 420.0, length(vRkP - cameraPosition)) * smoothstep(0.35, 0.55, vRkN.y);
           if (gFc > 0.01) {
-            float cn = rkN(vRkP.xz * 0.021) * 0.6 + rkN(vRkP.xz * 0.09) * 0.4;
-            vec3 can = mix(vec3(0.03, 0.062, 0.022), vec3(0.065, 0.105, 0.035), cn) * (0.75 + 0.5 * smoothstep(0.3, 0.7, rkN(vRkP.xz * 0.2)));
+            vec4 cnA = GNZ(vRkP.xz * 0.021, 0.021);
+            float cn = cnA.r * 0.6 + GNZ(vRkP.xz * 0.09 + 3.1, 0.09).g * 0.4;
+            vec3 can = mix(vec3(0.03, 0.062, 0.022), vec3(0.065, 0.105, 0.035), cn) * (0.75 + 0.5 * smoothstep(0.3, 0.7, GNZ(vRkP.xz * 0.2 + 7.7, 0.2).b));
             // Hiver : feuillus nus (gris-brun) mêlés aux persistants ; automne : touches rousses.
-            can = mix(can, vec3(0.07, 0.058, 0.045) * (0.8 + 0.4 * cn), (1.0 - step(0.5, uCrop)) * 0.55 * smoothstep(0.3, 0.6, rkN(vRkP.xz * 0.033 + 2.7)));
-            can = mix(can, vec3(0.13, 0.065, 0.02), step(2.5, uCrop) * 0.5 * smoothstep(0.4, 0.75, rkN(vRkP.xz * 0.04 + 6.1)));
+            can = mix(can, vec3(0.07, 0.058, 0.045) * (0.8 + 0.4 * cn), (1.0 - step(0.5, uCrop)) * 0.55 * smoothstep(0.3, 0.6, GNZ(vRkP.xz * 0.033 + 2.7, 0.033).a));
+            can = mix(can, vec3(0.13, 0.065, 0.02), step(2.5, uCrop) * 0.5 * smoothstep(0.4, 0.75, cnA.b));
             diffuseColor.rgb = mix(diffuseColor.rgb, can, gFc * 0.9);
           }
         }` : ''}
@@ -562,12 +567,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
         // 0.22.5 : bruit de la roche calculé seulement sur les pentes.
         float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
-        if (rk > 0.0) rk *= 0.75 + 0.5 * rkN(vRkP.xz * 0.08);
+        if (rk > 0.0) rk *= 0.75 + 0.5 * GNZ(vRkP.xz * 0.08 + 1.9, 0.08).r;
         if (rk > 0.01) {
           vec3 an = abs(vRkN);
           float r = (rkS(vRkP.xy) * an.z + rkS(vRkP.zy) * an.x) / max(0.001, an.x + an.z);
           // 0.13.26 : calcaire gris (les talus taillés sortaient presque noirs).
-          vec3 rc = mix(vec3(0.075, 0.072, 0.066), vec3(0.2, 0.19, 0.17), r) * (0.8 + 0.25 * rkN(vRkP.xz * 0.03));
+          vec3 rc = mix(vec3(0.075, 0.072, 0.066), vec3(0.2, 0.19, 0.17), r) * (0.8 + 0.25 * GNZ(vRkP.xz * 0.03 + 4.3, 0.03).g);
           // 0.13.27 : bancs horizontaux (épaisseurs inégales), fissures verticales et blocs, éboulis
           // clairs au pied des talus (pente moins forte) : fini les grandes dalles lisses.
           float hz = (vRkP.x * an.z + vRkP.z * an.x) / max(0.001, an.x + an.z);
@@ -605,7 +610,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or7' : 'ground-cm-rk13') : 'ground-rk13') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or8' : 'ground-cm-rk14') : 'ground-rk14') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
