@@ -1049,6 +1049,68 @@ export interface FinishMark {
   back?: string[];
 }
 
+let lineMat: THREE.MeshLambertMaterial | null = null;
+/** Damier peint et usé (texture transparente, même programme que les inscriptions au sol). */
+function lineMaterial(): THREE.MeshLambertMaterial {
+  if (lineMat) return lineMat;
+  const W = 512, H = 64;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const cg = cv.getContext('2d')!;
+  const img = cg.createImageData(W, H);
+  const rnd = mulberry(91);
+  // Bruit de valeur sur une grille de 64 × 16 répétée (plaques d'environ 8 × 4 px).
+  const GW = 64, GH = 16;
+  const grid = Array.from({ length: GW * GH }, () => rnd());
+  const noise = (x: number, y: number) => {
+    const gx = x / 8, gy = y / 4;
+    const ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = gx - ix, fy = gy - iy;
+    const v = (a: number, b: number) => grid[(b % GH) * GW + (a % GW)];
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    return (v(ix, iy) * (1 - sx) + v(ix + 1, iy) * sx) * (1 - sy) + (v(ix, iy + 1) * (1 - sx) + v(ix + 1, iy + 1) * sx) * sy;
+  };
+  const cell = H / 2;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      const white = (Math.floor(x / cell) + Math.floor(y / cell)) % 2 === 0;
+      // Bords des cases adoucis sur 1,5 px.
+      const ex = Math.min(x % cell, cell - 1 - (x % cell)), ey = Math.min(y % cell, cell - 1 - (y % cell));
+      const edge = Math.min(1, (Math.min(ex, ey) + 0.5) / 1.5);
+      let a = white ? 0.8 * edge : 0;
+      // Usure : grain, plaques écaillées, traces de roues, bords de chaussée.
+      a *= 0.75 + 0.25 * rnd();
+      a *= Math.min(1, Math.max(0, (noise(x, y) - 0.06) * 3.2));
+      for (const t of [0.2, 0.36, 0.64, 0.8]) a *= 1 - 0.45 * Math.exp(-(((u - t) / 0.035) ** 2));
+      a *= Math.min(1, u / 0.08, (1 - u) / 0.08);
+      const k = (y * W + x) * 4;
+      img.data[k] = 226;
+      img.data[k + 1] = 222;
+      img.data[k + 2] = 210;
+      img.data[k + 3] = Math.round(a * 255);
+    }
+  }
+  cg.putImageData(img, 0, 0);
+  const ct = new THREE.CanvasTexture(cv);
+  ct.colorSpace = THREE.SRGBColorSpace;
+  ct.anisotropy = 4;
+  lineMat = new THREE.MeshLambertMaterial({ map: ct, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  return lineMat;
+}
+
+function mulberry(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[], pt: CoursePoint, back?: string[], color = '#d8283a'): THREE.Group {
   const { c, halfW } = ctx;
   const L = c.length;
@@ -1096,20 +1158,13 @@ function gantry(ctx: ColCtx, d: number, kind: 'flamme' | 'arche', front: string[
       rear.position.set(0, 4.4, 0.02);
       g.add(rear);
     }
-    // Ligne du sommet : damier blanc et noir en travers de la route.
-    const cv = document.createElement('canvas');
-    cv.width = 128;
-    cv.height = 16;
-    const cg = cv.getContext('2d')!;
-    for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) {
-      cg.fillStyle = (x + y) % 2 ? '#f2f2ee' : '#151515';
-      cg.fillRect(x * 8, y * 8, 8, 8);
-    }
-    const ct = new THREE.CanvasTexture(cv);
-    ct.colorSpace = THREE.SRGBColorSpace;
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(halfW[i] * 2, 0.5), new THREE.MeshLambertMaterial({ map: ct, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    // Ligne du sommet ou d'arrivée (0.22.26, demandé : « plus fondu ») : damier peint sur
+    // l'asphalte, cases noires = la route, peinture passée, usée sur les traces de roues (mêmes
+    // places que la texture de la route) et estompée vers les bords.
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(halfW[i] * 2, 0.5), lineMaterial());
     line.rotation.x = -Math.PI / 2;
-    line.position.y = 0.04;
+    // Au-dessus du bombé de la chaussée (la ligne plate disparaissait d'un côté).
+    line.position.y = 0.09;
     g.add(line);
   } else {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

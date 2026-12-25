@@ -426,14 +426,25 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   const SKEY = 'riderbike.son';
   let soundOn = localStorage.getItem(SKEY) !== '0';
   /** Icône dessinée + libellé ; réécrit seulement s'il change. */
+  // 0.22.26 (capture iPad : « pas très joli ») : icône dans une pastille, « Nom : état » séparé
+  // (état à droite), interrupteur pour activé / coupé ; tuiles du haut sans séparation.
   const setItem = (b: HTMLElement, icon: string, label: string) => {
     const key = `${icon}|${label}`;
     if (b.dataset.k === key) return;
     b.dataset.k = key;
-    b.innerHTML = `${icon ? iconSvg(icon, 20) : '<span class="ico-sp"></span>'}<span>${label}</span>`;
+    const ico = `<span class="wi-ico">${icon ? iconSvg(icon, b.classList.contains('w-quick') ? 22 : 18) : ''}</span>`;
+    const cut = b.classList.contains('w-quick') ? -1 : label.indexOf(' : ');
+    if (cut < 0) {
+      b.innerHTML = `${ico}<span class="wi-name">${label}</span>`;
+      return;
+    }
+    const name = label.slice(0, cut), val = label.slice(cut + 3);
+    const sw = val === 'activé' || val === 'coupé' || val === 'affichées' || val === 'masquées';
+    const on = val === 'activé' || val === 'affichées';
+    b.innerHTML = `${ico}<span class="wi-name">${name}</span>${sw ? `<span class="wi-sw${on ? ' on' : ''}"><i></i></span>` : `<span class="wi-val">${val}</span>`}`;
   };
-  const item = (label: string, fn: () => void, keep = false, icon = '') => {
-    const b = h('button', { class: 'w-item' });
+  const item = (label: string, fn: () => void, keep = false, icon = '', quick = false) => {
+    const b = h('button', { class: quick ? 'w-item w-quick' : 'w-item' });
     setItem(b, icon, label);
     b.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -443,11 +454,11 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     });
     return b;
   };
-  const pauseItem = item('', () => void ctx.togglePause());
+  const pauseItem = item('', () => void ctx.togglePause(), false, '', true);
   const coffeeItem = item('', () => {
     if (coffee.active) coffee.stop(true);
     else if (coffeeWaitS(session.elapsedS, coffee.used) === 0) ctx.startCoffee();
-  });
+  }, false, '', true);
   const endItem = item('', () => {
     if (!confirm) {
       confirm = true;
@@ -456,7 +467,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
     confirm = false;
     void ctx.finish(true);
-  }, true);
+  }, true, '', true);
   const soundItem = item('', () => {
     soundOn = !soundOn;
     localStorage.setItem(SKEY, soundOn ? '1' : '0');
@@ -514,22 +525,24 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   };
   // Pendant une sortie, on ne quitte qu'en la terminant (enregistrement et envoi).
   const quitItem = item('Quitter le monde 3D', () => ctx.back(), false, 'exit');
+  const statsItem = item('', () => { showStats = !showStats; }, true, 'gauge');
+  const quick = h('div', { class: 'w-quickrow' }, pauseItem, coffeeItem, endItem);
   const panel = h(
     'div',
     { class: 'w-panel' },
-    pauseItem,
+    quick,
     levelItem,
-    coffeeItem,
-    endItem,
     uturnItem,
+    h('div', { class: 'w-sec' }, 'Affichage'),
     item('Changer de vue', () => world?.nextView(), false, 'camera'),
     meteoItem,
     seasonItem,
+    h('div', { class: 'w-sec' }, 'Réglages'),
     soundItem,
     coachItem,
+    statsItem,
     item('Reconnecter les capteurs', () => ctx.reconnectAll(), false, 'refresh'),
     item('Plein écran', () => void toggleFullscreen().then((r) => log(`Plein écran : ${r}`)), false, 'expand'),
-    item('Images par seconde', () => { showStats = !showStats; }, false, 'gauge'),
     quitItem,
   );
   // Démo (simulateur) : bandeau bien visible et curseur pour se placer n'importe où sur le parcours
@@ -1014,10 +1027,12 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.draft.style.opacity = motion.draft > 0.05 ? '1' : '0';
     (el.draft.lastChild as HTMLElement).style.width = `${Math.round(motion.draft * 100)}%`;
     setItem(pauseItem, session.paused ? 'play' : 'pause', session.paused ? 'Reprendre' : 'Pause');
+    setItem(statsItem, 'gauge', `Images par seconde : ${showStats ? 'affichées' : 'masquées'}`);
+    quick.style.display = ride.active ? '' : 'none';
     pauseItem.style.display = ride.active ? '' : 'none';
     {
       const wait = coffeeWaitS(session.elapsedS, coffee.used);
-      setItem(coffeeItem, 'cup', coffee.active ? 'Reprendre (fin de la pause café)' : wait > 0 ? `Pause café dans ${Math.ceil(wait / 60)} min` : 'Pause café (3 min)');
+      setItem(coffeeItem, 'cup', coffee.active ? 'Finir le café' : wait > 0 ? `Café dans ${Math.ceil(wait / 60)} min` : 'Pause café');
       coffeeItem.style.display = ride.active ? '' : 'none';
       coffeeItem.classList.toggle('off', !coffee.active && wait > 0);
     }
@@ -1029,7 +1044,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.coffee.style.display = '';
       el.coffee.innerHTML = `${iconSvg('cup', 34)}<div class="wc-t">Pause café</div><div class="wc-n">${formatClock(Math.ceil(coffee.remainingS))}</div><div class="wc-s">Le cycliste continue seul · appuyez sur Pause café pour reprendre plus tôt</div>`;
     } else el.coffee.style.display = 'none';
-    setItem(endItem, 'stop', confirm ? 'Confirmer : terminer et enregistrer' : 'Terminer et enregistrer');
+    setItem(endItem, 'stop', confirm ? 'Confirmer ?' : 'Terminer');
     quitItem.style.display = ride.active ? 'none' : '';
     endItem.classList.toggle('danger', confirm);
     endItem.style.display = ride.active ? '' : 'none';

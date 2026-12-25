@@ -335,7 +335,7 @@ body { background: transparent; }
 .w-cell b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .w-cell small { font-size: 11px; opacity: .7; }
 .w-bottom { position: absolute; left: calc(310px + var(--sal)); right: calc(150px + var(--sar)); bottom: calc(12px + var(--sab)); display: block; }
-.w-profile { display: block; width: 100%; height: 84px; background: transparent; border-radius: 0; }
+.w-profile { display: block; width: 100%; height: 58px; background: transparent; border-radius: 0; } /* 0.22.26 : 84 → 58 px (il cachait la roue arrière) */
 .w-pinfo { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .w-grade { position: absolute; right: calc(18px + var(--sar)); bottom: calc(16px + var(--sab)); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .w-top { position: absolute; top: calc(10px + var(--sat)); right: calc(12px + var(--sar)); display: flex; align-items: center; gap: 12px; }
@@ -373,7 +373,7 @@ body { background: transparent; }
   .w-pw { font-size: 52px; }
   .w-cells { grid-template-columns: 1fr 1fr; }
   .w-bottom { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); }
-  .w-profile { height: 56px; }
+  .w-profile { height: 42px; }
   .w-grade { bottom: calc(100px + var(--sab)); font-size: 26px; }
   .w-map { width: 90px; height: 90px; }
   .w-gear { width: 64px; }
@@ -1283,3 +1283,25 @@ body { background: transparent; }
 .course-card.gravel::before { height: 4px; background: repeating-linear-gradient(90deg, #d4925a 0 10px, #8a5a32 10px 16px); }
 .course-card.gravel .cc-name::after { content: 'GRAVEL'; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px; letter-spacing: .08em; vertical-align: 2px; background: #d4925a; color: #20140a; }
 .course-card.gravel.on { border-color: #f0b27a; box-shadow: 0 0 0 3px rgba(212,146,90,.35); }
+
+/* 0.22.26 : menu ☰ en verre (capture iPad : « pas très joli »). */
+.w-panel { width: 300px; gap: 2px; padding: 10px; border-radius: 22px; background: linear-gradient(160deg, rgba(40,30,34,.78), rgba(18,18,24,.82)); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 48px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); max-height: calc(100% - 80px - var(--sat)); overflow-y: auto; transform-origin: top right; }
+.w-panel.open { animation: wp-in .22s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes wp-in { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
+.w-quickrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.w-item.w-quick { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 4px 10px; border-radius: 16px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.07); font-size: 12.5px; font-weight: 600; text-align: center; line-height: 1.15; min-height: 74px; }
+.w-item.w-quick .wi-ico { width: 34px; height: 34px; border-radius: 12px; }
+.w-item.w-quick.danger { background: rgba(214,60,60,.85); border-color: rgba(255,255,255,.2); }
+.w-item.w-quick.danger .wi-ico { background: rgba(255,255,255,.18); color: #fff; }
+.w-item { gap: 12px; padding: 8px 10px; border-radius: 12px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+.w-item:active, .w-item:hover { background: rgba(255,255,255,.07); }
+.wi-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: rgba(255,164,119,.14); color: var(--accent, #ffa477); }
+.wi-ico .ico { color: inherit; }
+.wi-name { flex: 1; min-width: 0; }
+.wi-val { flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.55); font-size: 13.5px; }
+.wi-sw { flex: none; position: relative; width: 38px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.16); transition: background .2s; }
+.wi-sw i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .2s; }
+.wi-sw.on { background: var(--accent, #ffa477); }
+.wi-sw.on i { transform: translateX(16px); }
+.w-sec { margin: 10px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.42); }
+.w-item.off { opacity: .45; }

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.26 — 2026-12-25
+
+- Menu ☰ refait dans le style de l'appli : tuiles Pause, Pause café et Terminer en haut, rubriques Affichage et Réglages, icônes en pastilles, état à droite et interrupteurs pour le son, le coach et les images par seconde.
+- Ligne de départ, d'arrivée et de sommet : le damier noir et blanc est remplacé par une peinture usée sur l'asphalte, passée, effacée sur les traces de roues et fondue vers les bords.
+- Profil du parcours moins haut en bas d'écran (84 → 58 px) : il ne cache plus la roue arrière.
+
 ## 0.22.25 — 2026-12-24
 
 - Encore 4 shaders de moins à compiler au chargement (Verdon 78 → 74, Graves 79 → 75). Les panneaux de virage et d'entrée de bourg partagent un shader. Les poteaux de glissière utilisent celui des poteaux et des bornes. L'ombre du casque et celle des panneaux de carrefour n'ont plus de variante propre.
