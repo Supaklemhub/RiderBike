@@ -4814,6 +4814,9 @@ export class World {
       const rock = new THREE.Color(0x7a746a);
       const snow = new THREE.Color(0xf1f4f7);
       const R = Math.max(sizeX, sizeZ) / 2 + 2600;
+      // 0.22.39 : neige des montagnes de l'horizon selon la saison (toujours au-dessus de 1 500 avant :
+      // grands aplats blancs l'été, visibles surtout en basse où les collines proches manquent).
+      const snowLine = this.season === 'hiver' ? 1000 : this.season === 'printemps' ? 1500 : this.season === 'automne' ? 1750 : 2050;
       // Pays plat (Graves, île de Ré…) : pas de montagnes inventées, une ligne de bois à l'horizon.
       let flat = false;
       // Pays de collines (Dordogne, Loire…) : collines douces boisées, ni pics, ni roche, ni neige
@@ -4885,7 +4888,7 @@ export class World {
         if (city) base = meadow;
         else if (flat) base = forestC;
         else if (hills) base = n > 0.55 && steep < 0.5 ? meadow : forestC;
-        else if (hgt > 1500 + n * 500 && steep < 0.75) base = snow;
+        else if (hgt > snowLine + n * 500 && steep < 0.75) base = snow;
         else if (hgt > 700 + n * 300 || steep > 0.8) base = rock;
         else if (hgt > 350 + n * 200) base = meadow;
         else base = forestC;
@@ -6722,8 +6725,13 @@ export class World {
     if (fog) {
       fog.color.setHex(P.fog);
       // Brume (haze.ts) : `near` = distance caractéristique de la brume exponentielle.
-      fog.near = vd * P.near * 1.8;
-      fog.far = vd * P.far;
+      // 0.22.39 : basse : la brume suivait la vue (900 m) et noyait les collines à 700 m en aplat
+      // pâle ; même brume qu'en moyenne, et coupure finale reculée (le terrain est construit jusqu'à
+      // 1,15 × la vue + 300 m : 1 335 m ; la coupure des sommets s'arrête à 1,12 × 1,3 × 900 = 1 310 m).
+      // Pixels déjà calculés : presque sans coût.
+      const low = this.quality.name === 'basse';
+      fog.near = (low ? Math.max(vd, 1400) : vd) * P.near * 1.8;
+      fog.far = vd * P.far * (low ? 1.3 : 1);
     }
     this.renderer.toneMappingExposure = P.exp;
     if (this.dome) {
@@ -6993,6 +7001,87 @@ export class World {
     const cp = this.camera.position;
     this.leafU.cam.value.copy(cp);
     this.leaves.position.set(cp.x, cp.y - 4, cp.z);
+  }
+  // 0.22.39 : volée d'oiseaux (18 × 2 triangles, un seul appel) qui tourne au-dessus et devant le
+  // cycliste ; battement et vol plané calculés dans le shader. Le jour, à l'aube et le soir.
+  private birds: THREE.Mesh | null = null;
+  private birdU = { t: { value: 0 }, fc: { value: new THREE.Vector3() }, fd: { value: new THREE.Vector2(1, 0) } };
+  private flock = { ax: NaN, az: NaN, th: 0, y: 0, r: 55, dir: 1 };
+  private static BIRD_N = 18;
+  private moveBirds(dt: number): void {
+    const want = this.ambiance === 'jour' || this.ambiance === 'aube' || this.ambiance === 'soir';
+    if (!want) {
+      if (this.birds) this.birds.visible = false;
+      return;
+    }
+    if (!this.birds) {
+      const N = World.BIRD_N;
+      const off = new Float32Array(N * 4 * 3);
+      const b = new Float32Array(N * 4 * 4);
+      const idx: number[] = [];
+      const rnd = mulberry32(91);
+      // Corps (avant, arrière) et bouts d'ailes : x en demi-envergure, z le long du corps.
+      const V = [[0, 0.22], [0, -0.16], [-1, -0.06], [1, -0.06]];
+      for (let k = 0; k < N; k++) {
+        // Volée lâche : un peu en V vers l'arrière, dispersée.
+        const row = Math.floor(k / 2), side = k % 2 ? 1 : -1;
+        const ox = side * (row * 1.6 + rnd() * 2.5) + (rnd() - 0.5) * 3, oz = -row * 2.2 + (rnd() - 0.5) * 4, oy = (rnd() - 0.5) * 3;
+        const seed = rnd(), span = 0.36 + rnd() * 0.12;
+        for (let j = 0; j < 4; j++) {
+          const v = k * 4 + j;
+          off.set([ox, oy, oz], v * 3);
+          b.set([V[j][0] * span, V[j][1], seed, Math.abs(V[j][0])], v * 4);
+        }
+        idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 3, k * 4 + 1);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+      g.setAttribute('aOff', new THREE.BufferAttribute(off, 3));
+      g.setAttribute('aB', new THREE.BufferAttribute(b, 4));
+      g.setIndex(idx);
+      const m = new THREE.MeshBasicMaterial({ color: 0x1c1d20, side: THREE.DoubleSide });
+      const U = this.birdU;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uT = U.t;
+        sh.uniforms.uFc = U.fc;
+        sh.uniforms.uFd = U.fd;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec3 aOff;\nattribute vec4 aB;\nuniform float uT;\nuniform vec3 uFc;\nuniform vec2 uFd;')
+          .replace(
+            '#include <begin_vertex>',
+            `float bdS = aB.z;
+            float bdFl = sin(uT * (8.0 + bdS * 3.0) + bdS * 40.0);
+            float bdGl = smoothstep(0.2, 0.6, sin(uT * 0.35 + bdS * 9.0));
+            float bdWy = mix(bdFl * 0.38, 0.06, bdGl) * aB.w;
+            vec3 bdO = aOff + vec3(sin(uT * 0.6 + bdS * 20.0) * 1.4, sin(uT * 0.9 + bdS * 13.0) * 0.7 + bdFl * 0.04 * (1.0 - bdGl), cos(uT * 0.5 + bdS * 7.0) * 1.4);
+            vec3 bdP = bdO + vec3(aB.x, bdWy, aB.y);
+            vec3 bdF = vec3(uFd.x, 0.0, uFd.y), bdR = vec3(-uFd.y, 0.0, uFd.x);
+            vec3 transformed = uFc + bdR * bdP.x + vec3(0.0, bdP.y, 0.0) + bdF * bdP.z;`,
+          );
+      };
+      m.customProgramCacheKey = () => 'birds1';
+      this.birds = new THREE.Mesh(g, m);
+      this.birds.frustumCulled = false;
+      this.birds.name = 'oiseaux';
+      this.scene.add(this.birds);
+    }
+    this.birds.visible = true;
+    const F = this.flock, cp = this.camera.position;
+    // Point d'ancrage 90 m devant la caméra, rejoint à 7 m/s au plus (la volée suit sans sauter).
+    const dx = this.pt.dx, dz = this.pt.dz;
+    const tx = cp.x + dx * 90, tz = cp.z + dz * 90;
+    if (!Number.isFinite(F.ax) || Math.hypot(F.ax - cp.x, F.az - cp.z) > 900) {
+      F.ax = tx; F.az = tz; F.th = Math.random() * 6.28; F.y = cp.y + 30;
+    }
+    const ex = tx - F.ax, ez = tz - F.az, el = Math.hypot(ex, ez);
+    const st = Math.min(el, 7 * dt);
+    if (el > 1e-3) { F.ax += (ex / el) * st; F.az += (ez / el) * st; }
+    F.y += (cp.y + 28 + 8 * Math.sin(F.th * 0.5) - F.y) * Math.min(1, dt * 0.2);
+    F.th += (F.dir * 10.5 / F.r) * dt;
+    const c = Math.cos(F.th), sn = Math.sin(F.th);
+    this.birdU.fc.value.set(F.ax + c * F.r, F.y, F.az + sn * F.r);
+    this.birdU.fd.value.set(-sn * F.dir, c * F.dir);
+    this.birdU.t.value = (this.birdU.t.value + dt) % 10000;
   }
   private moveRain(dt: number): void {
     const r = this.rain;
@@ -7814,6 +7903,7 @@ export class World {
       this.animate(now / 1000);
       this.moveRain(dt);
       this.moveLeaves(dt);
+      this.moveBirds(dt);
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();

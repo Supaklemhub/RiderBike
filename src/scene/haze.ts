@@ -131,6 +131,10 @@ export function installHaze(): void {
       float rbEl = clamp( vFogH / max( 1.0, length( vec2( rbHd, vFogH ) ) ), 0.0, 1.0 );
       vec3 rbSk = mix( rbSkyH, rbSkyZ.xyz, pow( rbEl, 0.38 ) * 0.45 );
       rbFogC = mix( rbFogC, rbSk, hzC * rbSkyZ.w );
+    } else {
+      // 0.22.39 : sans ciel calculé (qualité basse : fond photo), la coupure blanche détachait les
+      // collines lointaines en aplat pâle ; bleu de lointain (perspective aérienne).
+      rbFogC = mix( rbFogC, fogColor * vec3( 0.66, 0.76, 0.9 ), hzC * 0.8 );
     }
     // Brume au ras du sol (aube surtout) : sous la caméra, au-delà de 15 m, en nappes, plus
     // épaisse dans les creux (vFogH très négatif) ; claire, un peu plus blanche que le brouillard.

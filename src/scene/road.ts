@@ -79,7 +79,9 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         vec2 rdM = vec2(vMapUv.x * 2.0 * rdHw, vMapUv.y * 12.0);
         // Dérivées prises hors des conditions : une lecture de texture dans une branche qui varie
         // d'un pixel à l'autre a un niveau de mipmap indéfini (points parasites sur le GPU Apple).
-        vec2 rdGx = dFdx(rdM) * 0.03125, rdGy = dFdy(rdM) * 0.03125;
+        vec2 rdDx = dFdx(rdM), rdDy = dFdy(rdM), rdUx = dFdx(vMapUv), rdUy = dFdy(vMapUv);
+        vec2 rdGx = rdDx * 0.03125, rdGy = rdDy * 0.03125;
+        #define RDX(t, s) textureGrad(t, rdM * (s), rdDx * (s), rdDy * (s))
         float rdEx = min(vMapUv.x, 1.0 - vMapUv.x) * 2.0 * rdHw;
         float rdSide = step(0.5, vMapUv.x);
         float rdRural = 1.0 - vTown;
@@ -93,12 +95,12 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         float rdLx = vMapUv.x;
         float rdOnL = step(0.026, rdLx) * step(rdLx, 0.064) + step(0.936, rdLx) * step(rdLx, 0.974) + step(0.484, rdLx) * step(rdLx, 0.516);
         if (vNarrow > 0.5 && rdOnL > 0.5) {
-          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.2 : -0.2, 0.0));
+          vec4 alt = textureGrad(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.2 : -0.2, 0.0), rdUx, rdUy);
           diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
           rdLine = 0.0;
         }
         if (rdLine > 0.5 && rdN(rdM * vec2(1.7, 0.35)) < rdWear * 0.75 - 0.05) {
-          vec4 alt = texture2D(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.06 : -0.06, 0.0));
+          vec4 alt = textureGrad(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.06 : -0.06, 0.0), rdUx, rdUy);
           diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
           rdLine = 0.0;
         }
@@ -109,7 +111,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         rdAs = mix(vec3(1.0), rdAs, 0.85);
         // 0.22.8 : textures du gravillonné lues seulement là où il sert (route étroite hors bourg).
         float rdGk = clamp(vNarrow * 1.2, 0.0, 1.0) * rdRural;
-        vec3 rdPh = rdGk > 0.0 ? mix(rdAs, texture2D(uGrC, rdM / ${TILE_GRAV.toFixed(2)}).rgb / uGrM, rdGk) : rdAs;
+        vec3 rdPh = rdGk > 0.0 ? mix(rdAs, RDX(uGrC, ${(1 / TILE_GRAV).toFixed(4)}).rgb / uGrM, rdGk) : rdAs;
         diffuseColor.rgb *= mix(rdPh, vec3(1.0), rdLine * 0.75) * mix(vec3(1.05, 1.0, 0.92), vec3(1.0), rdLine);
         // Joints de goudron (pontage des fissures) : traits noirs sinueux, par endroits.
         float rdTar = (1.0 - smoothstep(0.0, 0.014, abs(RDT(rdM * vec2(0.55, 0.3) + 7.0).g - 0.5))) * smoothstep(0.45, 0.7, RDT(rdM * 0.05 + 2.0).b) * (1.0 - rdLine);
@@ -138,7 +140,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           rdPot = 1.0 - smoothstep(r - 0.04, r, d);
           rdRim = (1.0 - smoothstep(r, r + 0.1, d)) * (1.0 - rdPot);
           rdDir = dv / max(length(dv), 1e-3);
-          vec3 grit = texture2D(uGrC, rdM / 0.9).rgb / uGrM;
+          vec3 grit = RDX(uGrC, 1.1111).rgb / uGrM;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * grit * vec3(0.5, 0.46, 0.4), rdPot);
           diffuseColor.rgb *= 1.0 + rdRim * 0.25;
         }
@@ -156,7 +158,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // 0.22.8 : terre lue à la demande (cassure, boue, pavés), une fois au plus.
         vec3 rdDirt = vec3(0.23, 0.2, 0.155);
         bool rdDF = false;
-        #define RD_DIRT if (!rdDF) { vec3 rdDt = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM; rdDirt = mix(vec3(dot(rdDt, vec3(0.333))), rdDt, 0.35) * vec3(0.23, 0.2, 0.155); rdDF = true; }
+        #define RD_DIRT if (!rdDF) { vec3 rdDt = RDX(uDiC, ${(1 / TILE_DIRT).toFixed(4)}).rgb / uDiM; rdDirt = mix(vec3(dot(rdDt, vec3(0.333))), rdDt, 0.35) * vec3(0.23, 0.2, 0.155); rdDF = true; }
         if (rdEdge > 0.0) {
           RD_DIRT
           diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
@@ -260,8 +262,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           float trk = 0.0;
           for (int k = 0; k < 2; k++) { float t = k == 0 ? 0.3 : 0.7; trk += exp(-pow((u - t + (rdN(vec2(rdM.y * 0.08, float(k) * 3.0)) - 0.5) * 0.06) * 7.5, 2.0)); }
           trk = clamp(trk, 0.0, 1.0);
-          vec3 gv = texture2D(uGrC, rdM / 0.9).rgb / uGrM;
-          vec3 dtc = texture2D(uDiC, rdM / ${TILE_DIRT.toFixed(2)}).rgb / uDiM;
+          vec3 gv = RDX(uGrC, 1.1111).rgb / uGrM;
+          vec3 dtc = RDX(uDiC, ${(1 / TILE_DIRT).toFixed(4)}).rgb / uDiM;
           // Couleurs en linéaire. Terre = photo PBR (grain réel) teintée ; bandes roulées : gravier
           // compacté plus clair ; ornière sombre au milieu de chaque bande (0.21.0).
           vec3 soil = dtc * vec3(0.2, 0.155, 0.1) * (0.82 + 0.36 * rdN(rdM * vec2(0.4, 0.07) + 2.0));
@@ -303,7 +305,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         {
           float ra = texture2D(roughnessMap, vRoughnessMapUv).g;
           float rgK = clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown);
-          float rg = rgK > 0.0 ? texture2D(uGrR, rdM / ${TILE_GRAV.toFixed(2)}).g : 0.0;
+          float rg = rgK > 0.0 ? RDX(uGrR, ${(1 / TILE_GRAV).toFixed(4)}).g : 0.0;
           roughnessFactor = mix(0.72 + 0.28 * ra, 0.8 + 0.2 * rg, rgK);
           roughnessFactor = mix(roughnessFactor, 0.95, max(rdEdge, rdMud));
           roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.2, 0.8, vCobble));
@@ -324,7 +326,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         `float rdNk = clamp(vNarrow * 1.2, 0.0, 1.0) * (1.0 - vTown);
         vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz;
-        if (rdNk > 0.0) mapN = mix(mapN, texture2D(uGrN, rdM / ${TILE_GRAV.toFixed(2)}).xyz, rdNk);
+        if (rdNk > 0.0) mapN = mix(mapN, RDX(uGrN, ${(1 / TILE_GRAV).toFixed(4)}).xyz, rdNk);
         mapN = mapN * 2.0 - 1.0;
         mapN.xy *= 1.0 - rdLine * 0.6 - rdPuddle * 0.9;
         mapN.xy += rdRip * 0.6;
@@ -333,5 +335,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr19';
+  mat.customProgramCacheKey = () => 'road-pbr20';
 }

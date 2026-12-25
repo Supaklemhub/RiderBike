@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.22.39 — 2026-12-25
+
+- Oiseaux : une volée tourne dans le ciel devant le cycliste (battements d'ailes et vol plané), le jour, à l'aube et le soir. Coût négligeable (un seul objet de 36 triangles).
+- Qualité basse : les collines lointaines ne sortent plus en grands aplats blancs ; elles prennent un bleu de lointain et la brume est la même qu'en qualité moyenne.
+- Montagnes de l'horizon : la neige suit la saison (plus de grands sommets blancs en plein été).
+- iPad : les textures de la route (gravillons, nids-de-poule, terre, chemins) donnent elles aussi leur niveau de détail elles-mêmes (pas de points parasites au bord des zones).
+
 ## 0.22.38 — 2026-12-25
 
 - Haies : les deux bouts étaient fermés à l'envers, donc invisibles ; vue de face, une haie montrait son creux en forme d'arche. C'est corrigé, et le pied de chaque côté suit maintenant le sol en pente.
