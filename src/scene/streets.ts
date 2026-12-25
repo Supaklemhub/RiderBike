@@ -60,10 +60,14 @@ export interface StreetCtx {
   sets: { asphalte?: PbrSet; gravillon?: PbrSet } | null;
 }
 
+// 0.22.32 : décalage de profondeur : au carrefour, le bas-côté dessiné à la même hauteur que la
+// rue la perçait en pointes (île de Ré).
+const OFFSET = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 };
+
 function material(kind: number, set: PbrSet | undefined): THREE.Material {
   const base = kind === 0 ? new THREE.Color(0x5f5d5a) : new THREE.Color(0x8c7d66);
-  if (!set) return new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8) });
-  const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.r, roughness: 1, metalness: 0 });
+  if (!set) return new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8), ...OFFSET });
+  const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.r, roughness: 1, metalness: 0, ...OFFSET });
   // Teinte voulue : la texture est divisée par sa couleur moyenne (même principe que la route).
   const lin = base.clone();
   m.color.setRGB(lin.r / set.mean.x * 0.5, lin.g / set.mean.y * 0.5, lin.b / set.mean.z * 0.5);

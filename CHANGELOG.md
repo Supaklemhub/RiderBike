@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.32 — 2026-12-25
+
+- Carrefours : le bas-côté ne perce plus la chaussée des rues voisines en pointes claires (vu à l'île de Ré).
+
 ## 0.22.31 — 2026-12-25
 
 - Chemins gravel : la bande d'herbe du milieu est maintenant de l'herbe rase, plus claire et en touffes. Avant, elle faisait de longues taches sombres floues.
