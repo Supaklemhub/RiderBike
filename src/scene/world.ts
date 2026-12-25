@@ -48,6 +48,7 @@ import { SunFlare } from './sunflare';
 import { OPEN_START_M } from '../app/launch';
 import { addSnow, SNOW_Y } from './snow';
 import { NOISE_CELLS, noiseTexture } from './noisetex';
+import { BALLOON_COURSES, Balloons } from './balloons';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -7005,7 +7006,9 @@ export class World {
   // 0.22.39 : volée d'oiseaux (18 × 2 triangles, un seul appel) qui tourne au-dessus et devant le
   // cycliste ; battement et vol plané calculés dans le shader. Le jour, à l'aube et le soir.
   private birds: THREE.Mesh | null = null;
-  private birdU = { t: { value: 0 }, fc: { value: new THREE.Vector3() }, fd: { value: new THREE.Vector2(1, 0) } };
+  private birdU = { t: { value: 0 }, fc: { value: new THREE.Vector3() }, fd: { value: new THREE.Vector2(1, 0) }, gull: { value: 0 } };
+  /** Parcours au bord de la mer : goélands (plus grands, clairs, battements lents, planent plus). */
+  private static COAST = ['cap-ferrat', 'cote-basque', 'ile-de-re', 'granit-rose', 'carnac', 'cote-opale', 'mont-saint-michel', 'etretat', 'piana', 'arcachon', 'lacanau', 'camargue', 'piste-arcachon'];
   private flock = { ax: NaN, az: NaN, th: 0, y: 0, r: 55, dir: 1 };
   private static BIRD_N = 18;
   private moveBirds(dt: number): void {
@@ -7015,6 +7018,7 @@ export class World {
       return;
     }
     if (!this.birds) {
+      const U0 = this.birdU;
       const N = World.BIRD_N;
       const off = new Float32Array(N * 4 * 3);
       const b = new Float32Array(N * 4 * 4);
@@ -7039,27 +7043,30 @@ export class World {
       g.setAttribute('aOff', new THREE.BufferAttribute(off, 3));
       g.setAttribute('aB', new THREE.BufferAttribute(b, 4));
       g.setIndex(idx);
-      const m = new THREE.MeshBasicMaterial({ color: 0x1c1d20, side: THREE.DoubleSide });
+      const gull = World.COAST.includes(this.course.real?.id ?? '');
+      U0.gull.value = gull ? 1 : 0;
+      const m = new THREE.MeshBasicMaterial({ color: gull ? 0x7e8287 : 0x1c1d20, side: THREE.DoubleSide });
       const U = this.birdU;
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uT = U.t;
         sh.uniforms.uFc = U.fc;
         sh.uniforms.uFd = U.fd;
+        sh.uniforms.uGull = U.gull;
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nattribute vec3 aOff;\nattribute vec4 aB;\nuniform float uT;\nuniform vec3 uFc;\nuniform vec2 uFd;')
+          .replace('#include <common>', '#include <common>\nattribute vec3 aOff;\nattribute vec4 aB;\nuniform float uT;\nuniform vec3 uFc;\nuniform vec2 uFd;\nuniform float uGull;')
           .replace(
             '#include <begin_vertex>',
             `float bdS = aB.z;
-            float bdFl = sin(uT * (8.0 + bdS * 3.0) + bdS * 40.0);
-            float bdGl = smoothstep(0.2, 0.6, sin(uT * 0.35 + bdS * 9.0));
+            float bdFl = sin(uT * mix(8.0 + bdS * 3.0, 4.2 + bdS * 1.5, uGull) + bdS * 40.0);
+            float bdGl = smoothstep(mix(0.2, -0.3, uGull), mix(0.6, 0.1, uGull), sin(uT * 0.35 + bdS * 9.0));
             float bdWy = mix(bdFl * 0.38, 0.06, bdGl) * aB.w;
             vec3 bdO = aOff + vec3(sin(uT * 0.6 + bdS * 20.0) * 1.4, sin(uT * 0.9 + bdS * 13.0) * 0.7 + bdFl * 0.04 * (1.0 - bdGl), cos(uT * 0.5 + bdS * 7.0) * 1.4);
-            vec3 bdP = bdO + vec3(aB.x, bdWy, aB.y);
+            vec3 bdP = bdO * (1.0 + uGull * 0.8) + vec3(aB.x, bdWy, aB.y) * (1.0 + uGull * 0.5);
             vec3 bdF = vec3(uFd.x, 0.0, uFd.y), bdR = vec3(-uFd.y, 0.0, uFd.x);
             vec3 transformed = uFc + bdR * bdP.x + vec3(0.0, bdP.y, 0.0) + bdF * bdP.z;`,
           );
       };
-      m.customProgramCacheKey = () => 'birds1';
+      m.customProgramCacheKey = () => 'birds2';
       this.birds = new THREE.Mesh(g, m);
       this.birds.frustumCulled = false;
       this.birds.name = 'oiseaux';
@@ -7082,6 +7089,21 @@ export class World {
     this.birdU.fc.value.set(F.ax + c * F.r, F.y, F.az + sn * F.r);
     this.birdU.fd.value.set(-sn * F.dir, c * F.dir);
     this.birdU.t.value = (this.birdU.t.value + dt) % 10000;
+  }
+  // 0.22.40 : montgolfières (balloons.ts) au-dessus de quelques régions, le matin et le jour.
+  private balloons: Balloons | null = null;
+  private moveBalloons(dt: number): void {
+    const want = BALLOON_COURSES.includes(this.course.real?.id ?? '') && (this.ambiance === 'jour' || this.ambiance === 'aube');
+    if (!want) {
+      if (this.balloons) this.balloons.group.visible = false;
+      return;
+    }
+    if (!this.balloons) {
+      this.balloons = new Balloons();
+      this.scene.add(this.balloons.group);
+    }
+    this.balloons.group.visible = true;
+    this.balloons.update(dt, this.camera.position, this.pt.dx, this.pt.dz, this.heightAt);
   }
   private moveRain(dt: number): void {
     const r = this.rain;
@@ -7904,6 +7926,7 @@ export class World {
       this.moveRain(dt);
       this.moveLeaves(dt);
       this.moveBirds(dt);
+      this.moveBalloons(dt);
       this.moveSpray(dt);
       if (this.sound) {
         const st = this.state();

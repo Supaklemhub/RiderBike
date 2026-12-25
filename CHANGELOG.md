@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.40 — 2026-12-25
+
+- Montgolfières : trois ballons à fuseaux colorés, avec nacelle, dérivent lentement au-dessus de la Dordogne, de la Loire, de la Bourgogne, de la Champagne, du Luberon, de l'Alsace et de la vallée de Chevreuse, le matin et le jour.
+- Bord de mer : la volée d'oiseaux devient une bande de goélands (plus grands, gris clair, battements lents, longs vols planés).
+
 ## 0.22.39 — 2026-12-25
 
 - Oiseaux : une volée tourne dans le ciel devant le cycliste (battements d'ailes et vol plané), le jour, à l'aube et le soir. Coût négligeable (un seul objet de 36 triangles).
