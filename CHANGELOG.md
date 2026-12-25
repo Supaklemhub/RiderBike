@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.34 — 2026-12-25
+
+- Automne : les arbres changent vraiment de couleur (un quart encore verts, les autres jaunes, orange ou roux ; chênes roux, peupliers dorés). Avant, ils restaient presque verts.
+
 ## 0.22.33 — 2026-12-25
 
 - Qualité basse : sur les chemins gravel, la bande d'herbe du milieu est maintenant claire, comme en qualité haute.

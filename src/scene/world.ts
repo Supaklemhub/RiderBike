@@ -4981,7 +4981,18 @@ export class World {
             if (vSp > 2.5) tint = vec3(1.0); // persistants (cyprès, buissons) : verts toute l'année
             else if (vSp > 1.5) tint = mix(uLeafTint, vec3(1.8, 1.5, 0.38), autumn);
             else if (vSp > 0.5) tint = mix(uLeafTint, mix(vec3(1.55, 0.92, 0.4), vec3(1.25, 1.05, 0.55), vTreeH), autumn);
-            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), tint, 0.5 + 0.8 * vTreeH));
+            diffuseColor.rgb *= max(vec3(0.0), mix(vec3(1.0), autumn > 0.5 ? vec3(1.0) : tint, 0.5 + 0.8 * vTreeH));
+            // 0.22.34 : automne recoloré d'après la clarté (multiplier un vert saturé restait vert-olive) :
+            // un quart des arbres encore verts, puis jaune, orange, roux ; chêne roux, peuplier or.
+            if (autumn > 0.5 && vSp < 2.5) {
+              float lw = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+              vec3 ac = vTreeH < 0.25 ? diffuseColor.rgb * vec3(1.25, 1.05, 0.7) / max(lw * 2.4, 1e-3)
+                : vTreeH < 0.55 ? vec3(1.0, 0.78, 0.16) : vTreeH < 0.8 ? vec3(1.0, 0.48, 0.1) : vec3(0.78, 0.27, 0.08);
+              if (vSp > 1.5) ac = vec3(1.0, 0.82, 0.2);
+              else if (vSp > 0.5) ac = mix(vec3(0.72, 0.38, 0.13), vec3(0.85, 0.55, 0.2), vTreeH);
+              float cell = fract(sin(dot(floor(vLfW * 0.9), vec3(7.13, 157.1, 113.7))) * 43758.5);
+              diffuseColor.rgb = mix(diffuseColor.rgb, ac * lw * 3.1, 0.8 + 0.2 * cell);
+            }
             // Bouquets de feuilles (0.13.9) : clarté et teinte par cellule de 60 cm (jeunes pousses
             // jaune-vert, feuilles anciennes bleu-vert), le houppier n'est plus d'un seul vert.
             {
@@ -5025,7 +5036,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season7';
+      leafMat.customProgramCacheKey = () => 'leaf-season8';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
