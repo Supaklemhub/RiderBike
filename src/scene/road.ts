@@ -270,7 +270,14 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           midG *= smoothstep(0.25, 0.75, 0.6 * rdN(rdM * 1.5 + 1.0) + 0.4 * rdN(rdM * 5.0 + 7.0) + 0.2);
           float edgeG = smoothstep(0.33, 0.47, abs(u - 0.5) + (rdN(rdM * vec2(1.4, 0.45) + 9.0) - 0.5) * 0.14 + (rdN(rdM * 6.0) - 0.5) * 0.04);
           float grass = clamp(max(midG, edgeG), 0.0, 1.0);
-          dc = mix(dc, vec3(0.05, 0.075, 0.02) * (0.7 + 0.6 * rdN(rdM * 9.0)) * mix(1.0, 0.75, edgeG), grass * 0.9);
+          // 0.22.29 : herbe en touffes et brins (la bande centrale faisait une tache sombre floue).
+          float blade = rdN(rdM * vec2(34.0, 9.0)) * 0.6 + rdN(rdM * vec2(11.0, 3.5) + 5.0) * 0.4;
+          grass *= mix(1.0, smoothstep(0.28, 0.58, rdN(rdM * 7.0 + 2.0) * 0.7 + blade * 0.3), midG * (1.0 - edgeG));
+          // Bande centrale : herbe rase et sèche, plus claire que l'herbe des bords (piétinée).
+          vec3 gcol = mix(vec3(0.05, 0.075, 0.022), vec3(0.11, 0.15, 0.045), blade) * (0.8 + 0.4 * rdN(rdM * 2.2));
+          vec3 gmid = mix(vec3(0.1, 0.12, 0.045), vec3(0.2, 0.22, 0.1), blade) * (0.85 + 0.3 * rdN(rdM * 2.2));
+          gcol = mix(gcol, gmid, midG * (1.0 - edgeG));
+          dc = mix(dc, gcol * mix(1.0, 0.8, edgeG), grass * mix(0.9, 0.7, midG * (1.0 - edgeG)));
           // Ornières et creux : plus sombres (eau sous la pluie, via rdLow et rdTrack).
           dc *= 1.0 - 0.18 * rdLow * trk;
           diffuseColor.rgb = mix(diffuseColor.rgb, dc, dtOn);
@@ -317,5 +324,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr16';
+  mat.customProgramCacheKey = () => 'road-pbr17';
 }

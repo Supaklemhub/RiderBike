@@ -1578,14 +1578,16 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
   let needles: THREE.BufferGeometry | undefined;
   if (kind === 'pin') {
     // Sapin : tronc, cœur conique sombre (bouche les trous), branches d'aiguilles en verticilles.
-    parts.push(trunk(0.26, 0.1, 10.5, rnd, bark));
+    parts.push(trunk(0.26, 0.08, 9.4, rnd, bark));
+    // 0.22.31 : tronc de 9,4 m (10,5 avant : la pointe d'écorce dépassait du dernier verticille).
     // 0.13.10 : un peu plus clair (les sapins sortaient presque noirs, cœur en aplat sombre).
     const green = new THREE.Color(0x36673a);
     const core = new THREE.ConeGeometry(0.6, 8.2, 7, 1, true).translate(0, 6.5, 0).toNonIndexed();
     // 0.13.25 : cœur sans écorce (il recevait la texture d'écorce : cône noir) et moins sombre.
     // 0.22.28 : cœur à 0,62 (ombre de l'intérieur) et 15 verticilles plus fournis : le cône vert
     // vif se voyait entre les branches (Alpe d'Huez).
-    parts.push(noBark(soft(paint(core, green.clone().multiplyScalar(0.5), 0.25, rnd), new THREE.Vector3(0, 6, 0), 0.4)));
+    // 0.22.31 : × 0,72 (× 0,5 donnait des traînées noires dans les sapinières, Donon, Aigoual).
+    parts.push(noBark(soft(paint(core, green.clone().multiplyScalar(0.72), 0.25, rnd), new THREE.Vector3(0, 6, 0), 0.4)));
     needles = needleBranches(15, 10.6, 2.0, 2.8, green, rnd);
   } else if (kind === 'cypres') {
     parts.push(trunk(0.18, 0.1, 2, rnd, bark));

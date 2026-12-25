@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.31 — 2026-12-25
+
+- Chemins gravel : la bande d'herbe du milieu est maintenant de l'herbe rase, plus claire et en touffes. Avant, elle faisait de longues taches sombres floues.
+- Sapins : la pointe du tronc ne dépasse plus du feuillage, et le cœur est moins noir dans les sapinières (Donon, Aigoual).
+
 ## 0.22.30 — 2026-12-25
 
 - Haies : les bouts sont arrondis, au lieu de finir en mur vertical (très visible au Mont-Saint-Michel).
