@@ -980,12 +980,14 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
           // Herbe sur les bords et, par endroits, au milieu (sans texture de plus).
           float eg = smoothstep(0.36, 0.48, abs(vMapUv.x - 0.5) + 0.04 * sin(along * 0.9) + 0.03 * sin(along * 0.23));
           float mg = (1.0 - smoothstep(0.04, 0.12, abs(vMapUv.x - 0.5))) * smoothstep(0.45, 0.65, 0.5 + 0.5 * sin(along * 0.037 + 1.3));
-          diffuseColor.rgb = mix(dc, vec3(0.06, 0.08, 0.025) * (0.8 + 0.4 * gr), max(eg, mg * 0.8));
+          // 0.22.33 : bande centrale en herbe rase claire, comme en haute (tache sombre avant).
+          vec3 gm = mix(vec3(0.06, 0.08, 0.025), vec3(0.16, 0.18, 0.08), mg * (1.0 - eg)) * (0.8 + 0.4 * gr);
+          diffuseColor.rgb = mix(dc, gm, max(eg, mg * 0.65));
         }
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road6';
+  mat.customProgramCacheKey = () => 'road7';
 }
 
 /**

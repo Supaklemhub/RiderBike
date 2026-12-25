@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.33 — 2026-12-25
+
+- Qualité basse : sur les chemins gravel, la bande d'herbe du milieu est maintenant claire, comme en qualité haute.
+
 ## 0.22.32 — 2026-12-25
 
 - Carrefours : le bas-côté ne perce plus la chaussée des rues voisines en pointes claires (vu à l'île de Ré).
