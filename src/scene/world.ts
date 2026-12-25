@@ -47,6 +47,7 @@ import { cloudLayer } from './clouds';
 import { SunFlare } from './sunflare';
 import { OPEN_START_M } from '../app/launch';
 import { addSnow, SNOW_Y } from './snow';
+import { NOISE_CELLS, noiseTexture } from './noisetex';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -415,11 +416,13 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           }
         }` : ''}
         ${pbr ? `// Plaques plus sèches (paille) à grande échelle, hors sous-bois.
-        float gDry = smoothstep(0.45, 0.85, rkN(vRkP.xz * 0.011)) * (1.0 - gLit) * 0.6;
+        // 0.22.37 : bruits lus dans la texture partagée (noisetex.ts) au lieu de 12 hachages.
+        vec4 gNz1 = texture2D(uNz, vRkP.xz * ${(0.011 / NOISE_CELLS).toFixed(7)});
+        float gDry = smoothstep(0.45, 0.85, gNz1.r) * (1.0 - gLit) * 0.6;
         gBase = mix(gBase, gBase * vec3(1.2, 1.02, 0.62), gDry);
         // Nuances (0.8.13) : vert froid plus sombre ↔ vert jaune, à deux échelles, un peu moins saturé.
-        float gV1 = rkN(vRkP.xz * 0.043 + vec2(3.1, 7.7));
-        float gV2 = rkN(vRkP.xz * 0.19 + vec2(9.4, 1.3));
+        float gV1 = texture2D(uNz, vRkP.xz * ${(0.043 / NOISE_CELLS).toFixed(7)} + vec2(0.31, 0.77)).g;
+        float gV2 = texture2D(uNz, vRkP.xz * ${(0.19 / NOISE_CELLS).toFixed(7)} + vec2(0.94, 0.13)).b;
         vec3 gVar = mix(vec3(0.8, 0.9, 0.84), vec3(1.12, 1.05, 0.78), gV1) * (0.86 + 0.28 * gV2);
         gBase *= mix(gVar, vec3(1.0), gLit);
         gBase = mix(vec3(dot(gBase, vec3(0.3, 0.59, 0.11))), gBase, 0.86);
@@ -526,10 +529,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvRkN = normalize(mat3(modelMatrix) * objectNormal);')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvRkP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     Object.assign(sh.uniforms, SEASON_U);
+    sh.uniforms.uNz = { value: noiseTexture() };
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
+        uniform sampler2D uNz;
         uniform vec3 uSeaTint;
         uniform float uSnowY;
         uniform float uLitter;
@@ -600,7 +605,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or6' : 'ground-cm-rk12') : 'ground-rk12') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or7' : 'ground-cm-rk13') : 'ground-rk13') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -4954,7 +4959,7 @@ export class World {
         sh.uniforms.uBloom = this.bloom;
         sh.uniforms.uBare = this.bare;
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;\nvarying vec3 vLfW;')
+          .replace('#include <common>', '#include <common>\nvarying float vTreeH;\nattribute float aSp;\nvarying float vSp;\nvarying vec3 vLfW;\nvarying vec3 vLfTone;')
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
@@ -4968,10 +4973,16 @@ export class World {
               vTreeH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
             #else
               vTreeH = 0.5;
-            #endif`,
+            #endif
+            // Bouquets (0.13.9) : nuance par cellule de 60 cm, tirée aux sommets depuis 0.22.37 (un
+            // hachage par sommet au lieu d'un par pixel ; fondu d'une carte à l'autre).
+            {
+              float lfC = fract(sin(dot(floor(vLfW * 1.65), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+              vLfTone = (0.84 + 0.3 * lfC) * mix(vec3(1.07, 1.05, 0.86), vec3(0.93, 0.99, 1.07), fract(lfC * 7.31));
+            }`,
           );
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying float vTreeH;\nvarying float vSp;\nvarying vec3 vLfW;')
+          .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBloom;\nuniform float uBare;\nvarying float vTreeH;\nvarying float vSp;\nvarying vec3 vLfW;\nvarying vec3 vLfTone;')
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
@@ -4999,10 +5010,7 @@ export class World {
             }
             // Bouquets de feuilles (0.13.9) : clarté et teinte par cellule de 60 cm (jeunes pousses
             // jaune-vert, feuilles anciennes bleu-vert), le houppier n'est plus d'un seul vert.
-            {
-              float lfC = fract(sin(dot(floor(vLfW * 1.65), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-              diffuseColor.rgb *= (0.84 + 0.3 * lfC) * mix(vec3(1.07, 1.05, 0.86), vec3(0.93, 0.99, 1.07), fract(lfC * 7.31));
-            }
+            diffuseColor.rgb *= vLfTone;
             // Printemps : un arbre sur huit en fleurs (blanc rosé), ombré d'après le feuillage.
             float bl = uBloom * step(0.875, vTreeH);
             float lu = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -5040,7 +5048,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season8';
+      leafMat.customProgramCacheKey = () => 'leaf-season9';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });

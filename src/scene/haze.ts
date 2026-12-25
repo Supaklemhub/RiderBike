@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { NOISE_CELLS, noiseTexture } from './noisetex';
 
 export const HAZE = {
   /** Brume maximale (part de la couleur du brouillard) avant le fondu final. */
@@ -154,7 +155,11 @@ export function installHaze(): void {
 function installClouds(C: Record<string, string>): void {
   // Uniforme ajouté aux matériaux éclairés de three (copié à la création de chaque programme).
   const L = THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, THREE.IUniform> }>;
-  for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) L[k].uniforms.rbCloud = { value: CLOUD };
+  for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) {
+    L[k].uniforms.rbCloud = { value: CLOUD };
+    // 0.22.37 : bruit lu dans une texture (même lecture que la couche de nuages, clouds.ts).
+    L[k].uniforms.rbNz = { value: noiseTexture() };
+  }
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) if (L[k]) {
     L[k].uniforms.rbMist = { value: MIST };
     L[k].uniforms.rbSkyZ = { value: SKY_ZEN };
@@ -163,6 +168,7 @@ function installClouds(C: Record<string, string>): void {
   C.fog_pars_fragment += `
 #ifdef USE_FOG
   uniform vec3 rbCloud;
+  uniform sampler2D rbNz;
   // Hachage sans sinus (exact sur les entiers, même sur le GPU de l'iPad).
   float rbHash( vec2 p ) {
     vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
@@ -180,7 +186,7 @@ function installClouds(C: Record<string, string>): void {
 #ifdef USE_FOG
   if ( rbCloud.z > 0.0 ) {
     vec2 rbP = ( vRbW + rbCloud.xy ) * ${(1 / CLOUD_CELL).toFixed(6)};
-    float rbN = rbNoise( rbP ) * 0.68 + rbNoise( rbP * 2.37 + 17.3 ) * 0.32;
+    float rbN = texture2D( rbNz, rbP * ${(1 / NOISE_CELLS).toFixed(6)} ).r * 0.68 + texture2D( rbNz, ( rbP * 2.37 + 17.3 ) * ${(1 / NOISE_CELLS).toFixed(6)} ).g * 0.32;
     float rbC = rbCloud.z * smoothstep( 0.5, 0.66, rbN );
     // Sous le nuage : plus de soleil direct, et le ciel lui-même éclaire un peu moins.
     reflectedLight.directDiffuse *= 1.0 - rbC;

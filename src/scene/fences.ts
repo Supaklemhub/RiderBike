@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
+import { noiseTexture } from './noisetex';
 import { halfAttr, normalAttr } from './compact';
 import type { PbrSet } from './pbr';
 import type { Fence } from './course';
@@ -108,6 +109,7 @@ function grilleTexture(): THREE.CanvasTexture {
 function hedgeMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uHgNz = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHw;\nvarying vec3 vHn;')
       .replace(
@@ -120,6 +122,7 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
         `#include <common>
         varying vec3 vHw;
         varying vec3 vHn;
+        uniform sampler2D uHgNz;
                 float hgH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float hgN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(hgH(i), hgH(i + vec3(1,0,0)), f.x), mix(hgH(i + vec3(0,1,0)), hgH(i + vec3(1,1,0)), f.x), f.y),
@@ -128,32 +131,38 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float hgC = hgN(vHw * 1.7) * 0.6 + hgN(vHw * 4.3) * 0.4;
+        // 0.22.37 : touffes lues dans la texture de bruit partagée (noisetex.ts) ; feuilles (Voronoï, 27
+        // hachages) calculées seulement là où elles ne sont pas encore fondues (près de la caméra).
+        vec2 hgQ = vHw.xz + vHw.y * vec2(0.71, 1.37);
+        float hgC = texture2D(uHgNz, hgQ * 0.0531).r * 0.6 + texture2D(uHgNz, hgQ * 0.1344 + 0.37).g * 0.4;
         diffuseColor.rgb *= 0.8 + 0.45 * hgC;
         // Feuilles : cellules de ~9 cm sur le plan le plus en face (clarté tirée par cellule, bord
         // sombre entre deux feuilles), fondues vers leur moyenne quand une cellule devient plus petite qu'un pixel.
         vec3 ha = abs(vHn);
         vec2 hp = ha.y > 0.6 ? vHw.xz : (ha.x > ha.z ? vHw.zy : vHw.xy);
         hp *= 13.0;
-        vec2 hi = floor(hp), hf = fract(hp);
-        float d1 = 9.0, d2 = 9.0, hv = 0.0; vec2 hd = vec2(0.0);
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-          vec2 o = vec2(float(i), float(j));
-          vec2 c = hi + o;
-          float r1 = hgH(vec3(c, 3.7)), r2 = hgH(vec3(c, 9.1));
-          vec2 dd = o + vec2(r1, r2) - hf;
-          float dl = dot(dd, dd);
-          if (dl < d1) { d2 = d1; d1 = dl; hv = hgH(vec3(c, 5.3)); hd = dd; } else if (dl < d2) d2 = dl;
-        }
-        float edge = smoothstep(0.0, 0.18, sqrt(d2) - sqrt(d1));
-        // Feuille bombée : plus claire du côté du ciel, creux sombre au bord ; touffes à 30 cm.
-        float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
-        float leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * hgN(vHw * 3.3));
         float fade = clamp(length(fwidth(hp)) * 1.6 - 0.4, 0.0, 1.0);
+        float leafL = 0.8;
+        if (fade < 1.0) {
+          vec2 hi = floor(hp), hf = fract(hp);
+          float d1 = 9.0, d2 = 9.0, hv = 0.0; vec2 hd = vec2(0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j));
+            vec2 c = hi + o;
+            float r1 = hgH(vec3(c, 3.7)), r2 = hgH(vec3(c, 9.1));
+            vec2 dd = o + vec2(r1, r2) - hf;
+            float dl = dot(dd, dd);
+            if (dl < d1) { d2 = d1; d1 = dl; hv = hgH(vec3(c, 5.3)); hd = dd; } else if (dl < d2) d2 = dl;
+          }
+          float edge = smoothstep(0.0, 0.18, sqrt(d2) - sqrt(d1));
+          // Feuille bombée : plus claire du côté du ciel, creux sombre au bord ; touffes à 30 cm.
+          float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
+          leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * texture2D(uHgNz, hgQ * 0.1031 + 0.71).b);
+        }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge6';
+  m.customProgramCacheKey = () => 'hedge7';
   return m;
 }
 

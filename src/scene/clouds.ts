@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { CLOUD, CLOUD_CELL } from './haze';
+import { NOISE_CELLS, noiseTexture } from './noisetex';
 
 export const CLOUD_ALT = 1500;
 
@@ -20,6 +21,7 @@ export function cloudLayer(): THREE.Mesh {
       uHor: { value: new THREE.Color(0xc9d6e2) },
       uCover: { value: 0.6 },
       uLight: { value: 1 },
+      uNz: { value: noiseTexture() },
     },
     vertexShader: `varying vec3 vDir;
       void main() {
@@ -30,16 +32,15 @@ export function cloudLayer(): THREE.Mesh {
     fragmentShader: `uniform vec3 uCloud; uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uSunCol;
       uniform vec3 uZen; uniform vec3 uHor; uniform float uCover; uniform float uLight;
       varying vec3 vDir;
-      float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-      float noise(vec2 p) {
-        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
+      // 0.22.37 : bruit lu dans la texture partagée (noisetex.ts), comme les ombres (haze.ts).
+      uniform sampler2D uNz;
+      // Niveau de mipmap baissé de 2 : au loin, la moyenne du bruit passait sous le seuil des nuages.
+      vec4 nz(vec2 p) { return texture(uNz, p * ${(1 / NOISE_CELLS).toFixed(6)}, -2.0); }
       // Même forme que les ombres (haze.ts), plus du détail fin pour les bords cotonneux.
       float dens(vec2 w, float detail) {
         vec2 p = (w + uCloud.xy) * ${(1 / CLOUD_CELL).toFixed(6)};
-        float n = noise(p) * 0.68 + noise(p * 2.37 + 17.3) * 0.32;
-        float d = noise(p * 6.1 + 3.7) * 0.6 + noise(p * 13.7 - 9.1) * 0.4;
+        float n = nz(p).r * 0.68 + nz(p * 2.37 + 17.3).g * 0.32;
+        float d = detail > 0.0 ? nz(p * 6.1 + 3.7).b * 0.6 + nz(p * 13.7 - 9.1).a * 0.4 : 0.5;
         n += (d - 0.5) * 0.2 * detail;
         float lo = mix(0.62, 0.48, uCover);
         return smoothstep(lo, lo + 0.17, n);

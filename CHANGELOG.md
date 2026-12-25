@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.22.37 — 2026-12-25
+
+- Moins de calcul par pixel : les bruits du sol, des nuages, de leurs ombres, de la route et des haies sont lus dans une petite texture préparée une fois (au lieu de dizaines de calculs par pixel).
+- Feuillage : la nuance des bouquets est calculée aux sommets et non plus à chaque pixel.
+- Haies : le dessin des feuilles n'est calculé que de près ; au loin, il était de toute façon fondu.
+- Rendu inchangé à l'œil (vérifié sur les Graves, le Cap Ferrat, Chevreuse, Annecy au soir, sous la pluie et en qualité basse).
+
 ## 0.22.36 — 2026-12-25
 
 - Ombres plus légères sur tablette (carte de 1536 px pour ±64 m, même finesse, 44 % de pixels d'ombre en moins) ; partout, les ombres finissent en fondu au lieu de s'arrêter net.
