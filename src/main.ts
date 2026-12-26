@@ -632,6 +632,7 @@ const worldCtx: WorldCtx = {
 // Pente envoyée au home trainer en balade (hors ERG), adoucie par la difficulté et décalée par le braquet.
 let lastGradeSent = NaN;
 let lastGearSent = session.gear;
+let gradeSentAt = 0;
 function sendGrade(): void {
   if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
     lastGradeSent = NaN;
@@ -639,9 +640,11 @@ function sendGrade(): void {
   }
   // Vent, revêtement, altitude et aspiration : écart de résistance ramené à une pente équivalente.
   const g = trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear);
-  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2) {
+  // Renvoyée toutes les 10 s même sans changement : rattrape une commande perdue.
+  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || Date.now() - gradeSentAt > 10000) {
     lastGradeSent = g;
-    void trainer.setGrade(g);
+    gradeSentAt = Date.now();
+    void trainer.setGrade(g).catch((e: Error) => log(`FTMS : pente non envoyée (${e.message})`));
   }
 }
 window.setInterval(sendGrade, 1000);

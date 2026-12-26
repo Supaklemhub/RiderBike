@@ -208,8 +208,15 @@ export class Trainer extends BleLink {
   private async applyMode(): Promise<void> {
     if (!this.cp) return;
     const m = this.mode;
-    if (m.kind === 'erg') await this.command(cmdTargetPower(m.watts, this.powerRange));
-    else if (m.kind === 'sim') await this.command(cmdSimulation(m.grade));
+    const cmd = m.kind === 'erg' ? cmdTargetPower(m.watts, this.powerRange) : m.kind === 'sim' ? cmdSimulation(m.grade) : undefined;
+    if (!cmd) return;
+    // 0.23.5 : le home trainer peut retirer le contrôle en route ; la résistance restait alors
+    // bloquée et les vitesses ne faisaient plus rien. On le reprend et on renvoie la commande.
+    if ((await this.command(cmd)) !== 5) return;
+    log('FTMS : contrôle perdu, reprise');
+    await this.command(cmdRequestControl());
+    await this.command(cmdStart());
+    await this.command(cmd);
   }
 }
 

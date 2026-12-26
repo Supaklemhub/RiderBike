@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.5 — 2026-12-26
+
+- Home trainer : s’il retire le contrôle en cours de sortie, l’application le reprend et renvoie la pente ; la pente est aussi renvoyée toutes les 10 s.
+
 ## 0.23.4 — 2026-12-26
 
 - Vitesses : les 24 rapports sont rangés du plus facile au plus dur (l’effort augmentait brusquement en descendant de la 13 à la 12), chaque vitesse change davantage la résistance, la 1ʳᵉ est beaucoup plus facile et le changement est envoyé tout de suite au home trainer.
