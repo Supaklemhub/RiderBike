@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.10 — 2026-12-26
+
+- Bordeaux : la bande verte qui traversait la chaussée à l’entrée du pont Chaban-Delmas est corrigée.
+- Pont Chaban-Delmas : garde-corps métallique ajouré au-dessus de la Garonne (on voit le fleuve) et parapet de béton aux accès.
+
 ## 0.23.9 — 2026-12-26
 
 - Vitesses plus simples : un numéro, un mot (de « Très facile » à « Très dur ») et cinq barres de couleur, à la place des dents « 50×19 ».

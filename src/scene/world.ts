@@ -4660,7 +4660,17 @@ export class World {
           const ws: number[] = [];
           for (let j = -5; j <= 5; j++) { const o = raw[k + j]; if (o) ws.push(o.w); }
           ws.sort((p1, p2) => p1 - p2);
-          quays[sg > 0 ? 1 : 0].push({ ...r, w: ws[ws.length >> 1] });
+          // 0.23.10 : le quai s'arrête avant de traverser une autre portion du parcours (accès des
+          // ponts) : sa dalle coupait le tablier d'une bande verte.
+          let w = ws[ws.length >> 1]!;
+          const i = Math.round(r.s / c.ds);
+          for (let d = r.a; d <= w; d += 2) {
+            const nr = road(r.x + r.ox * d, r.z + r.oz * d);
+            if (nr.i < 0 || nr.d > halfW[nr.i]! + 4) continue;
+            const gap = Math.min(Math.abs(nr.i - i), n - Math.abs(nr.i - i)) * c.ds;
+            if (c.bridge[nr.i] || gap > d + 30) { w = d - 3; break; }
+          }
+          if (w > r.a + 6) quays[sg > 0 ? 1 : 0].push({ ...r, w });
         }
       }
       // Tram : côté opposé au fleuve, s'il y a 6 m libres après le trottoir.

@@ -1603,6 +1603,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
   const COPING = new THREE.Color(0xb9b3a6);
   const STEEL = new THREE.Color(0x5f6b75);
   const IRON = new THREE.Color(0x1f2a24);
+  const RAIL = new THREE.Color(0x9aa5ae);
   const LANTERN = new THREE.Color(0xfff2cf);
   /** Caisson orienté vertical (u le long du pont). */
   const box = (cx: number, cz: number, ux: number, uz: number, lu: number, lv: number, y0: number, y1: number, k: THREE.Color) => {
@@ -1645,13 +1646,17 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
       const y = c.y[i];
       const along = i * c.ds;
       const at = (o: number, yy: number) => [c.x[i] + rx * o, yy, c.z[i] + rz * o];
+      // Pont métallique (Chaban-Delmas, 0.23.10) : garde-corps ajouré au-dessus de l'eau, parapet
+      // de béton sur les 90 m des accès (il cache les talus des culées).
+      const open = lift && along > startD + 90 && along < startD + runL - 90;
+      const wall = open ? 0 : par;
       // Profil : bord chaussée, trottoir, parapet intérieur/haut/extérieur, rive, dessous.
       const prof = (s: number) => [
         at(s * half, y + 0.02),
         at(s * half, y + 0.17),
         at(s * (half + side), y + 0.17),
-        at(s * (half + side), y + 0.17 + par),
-        at(s * (half + side + 0.4), y + 0.17 + par),
+        at(s * (half + side), y + 0.17 + wall),
+        at(s * (half + side + 0.4), y + 0.17 + wall),
         at(s * (half + side + 0.4), y - deck),
         at(0, y - deck),
       ];
@@ -1678,8 +1683,21 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
             let kc = inLift && s2 >= 2 && s2 <= 4 ? STEEL : arches && s2 >= 2 ? STONE : base;
             // Bande de trottoir gris béton et couvertine plus claire du parapet (0.13.27).
             if (!city && !inLift && !arches) kc = s2 === 1 ? WALK : s2 === 3 ? COPING : base;
+            if (lift) kc = s2 === 1 ? WALK : s2 === 0 ? base : open ? STEEL : CONCRETE;
             if (k === 'R') quad(P[s2], P[s2 + 1], Q[s2 + 1], Q[s2], kc);
             else quad(P[s2], Q[s2], Q[s2 + 1], P[s2 + 1], kc);
+          }
+        }
+        if (open) {
+          // Lisses et potelets du garde-corps.
+          for (const sg of [-1, 1]) {
+            const o = half + side + 0.2;
+            const p0 = (sg < 0 ? prev.L : prev.R)[2]!;
+            const p1 = (sg < 0 ? curP.L : curP.R)[2]!;
+            for (const [h0, h1] of [[1.08, 1.17], [0.62, 0.66]] as const)
+              quad([p0[0]!, p0[1]! + h0, p0[2]!], [p1[0]!, p1[1]! + h0, p1[2]!], [p1[0]!, p1[1]! + h1, p1[2]!], [p0[0]!, p0[1]! + h1, p0[2]!], RAIL);
+            const post = at(sg * o - sg * 0.2, 0);
+            box(post[0]!, post[2]!, pt.dx, pt.dz, 0.09, 0.09, y + 0.17, y + 1.3, RAIL);
           }
         }
         if (arches) {
