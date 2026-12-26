@@ -2264,7 +2264,7 @@ export class World {
   private post: UltraPost | null = null;
 
   private draw(): void {
-    if (this.post) this.post.render(this.scene, this.camera);
+    if (this.post) this.post.render(this.scene, this.camera, this.flareDir.copy(this.sunOffset).normalize(), this.flarePower);
     else this.renderer.render(this.scene, this.camera);
   }
 

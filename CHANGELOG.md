@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.2 — 2026-12-26
+
+- Qualité Ultra : rayons de soleil découpés par les arbres et les toits, surtout visibles à l'aube et le soir quand on roule face au soleil.
+
 ## 0.23.1 — 2026-12-26
 
 - Qualité Ultra : ombres de contact (pied des murs, des arbres, des bâtiments et du cycliste) et halo autour des zones très lumineuses. Les autres niveaux ne changent pas.
