@@ -204,10 +204,13 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           vec3 wall = vec3(1.0);
           ${
             walls
-              ? `if (fcM < 0.5) wall = texture2D(uW0, mw / 3.0).rgb / uM0;
-          else if (fcM < 1.5) wall = texture2D(uW1, mw / 2.4).rgb / uM1;
-          else if (fcM < 2.5) wall = texture2D(uW2, mw / 2.6).rgb / uM2;
-          else wall = texture2D(uW3, mw / 1.6).rgb / uM3;
+              ? `// 0.22.47 : dérivées prises hors des conditions (matériau par bâtiment ; deux façades voisines
+          // dans un même carré de pixels donnaient un mipmap indéfini sur le GPU de l'iPad).
+          vec2 fcDx = dFdx(mw), fcDy = dFdy(mw);
+          if (fcM < 0.5) wall = textureGrad(uW0, mw / 3.0, fcDx / 3.0, fcDy / 3.0).rgb / uM0;
+          else if (fcM < 1.5) wall = textureGrad(uW1, mw / 2.4, fcDx / 2.4, fcDy / 2.4).rgb / uM1;
+          else if (fcM < 2.5) wall = textureGrad(uW2, mw / 2.6, fcDx / 2.6, fcDy / 2.6).rgb / uM2;
+          else wall = textureGrad(uW3, mw / 1.6, fcDx / 1.6, fcDy / 1.6).rgb / uM3;
           wall = mix(vec3(1.0), wall, fcM < 0.5 ? 0.7 : 0.9);`
               : 'wall = vec3(0.94 + 0.12 * fcN(mw * 1.7));'
           }
@@ -449,7 +452,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v7t' : 'facade-v7');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v8t' : 'facade-v8');
   return mat;
 }
 

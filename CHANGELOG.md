@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.47 — 2026-12-26
+
+- iPad : les murs en pierre, enduit ou brique des façades et l'écorce des arbres fixent eux-mêmes leur niveau de détail. Avant, des pixels pouvaient scintiller à la jonction de deux façades et sur les troncs.
+
 ## 0.22.46 — 2026-12-26
 
 - iPad : l'herbe, la litière des sous-bois, leur relief et la photo aérienne lointaine fixent eux-mêmes leur niveau de détail. Avant, des pixels pouvaient scintiller en bordure des zones de litière et vers 300–400 m.

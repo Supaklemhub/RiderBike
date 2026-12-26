@@ -4970,7 +4970,7 @@ export class World {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          ${barkTex ? 'if (vBarkUv.x > -0.5) diffuseColor.rgb *= texture2D(uBark, vBarkUv).rgb * 2.0;' : ''}
+          ${barkTex ? 'vec2 bkDx = dFdx(vBarkUv), bkDy = dFdy(vBarkUv);\n          if (vBarkUv.x > -0.5) diffuseColor.rgb *= textureGrad(uBark, vBarkUv, bkDx, bkDy).rgb * 2.0;' : ''}
           // Écorce plus ou moins grise, rousse ou sombre d'un arbre à l'autre (0.8.13).
           if (vBarkUv.x > -0.5) {
             float bH = fract(vTreeH * 7.31);
@@ -4990,7 +4990,7 @@ export class World {
           }`,
         );
     };
-    vegMat.customProgramCacheKey = () => `veg-season3-${barkTex ? 1 : 0}`;
+    vegMat.customProgramCacheKey = () => `veg-season4-${barkTex ? 1 : 0}`;
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.45 });
     this.leafMats.push(leafMat);
     windSway(leafMat, this.wind, 0.012, 1.5);
