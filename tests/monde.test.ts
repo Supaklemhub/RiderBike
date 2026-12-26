@@ -1,5 +1,6 @@
 // RiderBike — tests du parcours généré et de la pente envoyée au home trainer.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { overlapFlags } from '../src/scene/overlap';
 import { gradeColor, gradeWord } from '../src/ui/effort-color';
 import { describe, expect, it } from 'vitest';
 import { GEARS, NEUTRAL_GEAR, gearLabel, gearLevel, inDraft, trainerGrade } from '../src/app/gears';
@@ -84,5 +85,19 @@ describe('palette de pente', () => {
     expect(gradeColor(15)).toBe('rgb(236, 112, 99)');
     expect(gradeColor(4.5)).toBe('rgb(244, 189, 112)');
     expect([-5, 0, 2, 5, 9].map(gradeWord)).toEqual(['Descente', 'Plat', 'Faux plat', 'Montée', 'Raide']);
+  });
+});
+
+describe('chaussée en aller-retour', () => {
+  it('marque les deux sens qui se recouvrent, pas le reste', () => {
+    // 200 m vers l'est, puis retour 2 m à côté, puis départ vers le sud.
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 100; i++) pts.push([i * 2, 0]);
+    for (let i = 100; i >= 0; i--) pts.push([i * 2, 2]);
+    for (let i = 1; i <= 100; i++) pts.push([0, 2 + i * 2]);
+    const f = overlapFlags(pts.map((p) => p[0]), pts.map((p) => p[1]), pts.map(() => 3.25), 2);
+    expect(f[10]).toBe(1);
+    expect(f[190]).toBe(1);
+    expect(f[280]).toBe(0);
   });
 });

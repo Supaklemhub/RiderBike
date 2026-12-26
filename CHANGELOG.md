@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.11 — 2026-12-26
+
+- Parcours en aller-retour (Île de Ré, Saint-Émilion…) : plus de bandes de gravier ni de lignes au milieu de la chaussée là où les deux sens se superposent.
+
 ## 0.23.10 — 2026-12-26
 
 - Bordeaux : la bande verte qui traversait la chaussée à l’entrée du pont Chaban-Delmas est corrigée.

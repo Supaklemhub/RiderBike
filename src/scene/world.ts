@@ -27,6 +27,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
 import { RoadIndex } from './road-index';
 import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
+import { overlapFlags } from './overlap';
 import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, spireGeometry } from './spires';
 import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
 import { pickModel, VEHICLES } from './vehicles';
@@ -2791,6 +2792,8 @@ export class World {
       roadGeo.setAttribute('aNarrow', new THREE.Float32BufferAttribute(narrow, 1));
       roadGeo.setAttribute('aTown', new THREE.Float32BufferAttribute(c.real?.ville ? townA.map(() => 1) : townA, 1));
       roadGeo.setAttribute('aCobble', new THREE.Float32BufferAttribute(cob, 1));
+      const over = overlapFlags(c.x, c.z, halfW, c.ds);
+      roadGeo.setAttribute('aOver', new THREE.Float32BufferAttribute(Array.from({ length: (n + 1) * 2 }, (_, v) => over[(v >> 1) % n]!), 1));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";

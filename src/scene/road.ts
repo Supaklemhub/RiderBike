@@ -48,14 +48,15 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nattribute float aCobble;\nvarying float vNarrow;\nvarying float vTown;\nvarying float vCobble;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;\nvCobble = aCobble;');
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nattribute float aCobble;\nattribute float aOver;\nvarying float vNarrow;\nvarying float vTown;\nvarying float vCobble;\nvarying float vOver;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;\nvCobble = aCobble;\nvOver = aOver;');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying float vNarrow;
         varying float vTown;
+        varying float vOver;
         varying float vCobble;
         uniform sampler2D uAsC; uniform vec3 uAsM;
         uniform sampler2D uGrC; uniform sampler2D uGrN; uniform sampler2D uGrR; uniform vec3 uGrM;
@@ -84,7 +85,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         #define RDX(t, s) textureGrad(t, rdM * (s), rdDx * (s), rdDy * (s))
         float rdEx = min(vMapUv.x, 1.0 - vMapUv.x) * 2.0 * rdHw;
         float rdSide = step(0.5, vMapUv.x);
-        float rdRural = 1.0 - vTown;
+        // Deux sens superposés : ni bords effrités, ni terre, ni lignes (0.23.11).
+        float rdRural = (1.0 - vTown) * (1.0 - step(0.5, vOver));
         // Usure du tronçon (lente, le long de la route) : petites routes plus abîmées.
         float rdWear = clamp(rdN(vec2(rdM.y / 260.0, 3.7)) * 1.3 - 0.25 + vNarrow * 0.45, 0.0, 1.0) * mix(0.35, 1.0, rdRural);
         // Marquage usé : effacé par plaques sur les tronçons usés (remplacé par l'asphalte voisin).
@@ -94,7 +96,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // pixels anticrénelés du bord des lignes restaient sinon en pointillé.
         float rdLx = vMapUv.x;
         float rdOnL = step(0.026, rdLx) * step(rdLx, 0.064) + step(0.936, rdLx) * step(rdLx, 0.974) + step(0.484, rdLx) * step(rdLx, 0.516);
-        if (vNarrow > 0.5 && rdOnL > 0.5) {
+        if ((vNarrow > 0.5 || vOver > 0.5) && rdOnL > 0.5) {
           vec4 alt = textureGrad(map, vMapUv + vec2(vMapUv.x < 0.5 ? 0.2 : -0.2, 0.0), rdUx, rdUy);
           diffuseColor.rgb *= alt.rgb / max(sampledDiffuseColor.rgb, vec3(0.02));
           rdLine = 0.0;
