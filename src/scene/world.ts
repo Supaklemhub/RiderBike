@@ -36,6 +36,7 @@ import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, windSway, type Water } from './city';
 import { isHigh, type Quality } from './quality';
+import { UltraPost } from './post';
 import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
 import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
@@ -2241,7 +2242,7 @@ export class World {
       this.allocated = from.allocated;
       this.scale = from.scale;
     } else {
-      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias && quality.name !== 'ultra', powerPreference: 'high-performance' });
       // Diagnostic iPad : une perte du contexte WebGL (mémoire) fait clignoter tout l'écran.
       canvas.addEventListener('webglcontextlost', () => { if (!this.closing) log('Monde 3D : contexte WebGL perdu (mémoire ?)'); });
       canvas.addEventListener('webglcontextrestored', () => log('Monde 3D : contexte WebGL rétabli'));
@@ -2255,7 +2256,16 @@ export class World {
     // les shaders étaient déjà compilés (compileAsync) pour l'ancien mode → aucune ombre portée.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.4, 14000);
+    if (quality.name === 'ultra') this.post = new UltraPost(this.renderer);
     this.resize();
+  }
+
+  /** Effets d'image (Ultra) ; `null` ailleurs : dessin direct à l'écran. */
+  private post: UltraPost | null = null;
+
+  private draw(): void {
+    if (this.post) this.post.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   get maxPixelRatio(): number {
@@ -2299,7 +2309,7 @@ export class World {
     // Redessin tout de suite : sinon le canevas effacé reste affiché jusqu'à la trame suivante.
     if (!first && this.running) {
       try {
-        this.renderer.render(this.scene, this.camera);
+        this.draw();
       } catch {
         /* sans gravité */
       }
@@ -6490,10 +6500,14 @@ export class World {
     this.place(0);
     this.warmShadows();
     const progs0 = this.renderer.info.programs?.length ?? 0;
-    await this.renderer.compileAsync(this.scene, this.camera);
+    // La cible est lue au début de la compilation : remise aussitôt (un autre monde peut dessiner).
+    if (this.post) this.renderer.setRenderTarget(this.post.target);
+    const compiled = this.renderer.compileAsync(this.scene, this.camera);
+    if (this.post) this.renderer.setRenderTarget(null);
+    await compiled;
     this.impAtlas?.rebake();
     lap('Premier rendu');
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     await step(100, 'Prêt');
     lap('');
     if (warmMs > 0) this.buildTimes.push({ label: 'Shaders pendant la construction', ms: warmMs });
@@ -8104,7 +8118,7 @@ export class World {
       this.sunFlare?.update(this.camera, this.flareDir.copy(this.sunOffset).normalize(), this.flarePower);
       this.watchSummit();
       const t1 = performance.now();
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
       this.notePerf(now, gap, t1 - t0, performance.now() - t1);
       if (this.photoClimb) {
         const k = this.photoClimb;
@@ -8375,6 +8389,8 @@ export class World {
     for (const m of this.warmMats) m.dispose();
     this.warmMats = [];
     this.warmTarget.dispose();
+    this.post?.dispose();
+    this.post = null;
     this.impAtlas?.dispose();
     this.impAtlas = null;
     this.orthoTex?.dispose();
