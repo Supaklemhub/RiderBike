@@ -14,9 +14,14 @@ export const GEARS: { ring: number; cog: number; ratio: number }[] = (
 /** Braquet « neutre » : la pente envoyée n'est pas décalée (50×19). */
 export const NEUTRAL_GEAR = 12;
 const NEUTRAL_RATIO = GEARS[NEUTRAL_GEAR - 1]!.ratio;
+/** Niveau d'effort d'une vitesse, de 1 (très facile) à 5 (très dur). */
+export function gearLevel(g: number): 1 | 2 | 3 | 4 | 5 {
+  return g <= 5 ? 1 : g <= 10 ? 2 : g <= 14 ? 3 : g <= 18 ? 4 : 5;
+}
+
+/** Ce que l'écran affiche pour une vitesse (0.23.9 : un mot, à la place des dents « 50×19 »). */
 export function gearLabel(g: number): string {
-  const x = GEARS[Math.min(GEARS.length, Math.max(1, g)) - 1];
-  return `${x.ring}×${x.cog}`;
+  return ['Très facile', 'Facile', 'Normal', 'Dur', 'Très dur'][gearLevel(g) - 1]!;
 }
 
 /** Air à 80 tr/min sur le petit plateau et le pignon de 14 (≈ 24 km/h, 0,19 kg/m), en newtons. */

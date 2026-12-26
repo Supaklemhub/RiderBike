@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.9 — 2026-12-26
+
+- Vitesses plus simples : un numéro, un mot (de « Très facile » à « Très dur ») et cinq barres de couleur, à la place des dents « 50×19 ».
+- Corrigé sur iPad : le numéro de vitesse passait sous la mini-carte après un changement. Boutons − et + plus grands.
+- Pente : un mot (Plat, Faux plat, Montée, Raide, Descente) et une seule palette en dégradé, partagée avec les vitesses, la carte et le profil ; profil en grandes zones de couleur avec sa ligne.
+
 ## 0.23.8 — 2026-12-26
 
 - Home trainer, panne principale corrigée : après deux commandes rapprochées, l’envoi pouvait se bloquer jusqu’à la fin de la sortie (résistance figée, vitesses sans effet).

@@ -429,7 +429,7 @@ function dashboard(): HTMLElement {
       metric('Vitesse', v(motion.speedKmh, 1), ' km/h'),
       metric('Temps', formatDuration(session.elapsedS)),
       metric('Distance', fmt(session.distanceM / 1000, 2), ' km'),
-      metric('Braquet', gearLabel(session.gear)),
+      metric('Vitesse', `${session.gear} · ${gearLabel(session.gear)}`),
     ),
     h('div', { class: 'source' }, noData ? 'Aucune donnée : connectez le home trainer (onglet Capteurs) ou lancez la Démo.' : `Source : ${live.source}`),
     h(
@@ -463,8 +463,8 @@ function dashboard(): HTMLElement {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn ghost', onclick: () => { session.shift(-1); render(true); } }, 'Braquet −'),
-        h('button', { class: 'btn ghost', onclick: () => { session.shift(1); render(true); } }, 'Braquet +'),
+        h('button', { class: 'btn ghost', onclick: () => { session.shift(-1); render(true); } }, 'Plus facile −'),
+        h('button', { class: 'btn ghost', onclick: () => { session.shift(1); render(true); } }, 'Plus dur +'),
         h('button', { class: 'btn ghost', onclick: () => void togglePause().then(() => render(true)) }, session.paused ? 'Reprendre' : 'Pause'),
         h('button', { class: 'btn ghost', onclick: () => { session.reset(); render(true); } }, 'Remise à zéro'),
       ),

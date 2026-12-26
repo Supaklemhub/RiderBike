@@ -1,7 +1,8 @@
 // RiderBike — tests du parcours généré et de la pente envoyée au home trainer.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { gradeColor, gradeWord } from '../src/ui/effort-color';
 import { describe, expect, it } from 'vitest';
-import { GEARS, NEUTRAL_GEAR, inDraft, trainerGrade } from '../src/app/gears';
+import { GEARS, NEUTRAL_GEAR, gearLabel, gearLevel, inDraft, trainerGrade } from '../src/app/gears';
 import { Course } from '../src/scene/course';
 import { speedFromPower } from '../src/sim/simulator';
 
@@ -64,5 +65,24 @@ describe('vitesse', () => {
   it('roue libre en descente', () => {
     expect(speedFromPower(0, -5)).toBeGreaterThan(30);
     expect(speedFromPower(0, 2)).toBe(0);
+  });
+});
+
+describe('vitesses à l’écran', () => {
+  it('un mot et un niveau de 1 à 5', () => {
+    expect([1, 8, 12, 16, 24].map(gearLevel)).toEqual([1, 2, 3, 4, 5]);
+    expect(gearLabel(1)).toBe('Très facile');
+    expect(gearLabel(NEUTRAL_GEAR)).toBe('Normal');
+    expect(gearLabel(24)).toBe('Très dur');
+  });
+});
+
+describe('palette de pente', () => {
+  it('bleu en descente, vert à plat, rouge en côte raide, dégradé entre les deux', () => {
+    expect(gradeColor(-8)).toBe('rgb(124, 196, 242)');
+    expect(gradeColor(0)).toBe('rgb(143, 217, 168)');
+    expect(gradeColor(15)).toBe('rgb(236, 112, 99)');
+    expect(gradeColor(4.5)).toBe('rgb(244, 189, 112)');
+    expect([-5, 0, 2, 5, 9].map(gradeWord)).toEqual(['Descente', 'Plat', 'Faux plat', 'Montée', 'Raide']);
   });
 });

@@ -8,7 +8,8 @@ import { courseFactor, levelOf, liveXp, MAX_LEVEL, pending, progress, setGravelR
 import { sectorOf } from '../app/catalog';
 import { unlockLabel } from './xp';
 import { live } from '../app/live';
-import { gearLabel, motion } from '../app/motion';
+import { gearLabel, gearLevel, motion } from '../app/motion';
+import { gradeColor, gradeWord } from './effort-color';
 import { profile, updateProfile } from '../app/profile';
 import { allRides, ride } from '../app/ride';
 import { distAt, formatGap, ghostGap, ghostTarget, pickGhost, type GhostTrack } from '../app/ghost';
@@ -122,14 +123,6 @@ export function worldOpen(): boolean {
   return !!root || opening > 0;
 }
 
-export function gradeColor(g: number): string {
-  if (g < -1) return '#8ec9f0';
-  if (g < 2) return '#9fdcb0';
-  if (g < 4.5) return '#f3d37a';
-  if (g < 7) return '#f6a58a';
-  return '#e48aa6';
-}
-
 function drawProfile(cv: HTMLCanvasElement): void {
   const c = course();
   const g = cv.getContext('2d');
@@ -139,17 +132,24 @@ function drawProfile(cv: HTMLCanvasElement): void {
   g.clearRect(0, 0, W, H);
   const span = c.maxY - c.minY || 1;
   const yOf = (y: number) => H - 2 - ((y - c.minY) / span) * (H - 14);
-  const step = Math.max(1, Math.floor(c.n / W));
+  // Pente moyennée sur 1/60 du parcours : de grandes zones de couleur au lieu de rayures.
+  const half = Math.max(1, Math.round(c.n / 120));
   for (let px = 0; px < W; px++) {
     const i = Math.min(c.n - 1, Math.floor((px / W) * c.n));
     let gr = 0;
-    for (let k = 0; k < step; k++) gr += c.grade[(i + k) % c.n];
-    g.fillStyle = gradeColor(gr / step);
+    for (let k = -half; k < half; k++) gr += c.grade[(i + k + c.n) % c.n];
+    g.fillStyle = gradeColor(gr / (half * 2));
     // Partie déjà roulée plus terne.
     g.globalAlpha = !world?.fly && (px / W) * c.length < motion.distance ? 0.45 : 0.92;
     const y = yOf(c.y[i]);
     g.fillRect(px, y, 1.2, H - y);
   }
+  g.globalAlpha = 0.85;
+  g.beginPath();
+  for (let px = 0; px <= W; px += 3) g.lineTo(px, yOf(c.y[Math.min(c.n - 1, Math.floor((px / W) * c.n))]!));
+  g.strokeStyle = '#fff';
+  g.lineWidth = 2.5;
+  g.stroke();
   g.globalAlpha = 1;
   const x = (at() / c.length) * W;
   const y = yOf(c.at(at()).y);
@@ -686,8 +686,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     panel,
   );
   // Indicateur de vitesse : numéro, braquet, échelle des 24 vitesses (petit puis grand plateau).
-  el.gearBox.append(h('div', { class: 'w-label' }, 'Rapport'), el.gearNum, el.gearLbl, el.gearLadder, gearBtns);
-  for (let g = 1; g <= session.gears; g++) el.gearLadder.append(h('i', { class: g === 13 ? 'big' : '' }));
+  el.gearBox.append(h('div', { class: 'w-label' }, 'Vitesse'), el.gearNum, el.gearLbl, el.gearLadder, gearBtns);
+  for (let k = 1; k <= 5; k++) el.gearLadder.append(h('i', {}));
   if (rhud) {
     hud.append(rhud.board, rhud.speaker, rhud.count, rhud.result);
     statsBox.insertBefore(rhud.reserve, el.draft.nextSibling);
@@ -1005,17 +1005,16 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       world?.setComputer([stale ? '—' : `${Math.round(pw)}W`, `${fmt(motion.speedKmh, 1)}`, `${fmt(motion.grade, 1)}%`]);
     }
     const gr = world?.fly ? course().at(world.fly.d).grade : motion.grade;
-    el.grade.textContent = `${gr >= 0 ? '' : '−'}${fmt(Math.abs(gr), 1)} %`;
+    el.grade.textContent = `${gr >= 1.5 ? '▲ ' : gr <= -1.5 ? '▼ ' : ''}${fmt(Math.abs(gr), 1)} %`;
+    el.grade.dataset.mot = gradeWord(gr);
     el.grade.style.color = gradeColor(gr);
     const erg = session.mode === 'erg';
     el.gearLadder.style.display = erg ? 'none' : '';
     el.gearNum.textContent = erg ? `${session.intensity} %` : `${session.gear}`;
     el.gearLbl.textContent = erg ? `ERG · ${session.ergTarget} W` : gearLabel(session.gear);
+    el.gearBox.dataset.niveau = erg ? '' : String(gearLevel(session.gear));
     if (!erg) {
-      el.gearLadder.querySelectorAll('i').forEach((t, k) => {
-        t.classList.toggle('on', k + 1 === session.gear);
-        t.classList.toggle('below', k + 1 < session.gear);
-      });
+      el.gearLadder.querySelectorAll('i').forEach((t, k) => t.classList.toggle('on', k < gearLevel(session.gear)));
       if (session.gear !== lastGear) {
         // Changement de vitesse (Click, boutons + / −) : annonce bien visible.
         const up = session.gear > lastGear;
