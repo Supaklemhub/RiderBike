@@ -888,7 +888,12 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }
     el.launch.className = cls;
     el.launch.style.display = '';
-    el.launch.innerHTML = `${n > 0 ? '<div class="wl-t">Départ dans</div>' : ''}<div class="wl-n">${big}</div><div class="wl-s">${sub}</div>`;
+    // Réécrit seulement quand le chiffre change : sinon l'animation repartait à chaque rafraîchissement.
+    if (el.launch.dataset.n !== big) {
+      el.launch.dataset.n = big;
+      el.launch.replaceChildren(h('div', { class: 'wl-n burst', 'data-n': big }, big), h('div', { class: 'wl-s' }));
+    }
+    el.launch.lastElementChild!.textContent = sub;
     if (n !== saidLaunch) {
       if (saidLaunch === -1 && n >= 9) say('Départ dans dix secondes', true);
       else if (n >= 1 && n <= 3) beep();
@@ -1076,7 +1081,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
         h('div', { class: 'w-sub' }, `${formatClock(ride.t)} / ${formatClock(totalDuration(w))}${next ? ` · ensuite ${KIND_LABEL[next.kind].toLowerCase()} ${formatClock(next.durationS)}` : ''}`),
       );
     } else el.work.style.display = 'none';
-    el.banner.textContent = session.paused && ride.active ? 'En pause' : stale && ride.active ? 'En attente du home trainer…' : '';
+    // Pendant le départ, le compte à rebours le dit déjà : pas de message sur les grands chiffres.
+    el.banner.textContent = session.paused && ride.active ? 'En pause' : stale && ride.active && !launch.active ? 'En attente du home trainer…' : '';
     paintLaunch(stale);
     el.banner.style.display = el.banner.textContent ? '' : 'none';
     el.stats.style.display = showStats ? '' : 'none';

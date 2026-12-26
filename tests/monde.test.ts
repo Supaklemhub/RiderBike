@@ -33,6 +33,11 @@ describe('pente envoyée au trainer', () => {
     expect(trainerGrade(0, 0.5, GEARS.length)).toBeGreaterThan(0);
     expect(trainerGrade(0, 0.5, 1)).toBeLessThan(0);
   });
+  it('chaque vitesse plus haute durcit, sans retour en arrière', () => {
+    expect(GEARS.length).toBe(24);
+    for (let g = 2; g <= GEARS.length; g++) expect(trainerGrade(0, 0.5, g)).toBeGreaterThan(trainerGrade(0, 0.5, g - 1));
+    expect(trainerGrade(0, 0.5, 1)).toBeLessThanOrEqual(-7);
+  });
   it('bornée', () => {
     expect(trainerGrade(40, 1, GEARS.length)).toBeLessThanOrEqual(20);
     expect(trainerGrade(-40, 1, 1)).toBeGreaterThanOrEqual(-10);

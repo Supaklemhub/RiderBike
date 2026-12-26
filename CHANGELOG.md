@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.4 — 2026-12-26
+
+- Vitesses : les 24 rapports sont rangés du plus facile au plus dur (l’effort augmentait brusquement en descendant de la 13 à la 12), chaque vitesse change davantage la résistance, la 1ʳᵉ est beaucoup plus facile et le changement est envoyé tout de suite au home trainer.
+- Vue guidon : le voile du bas ne floute plus l’image (guidon et mains nets).
+- Départ : grands chiffres gris en pleine page qui se dispersent, sans encart.
+- Séance prévue : relue au retour dans l’application ; l’Accueil signale si Intervals.icu n’est pas relié sur l’appareil.
+- Écran d’ordinateur : la carte ne cache plus le numéro de vitesse.
+
 ## 0.23.3 — 2026-12-26
 
 - Réglages › Outils › Tests iPad : « Mesure graphique ». À la sortie suivante, 20 s après le départ, l’image se fige quelques secondes et le Journal indique ce que coûtent le sol, le feuillage, les ombres, les bâtiments… sur l’appareil.

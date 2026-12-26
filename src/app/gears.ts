@@ -1,13 +1,21 @@
 // RiderBike — braquets virtuels (pignon unique Zwift Cog) et pente envoyée au home trainer. Fonctions pures.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** Braquets 2×12 (plateaux 34/50, cassette 11-34), du plus petit au plus grand. */
-const RINGS = [34, 50];
-const COGS = [34, 28, 24, 21, 19, 17, 16, 15, 14, 13, 12, 11];
-export const GEARS: { ring: number; cog: number; ratio: number }[] = RINGS.flatMap((ring) => COGS.map((cog) => ({ ring, cog, ratio: ring / cog })));
-/** Braquet « neutre » : la pente envoyée n'est pas décalée. */
-export const NEUTRAL_GEAR = 17; // 50×19 environ
-const NEUTRAL_RATIO = GEARS[NEUTRAL_GEAR - 1].ratio;
+/**
+ * 24 rapports virtuels, du plus facile au plus dur (0.23.4 : l'ancienne liste, plateau par plateau,
+ * redevenait dure en descendant de la 13 à la 12).
+ */
+export const GEARS: { ring: number; cog: number; ratio: number }[] = (
+  [
+    [34, 34], [34, 30], [34, 27], [34, 24], [34, 22], [34, 20], [34, 19], [34, 17], [34, 16], [34, 15], [34, 14], [50, 19],
+    [50, 18], [50, 17], [50, 16], [50, 15], [50, 14], [50, 13], [50, 12], [50, 11], [54, 11], [56, 11], [58, 11], [60, 11],
+  ] as const
+).map(([ring, cog]) => ({ ring, cog, ratio: ring / cog }));
+/** Braquet « neutre » : la pente envoyée n'est pas décalée (50×19). */
+export const NEUTRAL_GEAR = 12;
+const NEUTRAL_RATIO = GEARS[NEUTRAL_GEAR - 1]!.ratio;
+/** Décalage de pente (%) pour un rapport double du neutre : ≈ 0,8 % par vitesse, −8 % en 1ʳᵉ. */
+const GEAR_SLOPE = 13;
 
 export function gearLabel(g: number): string {
   const x = GEARS[Math.min(GEARS.length, Math.max(1, g)) - 1];
@@ -21,6 +29,6 @@ export function gearLabel(g: number): string {
 export function trainerGrade(grade: number, difficulty: number, gear: number): number {
   const g = grade > 0 ? grade * difficulty : grade * difficulty * 0.5;
   const ratio = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1].ratio;
-  const offset = (ratio / NEUTRAL_RATIO - 1) * 6;
+  const offset = (ratio / NEUTRAL_RATIO - 1) * GEAR_SLOPE;
   return Math.max(-10, Math.min(20, Math.round((g + offset) * 10) / 10));
 }

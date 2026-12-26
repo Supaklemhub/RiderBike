@@ -24,7 +24,7 @@ import { ride } from './app/ride';
 import { cyclisteView } from './ui/cycliste';
 import { syncXp } from './ui/xp';
 import { checkPending, finishRide, parcoursView, reglagesView, type SetSection, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
-import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
+import { accueilView, refreshAccueil, staleAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { loadAvatarData } from './scene/avatar';
 import { pairingScreen } from './ui/pairing';
@@ -631,7 +631,8 @@ const worldCtx: WorldCtx = {
 
 // Pente envoyée au home trainer en balade (hors ERG), adoucie par la difficulté et décalée par le braquet.
 let lastGradeSent = NaN;
-window.setInterval(() => {
+let lastGearSent = session.gear;
+function sendGrade(): void {
   if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
     lastGradeSent = NaN;
     return;
@@ -642,7 +643,15 @@ window.setInterval(() => {
     lastGradeSent = g;
     void trainer.setGrade(g);
   }
-}, 1000);
+}
+window.setInterval(sendGrade, 1000);
+// Changement de vitesse : envoyé tout de suite, et noté au Journal (diagnostic).
+session.onChange(() => {
+  if (session.gear === lastGearSent) return;
+  lastGearSent = session.gear;
+  sendGrade();
+  log(`Rapport ${session.gear} → ${trainer.canControl ? `pente envoyée ${fmt(lastGradeSent, 1)} %` : 'home trainer non piloté'}`);
+});
 
 // ------------------------------------------------------------------ journal
 
@@ -902,6 +911,12 @@ void (async () => {
   });
   document.body.append(sp);
   // Cadence de l'écran (0.8.36), mesurée une fois le logo passé, quand la page est calme.
+// Application restée ouverte (PWA, onglet) : la séance du jour est relue au retour.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || ride.active || worldOpen() || !staleAccueil()) return;
+  refreshAccueil();
+  render(true);
+});
   setTimeout(() => { if (document.visibilityState === 'visible') void measureScreenRate(1500, 'au lancement'); }, 4000);
   // Corps du cycliste (≈ 0,8 Mo) préchargé pendant l'écran des capteurs : « Mon cycliste » et le
   // monde 3D l'ont aussitôt (0.13.5).

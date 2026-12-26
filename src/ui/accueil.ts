@@ -38,10 +38,19 @@ let plannedErr = '';
 let today: { p?: PlannedWorkout; w?: Workout } | null = null;
 let rides: RideRecord[] | null = null;
 let loading = false;
+let loadedAt = 0;
+let loadedDay = '';
+
+/** Relit les séances au retour dans l'application : autre jour, erreur, ou plus de 10 min. */
+export function staleAccueil(now = new Date()): boolean {
+  return loading && (loadedDay !== now.toDateString() || !!plannedErr || now.getTime() - loadedAt > 600000);
+}
 
 function load(ctx: AccueilCtx): void {
   if (loading) return;
   loading = true;
+  loadedAt = Date.now();
+  loadedDay = new Date().toDateString();
   void allRides().then((r) => {
     rides = r;
     ctx.render(true);
@@ -425,5 +434,8 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
   };
   requestAnimationFrame(() => requestAnimationFrame(fit));
   setTimeout(fit, 700);
-  return h('div', { class: 'home home2' }, hero, todayLine, tiles, h('div', { class: 'home-cols' }, h('div', { class: 'home-main' }, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard)), modal);
+  return h('div', { class: 'home home2' }, hero, todayLine,
+    // La clé reste sur chaque appareil : sans elle, aucune séance n'est proposée (0.23.4).
+    hasKey ? null : h('button', { class: 'link', onclick: () => ctx.go('reglages') }, 'Séance prévue ? Reliez Intervals.icu sur cet appareil (Réglages › Intervals.icu) ›'),
+    tiles, h('div', { class: 'home-cols' }, h('div', { class: 'home-main' }, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard)), modal);
 }
