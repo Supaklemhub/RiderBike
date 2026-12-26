@@ -50,6 +50,7 @@ import { addSnow, SNOW_Y } from './snow';
 import { NOISE_CELLS, noiseTexture } from './noisetex';
 import { BALLOON_COURSES, Balloons } from './balloons';
 import { Contrails } from './contrail';
+import { buildBales, type BaleSet } from './bales';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -6074,6 +6075,37 @@ export class World {
         this.herdCenters = herds.centers;
       }
     }
+    // ---------------- balles rondes dans les champs moissonnés (0.22.44), d'après la photo aérienne
+    if (!city && c.real && pix) {
+      const raw = new THREE.Color();
+      const P = pix;
+      const bales = buildBales({
+        xs: c.x, zs: c.z, ds: c.ds,
+        ground: (x, z) => groundAt(x, z),
+        field: (x, z) => {
+          const nr = road(x, z);
+          if (nr.d < 30 || (nr.i >= 0 && town[nr.i] > 0.2)) return false;
+          return c.surface(x, z) === "champ" && !onStreet(x, z);
+        },
+        photo: (x, z) => {
+          const fx = Math.min(P.w - 1, Math.max(0, Math.round(orthoU(x) * (P.w - 1))));
+          const fz = Math.min(P.h - 1, Math.max(0, Math.round(orthoV(z) * (P.h - 1))));
+          const o = (fz * P.w + fx) * 4;
+          raw.setRGB(P.data[o] / 255, P.data[o + 1] / 255, P.data[o + 2] / 255);
+          return [raw.r, raw.g, raw.b];
+        },
+        density: q.name === 'basse' ? 0.4 : q.name === 'moyenne' ? 0.7 : 1,
+      });
+      if (bales) {
+        this.bales = bales;
+        bales.setSeason(this.season);
+        for (const im of bales.meshes) {
+          if (q.shadows <= 0) im.castShadow = false;
+          this.scene.add(im);
+          this.nearMeshes.push({ m: im, far: im.userData.far });
+        }
+      }
+    }
     // ---------------- balises de bord de route (tous les 50 m, des deux côtés)
     if (!city) {
       const every = Math.round(50 / c.ds);
@@ -7302,6 +7334,7 @@ export class World {
     SEASON_U.uSnowY.value = Number.isFinite(L.snow) ? L.snow * this.course.vis : 1e9;
     SEASON_U.uLitter.value = L.litter;
     SEASON_U.uCrop.value = s === 'hiver' ? 0 : s === 'printemps' ? 1 : s === 'ete' ? 2 : 3;
+    this.bales?.setSeason(s);
     if (!noBake) this.impAtlas?.rebake();
   }
   /** Lieu autour du cycliste pour les sons (0.8.38), relevé deux fois par seconde. */
@@ -7601,6 +7634,7 @@ export class World {
   private parkedMeshes: THREE.Mesh[] = [];
   /** Petits objets par cases (0.21.0) : maillage et distance au-delà de laquelle il est masqué. */
   private nearMeshes: { m: THREE.InstancedMesh; far: number }[] = [];
+  private bales: BaleSet | null = null;
   /** Glissières et parapets (0.21.0), masqués au-delà de 500 m. */
   private railMeshes: THREE.Mesh[] = [];
 

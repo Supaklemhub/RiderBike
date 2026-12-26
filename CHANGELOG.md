@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.44 — 2026-12-26
+
+- Champs : balles rondes alignées dans les parcelles que la photo aérienne montre moissonnées. L'été en paille dorée, l'automne enrubannées (blanc, vert, noir) ; rien l'hiver ni au printemps.
+
 ## 0.22.43 — 2026-12-25
 
 - Ciel : de temps en temps, un avion de ligne traverse le ciel (environ 2 minutes) et laisse une traînée blanche qui s'élargit puis s'efface derrière les nuages ; orangée le soir. Par beau temps, hors qualité basse ; un seul objet dessiné.

@@ -20,3 +20,12 @@ describe('texture de bruit', () => {
     }
   });
 });
+
+import { harvested } from '../src/scene/bales';
+describe('balles : champs moissonnés', () => {
+  it('paille oui, pré vert non', () => {
+    expect(harvested(0.62, 0.55, 0.38)).toBe(true);
+    expect(harvested(0.35, 0.45, 0.25)).toBe(false);
+    expect(harvested(0.2, 0.18, 0.12)).toBe(false);
+  });
+});
