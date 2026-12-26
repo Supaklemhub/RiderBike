@@ -303,7 +303,7 @@ interface SetItem { tab: Tab; sec?: SetSection; label: string; icon: string; col
 const SET_ITEMS: SetItem[] = [
   { tab: 'capteurs', label: 'Capteurs', icon: 'bolt', color: '#ffa477', sub: () => { const n = [trainer, hrm, cad, remote].filter((l) => l.state === 'connected').length; return n ? `${n} connecté${n > 1 ? 's' : ''}` : 'Aucun connecté'; } },
   { tab: 'reglages', sec: 'profil', label: 'Profil', icon: 'person', color: '#f3d37a', sub: () => `FTP ${profile.ftp} W · ${profile.weightKg} kg` },
-  { tab: 'reglages', sec: 'monde', label: 'Monde 3D', icon: 'gauge', color: '#8ec9f0', sub: () => `Qualité ${({ basse: 'basse', moyenne: 'moyenne', haute: 'haute' } as Record<string, string>)[savedQuality() ?? ''] ?? 'automatique'}` },
+  { tab: 'reglages', sec: 'monde', label: 'Monde 3D', icon: 'gauge', color: '#8ec9f0', sub: () => `Qualité ${({ basse: 'basse', moyenne: 'moyenne', haute: 'haute', ultra: 'ultra' } as Record<string, string>)[savedQuality() ?? ''] ?? 'automatique'}` },
   { tab: 'reglages', sec: 'voix', label: 'Voix et coach', icon: 'volume', color: '#f2a3b3', sub: () => (profile.voice ? (profile.coach ? 'Annonces et coach' : 'Annonces') : 'Annonces coupées') },
   { tab: 'reglages', sec: 'intervals', label: 'Intervals.icu', icon: 'refresh', color: '#9fdcb0', sub: () => (loadIntervals().apiKey ? 'Relié' : 'Non relié') },
   { tab: 'reglages', sec: 'sauvegarde', label: 'Sauvegarde', icon: 'lock', color: '#c9b8f0', sub: () => 'Exporter, importer' },

@@ -27,6 +27,8 @@ export interface ColCtx {
   rider: { value: THREE.Vector3 };
   /** Spectateurs MakeHuman (0.13.8) ; sans eux, anciens volumes simples. */
   people?: SpectatorModel | null;
+  /** Multiplie les distances d'affichage (ultra). */
+  detail?: number;
 }
 
 export interface ColSet {
@@ -848,10 +850,10 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
     const nearM = mk(model.near, 'public');
     const farM = mk(model.far, 'public-loin');
     nearM.castShadow = ctx.shadows;
-    const NEAR = 32;
+    const NEAR = 32 * (ctx.detail ?? 1);
     // Au-delà de FAR_CUT m, personne n'est dessiné (0.13.22 : 250 spectateurs de l'arrivée étaient
     // dessinés depuis l'autre bout du parcours, 200 000 triangles).
-    const FAR_CUT = 350;
+    const FAR_CUT = 350 * (ctx.detail ?? 1);
     const tmp = new THREE.Color();
     const cols = people.map((pp) => tmp.setHex(pp.shirt).toArray() as [number, number, number]);
     const pos = people.map((pp) => new THREE.Vector3().setFromMatrixPosition(pp.mt));
@@ -1006,7 +1008,7 @@ export function buildCols(ctx: ColCtx, climbs: Climb[], marks: FinishMark[] = []
       lastCull = t;
       for (const m of barrierCells) {
         const bs = m.boundingSphere!;
-        m.visible = cam.distanceTo(bs.center) - bs.radius < 350;
+        m.visible = cam.distanceTo(bs.center) - bs.radius < 350 * (ctx.detail ?? 1);
       }
     };
   }

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.0 — 2026-12-26
+
+- Nouveau niveau de qualité « Ultra (ordinateur) », dans Réglages › Monde 3D : vue plus lointaine, plus d'arbres et d'herbe, feuillage plus fourni, relief plus fin, ombres plus précises et plus étendues, image à la résolution de l'écran.
+- Il n'est pas proposé sur iPad ni sur téléphone, et la qualité automatique ne le choisit jamais.
+
 ## 0.22.49 — 2026-12-26
 
 - Montagnes au loin : les versants et les ravines restent visibles au lieu d'un aplat bleu uni (Alpe d'Huez).

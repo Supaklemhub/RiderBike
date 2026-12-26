@@ -1,4 +1,4 @@
-import { clearQuality, saveQuality, savedQuality, type QualityName } from '../scene/quality';
+import { clearQuality, saveQuality, savedQuality, ultraAllowed, type QualityName } from '../scene/quality';
 // RiderBike — onglets « Séance » et « Réglages ».
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -785,7 +785,7 @@ export function reglagesView(ctx: SeanceCtx, sec: SetSection = 'profil'): HTMLEl
         h(
           'select',
           { class: 'select', onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v === 'auto') clearQuality(); else saveQuality(v as QualityName); } },
-          ...([['auto', 'Automatique'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute']] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
+          ...([['auto', 'Automatique'], ['basse', 'Basse'], ['moyenne', 'Moyenne'], ['haute', 'Haute'], ...(ultraAllowed() ? ([['ultra', 'Ultra (ordinateur)']] as const) : [])] as const).map(([v, l]) => h('option', { value: v, selected: (savedQuality() ?? 'auto') === v }, l)),
         ),
       ),
       h('small', { class: 'hint' }, 'Prise en compte à la prochaine ouverture du monde. Automatique : mesurée pendant une sortie, appliquée à la suivante.'),

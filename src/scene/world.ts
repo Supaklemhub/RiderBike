@@ -35,7 +35,7 @@ import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
 import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, windSway, type Water } from './city';
-import type { Quality } from './quality';
+import { isHigh, type Quality } from './quality';
 import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
 import type { Race } from '../app/race';
 import { Bots, type PartnerSetup } from './bots';
@@ -1433,8 +1433,8 @@ function crown(r: number, detail: number, cx: number, cy: number, cz: number, sy
  * doublée (deux faces avec les mêmes normales « de volume ») : éclairage doux des deux côtés
  * sans `DoubleSide`, qui inverserait la normale au dos.
  */
-/** Part des cartes de feuilles gardées (0.13.16). */
-const LEAF_CARDS = 0.75;
+/** Part des cartes de feuilles gardées (0.13.16) ; 1,35 en ultra (posé à la construction du monde). */
+let leafCards = 0.75;
 
 function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, count: number, size: number, green: THREE.Color, rnd: () => number, sp = 0): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -1449,7 +1449,7 @@ function leafCloud(r: number, cx: number, cy: number, cz: number, sy: number, co
   const corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
   // 0.13.16 : 25 % de cartes en moins, 15 % plus grandes (même couverture, 794 k → ≈ 600 k
   // triangles de feuilles à Aiguebelette).
-  count = Math.max(4, Math.round(count * LEAF_CARDS));
+  count = Math.max(4, Math.round(count * leafCards));
   size *= 1.15;
   for (let k = 0; k < count; k++) {
     // Direction un peu plus fréquente vers le haut et les côtés.
@@ -1576,7 +1576,7 @@ interface ObjectGeo { solid: THREE.BufferGeometry; leaves?: THREE.BufferGeometry
 let skyMemo: { renderer: THREE.WebGLRenderer; env: THREE.Texture; hdr: THREE.Texture | null; source: string } | null = null;
 const objectCache = new Map<string, ObjectGeo>();
 function cachedObject(kind: Kind, seed: number): ObjectGeo {
-  const key = `${kind}:${seed}`;
+  const key = `${kind}:${seed}:${leafCards}`;
   let g = objectCache.get(key);
   if (!g) objectCache.set(key, (g = objectGeometry(kind, seed)));
   return g;
@@ -2262,7 +2262,7 @@ export class World {
     // Tablettes et téléphones (0.8.13, iPad 9 à 20 i/s en ×2) : la qualité haute garde ses ombres,
     // son herbe et sa distance de vue, mais l'image est calculée à ×1,2 au plus (0.8.38 : ×1,5 avant,
     // puis baisse automatique à ×1,2 après 20 s, visible comme un saut de netteté).
-    const touch = (navigator.maxTouchPoints || 0) > 1;
+    const touch = (navigator.maxTouchPoints || 0) > 1 && this.quality.name !== 'ultra';
     return Math.min(window.devicePixelRatio || 1, touch ? Math.min(1.2, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
   }
 
@@ -2485,13 +2485,15 @@ export class World {
       this.sun.castShadow = true;
       // 0.22.36 : sur tablette, carte de 1536 px pour ±64 m (même finesse que 2048 px pour ±85 m,
       // 44 % de pixels d'ombre en moins ; les ombres finissent en fondu, voir haze.ts).
-      const touch = (navigator.maxTouchPoints || 0) > 1;
+      // Un portable à écran tactile garde les réglages du PC en ultra.
+      const touch = (navigator.maxTouchPoints || 0) > 1 && q.name !== 'ultra';
       const mapPx = touch && q.shadows >= 2048 ? 1536 : q.shadows;
-      this.sun.shadow.mapSize.set(mapPx, mapPx);
+      const maxTex = this.renderer.capabilities.maxTextureSize;
+      this.sun.shadow.mapSize.set(Math.min(mapPx, maxTex), Math.min(mapPx, maxTex));
       const cam = this.sun.shadow.camera;
       // Zone d'ombres large (≈ 170 m) : les bâtiments ombrent la rue et leurs voisins, pas
       // seulement autour du cycliste (référence : captures Biketerra, idée seulement).
-      const span = q.shadows >= 2048 ? (touch ? 64 : 85) : 60;
+      const span = q.shadows >= 4096 ? 130 : q.shadows >= 2048 ? (touch ? 64 : 85) : 60;
       cam.left = cam.bottom = -span;
       cam.right = cam.top = span;
       this.shadowSpan = span;
@@ -2741,7 +2743,7 @@ export class World {
       const road = new THREE.Mesh(roadGeo, this.roadMat); road.name = "route";
       this.roadMat.map = asphaltTexture();
       // 0.7.0 : chaussée PBR abîmée (textures CC0 de public/pbr) ; qualité basse : texture calculée seule.
-      const roadSets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon', 'terre'], this.quality.name === 'haute' ? 16 : 8);
+      const roadSets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon', 'terre'], isHigh(this.quality) ? 16 : 8);
       if (roadSets) roadPbr(this.roadMat, roadSets, this.wind);
       else roadPatches(this.roadMat);
       road.receiveShadow = true;
@@ -2967,7 +2969,7 @@ export class World {
     // Litière : aiguilles de pin (Landes, Méditerranée), sous-bois feuillu ailleurs.
     SEASON_U.uLav.value = ['provence'].includes(regionOf(c.real?.id, c.real?.style).id) ? 1 : 0;
     const pineLand = c.real?.style === 'gironde' || ['provence', 'azur', 'camargue', 'charente'].includes(regionOf(c.real?.id, c.real?.style).id);
-    const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], this.quality.name === 'haute' ? 8 : 4);
+    const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], isHigh(this.quality) ? 8 : 4);
     const groundPbr = gSets ? { g: gSets.prairie, l: pineLand ? gSets.aiguilles! : gSets.terre! } : null;
     if (groundPbr) this.envSource += ' · sol : PBR Poly Haven';
     // Herbe : photo CC0 si présente (tuile de 3 m), sinon texture calculée.
@@ -3722,7 +3724,7 @@ export class World {
       // Mailles de 80 à 160 m au plus selon la qualité (0.7.1) : sur un long parcours (piste
       // d'Arcachon, 57 km de large) elles faisaient 210 m et le terrain passait sur la chaussée.
       const big = Math.max(sizeX, sizeZ);
-      const cellMax = q.name === 'basse' ? 160 : q.name === 'haute' ? 80 : 110;
+      const cellMax = q.name === 'basse' ? 160 : q.name === 'ultra' ? 55 : q.name === 'haute' ? 80 : 110;
       const segMain = Math.max(q.terrainSegments * 1.4, Math.min(big / cellMax, 900));
       const segX = Math.round(segMain * (sizeX / big));
       const segZ = Math.round(segMain * (sizeZ / big));
@@ -3909,7 +3911,7 @@ export class World {
       if (!city) {
         // Carte de couleurs du sol, de 5 à 8 m par pixel, filtrée (bords des champs adoucis).
         await step(44, 'Couleurs des champs');
-        const R = q.name === 'basse' ? 512 : q.name === 'haute' ? 1024 : 768;
+        const R = q.name === 'basse' ? 512 : isHigh(q) ? 1024 : 768;
         const mw = Math.max(64, Math.round((R * sizeX) / Math.max(sizeX, sizeZ)));
         const mh = Math.max(64, Math.round((R * sizeZ) / Math.max(sizeX, sizeZ)));
         const px = new Uint8Array(mw * mh * 4);
@@ -4159,10 +4161,10 @@ export class World {
       // Reflet des rives dans les lacs (0.13.24) : image miroir de 512 px une image sur deux en
       // haute, 256 px une sur trois en moyenne, rien en basse ; sans herbes ni voitures garées.
       const mirrorOpts = q.name === 'basse' ? null : {
-        size: q.name === 'haute' ? 512 : 256,
+        size: q.name === 'ultra' ? 1024 : q.name === 'haute' ? 512 : 256,
         // 0.22.3 : une image sur 3 en haute (2 avant) : ≈ 8 % du temps de rendu à Cap Ferrat, et
         // le décalage ne se voit pas sous les vaguelettes.
-        every: q.name === 'haute' ? 3 : 4,
+        every: q.name === 'ultra' ? 2 : q.name === 'haute' ? 3 : 4,
         hide: () => [...this.mirrorHidden(), ...this.grassMeshes, ...this.parkedMeshes],
       };
       // 0.22.29 : torrent le long de la route (Tourmalet) : à moins de 30 m, le sol affiché reste au
@@ -4293,7 +4295,7 @@ export class World {
         // Rues voisines (0.8.46) : carrefours, lotissements, ronds-points reconnaissables.
         await step(46.5, 'Rues');
         // 0.22.15 : mêmes textures que la route (même filtrage : sinon chargées et envoyées deux fois).
-        const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], this.quality.name === 'haute' ? 16 : 8);
+        const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], isHigh(this.quality) ? 16 : 8);
         const st = buildStreets(c.real.streets, {
           ground: (x, z) => groundAt(x, z),
           course: (x, z) => {
@@ -4671,7 +4673,7 @@ export class World {
           return g;
         };
       }
-      const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'haute' ? 768 : 512 });
+      const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'ultra' ? 1024 : q.name === 'haute' ? 768 : 512 });
       for (const m of qs) this.scene.add(m);
       // Voies du tram : suites d'au moins 300 m, deux voies à 1,6 et 4,6 m du bord de la plateforme.
       const tracks: THREE.Vector3[][] = [];
@@ -5152,6 +5154,7 @@ export class World {
       return pickWeighted(look.forest, rnd());
     };
     const lonelyKind = (): Kind => pickWeighted(look.lonely, rnd());
+    leafCards = q.name === 'ultra' ? 1.35 : 0.75;
     const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     // 0.18.6 (capture iPad : « toujours les mêmes arbres ») : plusieurs formes par essence (autre tirage
     // des branches et des masses), choisies d'après la position ; 3 pour les platanes d'alignement.
@@ -5159,7 +5162,7 @@ export class World {
     const geoOf = (k: Kind, v: number): ObjectGeo => (v === 0 ? geos[k] : cachedObject(k, 10 + kinds.indexOf(k) + 101 * v));
     // Silhouettes simples des arbres détaillés lointains (0.8.12) : même matériau que les troncs,
     // instances à moins de `lodNear` repliées hors de l'écran (les arbres détaillés y sont).
-    const lodNear = { value: q.name === 'basse' ? 160 : q.name === 'moyenne' ? 190 : 205 };
+    const lodNear = { value: q.name === 'basse' ? 160 : q.name === 'moyenne' ? 190 : q.name === 'ultra' ? 340 : 205 };
     this.lodNear = lodNear.value;
     // Chaque arbre n'a qu'une version à l'écran (0.8.13) : les détaillés sont repliés au-delà de
     // `lodNear`, les silhouettes en deçà (avant, les deux se superposaient entre 200 et 300 m).
@@ -6061,6 +6064,7 @@ export class World {
           time: this.wind,
           rider: this.colRider,
           people,
+          detail: q.detail,
         },
         city ? [] : this.climbs,
         marks,
@@ -6148,8 +6152,8 @@ export class World {
     // ---------------- rangs de vigne (parcelles BD TOPO, 0.6.21)
     if (c.real && !city) {
       await step(81, 'Vignes');
-      const maxD = q.name === 'basse' ? 40 : q.name === 'moyenne' ? 65 : 90;
-      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint, this.bare, q.name === 'basse' ? 380 : q.name === 'moyenne' ? 500 : 650);
+      const maxD = q.name === 'basse' ? 40 : q.name === 'moyenne' ? 65 : 90 * q.detail;
+      const vines = buildVines(c, road, (x, z) => groundAt(x, z), maxD, ROAD_WIDTH / 2 + 3.5, this.leafTint, this.bare, q.name === 'basse' ? 380 : q.name === 'moyenne' ? 500 : 650 * q.detail);
       for (const mesh of vines.meshes) this.scene.add(mesh);
       this.vineUpdate = vines.update;
       for (const mt of vines.mats) this.leafMats.push(mt);
@@ -7571,7 +7575,7 @@ export class World {
       mesh.receiveShadow = first.receiveShadow;
       mesh.customDepthMaterial = first.customDepthMaterial;
       this.scene.add(mesh);
-      this.trackVeg(mesh, cells, GRASS_R);
+      this.trackVeg(mesh, cells, GRASS_R * this.quality.detail);
       out.push(mesh);
     }
     this.grassMeshes = out;
@@ -7588,7 +7592,7 @@ export class World {
     v.fz = f.z;
     const R = v.r || this.lodNear + VEG_RESORT + 8;
     const keep = R * R;
-    const shadowR = VEG_SHADOW_R ** 2;
+    const shadowR = (VEG_SHADOW_R * this.quality.detail) ** 2;
     // Herbes (0.22.3) : pas de touffes vertes en pleine neige (bord de la couche ≈ ±35 m).
     const snowCut = v.r ? SEASON_U.uSnowY.value + 15 : Infinity;
     let k = 0;
@@ -8184,6 +8188,7 @@ export class World {
     if (this.cullTick++ % 3 !== 0) return;
     const cam = this.camera.position;
     const far = this.quality.viewDistance * 0.85;
+    const detail = this.quality.detail;
     for (const m of this.buildingMeshes) {
       const bs = m.geometry.boundingSphere!;
       m.visible = cam.distanceTo(bs.center) - bs.radius < far;
@@ -8199,16 +8204,16 @@ export class World {
     for (const m of this.grassMeshes) this.compactVeg(m, cam);
     for (const m of this.fenceMeshes) {
       const bs = m.geometry.boundingSphere!;
-      m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260);
+      m.visible = cam.distanceTo(bs.center) - bs.radius < (m.name === 'haies-champetres' ? 480 : 260) * detail;
     }
     for (const m of this.railMeshes) {
       const bs = m.geometry.boundingSphere!;
-      m.visible = cam.distanceTo(bs.center) - bs.radius < 500;
+      m.visible = cam.distanceTo(bs.center) - bs.radius < 500 * detail;
     }
-    for (const { m, far: f } of this.nearMeshes) m.visible = cam.distanceTo(m.boundingSphere!.center) - m.boundingSphere!.radius < f;
+    for (const { m, far: f } of this.nearMeshes) m.visible = cam.distanceTo(m.boundingSphere!.center) - m.boundingSphere!.radius < f * detail;
     for (const m of this.parkedMeshes) {
       const bs = (m as THREE.InstancedMesh).boundingSphere ?? m.geometry.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 220 * detail;
     }
     const fogFar = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far * 1.05 : far * 1.3;
     for (const m of this.stripMeshes) {
@@ -8218,23 +8223,23 @@ export class World {
     for (const l of this.stripLods) {
       const bs = l.near.geometry.boundingSphere!;
       const d = cam.distanceTo(bs.center) - bs.radius;
-      l.near.visible = d < STRIP_NEAR;
-      l.far.visible = d >= STRIP_NEAR && d < fogFar;
+      l.near.visible = d < STRIP_NEAR * detail;
+      l.far.visible = d >= STRIP_NEAR * detail && d < fogFar;
     }
     for (const m of this.rockMeshes) {
       const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 450;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 450 * detail;
     }
     for (const m of this.streetMeshes) {
       const bs = m.geometry.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 600;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 600 * detail;
     }
     // Silhouettes jusqu'à `FAR_LOW` (bord de la sphère du groupe), masses uniques au-delà.
     for (const m of this.farMeshes) {
       const bs = m.boundingSphere;
       if (!bs) continue;
       const d = cam.distanceTo(bs.center) - bs.radius;
-      m.visible = d < far * 1.1 && (m.userData.imp || (m.userData.low ? d >= FAR_LOW : d < FAR_LOW));
+      m.visible = d < far * 1.1 && (m.userData.imp || (m.userData.low ? d >= FAR_LOW * detail : d < FAR_LOW * detail));
     }
   }
 
