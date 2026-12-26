@@ -99,6 +99,15 @@ function at(): number {
 }
 
 /** Vue suivante (bouton « Caméra » de la télécommande). */
+/** Mesure graphique demandée (Réglages › Tests iPad) : une seule fois, à la prochaine sortie. */
+let benchNext = false;
+export function requestGpuBench(on = true): void {
+  benchNext = on;
+}
+export function gpuBenchPending(): boolean {
+  return benchNext;
+}
+
 export function nextWorldView(): void {
   world?.nextView();
 }
@@ -1249,6 +1258,19 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
   if (wd.shaderInfo) log(`Monde 3D : shaders ${wd.shaderInfo}`);
   const startedAt = performance.now();
   let autoDone = !auto;
+  if (benchNext) {
+    benchNext = false;
+    // Après la mise en route (textures, shaders) ; l'image se fige le temps de la mesure.
+    window.setTimeout(() => {
+      if (world !== wd || document.visibilityState !== 'visible') return;
+      try {
+        log(wd.benchGpu());
+        say('Mesure terminée, voir le Journal', true);
+      } catch (e) {
+        log(`Mesure graphique impossible (${(e as Error).message})`);
+      }
+    }, 20000);
+  }
   // Qualité automatique (0.8.37) : mesure de 15 à 30 s après l'ouverture (les premières
   // secondes, l'iPad compile les shaders et charge les textures : les i/s n'y veulent rien dire),
   // et le choix vaut pour les sorties suivantes. Plus de rechargement du monde en pleine sortie

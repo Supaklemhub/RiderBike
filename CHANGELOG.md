@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.3 — 2026-12-26
+
+- Réglages › Outils › Tests iPad : « Mesure graphique ». À la sortie suivante, 20 s après le départ, l’image se fige quelques secondes et le Journal indique ce que coûtent le sol, le feuillage, les ombres, les bâtiments… sur l’appareil.
+
 ## 0.23.2 — 2026-12-26
 
 - Qualité Ultra : rayons de soleil découpés par les arbres et les toits, surtout visibles à l'aube et le soir quand on roule face au soleil.

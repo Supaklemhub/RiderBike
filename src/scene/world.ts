@@ -2,6 +2,7 @@
 // hameaux, balises, montagnes à l'horizon, cycliste et caméra de poursuite.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { benchGpu, type BenchCase } from './gpubench';
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
 import { buildMonuments, monumentClearings } from './monuments';
@@ -2266,6 +2267,48 @@ export class World {
   private draw(): void {
     if (this.post) this.post.render(this.scene, this.camera, this.flareDir.copy(this.sunOffset).normalize(), this.flarePower);
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Coût des postes sur cet appareil (Réglages › Tests iPad) : écran figé quelques secondes. */
+  benchGpu(): string {
+    const r = this.renderer;
+    const hide = (label: string, list: THREE.Object3D[]): BenchCase => ({
+      label,
+      apply: () => {
+        const was = list.map((o) => o.visible);
+        list.forEach((o) => (o.visible = false));
+        return () => list.forEach((o, i) => (o.visible = was[i]!));
+      },
+    });
+    const ground: THREE.Object3D[] = [];
+    const road: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (/^(terrain|accot)/.test(o.name)) ground.push(o);
+      else if (/^(route|bordure|rues)/.test(o.name)) road.push(o);
+    });
+    const sky = [this.dome, this.skyMesh, this.clouds].filter((o) => !!o) as THREE.Object3D[];
+    const cases: BenchCase[] = [
+      hide('sol', ground),
+      hide('route', road),
+      hide('feuillage', this.vegMeshes),
+      hide('herbe', this.grassMeshes),
+      hide('bâtiments', this.buildingMeshes),
+      hide('cycliste', [this.rider.group]),
+      hide('ciel', sky),
+    ];
+    if (r.shadowMap.enabled)
+      cases.push({ label: 'recalcul des ombres', apply: () => { r.shadowMap.autoUpdate = false; return () => { r.shadowMap.autoUpdate = true; }; } });
+    const size = r.getSize(new THREE.Vector2());
+    const pr = r.getPixelRatio();
+    cases.push({
+      label: 'la moitié des pixels',
+      apply: () => {
+        r.setPixelRatio(pr * Math.SQRT1_2);
+        r.setSize(size.x, size.y, false);
+        return () => { r.setPixelRatio(pr); r.setSize(size.x, size.y, false); };
+      },
+    });
+    return benchGpu(r, () => this.draw(), cases, `${this.quality.name}, ${Math.round(size.x * pr)}×${Math.round(size.y * pr)}`);
   }
 
   get maxPixelRatio(): number {

@@ -28,7 +28,7 @@ import { accueilView, refreshAccueil, type AccueilCtx } from './ui/accueil';
 import { logoMark, splash, wordmark } from './ui/brand';
 import { loadAvatarData } from './scene/avatar';
 import { pairingScreen } from './ui/pairing';
-import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, requestBalade, worldOpen, type WorldCtx } from './ui/world-view';
+import { arrivalAnswer, closeWorld, nextWorldView, openWorld, setWorldSteer, requestFlyover, requestRace, requestBalade, worldOpen, requestGpuBench, gpuBenchPending, type WorldCtx } from './ui/world-view';
 import { loadRaceSetup, raceView, saveRaceSetup, type RaceCtx } from './ui/race-view';
 import { formFor, nextStage } from './app/tour';
 import { baladeView, type BaladeCtx } from './ui/balade-view';
@@ -577,6 +577,13 @@ function ipad(): HTMLElement {
     h(
       'div',
       { class: 'card' },
+      h('h3', {}, 'Mesure graphique'),
+      h('p', { class: 'hint' }, 'Chronomètre le sol, le feuillage, les ombres… sur cet appareil. Activez, puis lancez une sortie : 20 s après le départ, l’image se fige quelques secondes et le résultat est écrit dans le Journal (filtre Perf).'),
+      h('div', { class: 'row' }, h('button', { class: gpuBenchPending() ? 'btn ghost' : 'btn', onclick: () => { requestGpuBench(!gpuBenchPending()); render(true); } }, gpuBenchPending() ? '✓ Prévue à la prochaine sortie (annuler)' : 'Mesurer à la prochaine sortie')),
+    ),
+    h(
+      'div',
+      { class: 'card' },
       h('h3', {}, 'Anti-veille'),
       h('div', { class: 'hint' }, `Wake Lock API : ${wakeLockSupported() ? 'disponible' : 'absente (vidéo de secours)'}`),
       h('div', { class: 'hint' }, `État : ${wakeLockActive() ? `actif (${wakeMethod})` : 'inactif'}`),
@@ -641,7 +648,7 @@ window.setInterval(() => {
 
 /** Filtre du Journal (0.8.35) : tout, ou seulement la performance du monde 3D (une photo suffit). */
 let logFilter: 'tout' | 'perf' = 'tout';
-const PERF_LINE = /Perf 30 s|Chargement :|Monde 3D :|Qualité automatique|Affichage :/;
+const PERF_LINE = /Mesure graphique|Perf 30 s|Chargement :|Monde 3D :|Qualité automatique|Affichage :/;
 
 function journal(): HTMLElement {
   const all = logLines();
