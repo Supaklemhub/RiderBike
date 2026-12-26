@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.12 — 2026-12-26
+
+- Les fils électriques ne traversent plus la route en biais quand la ligne de poteaux change de côté.
+
 ## 0.23.11 — 2026-12-26
 
 - Parcours en aller-retour (Île de Ré, Saint-Émilion…) : plus de bandes de gravier ni de lignes au milieu de la chaussée là où les deux sens se superposent.

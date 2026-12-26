@@ -5931,6 +5931,7 @@ export class World {
       const poles: THREE.Matrix4[] = [];
       const wires: number[] = [];
       let prev: THREE.Vector3[] | null = null;
+      let prevSide = 0;
       const step = Math.max(1, Math.round(45 / c.ds));
       await this.slice();
       for (let i = 0; i < n; i += step) {
@@ -5950,7 +5951,8 @@ export class World {
         const mt = m.compose(p.set(x, y, z), quat, scl.set(1, 0.92 + ((i * 7919) % 17) / 100, 1)).clone();
         poles.push(mt);
         const tips = WIRES.map(([dz, h]) => new THREE.Vector3(0, h, dz).applyMatrix4(mt));
-        if (prev && prev[0].distanceTo(tips[0]) < 80) {
+        // Pas de fils en travers de la route quand la ligne change de côté (0.23.12).
+        if (prev && side === prevSide && prev[0].distanceTo(tips[0]) < 80) {
           for (let w = 0; w < tips.length; w++) {
             const a = prev[w];
             const b = tips[w];
@@ -5964,6 +5966,7 @@ export class World {
           }
         }
         prev = tips;
+        prevSide = side;
       }
       if (poles.length) {
         this.cellInstances(poles, poleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 'poteaux', 700, q.shadows > 0, 500);
