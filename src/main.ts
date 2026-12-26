@@ -33,7 +33,7 @@ import { loadRaceSetup, raceView, saveRaceSetup, type RaceCtx } from './ui/race-
 import { formFor, nextStage } from './app/tour';
 import { baladeView, type BaladeCtx } from './ui/balade-view';
 import { coffee, coffeeWaitS } from './app/coffee';
-import { GEARS, gearLabel, motion, trainerCw, trainerGrade } from './app/motion';
+import { GEARS, gearLabel, motion, inDraft, trainerCw, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
@@ -640,12 +640,12 @@ function sendGrade(): void {
     return;
   }
   // Vent, revêtement, altitude et aspiration : écart de résistance ramené à une pente équivalente.
-  const g = trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear);
+  const { grade: g, cw } = inDraft(trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear), trainerCw(session.gear), motion.draft);
   // Renvoyée toutes les 10 s même sans changement : rattrape une commande perdue.
-  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || trainerCw(session.gear) !== cwSent || Date.now() - gradeSentAt > 10000) {
+  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || Math.abs(cw - cwSent) >= 0.02 || Number.isNaN(cwSent) || Date.now() - gradeSentAt > 10000) {
     lastGradeSent = g;
     gradeSentAt = Date.now();
-    cwSent = trainerCw(session.gear);
+    cwSent = cw;
     void trainer.setGrade(g, cwSent).catch((e: Error) => log(`FTMS : pente non envoyée (${e.message})`));
   }
 }

@@ -42,3 +42,12 @@ export function trainerCw(gear: number): number {
   const r = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1]!.ratio / NEUTRAL_RATIO;
   return Math.round(Math.min(2.55, 0.2 * r ** 3) * 100) / 100;
 }
+
+/**
+ * Commande du home trainer dans la roue d'un autre (`draft` 0–1) : en plein abri, 1,5 % de pente
+ * et la moitié de l'air en moins. Volontairement plus marqué que la réalité, sinon imperceptible.
+ */
+export function inDraft(grade: number, cw: number, draft: number): { grade: number; cw: number } {
+  const d = Math.min(1, Math.max(0, draft));
+  return { grade: Math.max(-10, Math.round((grade - 1.5 * d) * 10) / 10), cw: Math.round(cw * (1 - 0.5 * d) * 100) / 100 };
+}

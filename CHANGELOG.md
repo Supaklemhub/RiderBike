@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.7 — 2026-12-26
+
+- Aspiration : dans la roue d’un cycliste, le home trainer s’allège nettement (jusqu’à 1,5 % de pente et la moitié de l’air en moins).
+
 ## 0.23.6 — 2026-12-26
 
 - Home trainer : les descentes sont envoyées en entier (un quart auparavant) ; les vitesses changent aussi la résistance d’air demandée, qui était forte et fixe : presque nulle en 1ʳᵉ, nettement plus forte dans les grandes.
