@@ -402,6 +402,10 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       // une lecture dans une branche qui varie d'un pixel à l'autre a un mipmap indéfini).
       vec2 gPx = dFdx(vRkP.xz) * ${(1 / NOISE_CELLS).toFixed(6)}, gPy = dFdy(vRkP.xz) * ${(1 / NOISE_CELLS).toFixed(6)};
       #define GNZ(p, s) textureGrad(uNz, (p) * ${(1 / NOISE_CELLS).toFixed(6)}, gPx * (s), gPy * (s))
+      #ifdef USE_MAP
+        // 0.22.46 : même chose pour l'herbe et la litière, lues seulement de près ou là où il y en a.
+        vec2 gMx = dFdx(vMapUv), gMy = dFdy(vMapUv);
+      #endif
       #ifdef USE_COLOR
         vec3 gBase = vColor.rgb;
         ${useCm ? 'vec4 gCm = texture2D(uCm, vCm);\n        gBase = mix(gBase, gCm.rgb, vBlend);\n        gLit = gCm.a * vBlend;' : ''}
@@ -409,9 +413,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         // à ~80 m) module la carte de couleurs au-delà de 150 m : haies, chemins, bords de parcelles.
         {
           float orF = smoothstep(120.0, 260.0, length(vViewPosition)) * vBlend * (1.0 - gLit * 0.6);
+          vec2 orG = fwidth(vOr) * uOrPx;
           if (orF > 0.01) {
             // Niveau de mipmap choisi à la main : la vue rasante prend sinon un niveau trop flou.
-            vec2 orG = fwidth(vOr) * uOrPx;
             float orLod = max(0.0, log2(max(min(orG.x, orG.y) * 1.6, 1e-3)));
             vec3 orH = textureLod(uOr, vOr, orLod).rgb;
             vec3 orL = textureLod(uOr, vOr, max(orLod + 2.5, 4.0)).rgb;
@@ -483,12 +487,12 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         // moyenne (1 après division) : textures non lues. Litière lue seulement là où il y en a.
         vec3 gDet = vec3(1.0);
         if (gNearF > 0.0) {
-          vec3 gA = texture2D(map, vMapUv).rgb / uGMean;
-          vec3 gB = texture2D(map, vMapUv * 0.31 + vec2(0.37, 0.11)).rgb / uGMean;
+          vec3 gA = textureGrad(map, vMapUv, gMx, gMy).rgb / uGMean;
+          vec3 gB = textureGrad(map, vMapUv * 0.31 + vec2(0.37, 0.11), gMx * 0.31, gMy * 0.31).rgb / uGMean;
           vec3 gNd = mix(gA, gB, 0.45);
           if (gLit > 0.002) {
-            vec3 lA = texture2D(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63)).rgb / uLMean;
-            vec3 lB = texture2D(uLitC, vMapUv * 0.23 + vec2(0.71, 0.29)).rgb / uLMean;
+            vec3 lA = textureGrad(uLitC, vMapUv * 0.75 + vec2(0.21, 0.63), gMx * 0.75, gMy * 0.75).rgb / uLMean;
+            vec3 lB = textureGrad(uLitC, vMapUv * 0.23 + vec2(0.71, 0.29), gMx * 0.23, gMy * 0.23).rgb / uLMean;
             gNd = mix(gNd, mix(lA, lB, 0.4), gLit);
           }
           gDet = mix(vec3(1.0), gNd, gNearF);
@@ -522,8 +526,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         .replace(
           '#include <normal_fragment_maps>',
           `#ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 gNg = gNearF > 0.0 ? texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
-          if (gLit > 0.002 && gNearF > 0.0) gNg = mix(gNg, texture2D(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63)).xyz * 2.0 - 1.0, gLit);
+          vec2 gNx = dFdx(vNormalMapUv), gNy = dFdy(vNormalMapUv);
+          vec3 gNg = gNearF > 0.0 ? textureGrad(normalMap, vNormalMapUv, gNx, gNy).xyz * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
+          if (gLit > 0.002 && gNearF > 0.0) gNg = mix(gNg, textureGrad(uLitN, vNormalMapUv * 0.75 + vec2(0.21, 0.63), gNx * 0.75, gNy * 0.75).xyz * 2.0 - 1.0, gLit);
           vec3 mapN = mix(vec3(0.0, 0.0, 1.0), gNg, gNearF);
           // Herbe projetée de haut : sur les talus raides elle s'étirait en traits verticaux (0.13.27).
           mapN.xy *= normalScale * smoothstep(0.55, 0.85, vRkN.y);
@@ -613,7 +618,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or8' : 'ground-cm-rk14') : 'ground-rk14') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or9' : 'ground-cm-rk15') : 'ground-rk15') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */

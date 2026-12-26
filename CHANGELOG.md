@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.46 — 2026-12-26
+
+- iPad : l'herbe, la litière des sous-bois, leur relief et la photo aérienne lointaine fixent eux-mêmes leur niveau de détail. Avant, des pixels pouvaient scintiller en bordure des zones de litière et vers 300–400 m.
+
 ## 0.22.45 — 2026-12-26
 
 - Parcours en aller simple : au-delà du départ et de l'arrivée, bâtiments, clôtures et rues se posent sur le terrain dessiné. À l'arrivée en Bourgogne, un pâté de maisons flottait 80 m au-dessus de la rue, et ses vitres reflétaient le ciel.
