@@ -1,7 +1,7 @@
 // RiderBike — tests du parcours généré et de la pente envoyée au home trainer.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { GEARS, NEUTRAL_GEAR, trainerGrade } from '../src/app/gears';
+import { GEARS, NEUTRAL_GEAR, trainerCw, trainerGrade } from '../src/app/gears';
 import { Course } from '../src/scene/course';
 import { speedFromPower } from '../src/sim/simulator';
 
@@ -37,6 +37,12 @@ describe('pente envoyée au trainer', () => {
     expect(GEARS.length).toBe(24);
     for (let g = 2; g <= GEARS.length; g++) expect(trainerGrade(0, 0.5, g)).toBeGreaterThan(trainerGrade(0, 0.5, g - 1));
     expect(trainerGrade(0, 0.5, 1)).toBeLessThanOrEqual(-7);
+  });
+  it('descente envoyée en entier, air très léger sur les petites vitesses', () => {
+    expect(trainerGrade(-5, 0.5, NEUTRAL_GEAR)).toBeCloseTo(-5, 1);
+    expect(trainerCw(NEUTRAL_GEAR)).toBeCloseTo(0.2, 2);
+    expect(trainerCw(1)).toBeLessThan(0.02);
+    expect(trainerCw(GEARS.length)).toBeLessThanOrEqual(2.55);
   });
   it('bornée', () => {
     expect(trainerGrade(40, 1, GEARS.length)).toBeLessThanOrEqual(20);

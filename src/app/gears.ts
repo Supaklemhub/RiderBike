@@ -27,8 +27,18 @@ export function gearLabel(g: number): string {
  * Difficulté 0–1 (comme Zwift) ; un braquet plus grand durcit, un plus petit adoucit.
  */
 export function trainerGrade(grade: number, difficulty: number, gear: number): number {
-  const g = grade > 0 ? grade * difficulty : grade * difficulty * 0.5;
+  // 0.23.6 : descente envoyée en entier (elle n'était qu'au quart : « ça ne soulage pas »).
+  const g = grade > 0 ? grade * difficulty : grade;
   const ratio = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1].ratio;
   const offset = (ratio / NEUTRAL_RATIO - 1) * GEAR_SLOPE;
   return Math.max(-10, Math.min(20, Math.round((g + offset) * 10) / 10));
+}
+
+/**
+ * Résistance d'air (kg/m) demandée au home trainer : elle croît avec la vitesse de la roue et pèse
+ * bien plus que la pente sur le plat. Suit le cube du rapport (0,2 au neutre, presque rien en 1ʳᵉ).
+ */
+export function trainerCw(gear: number): number {
+  const r = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1]!.ratio / NEUTRAL_RATIO;
+  return Math.round(Math.min(2.55, 0.2 * r ** 3) * 100) / 100;
 }

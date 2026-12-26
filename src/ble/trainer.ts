@@ -28,7 +28,7 @@ import {
 import { BleLink, WrongDeviceError, describeError } from './link';
 import { hex, log } from './log';
 
-export type TrainerMode = { kind: 'none' } | { kind: 'erg'; watts: number } | { kind: 'sim'; grade: number };
+export type TrainerMode = { kind: 'none' } | { kind: 'erg'; watts: number } | { kind: 'sim'; grade: number; cw: number };
 
 export class Trainer extends BleLink {
   features?: Features;
@@ -189,8 +189,9 @@ export class Trainer extends BleLink {
     await this.applyMode();
   }
 
-  async setGrade(grade: number): Promise<void> {
-    this.mode = { kind: 'sim', grade };
+  /** `cw` : résistance d'air (kg/m), réaliste par défaut (0,2 ; 0,51 auparavant). */
+  async setGrade(grade: number, cw = 0.2): Promise<void> {
+    this.mode = { kind: 'sim', grade, cw };
     await this.applyMode();
   }
 
@@ -208,7 +209,7 @@ export class Trainer extends BleLink {
   private async applyMode(): Promise<void> {
     if (!this.cp) return;
     const m = this.mode;
-    const cmd = m.kind === 'erg' ? cmdTargetPower(m.watts, this.powerRange) : m.kind === 'sim' ? cmdSimulation(m.grade) : undefined;
+    const cmd = m.kind === 'erg' ? cmdTargetPower(m.watts, this.powerRange) : m.kind === 'sim' ? cmdSimulation(m.grade, { cw: m.cw }) : undefined;
     if (!cmd) return;
     // 0.23.5 : le home trainer peut retirer le contrôle en route ; la résistance restait alors
     // bloquée et les vitesses ne faisaient plus rien. On le reprend et on renvoie la commande.

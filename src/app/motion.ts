@@ -12,7 +12,7 @@ import { coffee } from './coffee';
 import { launch } from './launch';
 import { brakeTo } from './bends';
 
-export { GEARS, NEUTRAL_GEAR, gearLabel, trainerGrade } from './gears';
+export { GEARS, NEUTRAL_GEAR, gearLabel, trainerCw, trainerGrade } from './gears';
 
 type Listener = () => void;
 

@@ -33,7 +33,7 @@ import { loadRaceSetup, raceView, saveRaceSetup, type RaceCtx } from './ui/race-
 import { formFor, nextStage } from './app/tour';
 import { baladeView, type BaladeCtx } from './ui/balade-view';
 import { coffee, coffeeWaitS } from './app/coffee';
-import { GEARS, gearLabel, motion, trainerGrade } from './app/motion';
+import { GEARS, gearLabel, motion, trainerCw, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
@@ -633,6 +633,7 @@ const worldCtx: WorldCtx = {
 let lastGradeSent = NaN;
 let lastGearSent = session.gear;
 let gradeSentAt = 0;
+let cwSent = NaN;
 function sendGrade(): void {
   if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
     lastGradeSent = NaN;
@@ -641,10 +642,11 @@ function sendGrade(): void {
   // Vent, revêtement, altitude et aspiration : écart de résistance ramené à une pente équivalente.
   const g = trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear);
   // Renvoyée toutes les 10 s même sans changement : rattrape une commande perdue.
-  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || Date.now() - gradeSentAt > 10000) {
+  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || trainerCw(session.gear) !== cwSent || Date.now() - gradeSentAt > 10000) {
     lastGradeSent = g;
     gradeSentAt = Date.now();
-    void trainer.setGrade(g).catch((e: Error) => log(`FTMS : pente non envoyée (${e.message})`));
+    cwSent = trainerCw(session.gear);
+    void trainer.setGrade(g, cwSent).catch((e: Error) => log(`FTMS : pente non envoyée (${e.message})`));
   }
 }
 window.setInterval(sendGrade, 1000);
@@ -653,7 +655,7 @@ session.onChange(() => {
   if (session.gear === lastGearSent) return;
   lastGearSent = session.gear;
   sendGrade();
-  log(`Rapport ${session.gear} → ${trainer.canControl ? `pente envoyée ${fmt(lastGradeSent, 1)} %` : 'home trainer non piloté'}`);
+  log(`Rapport ${session.gear} → ${trainer.canControl ? `pente envoyée ${fmt(lastGradeSent, 1)} %, air ${fmt(cwSent, 2)}` : 'home trainer non piloté'}`);
 });
 
 // ------------------------------------------------------------------ journal

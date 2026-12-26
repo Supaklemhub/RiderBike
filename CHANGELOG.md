@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.6 — 2026-12-26
+
+- Home trainer : les descentes sont envoyées en entier (un quart auparavant) ; les vitesses changent aussi la résistance d’air demandée, qui était forte et fixe : presque nulle en 1ʳᵉ, nettement plus forte dans les grandes.
+
 ## 0.23.5 — 2026-12-26
 
 - Home trainer : s’il retire le contrôle en cours de sortie, l’application le reprend et renvoie la pente ; la pente est aussi renvoyée toutes les 10 s.
