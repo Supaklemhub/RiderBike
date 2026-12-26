@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.8 — 2026-12-26
+
+- Home trainer, panne principale corrigée : après deux commandes rapprochées, l’envoi pouvait se bloquer jusqu’à la fin de la sortie (résistance figée, vitesses sans effet).
+- Une seule consigne envoyée à la fois, sans file d’attente ; une écriture Bluetooth bloquée est abandonnée au bout de 3 s.
+- Vitesses recalculées : elles démultiplient les montées, les grandes ne demandent plus un effort irréaliste, et tout passe par la pente.
+- La difficulté ne réduit plus que les montées (ni le vent ni les descentes). Retour à 0 % quand la sortie est terminée ; consigne de séance répétée toutes les 10 s.
+- Réglages › Outils › Tests iPad : « Test du home trainer » (1 minute), avec verdict.
+
 ## 0.23.7 — 2026-12-26
 
 - Aspiration : dans la roue d’un cycliste, le home trainer s’allège nettement (jusqu’à 1,5 % de pente et la moitié de l’air en moins).

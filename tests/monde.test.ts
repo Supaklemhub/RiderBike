@@ -1,7 +1,7 @@
 // RiderBike — tests du parcours généré et de la pente envoyée au home trainer.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { GEARS, NEUTRAL_GEAR, inDraft, trainerCw, trainerGrade } from '../src/app/gears';
+import { GEARS, NEUTRAL_GEAR, inDraft, trainerGrade } from '../src/app/gears';
 import { Course } from '../src/scene/course';
 import { speedFromPower } from '../src/sim/simulator';
 
@@ -29,20 +29,25 @@ describe('pente envoyée au trainer', () => {
     expect(trainerGrade(6, 0.5, NEUTRAL_GEAR)).toBeCloseTo(3, 1);
     expect(trainerGrade(6, 1, NEUTRAL_GEAR)).toBeCloseTo(6, 1);
   });
-  it('un grand braquet durcit, un petit adoucit', () => {
-    expect(trainerGrade(0, 0.5, GEARS.length)).toBeGreaterThan(0);
-    expect(trainerGrade(0, 0.5, 1)).toBeLessThan(0);
-  });
-  it('chaque vitesse plus haute durcit, sans retour en arrière', () => {
+  it('chaque vitesse plus haute durcit, à toute pente', () => {
     expect(GEARS.length).toBe(24);
+    for (const slope of [-6, -1, 0, 4, 10])
+      for (let g = 2; g <= GEARS.length; g++) expect(trainerGrade(slope, 0.5, g)).toBeGreaterThanOrEqual(trainerGrade(slope, 0.5, g - 1));
     for (let g = 2; g <= GEARS.length; g++) expect(trainerGrade(0, 0.5, g)).toBeGreaterThan(trainerGrade(0, 0.5, g - 1));
-    expect(trainerGrade(0, 0.5, 1)).toBeLessThanOrEqual(-7);
   });
-  it('descente envoyée en entier, air très léger sur les petites vitesses', () => {
+  it('plat : la 1re est libre, la 24e dure sans être un mur', () => {
+    expect(trainerGrade(0, 0.5, 1)).toBeLessThanOrEqual(-2);
+    expect(trainerGrade(0, 0.5, GEARS.length)).toBeGreaterThan(8);
+    expect(trainerGrade(0, 0.5, GEARS.length)).toBeLessThan(13);
+  });
+  it('en montée une petite vitesse soulage beaucoup', () => {
+    expect(trainerGrade(8, 0.5, 1)).toBeLessThan(0.5);
+    expect(trainerGrade(8, 0.5, NEUTRAL_GEAR)).toBeCloseTo(4, 1);
+  });
+  it('descente entière et vent non réduit par la difficulté', () => {
     expect(trainerGrade(-5, 0.5, NEUTRAL_GEAR)).toBeCloseTo(-5, 1);
-    expect(trainerCw(NEUTRAL_GEAR)).toBeCloseTo(0.2, 2);
-    expect(trainerCw(1)).toBeLessThan(0.02);
-    expect(trainerCw(GEARS.length)).toBeLessThanOrEqual(2.55);
+    expect(trainerGrade(0, 0.5, NEUTRAL_GEAR, 1)).toBeCloseTo(1, 1);
+    expect(trainerGrade(4, 0.5, NEUTRAL_GEAR, -1)).toBeCloseTo(1, 1);
   });
   it('aspiration nettement perceptible', () => {
     expect(inDraft(0, 0.2, 1)).toEqual({ grade: -1.5, cw: 0.1 });

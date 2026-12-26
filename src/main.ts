@@ -21,6 +21,7 @@ import { capped30, measureScreenRate, screenRate } from './platform/display';
 import { disableWakeLock, enableWakeLock, wakeLockActive, wakeLockSupported, wakeMethod } from './platform/wakelock';
 import { simulator } from './sim/simulator';
 import { ride } from './app/ride';
+import { STEP_S, TEST_STEPS, testLine, testVerdict, type StepResult } from './app/trainer-test';
 import { cyclisteView } from './ui/cycliste';
 import { syncXp } from './ui/xp';
 import { checkPending, finishRide, parcoursView, reglagesView, type SetSection, resetRidesCount, seanceView, selectWorkout, startRide, type SeanceCtx } from './ui/seance';
@@ -33,7 +34,7 @@ import { loadRaceSetup, raceView, saveRaceSetup, type RaceCtx } from './ui/race-
 import { formFor, nextStage } from './app/tour';
 import { baladeView, type BaladeCtx } from './ui/balade-view';
 import { coffee, coffeeWaitS } from './app/coffee';
-import { GEARS, gearLabel, motion, inDraft, trainerCw, trainerGrade } from './app/motion';
+import { GEARS, gearLabel, motion, TRAINER_CW, inDraft, trainerGrade } from './app/motion';
 import { course, savedCourseId, useCourse } from './scene/course';
 import { KIND_LABEL, totalDuration } from './workout/model';
 import { profile } from './app/profile';
@@ -239,7 +240,7 @@ const SETTINGS: [Tab, string][] = [
 // Pages rangées dans « Outils » (accessibles aussi par leur adresse #…).
 const TOOLS: [Tab, string, string][] = [
   ['tableau', 'Tableau de bord', 'Valeurs en direct, modes Libre / ERG / Pente, braquets.'],
-  ['ipad', 'Tests iPad', 'Plein écran, anti-veille, stockage, performances 3D.'],
+  ['ipad', 'Tests iPad', 'Test du home trainer, plein écran, anti-veille, stockage, performances 3D.'],
   ['journal', 'Journal', 'Messages Bluetooth et diagnostic, à copier en cas de souci.'],
 ];
 const ALL_TABS: Tab[] = [...TABS.map(([t]) => t), ...SETTINGS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
@@ -577,6 +578,14 @@ function ipad(): HTMLElement {
     h(
       'div',
       { class: 'card' },
+      h('h3', {}, 'Test du home trainer'),
+      h('p', { class: 'hint' }, 'Une minute : quatre pentes de 15 s. Pédalez à cadence régulière (vers 75 tours par minute) ; l’effort doit nettement augmenter à chaque palier.'),
+      testStatus ? h('p', {}, testStatus) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn', disabled: testing || !trainer.canControl, onclick: () => void runTrainerTest() }, testing ? 'Test en cours…' : trainer.canControl ? 'Lancer le test' : 'Connectez d’abord le home trainer')),
+    ),
+    h(
+      'div',
+      { class: 'card' },
       h('h3', {}, 'Mesure graphique'),
       h('p', { class: 'hint' }, 'Chronomètre le sol, le feuillage, les ombres… sur cet appareil. Activez, puis lancez une sortie : 20 s après le départ, l’image se fige quelques secondes et le résultat est écrit dans le Journal (filtre Perf).'),
       h('div', { class: 'row' }, h('button', { class: gpuBenchPending() ? 'btn ghost' : 'btn', onclick: () => { requestGpuBench(!gpuBenchPending()); render(true); } }, gpuBenchPending() ? '✓ Prévue à la prochaine sortie (annuler)' : 'Mesurer à la prochaine sortie')),
@@ -634,28 +643,72 @@ let lastGradeSent = NaN;
 let lastGearSent = session.gear;
 let gradeSentAt = 0;
 let cwSent = NaN;
+let ergSentAt = 0;
+let driving = false;
+const sendFailed = (e: Error) => log(`FTMS : consigne non envoyée (${e.message})`);
 function sendGrade(): void {
-  if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !(worldOpen() || ride.active)) {
+  if (testing) return;
+  const riding = worldOpen() || ride.active;
+  // Sortie quittée : la résistance revient au plat (elle restait à la dernière pente ou puissance).
+  if (driving && !riding && trainer.canControl) void trainer.setGrade(0, TRAINER_CW).catch(sendFailed);
+  driving = riding;
+  if (!trainer.canControl || session.paused || coffee.active || session.mode !== 'libre' || !riding) {
     lastGradeSent = NaN;
+    // ERG : consigne répétée toutes les 10 s, comme la pente (commande perdue).
+    if (trainer.canControl && ride.active && !session.paused && !coffee.active && session.mode === 'erg' && Date.now() - ergSentAt > 10000) {
+      ergSentAt = Date.now();
+      void trainer.setErg(session.ergTarget).catch(sendFailed);
+    }
     return;
   }
-  // Vent, revêtement, altitude et aspiration : écart de résistance ramené à une pente équivalente.
-  const { grade: g, cw } = inDraft(trainerGrade(motion.grade + motion.extraGrade, profile.difficulty, session.gear), trainerCw(session.gear), motion.draft);
+  // Vent, revêtement, altitude, matériel et aspiration : écart de résistance ramené à une pente.
+  const { grade: g, cw } = inDraft(trainerGrade(motion.grade, profile.difficulty, session.gear, motion.extraGrade, motion.massKg), TRAINER_CW, motion.draft);
   // Renvoyée toutes les 10 s même sans changement : rattrape une commande perdue.
-  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || Math.abs(cw - cwSent) >= 0.02 || Number.isNaN(cwSent) || Date.now() - gradeSentAt > 10000) {
+  if (Number.isNaN(lastGradeSent) || Math.abs(g - lastGradeSent) >= 0.2 || Math.abs(cw - cwSent) >= 0.02 || Date.now() - gradeSentAt > 10000) {
     lastGradeSent = g;
-    gradeSentAt = Date.now();
     cwSent = cw;
-    void trainer.setGrade(g, cwSent).catch((e: Error) => log(`FTMS : pente non envoyée (${e.message})`));
+    gradeSentAt = Date.now();
+    void trainer.setGrade(g, cw).catch(sendFailed);
   }
 }
 window.setInterval(sendGrade, 1000);
+
+// Test du home trainer (Tests iPad) : paliers de pente, puissance mesurée à la fin de chacun.
+let testing = false;
+let testStatus = '';
+async function runTrainerTest(): Promise<void> {
+  if (testing || !trainer.canControl || ride.active || worldOpen()) return;
+  testing = true;
+  const results: StepResult[] = [];
+  const wait = () => new Promise((r) => window.setTimeout(r, 1000));
+  try {
+    for (const [i, grade] of TEST_STEPS.entries()) {
+      if (ride.active || worldOpen()) throw new Error('une sortie a été lancée');
+      await trainer.setGrade(grade, TRAINER_CW);
+      let p = 0, c = 0, n = 0;
+      for (let s = 0; s < STEP_S; s++) {
+        testStatus = `Palier ${i + 1}/${TEST_STEPS.length} : pente ${grade} % — gardez la même cadence · ${STEP_S - s} s · ${Math.round(live.powerW)} W`;
+        if (tab === 'ipad') render(true);
+        await wait();
+        if (s >= STEP_S - 7 && !live.stale) { p += live.powerW; c += live.cadenceRpm; n++; }
+      }
+      results.push({ grade, powerW: n ? p / n : 0, cadenceRpm: n ? c / n : 0 });
+    }
+    await trainer.setGrade(0, TRAINER_CW);
+    testStatus = `${testVerdict(results)} (${testLine(results)})`;
+  } catch (e) {
+    testStatus = `Test interrompu : ${(e as Error).message}`;
+  }
+  testing = false;
+  log(`Test home trainer : ${testStatus}`);
+  if (tab === 'ipad') render(true);
+}
 // Changement de vitesse : envoyé tout de suite, et noté au Journal (diagnostic).
 session.onChange(() => {
   if (session.gear === lastGearSent) return;
   lastGearSent = session.gear;
   sendGrade();
-  log(`Rapport ${session.gear} → ${trainer.canControl ? `pente envoyée ${fmt(lastGradeSent, 1)} %, air ${fmt(cwSent, 2)}` : 'home trainer non piloté'}`);
+  log(`Rapport ${session.gear} → ${trainer.canControl ? `pente envoyée ${fmt(lastGradeSent, 1)} % (parcours ${fmt(motion.grade, 1)} %)` : 'home trainer non piloté'}`);
 });
 
 // ------------------------------------------------------------------ journal

@@ -163,18 +163,24 @@ export class Trainer extends BleLink {
       const cp = this.cp;
       if (!cp) throw new Error('pas de point de contrôle FTMS');
       const op = bytes[0];
+      // Chaque commande a son minuteur, qui ne touche qu'à elle : celui de la précédente effaçait
+      // l'attente en cours et la file restait bloquée pour toute la sortie (0.23.8).
+      let timeout = 0;
       const result = new Promise<number>((resolve) => {
-        this.pending = { op, resolve };
-        window.setTimeout(() => {
-          if (this.pending?.op === op) {
-            this.pending = undefined;
-            resolve(-1);
-          }
+        const mine = { op, resolve: (r: number) => { window.clearTimeout(timeout); resolve(r); } };
+        this.pending = mine;
+        timeout = window.setTimeout(() => {
+          if (this.pending === mine) this.pending = undefined;
+          resolve(-1);
         }, 2000);
       });
       log(`FTMS commande → ${hex(bytes)} (${OP_NAMES[op] ?? op})`);
-      if (typeof cp.writeValueWithResponse === 'function') await cp.writeValueWithResponse(bytes as BufferSource);
-      else await cp.writeValue(bytes as BufferSource);
+      // Une écriture qui ne rend jamais la main (vu sur des navigateurs iPad) bloquait toute la suite.
+      let timer = 0;
+      await Promise.race([
+        typeof cp.writeValueWithResponse === 'function' ? cp.writeValueWithResponse(bytes as BufferSource) : cp.writeValue(bytes as BufferSource),
+        new Promise<never>((_, reject) => (timer = window.setTimeout(() => reject(new Error('écriture Bluetooth sans réponse')), 3000))),
+      ]).finally(() => window.clearTimeout(timer));
       const r = await result;
       if (r === -1) log(`FTMS : pas de réponse à « ${OP_NAMES[op] ?? op} »`);
       return r;
@@ -206,7 +212,35 @@ export class Trainer extends BleLink {
     }
   }
 
-  private async applyMode(): Promise<void> {
+  private applying?: Promise<void>;
+  private changed = false;
+
+  /**
+   * 0.23.8 : une seule consigne en route ; les suivantes ne s'empilent plus (la file prenait un retard
+   * croissant et le home trainer semblait ne plus réagir), seule la dernière est envoyée ensuite.
+   */
+  private applyMode(): Promise<void> {
+    if (this.applying) {
+      this.changed = true;
+      return this.applying;
+    }
+    this.applying = (async () => {
+      do {
+        this.changed = false;
+        try {
+          await this.sendMode();
+        } catch (e) {
+          // Une consigne plus récente attend : on l'envoie quand même.
+          if (!this.changed) throw e;
+        }
+      } while (this.changed);
+    })().finally(() => {
+      this.applying = undefined;
+    });
+    return this.applying;
+  }
+
+  private async sendMode(): Promise<void> {
     if (!this.cp) return;
     const m = this.mode;
     const cmd = m.kind === 'erg' ? cmdTargetPower(m.watts, this.powerRange) : m.kind === 'sim' ? cmdSimulation(m.grade, { cw: m.cw }) : undefined;

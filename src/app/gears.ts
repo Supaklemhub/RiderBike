@@ -14,33 +14,35 @@ export const GEARS: { ring: number; cog: number; ratio: number }[] = (
 /** Braquet « neutre » : la pente envoyée n'est pas décalée (50×19). */
 export const NEUTRAL_GEAR = 12;
 const NEUTRAL_RATIO = GEARS[NEUTRAL_GEAR - 1]!.ratio;
-/** Décalage de pente (%) pour un rapport double du neutre : ≈ 0,8 % par vitesse, −8 % en 1ʳᵉ. */
-const GEAR_SLOPE = 13;
-
 export function gearLabel(g: number): string {
   const x = GEARS[Math.min(GEARS.length, Math.max(1, g)) - 1];
   return `${x.ring}×${x.cog}`;
 }
 
-/**
- * Pente à envoyer au home trainer (pignon unique : les vitesses sont virtuelles).
- * Difficulté 0–1 (comme Zwift) ; un braquet plus grand durcit, un plus petit adoucit.
- */
-export function trainerGrade(grade: number, difficulty: number, gear: number): number {
-  // 0.23.6 : descente envoyée en entier (elle n'était qu'au quart : « ça ne soulage pas »).
-  const g = grade > 0 ? grade * difficulty : grade;
-  const ratio = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1].ratio;
-  const offset = (ratio / NEUTRAL_RATIO - 1) * GEAR_SLOPE;
-  return Math.max(-10, Math.min(20, Math.round((g + offset) * 10) / 10));
-}
+/** Air à 80 tr/min sur le petit plateau et le pignon de 14 (≈ 24 km/h, 0,19 kg/m), en newtons. */
+const AIR_REF_N = 8.8;
+/** Roulement de référence (Crr 0,004), en % de pente. */
+const ROLL = 0.4;
+/** Surcroît (%) par rapport double du neutre : sans lui les petites différences sur le plat ne se sentent pas. */
+const FEEL = 2;
+/** Air demandé au home trainer (kg/m) : la valeur réaliste d'un cycliste sur les cocottes. */
+export const TRAINER_CW = 0.2;
 
 /**
- * Résistance d'air (kg/m) demandée au home trainer : elle croît avec la vitesse de la roue et pèse
- * bien plus que la pente sur le plat. Suit le cube du rapport (0,2 au neutre, presque rien en 1ʳᵉ).
+ * Pente à envoyer au home trainer (pignon unique : les vitesses sont virtuelles). Tout passe par la
+ * pente, seule commande que tous les home trainers appliquent.
+ *
+ * - montée : × difficulté ; descente : en entier ; `extra` (vent, revêtement, matériel, abri) entier ;
+ * - vitesse : au rapport r (1 au neutre) la roue doit fournir r fois la force de la route, et l'air
+ *   croît comme r³ (le vélo virtuel va r fois plus vite) ; en descente franche, la pente n'est pas
+ *   multipliée (une petite vitesse ne doit jamais durcir).
  */
-export function trainerCw(gear: number): number {
+export function trainerGrade(grade: number, difficulty: number, gear: number, extra = 0, massKg = 83): number {
+  const s = (grade > 0 ? grade * difficulty : grade) + extra;
   const r = GEARS[Math.min(GEARS.length, Math.max(1, gear)) - 1]!.ratio / NEUTRAL_RATIO;
-  return Math.round(Math.min(2.55, 0.2 * r ** 3) * 100) / 100;
+  const road = s + ROLL > 0 ? r * (s + ROLL) - ROLL : s;
+  const air = (100 * AIR_REF_N * (r ** 3 - 1)) / (Math.max(40, massKg) * 9.81);
+  return Math.max(-10, Math.min(20, Math.round((road + air + FEEL * (r - 1)) * 10) / 10));
 }
 
 /**
