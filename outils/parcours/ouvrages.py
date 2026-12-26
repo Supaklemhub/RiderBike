@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Ouvrages ponctuels remarquables (0.15.0) : phares, chevalements de mines, cheminées d'usine,
-calvaires et croix de bord de route, d'après la BD TOPO (couche construction_ponctuelle).
+calvaires et croix de bord de route, antennes-relais, puits de pétrole, transformateurs (0.22.42), d'après la BD TOPO (couche construction_ponctuelle).
 
 Usage : ouvrages.py public/parcours/<id> [...]
 Ajoute à parcours.json `ouvrages` = [[genre, x, z, hauteur], ...] (x, z en m dans le repère du
-parcours ; genre 'phare' | 'chevalement' | 'cheminee' | 'croix'). Seul ajout au fichier.
+parcours ; genre 'phare' | 'chevalement' | 'cheminee' | 'croix' | 'antenne' | 'puits' | 'transfo'). Seul ajout au fichier.
 Source : IGN BD TOPO (Licence Ouverte 2.0), WFS data.geopf.fr.
 """
 import json
@@ -23,6 +23,10 @@ GENRES = {
     'chevalement': (3000, 40, 8),
     'cheminee': (1500, 30, 10),
     'croix': (35, 3, 60),
+    # 0.22.42 : antennes-relais, puits de pétrole à balancier, postes de transformation.
+    'antenne': (3000, 30, 10),
+    'puits': (2500, 7, 24),
+    'transfo': (60, 3, 40),
 }
 
 
@@ -32,6 +36,12 @@ def genre(p):
         return 'phare'
     if det == 'Chevalement':
         return 'chevalement'
+    if nat == 'Antenne' and det in (None, 'Antenne-relais', 'Tour hertzienne'):
+        return 'antenne'
+    if nat == "Puits d'hydrocarbures":
+        return 'puits'
+    if nat == 'Transformateur':
+        return 'transfo'
     if nat == 'Cheminée':
         return 'cheminee'
     if nat in ('Croix', 'Calvaire') and det not in ('Statue', 'Vierge', 'Oratoire'):

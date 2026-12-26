@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.22.42 — 2026-12-25
+
+- Antennes-relais réelles (BD TOPO) : pylônes en treillis galvanisé avec leurs panneaux, et tour hertzienne en béton au mât rouge et blanc au sommet du Ventoux. Elles aident à se repérer de loin.
+- Puits de pétrole à balancier (« têtes de cheval ») à leur vraie place dans les Landes (piste d'Arcachon, Arcachon) : le balancier monte et descend.
+- Postes de transformation en bord de route, là où la BD TOPO les signale.
+- Pas d'éoliennes : la BD TOPO n'en compte aucune près de nos tracés, rien n'est inventé.
+
 ## 0.22.41 — 2026-12-25
 
 - Cheminées : en hiver (et les soirs et matins d'automne), une maison sur quatre près de la route laisse monter un filet de fumée grise poussé par le vent. Un seul appel de dessin pour tout le parcours ; rien en qualité basse ni sous la pluie.

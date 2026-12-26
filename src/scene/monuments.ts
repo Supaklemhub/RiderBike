@@ -2,7 +2,8 @@
 // coordonnées (Arc de Triomphe, tour Eiffel, statue de la Liberté du pont de Grenelle, basilique et
 // tour métallique de Fourvière, flèche du Mont-Saint-Michel, alignements de Carnac) et ouvrages
 // ponctuels de la BD TOPO (`ouvrages` de parcours.json, outils/parcours/ouvrages.py) : phares,
-// chevalements de mines, cheminées d'usine, calvaires. Tout est fait par le code.
+// chevalements de mines, cheminées d'usine, calvaires ; antennes-relais, puits de pétrole à balancier,
+// postes de transformation (0.22.42). Tout est fait par le code.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as THREE from 'three';
@@ -515,6 +516,95 @@ function wayCross(): THREE.BufferGeometry {
   ])!;
 }
 
+/** Antenne-relais (0.22.42) : pylône en treillis triangulaire galvanisé, panneaux sur trois faces ;
+ * au-delà de 50 m, tour hertzienne en béton surmontée d'un mât rouge et blanc. */
+function relayMast(h: number): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  const steel = 0x9ea3a6;
+  if (h > 50) {
+    const sh = h * 0.62;
+    P.push(paint(new THREE.CylinderGeometry(3.2, 4.4, sh, 16).translate(0, sh / 2, 0), 0xe6e3dc));
+    P.push(paint(new THREE.CylinderGeometry(5.2, 5.2, 4.5, 16).translate(0, sh + 2.25, 0), 0xd8d6d0));
+    P.push(paint(new THREE.CylinderGeometry(5.5, 5.5, 0.6, 16).translate(0, sh + 4.8, 0), 0x6a6c70));
+    const mh = h - sh - 5;
+    const n = 6;
+    for (let k = 0; k < n; k++) {
+      const y0 = sh + 5 + (mh * k) / n;
+      P.push(paint(new THREE.CylinderGeometry(0.55, 0.7, mh / n, 8).translate(0, y0 + mh / n / 2, 0), k % 2 ? 0xf2f2ee : 0xc8342c));
+    }
+    return mergeGeometries(P)!;
+  }
+  const b0 = Math.max(1.6, h * 0.075), b1 = 0.45;
+  const at = (k: number, y: number) => {
+    const r = b0 + ((b1 - b0) * y) / h;
+    const a = (k * Math.PI * 2) / 3;
+    return V(Math.cos(a) * r, y, Math.sin(a) * r);
+  };
+  for (let k = 0; k < 3; k++) P.push(beam(at(k, 0), at(k, h), 0.16, steel));
+  const lv = Math.max(4, Math.round(h / 3.2));
+  for (let l = 0; l < lv; l++) {
+    const y0 = (h * l) / lv, y1 = (h * (l + 1)) / lv;
+    for (let k = 0; k < 3; k++) {
+      P.push(beam(at(k, y1), at((k + 1) % 3, y1), 0.07, steel));
+      P.push(beam(at(k, y0), at((k + 1) % 3, y1), 0.06, steel));
+    }
+  }
+  // Plateforme et trois secteurs de panneaux, câbles qui descendent en gaine.
+  P.push(paint(new THREE.CylinderGeometry(1.5, 1.5, 0.12, 6).translate(0, h - 2.6, 0), steel));
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3 + Math.PI / 3;
+    for (const o of [-0.45, 0.45]) {
+      const g = new THREE.BoxGeometry(0.32, 2.2, 0.14).rotateY(-a + o * 0.2);
+      g.translate(Math.cos(a) * 1.35 + Math.cos(a + Math.PI / 2) * o, h - 1.3, Math.sin(a) * 1.35 + Math.sin(a + Math.PI / 2) * o);
+      P.push(paint(g, 0xeeeeea));
+    }
+  }
+  P.push(paint(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 5).translate(0, h + 1.2, 0), steel));
+  // Clôture du pied et armoire technique.
+  P.push(paint(new THREE.BoxGeometry(1.6, 1.8, 0.9).translate(b0 + 1.6, 0.9, 0), 0xc9c6bd));
+  return mergeGeometries(P)!;
+}
+
+/** Puits de pétrole à balancier (« tête de cheval », 0.22.42) : partie fixe ; le balancier tourne. */
+function pumpBase(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  const blue = 0x2f5d8a, grey = 0x5b5e60;
+  P.push(paint(new THREE.BoxGeometry(2.4, 0.4, 9).translate(0, 0.2, 0), 0x8f8a80));
+  for (const sx of [-1, 1]) {
+    P.push(beam(V(sx * 0.9, 0.4, -1.6), V(sx * 0.18, 4.6, 0), 0.22, blue));
+    P.push(beam(V(sx * 0.9, 0.4, 1.4), V(sx * 0.18, 4.6, 0), 0.22, blue));
+  }
+  // Réducteur, manivelles et moteur à l'arrière.
+  P.push(paint(new THREE.BoxGeometry(1.2, 1.3, 1.5).translate(0, 1.05, 3.1), grey));
+  P.push(paint(new THREE.BoxGeometry(0.8, 0.7, 1.1).translate(0, 0.75, 4.3), blue));
+  // Tête de puits.
+  P.push(paint(new THREE.CylinderGeometry(0.18, 0.25, 1.2, 8).translate(0, 1, -3.9), grey));
+  return mergeGeometries(P)!;
+}
+
+/** Balancier : pivot à l'origine (sommet du chevalet), tête de cheval vers −z, contrepoids vers +z. */
+function pumpBeam(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  const blue = 0x2f5d8a;
+  P.push(paint(new THREE.BoxGeometry(0.42, 0.55, 6.4).translate(0, 0, -0.4), blue));
+  const head = new THREE.CylinderGeometry(1.5, 1.5, 0.5, 12, 1, false, Math.PI * 0.75, Math.PI * 0.5).rotateZ(Math.PI / 2);
+  head.translate(0, -0.35, -2.75);
+  P.push(paint(head, 0x3a6c98));
+  P.push(paint(new THREE.BoxGeometry(0.06, 3.6, 0.06).translate(0, -2.2, -4.15), 0x2a2a2a));
+  for (const sx of [-1, 1]) P.push(paint(new THREE.BoxGeometry(0.14, 1.9, 0.5).translate(sx * 0.35, -1.0, 2.6), 0x4a4d50));
+  return mergeGeometries(P)!;
+}
+
+/** Poste de transformation de bord de route (0.22.42) : cabine maçonnée, toit débordant, porte métallique. */
+function transfoCabin(): THREE.BufferGeometry {
+  return mergeGeometries([
+    paint(new THREE.BoxGeometry(2.2, 2.4, 2.0).translate(0, 1.2, 0), 0xd2c9b4),
+    paint(new THREE.BoxGeometry(2.5, 0.16, 2.3).translate(0, 2.48, 0), 0x6b6862),
+    paint(new THREE.BoxGeometry(0.9, 1.9, 0.04).translate(0.3, 0.95, 1.01), 0x7d8a86),
+    paint(new THREE.BoxGeometry(0.3, 0.3, 0.03).translate(-0.6, 1.8, 1.01), 0xe2c43a),
+  ])!;
+}
+
 /** Menhir : bloc de granit irrégulier, plus haut que large. */
 function menhir(): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, 1);
@@ -651,6 +741,8 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
   }
   // Ouvrages de la BD TOPO.
   const crosses: THREE.Matrix4[] = [];
+  const cabins: THREE.Matrix4[] = [];
+  const pumps: [number, number, number][] = [];
   let seed = 1;
   for (const o of ctx.ouvrages ?? []) {
     const [kind, x, z, h] = o as [string, number, number, number];
@@ -658,7 +750,58 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
     if (kind === 'phare') solid.push(place(lighthouse(Math.max(12, Math.min(70, h)), seed), x, z));
     else if (kind === 'chevalement') solid.push(place(headframe(Math.max(18, Math.min(60, h))), x, z, hash(seed) * Math.PI));
     else if (kind === 'cheminee') solid.push(place(chimney(Math.max(15, Math.min(90, h))), x, z));
+    else if (kind === 'antenne') {
+      // Antennes sur les toits (bâti) ou trop basses : ignorées (le relief ne porte pas le toit).
+      if (h >= 12 && ctx.free(x, z) && !ctx.nearRoad(x, z, 6)) solid.push(place(relayMast(Math.min(110, h)), x, z, hash(seed) * 2));
+    } else if (kind === 'puits') {
+      if (ctx.free(x, z) && !ctx.nearRoad(x, z, 8)) pumps.push([x, z, hash(seed) * 6.28]);
+    } else if (kind === 'transfo') {
+      if (ctx.free(x, z) && !ctx.nearRoad(x, z, 2.5)) cabins.push(new THREE.Matrix4().compose(V(x, ctx.groundAt(x, z) - 0.05, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), hash(seed) * 6.28), V(1, 1, 1)));
+    }
     else if (kind === 'croix' && !ctx.nearRoad(x, z, 3)) crosses.push(new THREE.Matrix4().compose(V(x, ctx.groundAt(x, z) - 0.1, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), hash(seed) * 6.28), V(1, 1, 1)));
+  }
+  if (cabins.length) {
+    const im = new THREE.InstancedMesh(transfoCabin(), new THREE.MeshLambertMaterial({ vertexColors: true }), cabins.length);
+    cabins.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    im.name = 'transformateurs';
+    im.castShadow = true;
+    im.receiveShadow = true;
+    im.userData.far = 500;
+    out.push(im);
+  }
+  if (pumps.length) {
+    // Balanciers : matrices recalculées seulement quand le maillage est dessiné (onBeforeRender).
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const base = new THREE.InstancedMesh(pumpBase(), mat, pumps.length);
+    const arm = new THREE.InstancedMesh(pumpBeam(), mat, pumps.length);
+    const q = new THREE.Quaternion(), qt = new THREE.Quaternion(), m = new THREE.Matrix4(), one = V(1, 1, 1), X = V(1, 0, 0), Y = V(0, 1, 0);
+    const at = pumps.map(([x, z, r]) => ({ p: V(x, ctx.groundAt(x, z), z), r, ph: r * 3.1 }));
+    at.forEach((a, i) => {
+      base.setMatrixAt(i, m.compose(a.p, q.setFromAxisAngle(Y, a.r), one));
+    });
+    const place = () => {
+      const t = performance.now() / 1000;
+      at.forEach((a, i) => {
+        q.setFromAxisAngle(Y, a.r).multiply(qt.setFromAxisAngle(X, Math.sin(t * 0.85 + a.ph) * 0.32));
+        const pv = V(0, 4.75, 0).applyAxisAngle(Y, a.r).add(a.p);
+        arm.setMatrixAt(i, m.compose(pv, q, one));
+      });
+      arm.instanceMatrix.needsUpdate = true;
+    };
+    place();
+    base.computeBoundingSphere();
+    arm.computeBoundingSphere();
+    if (arm.boundingSphere) arm.boundingSphere.radius += 8;
+    arm.onBeforeRender = place;
+    base.name = 'puits';
+    arm.name = 'puits-balanciers';
+    for (const im of [base, arm]) {
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.userData.far = 900;
+      out.push(im);
+    }
   }
   if (crosses.length) {
     const im = new THREE.InstancedMesh(wayCross(), new THREE.MeshLambertMaterial({ vertexColors: true }), crosses.length);
