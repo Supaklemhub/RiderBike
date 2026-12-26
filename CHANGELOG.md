@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.48 — 2026-12-26
+
+- Au coucher du soleil et à l'aube, les montagnes lointaines sont mauves, comme le ciel à cette hauteur. Elles formaient des aplats orange vif.
+
 ## 0.22.47 — 2026-12-26
 
 - iPad : les murs en pierre, enduit ou brique des façades et l'écorce des arbres fixent eux-mêmes leur niveau de détail. Avant, des pixels pouvaient scintiller à la jonction de deux façades et sur les troncs.

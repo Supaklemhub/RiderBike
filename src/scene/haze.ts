@@ -129,7 +129,12 @@ export function installHaze(): void {
     if ( rbSkyZ.w > 0.0 ) {
       float rbHd = length( vRbW - cameraPosition.xz );
       float rbEl = clamp( vFogH / max( 1.0, length( vec2( rbHd, vFogH ) ) ), 0.0, 1.0 );
-      vec3 rbSk = mix( rbSkyH, rbSkyZ.xyz, pow( rbEl, 0.38 ) * 0.45 );
+      // 0.22.48 : au couchant et à l'aube (horizon chaud), le dôme passe plus vite au mauve ; avec 0,45 les
+      // sommets lointains devenaient des aplats orange vif devant un ciel mauve (Tourmalet, soir).
+      float rbWarm = clamp( ( rbSkyH.r - rbSkyH.b ) * 2.0, 0.0, 1.0 );
+      vec3 rbSk = mix( rbSkyH, rbSkyZ.xyz, pow( rbEl, 0.38 ) * mix( 0.45, 0.85, rbWarm ) );
+      // Voile de poussière : le rose lointain tire vers un gris-mauve plutôt que vers le rouge.
+      rbSk = mix( rbSk, dot( rbSk, vec3( 0.3, 0.59, 0.11 ) ) * vec3( 1.1, 0.98, 1.12 ), 0.35 * rbWarm );
       rbFogC = mix( rbFogC, rbSk, hzC * rbSkyZ.w );
     } else {
       // 0.22.39 : sans ciel calculé (qualité basse : fond photo), la coupure blanche détachait les
