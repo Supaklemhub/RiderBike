@@ -1064,7 +1064,9 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     }
     const y0 = base - 1.2;
     // LiDAR HD (0.8.43) : vraie hauteur de gouttière, toit à pans ou plat mesuré.
-    const lid = b.eave !== undefined && b.ridge !== undefined;
+    // 0.22.45 : gouttière LiDAR invraisemblable devant la hauteur BD TOPO (arbre au-dessus du toit,
+    // Bourgogne : 16,8 m pour 6 m → mur de 30 m sur la pente) : on garde la BD TOPO.
+    const lid = b.eave !== undefined && b.ridge !== undefined && !(b.h > 0 && b.eave > Math.max(b.h * 1.8, b.h + 6));
     const lidPitched = lid && !b.flat;
     const top = Math.min(high, base + 12) + (lid ? Math.max(2.2, b.eave!) : b.h);
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;

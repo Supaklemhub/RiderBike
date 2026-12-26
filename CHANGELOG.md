@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.22.45 — 2026-12-26
+
+- Parcours en aller simple : au-delà du départ et de l'arrivée, bâtiments, clôtures et rues se posent sur le terrain dessiné. À l'arrivée en Bourgogne, un pâté de maisons flottait 80 m au-dessus de la rue, et ses vitres reflétaient le ciel.
+- Bâtiments : une hauteur LiDAR invraisemblable par rapport à la BD TOPO (un arbre au-dessus du toit, par exemple) est ignorée.
+
 ## 0.22.44 — 2026-12-26
 
 - Champs : balles rondes alignées dans les parcelles que la photo aérienne montre moissonnées. L'été en paille dorée, l'automne enrubannées (blanc, vert, noir) ; rien l'hiver ni au printemps.

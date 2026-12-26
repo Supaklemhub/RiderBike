@@ -3847,8 +3847,15 @@ export class World {
         return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
       };
       const grid = gridAt;
+      // 0.22.45 : au-delà des extrémités d'un parcours ouvert, pas d'accotement : le terrain dessiné
+      // (Bourgogne, arrivée : bâtiments posés sur le relief brut, 80 m au-dessus de la rue).
+      const pastEnd = (x: number, z: number, i: number) => {
+        if (closed || (i > 1 && i < n - 2)) return false;
+        const a = i <= 1 ? 0 : n - 1, b = i <= 1 ? 1 : n - 2;
+        return (x - c.x[a]) * (c.x[a] - c.x[b]) + (z - c.z[a]) * (c.z[a] - c.z[b]) > 0;
+      };
       groundAt = (x, z, near = road(x, z)) => {
-        if (near.d < 58 && near.i >= 0) return stripAt(x, z, near); // accotements fins
+        if (near.d < 58 && near.i >= 0 && !pastEnd(x, z, near.i)) return stripAt(x, z, near); // accotements fins
         return grid(x, z);
       };
       // Normale du terrain (différences centrées, interpolée) : les accotements lointains et leur jupe
