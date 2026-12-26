@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.22.43 — 2026-12-25
+
+- Ciel : de temps en temps, un avion de ligne traverse le ciel (environ 2 minutes) et laisse une traînée blanche qui s'élargit puis s'efface derrière les nuages ; orangée le soir. Par beau temps, hors qualité basse ; un seul objet dessiné.
+
 ## 0.22.42 — 2026-12-25
 
 - Antennes-relais réelles (BD TOPO) : pylônes en treillis galvanisé avec leurs panneaux, et tour hertzienne en béton au mât rouge et blanc au sommet du Ventoux. Elles aident à se repérer de loin.

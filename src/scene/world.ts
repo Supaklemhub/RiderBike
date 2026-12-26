@@ -49,6 +49,7 @@ import { OPEN_START_M } from '../app/launch';
 import { addSnow, SNOW_Y } from './snow';
 import { NOISE_CELLS, noiseTexture } from './noisetex';
 import { BALLOON_COURSES, Balloons } from './balloons';
+import { Contrails } from './contrail';
 import { Traffic } from './traffic';
 import { buildHerds } from './animals';
 import { currentSeason, SEASON_LOOK, type Season } from './season';
@@ -7193,6 +7194,23 @@ export class World {
     if (fog) (this.smoke.material as THREE.PointsMaterial).color.copy(fog.color).lerp(World.SMOKE_WHITE, a === "nuit" ? 0.15 : 0.72);
     this.smokeU.t.value = (this.smokeU.t.value + dt) % 10000;
   }
+  // 0.22.43 : traînées d'avions (contrail.ts), ciel calculé seulement (pas en basse).
+  private contrails: Contrails | null = null;
+  private static TRAIL_WHITE = new THREE.Color(0xf4f6f8);
+  private trailCol = new THREE.Color();
+  private moveContrails(dt: number): void {
+    if (this.quality.name === 'basse' || !this.clouds) return;
+    if (!this.contrails) {
+      this.contrails = new Contrails(Math.round(this.course.length) + 3);
+      this.scene.add(this.contrails.mesh);
+    }
+    const a = this.ambiance;
+    const on = a === 'jour' || a === 'aube' || a === 'soir' ? 1 : 0;
+    const fog = this.scene.fog as THREE.Fog | null;
+    this.trailCol.copy(World.TRAIL_WHITE);
+    if (fog && a !== 'jour') this.trailCol.lerp(fog.color, 0.45);
+    this.contrails.update(dt, this.camera.position, on, this.trailCol);
+  }
   private moveRain(dt: number): void {
     const r = this.rain;
     if (!r) return;
@@ -8015,6 +8033,7 @@ export class World {
       this.moveLeaves(dt);
       this.moveBirds(dt);
       this.moveBalloons(dt);
+      this.moveContrails(dt);
       this.moveSmoke(dt);
       this.moveSpray(dt);
       if (this.sound) {
