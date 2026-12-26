@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.22.49 — 2026-12-26
+
+- Montagnes au loin : les versants et les ravines restent visibles au lieu d'un aplat bleu uni (Alpe d'Huez).
+- Voitures garées : elles suivent la pente de la route. Dans une côte à 8 %, un bout flottait au-dessus du trottoir.
+- Une borne kilométrique ne traverse plus une voiture garée.
+
 ## 0.22.48 — 2026-12-26
 
 - Au coucher du soleil et à l'aube, les montagnes lointaines sont mauves, comme le ciel à cette hauteur. Elles formaient des aplats orange vif.

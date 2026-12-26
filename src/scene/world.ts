@@ -4453,7 +4453,10 @@ export class World {
           const kind = pickModel(r, false);
           const md = VEHICLES[kind];
           if (md.length > 5) continue;
+          // 0.22.49 : voiture penchée selon la côte (à plat dans 8 %, un bout flottait de 17 cm).
+          const rise = Math.atan2(c.y[(i + 2) % n] - c.y[(i + n - 2) % n], 4 * c.ds) * (sg > 0 ? 1 : -1);
           cars.push({
+            pitch: Math.abs(rise) < 0.25 ? rise : 0,
             x: this.pt.x - this.pt.dz * off * sg, y: c.y[i] + 0.17, z: this.pt.z + this.pt.dx * off * sg,
             yaw: Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? 0 : Math.PI) + (r - 0.5) * 0.06,
             kind, color: md.colors[Math.floor(hash01(Math.floor(d) * 17) * md.colors.length)],
@@ -5842,6 +5845,7 @@ export class World {
         quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + Math.PI / 2);
         const bx = c.x[i] + this.pt.dz * off * -1;
         const bz = c.z[i] + this.pt.dx * off;
+        if (nearParked(bx, bz, 0.6)) continue; // 0.22.49 : borne dans une voiture garée (Alpe d'Huez)
         list.push(m.compose(p.set(bx, lowest(bx, bz, 0.3) - 0.12, bz), quat, scl.set(1, 1, 1)).clone());
       }
       if (list.length) {

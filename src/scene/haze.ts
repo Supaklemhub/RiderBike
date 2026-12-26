@@ -154,6 +154,11 @@ export function installHaze(): void {
   #ifdef FOG_EXP2
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
   #else
+  #ifndef FOG_EXP2
+    // 0.22.49 : les sommets lointains gardent 14 % de leur éclairage : ravines et versants restent lisibles
+    // au lieu d'un aplat bleu uni (Alpe d'Huez).
+    fogFactor = min( fogFactor, 1.0 - 0.14 * hzUp );
+  #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, rbFogC, fogFactor );
   #endif
 #endif`;

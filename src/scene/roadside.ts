@@ -78,6 +78,8 @@ export interface Parked {
   y: number;
   z: number;
   yaw: number;
+  /** Pente de la chaussée le long de la voiture (rad, positif = l'avant monte). */
+  pitch?: number;
   kind: number;
   color: number;
 }
@@ -142,7 +144,7 @@ export class Roadside {
     if (!cars.length) return;
     const geos = parkedGeometries();
     const m = new THREE.Matrix4(), w = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-    const yA = new THREE.Vector3(0, 1, 0);
+    const eu = new THREE.Euler();
     const col = new THREE.Color();
     // Par cases de `PARK_CELL` m (0.13.15) : un seul InstancedMesh par modèle sur tout le parcours
     // gardait les 130 voitures (≈ 40 000 triangles chacune) dans chaque image et chaque passe
@@ -165,7 +167,7 @@ export class Roadside {
         if (!mine.length) return;
         const im = new THREE.InstancedMesh(geos[k], mats[k], mine.length);
         mine.forEach((c, j) => {
-          m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromAxisAngle(yA, c.yaw), one);
+          m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromEuler(eu.set(-(c.pitch ?? 0), c.yaw, 0, 'YXZ')), one);
           im.setMatrixAt(j, m);
           im.setColorAt(j, col.set(c.color));
           for (const az of md.axles) for (const sx of [-1, 1]) {
