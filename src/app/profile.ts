@@ -7,6 +7,8 @@ export interface Profile {
   weightKg: number;
   ftp: number;
   hrMax: number;
+  /** Plafond cardiaque des séances « FC » (bpm) ; absent ou 0 : 70 % de la FC max. */
+  hrCap?: number;
   /** Annonces vocales pendant les séances. */
   voice: boolean;
   /** Coach vocal (0.7.7) : cadence, encouragements, félicitations, bilan. Suit `voice`. */

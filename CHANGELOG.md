@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.21 — 2026-12-27
+
+- Séances « (FC) » et « Tempo doux » : plafond cardiaque (70 % de la FC max, 80 % pour le tempo doux), réglable dans Réglages › Profil.
+- Après 20 s au-dessus : la puissance demandée baisse de 5 % (jusqu'à −30 %), puis remonte quand le cœur redescend.
+- Annonce à l'écran et à la voix ; avis si aucun capteur cardiaque.
+
 ## 0.23.20 — 2026-12-27
 
 - Les hôtels et grandes résidences ne sont plus habillés en entrepôts presque aveugles.

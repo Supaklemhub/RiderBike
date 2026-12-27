@@ -1083,6 +1083,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.work.replaceChildren(
         h('div', { class: 'w-label' }, `${KIND_LABEL[s.kind]}${s.reps && s.reps > 1 ? ` ${s.rep}/${s.reps}` : ''} · bloc ${pos.index + 1}/${w.steps.length}`),
         h('div', { class: 'w-work-row' }, h('div', { class: 'w-big' }, formatClock(pos.remaining)), h('div', { class: 'w-big tgt' }, s.kind === 'libre' ? 'libre' : `${session.ergTarget} W`)),
+        ...(ride.hrCap === null ? [] : [h('div', { class: 'w-advice' }, `plafond ${ride.hrCap} bpm${ride.cap.factor < 1 ? ` · puissance −${Math.round((1 - ride.cap.factor) * 100)} %` : ''}`)]),
         h('div', { class: 'w-sub' }, `${formatClock(ride.t)} / ${formatClock(totalDuration(w))}${next ? ` · ensuite ${KIND_LABEL[next.kind].toLowerCase()} ${formatClock(next.durationS)}` : ''}`),
       );
     } else el.work.style.display = 'none';

@@ -19,6 +19,7 @@ import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/e
 import { formatDuration, session } from '../app/session';
 import { unlockAudio } from '../app/speech';
 import { log } from '../ble/log';
+import { CAP_ENDURANCE } from '../app/hrcap';
 import { KPIS, loadKpis, saveKpi, type KpiId } from '../app/kpis';
 import { refreshAccueil } from './accueil';
 import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
@@ -773,6 +774,7 @@ export function reglagesView(ctx: SeanceCtx, sec: SetSection = 'profil'): HTMLEl
       numField('Poids', profile.weightKg, 'kg', (v) => updateProfile({ weightKg: v }), 30, 200),
       numField('FTP', profile.ftp, 'W', (v) => { updateProfile({ ftp: v }); ctx.render(true); }, 50, 600),
       numField('FC max', profile.hrMax, 'bpm', (v) => updateProfile({ hrMax: v }), 120, 230),
+      numField('Plafond des séances FC', profile.hrCap || Math.round(profile.hrMax * CAP_ENDURANCE), 'bpm', (v) => updateProfile({ hrCap: v }), 90, 200),
       h('div', { class: 'field' }, h('span', {}, 'Difficulté du home trainer en balade'), h('div', { class: 'range-row' }, h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(profile.difficulty * 100), class: 'slider', onchange: (e: Event) => { updateProfile({ difficulty: Number((e.target as HTMLInputElement).value) / 100 }); ctx.render(true); } }), h('b', {}, `${Math.round(profile.difficulty * 100)} %`)), h('small', { class: 'hint' }, '50 % = réglage par défaut des autres applis.')),
     ),
     monde: () => h(

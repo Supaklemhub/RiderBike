@@ -12,6 +12,7 @@ import { motion } from './motion';
 import { course } from '../scene/course';
 import { beep, say, speaking } from './speech';
 import { advice } from './advice';
+import { HrCap, hrCapFor } from './hrcap';
 import { Coach, type CoachLine } from './coach';
 import { coffee } from './coffee';
 import { launch } from './launch';
@@ -150,6 +151,9 @@ class Ride {
   /** Dernière phrase du coach (affichée un moment à l'écran). */
   onCoach: (l: CoachLine) => void = () => undefined;
   private coachAcc = 0;
+  /** Plafond cardiaque de la séance en cours (bpm, null si elle n'en a pas) et puissance réduite. */
+  hrCap: number | null = null;
+  cap = new HrCap();
   /** Envoie la consigne au home trainer (fourni par l'interface). */
   apply: () => void = () => undefined;
   private last = 0;
@@ -216,6 +220,8 @@ class Ride {
     coffee.reset();
     session.paused = false;
     session.intensity = 100;
+    this.cap = new HrCap();
+    this.hrCap = workout ? hrCapFor(workout.name, profile.hrMax, profile.hrCap) : null;
     session.mode = workout ? 'erg' : 'libre';
     this.last = performance.now();
     log(`Sortie démarrée${workout ? ` : séance « ${workout.name} » (${Math.round(totalDuration(workout) / 60)} min)` : ' (libre)'}`);
@@ -263,6 +269,7 @@ class Ride {
     this.coachAcc += dt;
     if (this.coachAcc >= 1) {
       this.coachAcc = 0;
+      this.capTick(moving);
       this.coachTick(moving);
     }
     if (moving) {
@@ -326,7 +333,7 @@ class Ride {
       return;
     }
     session.mode = 'erg';
-    session.ergWatts = Math.round(pos.power * profile.ftp);
+    session.ergWatts = Math.round(pos.power * profile.ftp * this.cap.factor);
     const target = session.ergTarget;
     const now = performance.now();
     if (force || (Math.abs(target - this.lastSent) >= 2 && now - this.lastSentAt > 1000)) {
@@ -353,6 +360,27 @@ class Ride {
     if (verdict) this.onCoach(verdict);
     if (pos.index > 0 || this.t > 1) say(verdict ? `${verdict.text} ${text}` : text);
     log(`Séance : bloc ${pos.index + 1}/${w.steps.length} — ${text}`);
+  }
+
+  /** Une seconde de surveillance du cœur : au-dessus du plafond, la puissance demandée baisse. */
+  private capTick(moving: boolean): void {
+    // Séance reprise après un rechargement : plafond recalculé d'après son nom.
+    this.hrCap = this.workout && !this.workoutDone ? hrCapFor(this.workout.name, profile.hrMax, profile.hrCap) : null;
+    if (this.hrCap === null || !moving || coffee.active) return;
+    const hr = live.freshHeartRate;
+    const e = this.cap.step(hr, this.hrCap);
+    if (!e) return;
+    const pct = Math.round((1 - this.cap.factor) * 100);
+    const text = {
+      baisse: `Cœur à ${hr}, au-dessus du plafond de ${this.hrCap}. Je baisse la puissance de ${pct} pour cent.`,
+      remonte: pct ? `Le cœur est redescendu : je remonte, encore ${pct} pour cent sous la cible.` : 'Le cœur est redescendu : retour à la puissance prévue.',
+      plancher: `Cœur toujours à ${hr}. Levez le pied, ou arrêtez si vous ne vous sentez pas bien.`,
+      'sans-capteur': 'Pas de capteur cardiaque : le plafond de cette séance n’est pas surveillé.',
+    }[e];
+    say(text);
+    this.onCoach({ kind: 'cadence', text });
+    log(`Plafond cardiaque : ${text}`);
+    this.step(true);
   }
 
   /** Coach actif : réglage, voix, pas de pause café. */

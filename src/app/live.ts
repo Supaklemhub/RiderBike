@@ -15,6 +15,7 @@ class Live {
   cadenceRpm = 0;
   speedKmh = 0;
   heartRate = 0;
+  private heartAt = 0;
   /** Un capteur de cadence séparé est connecté : sa cadence remplace celle du home trainer. */
   cadenceSensor = false;
   /** Origine des données (trainer, simulateur…). */
@@ -31,7 +32,10 @@ class Live {
     }
     if (s.cadenceRpm !== undefined) this.cadenceRpm = s.cadenceRpm;
     if (s.speedKmh !== undefined) this.speedKmh = s.speedKmh;
-    if (s.heartRate !== undefined) this.heartRate = s.heartRate;
+    if (s.heartRate !== undefined) {
+      this.heartRate = s.heartRate;
+      this.heartAt = now;
+    }
     this.source = source;
     this.lastUpdate = now;
     while (this.powerHistory.length && now - this.powerHistory[0].t > 3000) this.powerHistory.shift();
@@ -42,6 +46,11 @@ class Live {
   get power3s(): number {
     if (!this.powerHistory.length) return 0;
     return this.powerHistory.reduce((a, p) => a + p.w, 0) / this.powerHistory.length;
+  }
+
+  /** Fréquence cardiaque reçue depuis moins de 10 s, sinon null. */
+  get freshHeartRate(): number | null {
+    return this.heartRate && performance.now() - this.heartAt < 10000 ? this.heartRate : null;
   }
 
   get stale(): boolean {
