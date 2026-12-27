@@ -309,7 +309,7 @@ function buildBody(m: VehicleModel): THREE.BufferGeometry {
   for (const t of LITE ? [0.015, 0.065, 0.15, 0.27] : [0.004, 0.015, 0.035, 0.065, 0.1, 0.15, 0.21, 0.27]) zs.push(z0 - t * (e / 0.32), z1 + t * (e / 0.32));
   for (const k of m.keys) zs.push(k[0]);
   // Sections serrées autour des roues : bord des passages de roue net.
-  for (const az of m.axles) for (let dz = -m.wheelR - 0.12; dz <= m.wheelR + 0.12; dz += LITE ? 0.07 : 0.03) zs.push(az + dz);
+  if (!LITE) for (const az of m.axles) for (let dz = -m.wheelR - 0.12; dz <= m.wheelR + 0.12; dz += 0.025) zs.push(az + dz);
   zs.push(z1);
   zs.sort((a, c) => c - a);
   const uniq = zs.filter((z, i) => i === 0 || Math.abs(z - zs[i - 1]) > 1e-4);
@@ -327,7 +327,9 @@ function buildBody(m: VehicleModel): THREE.BufferGeometry {
   rings.forEach((rg, i) => {
     const belt = keys[i][2];
     rg.forEach((pt, j) => {
-      if (Math.abs(pt[0]) < 0.3 || pt[1] > belt) return;
+      // 0.23.27 : version allégée, tôle laissée lisse (creusée avec si peu de sections, elle se
+      // déchirait) : l'arche est peinte en sombre par le matériau et la roue passe devant.
+      if (LITE || Math.abs(pt[0]) < 0.3 || pt[1] > belt) return;
       for (const az of m.axles) {
         const dz = pt[2] - az;
         const dy = Math.max(0, pt[1] - m.wheelR);
@@ -547,7 +549,7 @@ export function parkedGeometries(): THREE.BufferGeometry[] {
     try {
       liteCache = VEHICLES.map(buildBody);
     } finally {
-      LITE = false;
+      LITE = true;
     }
   }
   return liteCache;
@@ -576,7 +578,7 @@ function matShader(sh: THREE.WebGLProgramParametersWithUniforms, night: { value:
       // Bord des passages de roue : liseré sombre (élargisseur) et ombre portée dans l'arche.
       if (vMat < 0.5 && uArch.z > 0.0 && abs(vLocal.x) > 0.4) {
         float da = min(length(vLocal.zy - vec2(uArch.x, uArch.z)), length(vLocal.zy - vec2(uArch.y, uArch.z))) - uArch.z;
-        diffuseColor.rgb *= mix(0.25, 1.0, smoothstep(0.075, 0.11, da));
+        diffuseColor.rgb *= mix(0.07, 1.0, smoothstep(0.088, 0.105, da)); // 0.23.27 : passage de roue franc
       }`,
     )
     .replace(

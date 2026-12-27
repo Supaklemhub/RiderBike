@@ -172,7 +172,7 @@ export class Roadside {
           im.setColorAt(j, col.set(c.color));
           for (const az of md.axles) for (const sx of [-1, 1]) {
             w.makeScale(md.wheelR * 0.62, md.wheelR, md.wheelR);
-            w.setPosition(sx * md.track, md.wheelR, az);
+            w.setPosition(sx * (md.half - 0.05), md.wheelR, az);
             wheels[md.hubcap ? 1 : 0].push(w.clone().premultiply(m));
           }
         });

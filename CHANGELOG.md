@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.27 — 2026-12-27
+
+- Voitures garées : carrosserie lisse, passages de roue nets, roues bien placées.
+
 ## 0.23.26 — 2026-12-27
 
 - Parois rocheuses : veines ocre et végétation accrochée.
