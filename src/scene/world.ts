@@ -3921,6 +3921,9 @@ export class World {
         const h01 = H[(j + 1) * nx + i];
         const h11 = H[(j + 1) * nx + i + 1];
         // Même découpage en triangles que le maillage.
+        if (Math.abs(h00 - h11) < Math.abs(h10 - h01)) {
+          return fz >= fx ? h00 + (h01 - h00) * fz + (h11 - h01) * fx : h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+        }
         if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
         return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
       };
@@ -4070,7 +4073,11 @@ export class World {
               uvAt(x, z, tu);
               if (i < ib && j < jb) {
                 const a = (j - ja) * w + (i - ia);
-                ti2.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+                // 0.23.29 : chaque carré coupé selon sa diagonale la plus plate : les crêtes en biais
+                // sortaient en dents de scie (Vercors).
+                const q0 = j * nx + i;
+                if (Math.abs(H[q0] - H[q0 + nx + 1]) < Math.abs(H[q0 + 1] - H[q0 + nx])) ti2.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+                else ti2.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
               }
             }
           }
