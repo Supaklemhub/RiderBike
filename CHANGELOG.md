@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.15 — 2026-12-27
+
+- Plus d'arbres, lampadaires, potelets, barrières, terrasses ni glissières au milieu de la route là où un parcours repasse près de lui-même (Cap Ferrat, Alpe d'Huez, Luberon…).
+
 ## 0.23.14 — 2026-12-27
 
 - Plus de haies ni de clôtures qui mordent sur la route.

@@ -4331,7 +4331,7 @@ export class World {
         const keep = c.real.hedges.filter((f) => {
           const x = (f.x1 + f.x2) / 2, z = (f.z1 + f.z2) / 2;
           const sf = c.surface(x, z);
-          return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z) && offRoad(f, 1.6);
+          return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z) && offRoad(f, 2.4);
         });
         for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
           m.castShadow = q.shadows > 0 && !m.name.endsWith('feuilles');
@@ -4549,6 +4549,12 @@ export class World {
           d += 140;
         }
       }
+      // Mobilier fusionné par cases : filtré ici (clearRoad ne voit que les instances).
+      for (const lists of [items.letter, items.bin, items.terrace])
+        for (const l of lists) for (let k = l.length - 1; k >= 0; k--) {
+          const e = l[k]!.elements, nr = road(e[12]!, e[14]!);
+          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + 0.7) l.splice(k, 1);
+        }
       parkedSpots.push(...cars);
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
@@ -4890,6 +4896,9 @@ export class World {
           c.at(i * c.ds, this.pt);
           const o = halfW[i] + 0.75;
           const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
+          // Pas de glissière en travers d'un autre passage du parcours (0.23.15).
+          const other = road(x, z);
+          if (other.i >= 0 && other.d < halfW[other.i] + 0.3) { flush(); continue; }
           cur.push({ x, y: c.y[i], z, ground: groundAt(x, z), ox: -this.pt.dz * sg, oz: this.pt.dx * sg });
         }
         flush();
@@ -6559,6 +6568,9 @@ export class World {
     // Course simulée : route fermée.
     if (!c.real?.piste && !race) this.traffic = new Traffic(c, this.scene, carRate * (q.name === 'basse' ? 0.6 : 1), q.shadows > 0, true, q.name !== 'basse');
 
+    // Rien de planté sur la chaussée (0.23.15) : là où le parcours repasse près de lui-même, un
+    // objet posé au bord d'un sens se retrouvait au milieu de l'autre (lampadaire, potelets, arbres).
+    this.clearRoad(road, c);
     lap('Ambiance et saison');
     this.setAmbiance(this.ambiance);
     // 0.22.21 : planche des arbres lointains peinte après `compileAsync` (son rendu attend toutes
@@ -7769,6 +7781,31 @@ export class World {
       this.scene.add(im);
       this.nearMeshes.push({ m: im, far });
     }
+  }
+  private clearRoad(road: (x: number, z: number) => { d: number; i: number }, c: Course): void {
+    const on = (x: number, y: number, z: number, margin = 0.2) => {
+      const nr = road(x, z);
+      return nr.i >= 0 && nr.d < this.halfW[nr.i]! + margin && Math.abs(y - c.y[nr.i]!) < 4;
+    };
+    // Voitures en circulation et peinture au sol : sur la chaussée, c'est voulu.
+    const keep = /^(voitures$|roues$|ralentisseurs|zone-20|reperes-route|public)/;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const mt = new THREE.Matrix4();
+    this.scene.traverse((o) => {
+      const m = o as THREE.InstancedMesh;
+      if (!m.isInstancedMesh || !m.name || keep.test(m.name)) return;
+      const veg = this.vegData.get(m);
+      if (veg) {
+        // Arbres et herbes : position rejetée à l'infini, jamais retenue par `compactVeg`.
+        for (let j = 0; j * 3 < veg.p.length; j++) if (on(veg.p[j * 3]!, veg.p[j * 3 + 1]!, veg.p[j * 3 + 2]!, /^arbres/.test(m.name) ? 0.6 : 0.2)) veg.p[j * 3 + 1] = 1e9;
+        return;
+      }
+      for (let k = 0; k < m.count; k++) {
+        m.getMatrixAt(k, mt);
+        const e = mt.elements;
+        if (on(e[12]!, e[13]!, e[14]!)) m.setMatrixAt(k, zero);
+      }
+    });
   }
   private lodNear = 240;
   /** Temps commun des animations (vent, eau). */
