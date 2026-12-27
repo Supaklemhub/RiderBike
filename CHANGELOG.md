@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.30 — 2026-12-27
+
+- Haies des champs en hiver : broussailles brunies et ajourées, cime irrégulière.
+- Haies de jardin légèrement ternies en hiver.
+
 ## 0.23.29 — 2026-12-27
 
 - Versants de montagne : fin des découpes en dents de scie.

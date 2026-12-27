@@ -4338,7 +4338,7 @@ export class World {
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
         const kept = c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35));
-        for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
+        for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
           this.scene.add(m);
@@ -4353,7 +4353,7 @@ export class World {
           const sf = c.surface(x, z);
           return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z) && offRoad(f, 2.4);
         });
-        for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
+        for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse' })) {
           m.castShadow = q.shadows > 0 && !m.name.endsWith('feuilles');
           m.receiveShadow = true;
           this.scene.add(m);

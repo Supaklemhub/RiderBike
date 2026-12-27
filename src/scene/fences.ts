@@ -106,9 +106,19 @@ function grilleTexture(): THREE.CanvasTexture {
  * Feuillage de haie (0.8.48) : petites feuilles calculées au pixel d'après la position monde,
  * touffes claires et sombres à grande échelle (pas de texture : elle se fondait en vert uni dès 5 m).
  */
-function hedgeMaterial(): THREE.MeshLambertMaterial {
+/** Teinte d'hiver (0.23.30) : feuillage terni et roussi selon `bare` (0 à 1), à la dose `amt`. */
+function winterTint(sh: THREE.WebGLProgramParametersWithUniforms, bare: { value: number }, amt: number): void {
+  sh.uniforms.uHgBare = bare;
+  sh.uniforms.uHgAmt = { value: amt };
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uHgBare;\nuniform float uHgAmt;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.3, 0.95, 0.62), uHgBare * uHgAmt);');
+}
+
+function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
+    winterTint(sh, bare, amt);
     sh.uniforms.uHgNz = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHw;\nvarying vec3 vHn;')
@@ -163,7 +173,14 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
           float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
           leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
-        diffuseColor.rgb *= mix(leafL, 0.8, fade);`,
+        diffuseColor.rgb *= mix(leafL, 0.8, fade);
+        // 0.23.30 : haie champêtre en hiver, ajourée de brindilles (les blocs pleins faisaient rochers).
+        // Seulement de près : au loin les trous scintilleraient.
+        if (uHgAmt > 0.5 && uHgBare > 0.5 && fade < 0.95) {
+          float tw = hgN(vec3(vHw.x * 9.0, vHw.y * 2.6, vHw.z * 9.0)) * 0.65 + hgN(vHw * 3.1) * 0.35;
+          if (tw < 0.5 * (1.0 - fade * fade)) discard;
+          diffuseColor.rgb *= 0.55 + 0.9 * smoothstep(0.45, 0.75, tw);
+        }`,
       );
   };
   m.customProgramCacheKey = () => 'hedge9';
@@ -192,7 +209,7 @@ class HedgeBuilder {
   /** `wild` (0.18.8) : haie champêtre de la BD TOPO (plus haute, plus large, libre, verts variés). */
   add(f: Fence, ux: number, uz: number, L: number, H: number, ground: (x: number, z: number) => number, cards: boolean, step: number, wild = false): void {
     const vx = -uz, vz = ux;
-    const b = wild ? 0.7 + H * 0.22 + hash01(f.seed, 21) * 0.4 : 0.42 + hash01(f.seed, 21) * 0.12;
+    const b = wild ? 0.55 + H * 0.15 + hash01(f.seed, 21) * 0.35 : 0.42 + hash01(f.seed, 21) * 0.12;
     const st = Math.max(1, Math.ceil(L / step));
     const base = new THREE.Color(wild ? WILD[Math.floor(hash01(f.seed, 23) * WILD.length)] : 0x52793a).multiplyScalar(0.88 + hash01(f.seed, 22) * 0.22);
     const amp = wild ? 2.6 : 1;
@@ -230,6 +247,8 @@ class HedgeBuilder {
         const bump = t < 0.05 ? 0 : wild
           ? (valueNoise(px * 0.33 + pz * 0.11, py * 0.4 + pz * 0.07) - 0.5) * 0.26 * amp * (0.6 + t) + (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.5
           : (valueNoise(px * 1.1 + pz * 0.37, py * 1.3 + pz * 0.21) - 0.5) * 0.26 + (valueNoise(px * 3.1 - pz * 1.3, py * 2.9) - 0.5) * 0.1;
+        // 0.23.30 : cime hérissée (arbustes de hauteurs inégales), pas un bloc arrondi.
+        if (wild && t > 0.8) py += (hash01(f.seed * 7 + k, p) - 0.45) * Math.min(1.1, H * 0.3) * te;
         px += vx * nv * bump;
         pz += vz * nv * bump;
         py += ny * bump;
@@ -317,7 +336,7 @@ class HedgeBuilder {
 export function buildFences(
   fences: Fence[],
   ground: (x: number, z: number) => number,
-  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null } = {},
+  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; bare?: { value: number } } = {},
 ): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   // Murs de moellons (0.8.53, photos de Beautiran et Castres) : pierre brute photo ramenée à la
@@ -341,18 +360,25 @@ export function buildFences(
   }
   const leaf = opts.leaf ?? null;
   const detail = !!opts.detail && !!leaf;
-  const hedge = hedgeMaterial();
-  const cardMat = detail ? new THREE.MeshLambertMaterial({ vertexColors: true, map: leaf, alphaTest: 0.45, side: THREE.DoubleSide }) : null;
-  if (cardMat) {
+  const bare = opts.bare ?? { value: 0 };
+  const hedge = hedgeMaterial(bare, 0.3);
+  const wild = hedgeMaterial(bare, 0.75);
+  const cardFor = (amt: number) => {
+    if (!detail) return null;
+    const cm = new THREE.MeshLambertMaterial({ vertexColors: true, map: leaf, alphaTest: 0.45, side: THREE.DoubleSide });
     // Touffes vues de dos : garder la normale tournée vers l'extérieur (pas de feuilles noires).
-    cardMat.onBeforeCompile = (sh) => {
+    cm.onBeforeCompile = (sh) => {
+      winterTint(sh, bare, amt);
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <normal_fragment_begin>',
         THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
       );
     };
-    cardMat.customProgramCacheKey = () => 'hedge-card1';
-  }
+    cm.customProgramCacheKey = () => 'hedge-card2';
+    return cm;
+  };
+  const cardMat = cardFor(0.3);
+  const cardWild = cardFor(0.75);
   const grille = new THREE.MeshLambertMaterial({ map: grilleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
   const cells = new Map<string, { s: Builder; h: HedgeBuilder; w: HedgeBuilder; g: Builder; r: Builder }>();
   for (const f of fences) {
@@ -463,7 +489,7 @@ export function buildFences(
     const r = c.r.mesh(rubble, 'murs-moellons');
     if (r) out.push(r);
     out.push(...c.h.meshes(hedge, cardMat));
-    out.push(...c.w.meshes(hedge, cardMat, 'haies-champetres'));
+    out.push(...c.w.meshes(wild, cardWild, 'haies-champetres'));
     if (c.g.pos.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(c.g.pos, 3));
