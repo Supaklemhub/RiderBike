@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.31 — 2026-12-27
+
+- Calanques de Piana : la roche a sa couleur de granite rouge.
+
 ## 0.23.30 — 2026-12-27
 
 - Haies des champs en hiver : broussailles brunies et ajourées, cime irrégulière.

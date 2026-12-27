@@ -351,6 +351,8 @@ type GroundPbr = { g: PbrSet; l: PbrSet };
 
 /** Réglages de saison du sol (0.6.16) : teinte, limite de la neige (hauteur affichée), feuilles mortes. */
 const SEASON_U = {
+  /** Teinte de la roche (0.23.31) : granite rouge des calanques de Piana. */
+  uRockTint: { value: new THREE.Vector3(1, 1, 1) },
   uSeaTint: { value: new THREE.Vector3(1, 1, 1) },
   uSnowY: SNOW_Y,
   uLitter: { value: 0 },
@@ -552,6 +554,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         `#include <common>
         uniform sampler2D uNz;
         uniform vec3 uSeaTint;
+        uniform vec3 uRockTint;
         uniform float uSnowY;
         uniform float uLitter;
         uniform float uCrop;
@@ -602,7 +605,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           rc = mix(rc, vec3(0.045, 0.07, 0.028) * (0.6 + 0.9 * rkN(vec2(hz, vRkP.y) * 6.0)), tuft * 0.9);
           // 0.23.28 : neige accrochée aux vires au-dessus de la limite (roche noire au milieu du blanc).
           if (uSnowY < 1e8) rc = mix(rc, vec3(0.42, 0.44, 0.48), smoothstep(0.42, 0.7, rkN(vec2(hz * 0.22, vRkP.y * 1.3) + 3.1)) * smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y) * 0.9);
-          diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rc * uRockTint, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
         // 0.22.3 : rien à calculer sans neige (uSnowY ≥ 1e8 hors hiver).
@@ -3034,6 +3037,7 @@ export class World {
       return out.multiplyScalar(0.9 + fbm(x / 60, z / 60, 2) * 0.2);
     };
     // Litière : aiguilles de pin (Landes, Méditerranée), sous-bois feuillu ailleurs.
+    SEASON_U.uRockTint.value.set(...((c.real?.id === 'piana' ? [2.1, 0.95, 0.62] : [1, 1, 1]) as [number, number, number]));
     SEASON_U.uLav.value = ['provence'].includes(regionOf(c.real?.id, c.real?.style).id) ? 1 : 0;
     const pineLand = c.real?.style === 'gironde' || ['provence', 'azur', 'camargue', 'charente'].includes(regionOf(c.real?.id, c.real?.style).id);
     const gSets = city || this.quality.name === 'basse' ? null : await loadPbrs(['prairie', pineLand ? 'aiguilles' : 'terre'], isHigh(this.quality) ? 8 : 4);
