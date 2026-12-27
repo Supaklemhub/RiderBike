@@ -24,7 +24,7 @@ export function unlockLabel(key: string): string {
   if (fam === 'pneus') return `Pneus ${tireOf(id).name}`;
   if (fam === 'transmission') return `Transmission ${driveOf(id).name}`;
   if (fam === 'shoes') return `Chaussures ${gearOf('shoes', id).name}`;
-  if (fam === 'gloves') return `Gants ${gearOf('gloves', id).name}`;
+  if (fam === 'gloves') return `Gants ${gearOf('gloves', id).name.replace(/^Gants /, '')}`;
   if (fam === 'saddle') return `Selle ${gearOf('saddle', id).name}`;
   if (fam === 'bars') return `Cintre ${gearOf('bars', id).name}`;
   if (fam === 'pack') return `Pack ${PACKS.find((p) => p.id === id)?.name ?? id}`;
@@ -86,6 +86,7 @@ export function creditFinished(rec: RideRecord): HTMLElement | null {
           { class: 'xp-up' },
           h('b', {}, `Niveau ${res.after} atteint !`),
           unlocked.length ? h('div', {}, `Débloqué : ${unlocked.map(unlockLabel).join(', ')}.`) : null,
+          unlocked.length ? h('button', { class: 'btn small', onclick: () => { location.hash = 'cycliste'; } }, 'Voir les nouveautés') : null,
         )
       : null,
   );

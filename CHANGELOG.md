@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.22 — 2026-12-27
+
+- Mon cycliste : carte « Nouveautés » avec les éléments débloqués, à monter d'un toucher (accès aussi depuis l'accueil et la fin de sortie).
+- Passage de niveau : même style de carte que le reste de l'application.
+
 ## 0.23.21 — 2026-12-27
 
 - Séances « (FC) » et « Tempo doux » : plafond cardiaque (70 % de la FC max, 80 % pour le tempo doux), réglable dans Réglages › Profil.

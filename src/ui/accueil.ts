@@ -1,6 +1,7 @@
 // RiderBike — écran d'accueil : séance du jour (fenêtre Oui / Non), parcours, entraînements, semaine.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { newUnlocks } from '../app/garage';
 import { profile } from '../app/profile';
 import { xpBar } from './xp';
 import { allRides, type RideRecord } from '../app/ride';
@@ -229,7 +230,7 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     color: sectorOf(info.id).color,
     art: courseHero(info.id),
     stats: [[fmt(info.km, 1), 'km'], [String(info.dplus), 'm D+'], [formatMinutes(courseMinutes(info)), info.aller ? 'aller' : 'le tour']],
-    extra: h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true)),
+    extra: h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true), ...(newUnlocks().length ? [h('div', { class: 'acc-news' }, `${newUnlocks().length} nouveauté${newUnlocks().length > 1 ? 's' : ''} à découvrir ›`)] : [])),
     actions: [
       h('button', { class: 'btn big', onclick: () => ctx.startFree() }, '▶ Rouler'),
       h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer de parcours'),

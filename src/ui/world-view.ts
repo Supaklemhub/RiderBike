@@ -1116,7 +1116,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.levelUp.replaceChildren(
       h('small', {}, 'Nouveau niveau'),
       h('b', {}, `Niveau ${to} atteint !`),
-      ...(got.length ? [h('div', {}, `Débloqué : ${got.join(', ')}`)] : []),
+      ...(got.length ? [h('div', { class: 'lv-got' }, ...got.map((g) => h('span', {}, g))), h('div', { class: 'lv-tip' }, 'À retrouver dans Mon cycliste › Nouveautés')] : []),
     );
     el.levelUp.className = 'w-levelup';
     void el.levelUp.offsetWidth;

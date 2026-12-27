@@ -405,6 +405,8 @@ export interface Progress {
   gear?: Partial<Record<GearSlot, string>>;
   /** Cadre choisi pour les parcours gravel (0.21.0) ; absent = le meilleur cadre gravel débloqué. */
   gravelFrame?: string;
+  /** Niveau dont les nouveautés ont été vues (carte « Nouveautés » de Mon cycliste). */
+  seenLevel?: number;
 }
 
 const KEY = 'riderbike.progression';
@@ -421,6 +423,17 @@ export function progress(): Progress {
 
 function save(): void {
   localStorage.setItem(KEY, JSON.stringify(progress()));
+}
+
+/** Débloqué depuis la dernière fois que les nouveautés ont été vues (jamais vu : le dernier niveau). */
+export function newUnlocks(p: Progress = progress()): string[] {
+  const lv = levelOf(p.xp).level;
+  return unlockedBetween(p.seenLevel ?? Math.max(1, lv - 1), lv);
+}
+
+export function markNewsSeen(): void {
+  progress().seenLevel = levelOf(progress().xp).level;
+  save();
 }
 
 /** Pure : ajoute les sorties pas encore comptées (XP déjà calculée par sortie). */

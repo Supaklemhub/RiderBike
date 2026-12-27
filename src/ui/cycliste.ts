@@ -10,8 +10,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
 import { sponsorOf } from '../app/sponsors';
-import { AEROBAR_KG, brandOf, gravelFrameId, setGravelFrame, FRAME_FAMILIES, MATERIAL_LABEL, type FrameFamily, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, GEAR, gearDelta, gearOf, equipGear, equipPack, packFor, PACKS, level as riderLevel, type GearSlot, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, wattGains, WHEELS, wheelOf } from '../app/garage';
-import { xpBar } from './xp';
+import { AEROBAR_KG, brandOf, gravelFrameId, setGravelFrame, FRAME_FAMILIES, MATERIAL_LABEL, type FrameFamily, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, GEAR, gearDelta, gearOf, equipGear, equipPack, packFor, PACKS, level as riderLevel, type GearSlot, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, newUnlocks, markNewsSeen, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { unlockLabel, xpBar } from './xp';
 import { HELMETS as HELMET_MODELS, helmetOf, helmetAllowsGlasses } from '../app/helmets';
 import { ico } from './icons';
 import { Rider } from '../scene/rider';
@@ -917,7 +917,40 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     ];
   }
 
-  const side = h('div', { class: 'cy-side', onscroll: () => { sideScroll = side.scrollTop; } }, xpBar(), rail, catSlide.apply(h('div', { class: 'cy-cat' }, ...body)));
+  // Nouveautés du niveau (0.23.22, demandé) : montées d'un toucher, sans chercher la catégorie.
+  const fresh = newUnlocks();
+  const done = () => { focus = null; rebuild(); ctx.render(true); };
+  const useNew = (key: string): { label: string; on: boolean; run: () => void } => {
+    const [fam, id] = key.split(':');
+    if (fam === 'cadre') return { label: 'Monter', on: pg.frame === id, run: () => { equip('frame', id); done(); } };
+    if (fam === 'roues') return { label: 'Monter', on: pg.wheels === id, run: () => { equip('wheels', id); done(); } };
+    if (fam === 'pneus') return { label: 'Monter', on: pg.tires === id, run: () => { equip('tires', id); done(); } };
+    if (fam === 'transmission') return { label: 'Monter', on: pg.drive === id, run: () => { equip('drive', id); done(); } };
+    if (fam === 'shoes' || fam === 'gloves' || fam === 'saddle' || fam === 'bars') return { label: 'Monter', on: pg.gear?.[fam] === id, run: () => { equipGear(fam, id); if (fam === 'gloves') set({ gloveStyle: gearOf('gloves', id).style === 'longs' ? 'longs' : 'mitaines' }); else done(); } };
+    if (fam === 'pack') return { label: 'Monter', on: false, run: () => { const pk = PACKS.find((x) => x.id === id); if (pk) equipPack(pk); done(); } };
+    if (fam === 'accessoire') return { label: 'Monter', on: !!pg.aerobars, run: () => { setAerobars(true); done(); } };
+    if (fam === 'casque') return { label: 'Porter', on: p.helmet === id, run: () => { focus = null; set({ helmet: id as Profile['helmet'] }); } };
+    if (fam === 'kit') {
+      const kit = KITS.find((k) => k.id === id)!;
+      return { label: 'Porter', on: worn?.kit.id === id, run: () => set(wear(kit, 0)) };
+    }
+    if (fam === 'motif') return { label: 'Porter', on: p.jerseyPattern === id, run: () => set({ jerseyPattern: id as Profile['jerseyPattern'] }) };
+    if (fam === 'coupe') return { label: 'Porter', on: p.kitCut === id, run: () => set({ kitCut: id as Profile['kitCut'] }) };
+    return { label: 'Porter', on: p.glasses && p.glassesModel === id, run: () => set({ glasses: true, glassesModel: id as Profile['glassesModel'] }) };
+  };
+  const news = fresh.length
+    ? h(
+        'div',
+        { class: 'card cy-news' },
+        h('h3', {}, `Nouveautés · niveau ${riderLevel()}`),
+        ...fresh.map((key) => {
+          const a = useNew(key);
+          return h('div', { class: 'cy-new' }, h('span', {}, unlockLabel(key)), a.on ? h('b', {}, '✓') : h('button', { class: 'btn small', onclick: a.run }, a.label));
+        }),
+        h('button', { class: 'btn small ghost', onclick: () => { markNewsSeen(); ctx.render(true); } }, 'C’est vu'),
+      )
+    : null;
+  const side = h('div', { class: 'cy-side', onscroll: () => { sideScroll = side.scrollTop; } }, xpBar(), ...(news ? [news] : []), rail, catSlide.apply(h('div', { class: 'cy-cat' }, ...body)));
   requestAnimationFrame(() => { side.scrollTop = sideScroll; });
   const stage = h(
     'div',
