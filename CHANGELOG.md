@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.25 — 2026-12-27
+
+- Marquage « ZONE 20 » au sol : sur la bonne voie et à l’endroit.
+
 ## 0.23.24 — 2026-12-27
 
 - Bordeaux : les pics de relief sur les quais sont supprimés.

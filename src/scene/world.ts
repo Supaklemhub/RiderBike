@@ -3503,7 +3503,7 @@ export class World {
       const write = (d: number, dir: number) => {
         c.at(d, this.pt);
         const fx = this.pt.dx * dir, fz = this.pt.dz * dir;
-        const rx = fz, rz = -fx; // droite du sens de marche
+        const rx = -fz, rz = fx; // droite du sens de marche (0.23.25 : c’était la gauche, texte à l’envers)
         const cx = this.pt.x + rx * 1.6, cz = this.pt.z + rz * 1.6, y = this.pt.y + 0.032;
         const C = (a: number, f: number) => [cx + rx * a + fx * f, y, cz + rz * a + fz * f];
         const [bl, br, tl, tr] = [C(-1.35, -0.9), C(1.35, -0.9), C(-1.35, 0.9), C(1.35, 0.9)];
