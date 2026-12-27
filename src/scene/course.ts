@@ -278,6 +278,8 @@ export type Surface = 'champ' | 'foret' | 'eau' | 'bati' | 'vigne';
 
 /** Écart du relief (m, 95e − 5e centile) à moins de `RELIEF_R` m du tracé (un point sur 8). */
 const RELIEF_R = 1200;
+/** Pays plat : sous cet écart de relief (m), pas de talus inventés au bord de la route. */
+const FLAT_M = 30;
 export function reliefRange(r: Pick<RealCourse, 'relief' | 'heights'>, xs: ArrayLike<number>, zs: ArrayLike<number>, n: number): number {
   const g = r.relief;
   const seen = new Uint8Array(g.nx * g.nz);
@@ -338,6 +340,8 @@ export class Course {
    * l'altitude réelle est `alt(d)`, ou `y / vis`.
    */
   readonly vis: number = VISUAL_RELIEF;
+  /** Pays plat (parcours réel). */
+  flat = false;
 
   constructor(seed = 1, radius = 1750, maxGrade = 7, real?: RealCourse) {
     this.real = real;
@@ -439,7 +443,9 @@ export class Course {
     // 0.13.18 : aussi d'après le relief autour du tracé (une route plate au bord d'un lac de
     // montagne gardait ×2,1 : la montagne d'en face devenait une paroi, Aiguebelette).
     if (real) {
-      const range = Math.max(maxY - minY, real ? reliefRange(real, this.x, this.z, this.n) : 0);
+      const around = reliefRange(real, this.x, this.z, this.n);
+      this.flat = around < FLAT_M;
+      const range = Math.max(maxY - minY, around);
       this.vis = THREE.MathUtils.clamp(VISUAL_RELIEF - ((range - 150) / 300) * 0.9, 1.2, VISUAL_RELIEF);
       // Paris (0.18.4) : immeubles hauts et rues réelles ; la butte Montmartre exagérée ×2,1 devenait une falaise.
       if (real?.style === 'paris') this.vis = Math.min(this.vis, 1.3);

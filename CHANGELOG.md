@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.13 — 2026-12-27
+
+- Pays plats (Île de Ré, Camargue, Landes, Carnac…) : plus de talus inventés au bord de la route ; plus de murets en pierre sèche dans les Landes et en Camargue.
+
 ## 0.23.12 — 2026-12-26
 
 - Les fils électriques ne traversent plus la route en biais quand la ligne de poteaux change de côté.

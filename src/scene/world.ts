@@ -3109,6 +3109,9 @@ export class World {
     const wallOn = [new Uint8Array(n), new Uint8Array(n)];
     /** Pieds des murets (x, z, sol) : herbe haute plantée plus loin. */
     const wallFeet: number[] = [];
+    // Pays de sable et de marais : pas de murets de pierre sèche (0.23.13).
+    const land = c.real ? regionOf(c.real.id, c.real.style).id : '';
+    const noStone = land === 'landes' || land === 'camargue';
     if (!city) {
       const nearBridge = new Uint8Array(n);
       const reach = Math.ceil(25 / c.ds);
@@ -3143,8 +3146,9 @@ export class World {
           const t = along / 330 + sd * 17.3;
           const bank = valueNoise(t, 3.7 + sd);
           const wall = valueNoise(along / 410 + sd * 9.1, 12.2 + sd);
-          if (bank > 0.6 && fence !== sg) raw[sd][i] = smooth(bank, 0.6, 0.68);
-          else if (wall > 0.63 && bank < 0.5 && fence !== sg) wallOn[sd][i] = 1;
+          // Pays plat (Ré, Landes, Camargue…) : aucun talus, il n'y en a pas sur place (0.23.13).
+          if (bank > 0.6 && fence !== sg && !c.flat) raw[sd][i] = smooth(bank, 0.6, 0.68);
+          else if (wall > 0.63 && bank < 0.5 && fence !== sg && !noStone) wallOn[sd][i] = 1;
         }
       }
       // Lissage le long du tracé (montée et descente du talus sur ~25 m), puis hauteur.
