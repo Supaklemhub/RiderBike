@@ -2,7 +2,8 @@
 
 ## 0.23.17 — 2026-12-27
 
-- Plus de haies ni de clôtures sur la chaussée des ponts (Annecy, Médoc, Piana).\n- Terrasses et lampadaires mieux écartés de la route, sans halo fantôme la nuit.
+- Plus de haies ni de clôtures sur la chaussée des ponts (Annecy, Médoc, Piana).
+- Terrasses et lampadaires mieux écartés de la route, sans halo fantôme la nuit.
 
 ## 0.23.16 — 2026-12-27
 
