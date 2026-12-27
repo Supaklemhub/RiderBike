@@ -66,13 +66,20 @@ export function resistance(v: number, p: RideParams): number {
   return p.mass * G * (Math.sin(a) + p.crr * Math.cos(a)) + 0.5 * p.rho * p.cda * air * Math.abs(air);
 }
 
+/** Marge de poussée (N) au-dessus de la résistance pour repartir à basse vitesse. */
+export const RESTART_N = 40;
+
 /**
  * Un pas de temps : nouvelle vitesse (m/s). La poussée η·P/v est plafonnée à basse vitesse
- * (v ≥ 2 m/s dans le calcul), et le vélo ne recule pas.
+ * (v ≥ 2 m/s dans le calcul) sauf si cela empêche d'avancer : en côte, on doit toujours pouvoir
+ * repartir et tenir P / résistance (0.23.18). Le vélo ne recule pas.
  */
 export function stepSpeed(v: number, powerW: number, dt: number, p: RideParams): number {
-  const push = ((p.eff ?? DRIVETRAIN) * Math.max(0, powerW)) / Math.max(2, v);
-  const acc = (push - resistance(v, p)) / (p.mass + (p.inertia ?? WHEEL_INERTIA));
+  const watts = (p.eff ?? DRIVETRAIN) * Math.max(0, powerW);
+  const drag = resistance(v, p);
+  // Au-dessus de 2 m/s le second terme ne dépasse jamais le premier : rien ne change.
+  const push = Math.max(watts / Math.max(2, v), Math.min(watts / Math.max(0.3, v), drag + RESTART_N));
+  const acc = (push - drag) / (p.mass + (p.inertia ?? WHEEL_INERTIA));
   return Math.max(0, v + acc * dt);
 }
 

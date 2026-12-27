@@ -57,3 +57,26 @@ describe('physique', () => {
     expect(headwindOf(w, 1, 0)).toBe(-3);
   });
 });
+
+describe('repartir en côte', () => {
+  const climb = { mass: 93, cda: 0.32, crr: 0.004, rho: 1.2, grade: 8.6, headwind: 1.4 };
+  const run = (v: number, watts: number, grade = climb.grade) => {
+    for (let t = 0; t < 600; t++) v = stepSpeed(v, watts, 0.1, { ...climb, grade });
+    return v;
+  };
+
+  it('à 101 W sur 8,6 %, on repart de l’arrêt et on tient la vitesse d’équilibre', () => {
+    const eq = steadySpeed(101, climb);
+    expect(eq).toBeGreaterThan(1);
+    expect(run(0, 101)).toBeCloseTo(eq, 1);
+    expect(run(5, 101)).toBeCloseTo(eq, 1);
+  });
+
+  it('même à petite puissance sur 15 %, la vitesse reste positive', () => {
+    expect(run(0, 60, 15)).toBeGreaterThan(0.3);
+  });
+
+  it('sans puissance, pas de mouvement', () => {
+    expect(run(0, 0)).toBe(0);
+  });
+});

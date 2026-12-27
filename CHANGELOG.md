@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.18 — 2026-12-27
+
+- Corrigé : sur une côte raide, le vélo pouvait rester bloqué à 0 km/h alors que vous pédaliez (départ de Biarritz, Côte basque).
+
 ## 0.23.17 — 2026-12-27
 
 - Plus de haies ni de clôtures sur la chaussée des ponts (Annecy, Médoc, Piana).
