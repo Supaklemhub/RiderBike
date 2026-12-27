@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.28 — 2026-12-27
+
+- Talus rocheux : fin des rayures sur les pentes courbes.
+- Neige accrochée à la roche au-dessus de la limite.
+
 ## 0.23.27 — 2026-12-27
 
 - Voitures garées : carrosserie lisse, passages de roue nets, roues bien placées.

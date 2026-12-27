@@ -586,7 +586,9 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           vec3 rc = mix(vec3(0.075, 0.072, 0.066), vec3(0.2, 0.19, 0.17), r) * (0.8 + 0.25 * GNZ(vRkP.xz * 0.03 + 4.3, 0.03).g);
           // 0.13.27 : bancs horizontaux (épaisseurs inégales), fissures verticales et blocs, éboulis
           // clairs au pied des talus (pente moins forte) : fini les grandes dalles lisses.
-          float hz = (vRkP.x * an.z + vRkP.z * an.x) / max(0.001, an.x + an.z);
+          // 0.23.28 : un seul axe (le mélange pondéré de x et z, à 2 km de l'origine, rayait les talus
+          // courbes).
+          float hz = an.z > an.x ? vRkP.x : vRkP.z + 137.0;
           float bank = rkN(vec2(hz * 0.04, vRkP.y * 0.55 + rkN(vec2(hz * 0.02, 1.3)) * 2.0));
           rc *= 0.78 + 0.4 * smoothstep(0.25, 0.75, bank);
           float crack = smoothstep(0.86, 0.95, rkN(vec2(hz * 1.6, vRkP.y * 0.25)));
@@ -598,6 +600,8 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           rc = mix(rc, rc * vec3(1.45, 1.15, 0.78), smoothstep(0.45, 0.75, rkN(vec2(hz * 0.09, vRkP.y * 0.16))) * 0.8);
           float tuft = smoothstep(0.55, 0.72, rkN(vec2(hz * 0.3, vRkP.y * 0.55) + 7.3)) * smoothstep(0.35, 0.65, rkN(vec2(hz * 1.8, vRkP.y * 2.4)));
           rc = mix(rc, vec3(0.045, 0.07, 0.028) * (0.6 + 0.9 * rkN(vec2(hz, vRkP.y) * 6.0)), tuft * 0.9);
+          // 0.23.28 : neige accrochée aux vires au-dessus de la limite (roche noire au milieu du blanc).
+          if (uSnowY < 1e8) rc = mix(rc, vec3(0.42, 0.44, 0.48), smoothstep(0.42, 0.7, rkN(vec2(hz * 0.22, vRkP.y * 1.3) + 3.1)) * smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y) * 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
