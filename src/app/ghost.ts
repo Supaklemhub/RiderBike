@@ -63,6 +63,13 @@ export function distAt(tr: GhostTrack, t: number): number | null {
   return tr.d[k] + (tr.d[k + 1] - tr.d[k]) * (t - k);
 }
 
+/** Position lissée sur ±1 s : les relevés d'une seconde sont irréguliers (le fantôme bondissait). */
+export function smoothDistAt(tr: GhostTrack, t: number): number | null {
+  const b = distAt(tr, t);
+  if (b === null) return null;
+  return (distAt(tr, t - 1)! + 2 * b + (distAt(tr, t + 1) ?? b)) / 4;
+}
+
 /** Instant (s) où le fantôme est passé à la distance `dist` (null : jamais). */
 export function timeAt(tr: GhostTrack, dist: number): number | null {
   const d = tr.d;

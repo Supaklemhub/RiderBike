@@ -19,6 +19,7 @@ import { intervalsReady, recordStats, sendToIntervals, shareFit } from '../app/e
 import { formatDuration, session } from '../app/session';
 import { unlockAudio } from '../app/speech';
 import { log } from '../ble/log';
+import { KPIS, loadKpis, saveKpi, type KpiId } from '../app/kpis';
 import { refreshAccueil } from './accueil';
 import { loadIntervals, loadPlanned, plannedWorkouts, saveIntervals, testIntervals, type PlannedWorkout } from '../net/intervals';
 import { enableWakeLock } from '../platform/wakelock';
@@ -790,6 +791,15 @@ export function reglagesView(ctx: SeanceCtx, sec: SetSection = 'profil'): HTMLEl
       ),
       h('small', { class: 'hint' }, 'Prise en compte à la prochaine ouverture du monde. Automatique : mesurée pendant une sortie, appliquée à la suivante.'),
       h('div', { class: 'field inline' }, h('span', {}, 'Vélo'), h('b', {}, `${frameOf(progress().frame).name} · ${wheelOf(progress().wheels).name} · ${currentBuild().kg.toFixed(1).replace('.', ',')} kg`)),
+      h('h4', {}, 'Les 8 chiffres de l’écran de sortie'),
+      h(
+        'div',
+        { class: 'kpi-pick' },
+        ...loadKpis().map((cur, slot) =>
+          h('select', { class: 'select', 'aria-label': `Case ${slot + 1}`, onchange: (e: Event) => saveKpi(slot, (e.target as HTMLSelectElement).value as KpiId) }, ...(Object.keys(KPIS) as KpiId[]).map((id) => h('option', { value: id, selected: id === cur }, KPIS[id].label))),
+        ),
+      ),
+      h('small', { class: 'hint' }, 'Dans l’ordre de l’écran : de gauche à droite, puis ligne suivante.'),
       h('div', { class: 'card-foot' }, h('span', { class: 'hint' }, 'Tenue, casque, vélo :'), h('button', { class: 'btn ghost', onclick: () => ctx.go('cycliste') }, 'Mon cycliste ›')),
     ),
     voix: () => h(

@@ -32,8 +32,10 @@ class Motion {
   tuck = false;
   /** Mains en bas du cintre (0.9.6, `dropsNext`), hors prolongateurs. */
   drops = false;
-  /** Freine avant un virage (0.19.2). */
+  /** Freine avant un virage (0.19.2) : montré à l'écran ; la vitesse n'est réduite qu'en course (0.23.19). */
   braking = false;
+  /** Course simulée : le freinage ralentit vraiment (les concurrents freinent aussi). */
+  realBraking = false;
   private last = performance.now();
   private listeners = new Set<Listener>();
 
@@ -111,8 +113,8 @@ class Motion {
     if (v < 0.1 && p <= 0) v = 0;
     // 0.19.2 : freinage avant les virages (vitesse limite selon le rayon, anticipée), pas en survol.
     const lim = c.bendLimit(this.distance, 1, 'bike');
-    this.braking = v > lim + 0.05;
-    v = brakeTo(v, lim, dt);
+    this.braking = v > lim + 1;
+    if (this.realBraking) v = brakeTo(v, lim, dt);
     const before = this.distance;
     let next = this.distance + v * dt;
     // Départ lancé (0.10.0) : vitesse plafonnée pendant le décompte, le tour commence à la ligne.

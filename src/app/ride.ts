@@ -11,6 +11,7 @@ import { session } from './session';
 import { motion } from './motion';
 import { course } from '../scene/course';
 import { beep, say, speaking } from './speech';
+import { advice } from './advice';
 import { Coach, type CoachLine } from './coach';
 import { coffee } from './coffee';
 import { launch } from './launch';
@@ -367,6 +368,7 @@ class Ride {
     const s = pos && w ? w.steps[pos.index] : null;
     const target = s && s.kind !== 'libre' ? Math.round(pos!.power * profile.ftp * (session.intensity / 100)) : 0;
     const line = this.coach.step({
+      advice: advice(motion.grade, profile.ftp, motion.params()),
       t: session.elapsedS,
       moving,
       power: live.power3s,

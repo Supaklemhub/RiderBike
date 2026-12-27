@@ -12,7 +12,9 @@ import { gearLabel, gearLevel, motion } from '../app/motion';
 import { gradeColor, gradeWord } from './effort-color';
 import { profile, updateProfile } from '../app/profile';
 import { allRides, ride } from '../app/ride';
-import { distAt, formatGap, ghostGap, ghostTarget, pickGhost, type GhostTrack } from '../app/ghost';
+import { advice } from '../app/advice';
+import { KPIS, loadKpis, type KpiId } from '../app/kpis';
+import { distAt, smoothDistAt, formatGap, ghostGap, ghostTarget, pickGhost, type GhostTrack } from '../app/ghost';
 import { formatDuration, session } from '../app/session';
 import { log, logText } from '../ble/log';
 import type { BleLink } from '../ble/link';
@@ -362,16 +364,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const t = h('div', { class: 'w-cell' }, ico(icon, 15), v, unit ? h('small', {}, unit) : null);
     return { t, v };
   };
-  const T = {
-    hr: cell('heart', 'bpm'),
-    cad: cell('cadence', 'tr/min'),
-    speed: cell('speed', 'km/h'),
-    ftp: cell('bolt', '% FTP'),
-    wkg: cell('scale', 'W/kg'),
-    vmax: cell('peak', 'km/h max'),
-    dist: cell('route', 'km'),
-    climb: cell('climb', 'm D+'),
-  };
+  // 0.23.19 : les huit cases sont au choix (Réglages › Monde 3D).
+  const T = loadKpis().map((id) => ({ id, ...cell(KPIS[id].icon, KPIS[id].unit) }));
   const zones = h('div', { class: 'w-zones' }, ...[0, 1, 2, 3, 4, 5].map(() => h('i', {})));
   const el = {
     power: h('b', { class: 'w-pw' }),
@@ -380,6 +374,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     time: h('div', { class: 'w-time' }),
     grade: h('span', {}),
     wind: h('div', { class: 'w-wind' }),
+    advice: h('div', { class: 'w-advice' }),
     toTop: h('div', { class: 'w-wind w-totop' }),
     pdist: h('span', {}),
     pclimb: h('span', {}),
@@ -408,7 +403,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     { class: 'w-stats' },
     h('div', { class: 'w-power' }, h('div', {}, el.power, h('small', {}, 'W')), zones, h('div', { class: 'w-pside' }, el.zone, el.avg)),
     el.draft,
-    h('div', { class: 'w-cells' }, ...Object.values(T).map((x) => x.t)),
+    h('div', { class: 'w-cells' }, ...T.map((x) => x.t)),
   );
   const profileCv = h('canvas', { class: 'w-profile', width: 1200, height: 110 }) as HTMLCanvasElement;
   const mapCv = h('canvas', { class: 'w-map', width: 360, height: 360 }) as HTMLCanvasElement;
@@ -681,7 +676,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     el.stats,
     el.go,
     h('div', { class: 'w-bottom' }, profileCv, h('div', { class: 'w-pinfo' }, el.pdist, el.pclimb)),
-    h('div', { class: 'w-grade' }, el.grade, el.toTop, el.wind),
+    h('div', { class: 'w-grade' }, el.grade, el.toTop, el.wind, el.advice),
     mapCv,
     panel,
   );
@@ -983,15 +978,26 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       el.zone.textContent = z >= 0 ? `Z${z + 1}` : 'Z–';
       el.zone.style.background = z >= 0 ? zoneColor(f) : '';
       el.avg.textContent = `moy. ${session.elapsedS > 1 ? fmt(session.workJ / session.elapsedS) : '—'} W`;
-      T.cad.v.textContent = stale ? '—' : fmt(live.cadenceRpm);
-      T.hr.v.textContent = live.heartRate ? `${live.heartRate}` : '—';
-      T.speed.v.textContent = fmt(motion.speedKmh, 1);
-      T.ftp.v.textContent = stale ? '—' : fmt(f * 100);
-      T.wkg.v.textContent = stale ? '—' : fmt(live.power3s / profile.weightKg, 1);
       if (!launch.active) session.maxSpeedKmh = Math.max(session.maxSpeedKmh, motion.speedKmh);
-      T.vmax.v.textContent = fmt(session.maxSpeedKmh, 1);
-      T.dist.v.textContent = fmt(session.distanceM / 1000, 2);
-      T.climb.v.textContent = fmt(session.climbM);
+      // Reste jusqu'à la ligne d'arrivée (tour en cours sur une boucle) ; pas en balade libre.
+      const leftM = roam ? null : Math.max(0, c.closed ? c.length - motion.distance : c.length - 8 - motion.distance);
+      const kpi: Record<KpiId, string> = {
+        hr: live.heartRate ? `${live.heartRate}` : '—',
+        cad: stale ? '—' : fmt(live.cadenceRpm),
+        speed: fmt(motion.speedKmh, 1),
+        vavg: session.elapsedS > 5 ? fmt((session.distanceM / session.elapsedS) * 3.6, 1) : '—',
+        vmax: fmt(session.maxSpeedKmh, 1),
+        ftp: stale ? '—' : fmt(f * 100),
+        wkg: stale ? '—' : fmt(live.power3s / profile.weightKg, 1),
+        dist: fmt(session.distanceM / 1000, 2),
+        left: leftM === null ? '—' : fmt(leftM / 1000, 1),
+        climb: fmt(session.climbM),
+        climbLeft: roam ? '—' : fmt(Math.max(0, c.climb - session.climbM)),
+        kj: fmt(session.workJ / 1000),
+      };
+      for (const x of T) x.v.textContent = kpi[x.id];
+      const tip = advice(motion.grade, profile.ftp, motion.params());
+      el.advice.textContent = tip && !launch.active ? `conseil ${tip.cad} tr/min · ${tip.kmh} km/h` : '';
       el.time.textContent = formatDuration(session.elapsedS);
       liveLevel(c);
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
@@ -1187,6 +1193,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     }, { passive: false });
   }
   world = wd;
+  motion.realBraking = !!rc;
   wd.ambiance = amb;
   wd.weather = plan;
   if (!roam) wd.partners = loadPartners();
@@ -1195,10 +1202,10 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     const c = course();
     const line = startLine(c.closed);
     if (launch.active) return { d: line, kmh: 0, cad: 0 };
-    const t = session.elapsedS;
-    const d = distAt(ghost, t);
+    const t = session.smoothElapsedS;
+    const d = smoothDistAt(ghost, t);
     if (d === null) return null;
-    const d1 = distAt(ghost, t + 1) ?? d;
+    const d1 = smoothDistAt(ghost, t + 1) ?? d;
     return { d: line + d, kmh: (d1 - d) * 3.6, cad: ghost.cad[Math.min(ghost.cad.length - 1, Math.floor(t) + 1)] };
   };
   if (rc) {
@@ -1244,7 +1251,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     wd.fly = { d: 0, speed: flyBase * flyMul, paused: false };
     log(`Survol : ${course().name}`);
   }
-  wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops });
+  wd.state = () => ({ distance: wd.fly ? wd.fly.d : motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused || motion.braking ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops && !motion.braking });
   window.addEventListener('resize', onResize);
   try {
     const buildAt = performance.now();
@@ -1316,7 +1323,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
     B.weather = old.weather;
     B.onWeather = old.onWeather;
     B.onPhoto = old.onPhoto;
-    B.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops });
+    B.state = () => ({ distance: motion.distance, cadenceRpm: coffee.active ? 78 : live.stale || session.paused || motion.braking ? 0 : live.cadenceRpm, speedKmh: motion.speedKmh, drops: motion.drops && !motion.braking });
     // Étapes les plus longues notées au Journal (réglage de la Balade sur l'iPad).
     const spans: [string, number][] = [];
     let lastT = performance.now();

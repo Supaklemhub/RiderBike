@@ -38,6 +38,8 @@ export interface CoachInput {
   /** Distance au sommet de la côte en cours (m), sinon null. */
   toTop: number | null;
   block: CoachBlock | null;
+  /** Cadence et vitesse conseillées pour la pente du moment. */
+  advice?: { cad: number; kmh: number } | null;
   /** Conseils pour boire (défaut : oui). */
   hydrate?: boolean;
 }
@@ -73,6 +75,7 @@ export const LINES = {
   top1k: 'Sommet dans un kilomètre. Accrochez-vous !',
   top300: "Plus que trois cents mètres, tout donner jusqu'en haut !",
   summit: ['Sommet ! Bravo. Profitez de la descente pour récupérer.', 'Vous êtes en haut, bravo ! Récupérez dans la descente.'],
+  climbStart: (g: number, cad: number, kmh: number) => `Ça monte à ${g} pour cent. Passez une vitesse plus facile, visez ${cad} tours, environ ${kmh} kilomètres heure.`,
   km: (n: number) => `${n} kilomètres au compteur. Continuez comme ça.`,
 };
 
@@ -99,6 +102,8 @@ export class Coach {
   private dropS = 0;
   private lastBlock: CoachBlock | null = null;
   private wasClimbing = false;
+  private steepS = 0;
+  private flatS = 30;
   private prevTop: number | null = null;
   private kmDone = 0;
   /** Conseils pour boire. */
@@ -182,6 +187,17 @@ export class Coach {
       this.queue(i.t, 'bravo', this.pick(LINES.summit));
     }
     this.prevTop = i.toTop;
+
+    // Début d'une côte (8 s à 5 % ou plus, après 20 s plus doux) : cadence et vitesse à viser.
+    if (i.grade >= 5) this.steepS++;
+    else {
+      this.steepS = 0;
+      this.flatS = i.grade < 3 ? this.flatS + 1 : this.flatS;
+    }
+    if (this.steepS >= 8 && this.flatS >= 20 && i.advice && this.ready(i.t, 'climb', 180)) {
+      this.flatS = 0;
+      return this.emit(i.t, 'climb', 'cadence', LINES.climbStart(Math.round(i.grade), i.advice.cad, i.advice.kmh));
+    }
 
     // Cadence.
     const lowThr = i.grade >= 5 ? 62 : 72;

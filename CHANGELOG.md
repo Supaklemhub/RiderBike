@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.19 — 2026-12-27
+
+- Freinage avant les virages : montré à l'écran, mais votre vitesse n'est plus réduite (sauf en course).
+- Fantôme fluide.
+- Vitesses et messages sans cadre.
+- Huit chiffres au choix (Réglages › Monde 3D), avec vitesse moyenne et kilomètres restants.
+- Conseil de cadence et de vitesse sous la pente, annoncé par le coach au début des côtes.
+
 ## 0.23.18 — 2026-12-27
 
 - Corrigé : sur une côte raide, le vélo pouvait rester bloqué à 0 km/h alors que vous pédaliez (départ de Biarritz, Côte basque).

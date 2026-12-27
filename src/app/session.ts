@@ -29,6 +29,13 @@ class Session {
   workJ = 0;
   private lastAlt: number | null = null;
   private lastTick = 0;
+  private countedAt = 0;
+
+  /** Temps écoulé continu (s), entre deux pas de 0,5 s : pour ce qui bouge à chaque image (fantôme). */
+  get smoothElapsedS(): number {
+    const since = (performance.now() - this.countedAt) / 1000;
+    return this.elapsedS + (since < 0.7 ? Math.min(0.5, since) : 0);
+  }
   private listeners = new Set<Listener>();
 
   constructor() {
@@ -44,6 +51,7 @@ class Session {
     if (this.paused || launch.active || (!coffee.active && (live.stale || live.powerW <= 0))) return;
     if (!this.startedAt) this.startedAt = Date.now();
     this.elapsedS += dt;
+    this.countedAt = now;
     // Pause café : le cycliste avance tout seul et ces mètres comptent (demandé).
     this.distanceM += (motion.speedKmh / 3.6) * dt;
     if (!live.stale && !coffee.active) this.workJ += live.powerW * dt;
