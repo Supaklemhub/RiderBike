@@ -594,6 +594,10 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           rc *= 1.0 - 0.4 * max(crack, seam * 0.4);
           float scree = smoothstep(0.62, 0.78, vRkN.y) * smoothstep(0.35, 0.7, rkN(vRkP.xz * 1.8));
           rc = mix(rc, vec3(0.23, 0.22, 0.2) * (0.8 + 0.4 * rkN(vRkP.xz * 6.0)), scree * 0.6);
+          // 0.23.26 : coulées ocre et touffes accrochées aux vires (les tranchées étaient des murs gris).
+          rc = mix(rc, rc * vec3(1.45, 1.15, 0.78), smoothstep(0.45, 0.75, rkN(vec2(hz * 0.09, vRkP.y * 0.16))) * 0.8);
+          float tuft = smoothstep(0.55, 0.72, rkN(vec2(hz * 0.3, vRkP.y * 0.55) + 7.3)) * smoothstep(0.35, 0.65, rkN(vec2(hz * 1.8, vRkP.y * 2.4)));
+          rc = mix(rc, vec3(0.045, 0.07, 0.028) * (0.6 + 0.9 * rkN(vec2(hz, vRkP.y) * 6.0)), tuft * 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, rc, clamp(rk, 0.0, 1.0));
         }
         // Neige au-dessus de la limite (bord irrégulier), seulement là où elle tient (pentes douces).
