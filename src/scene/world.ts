@@ -2864,7 +2864,10 @@ export class World {
       const hh = hills(x, z) * amp;
       // Sous l'eau, le fond descend (la surface est dessinée à part, au niveau mesuré).
       const wet = c.real ? c.surface(x, z) === 'eau' : false;
-      const far = c.terrain(x, z) - (wet ? 2.5 : 0);
+      let far = c.terrain(x, z) - (wet ? 2.5 : 0);
+      // 0.23.24 : quais de Bordeaux plats. Le relief y compte des toits, et l'exagération des pentes en
+      // faisait des pics ; la rive d'en face (coteaux, à plus d'un kilomètre) garde sa hauteur.
+      if (c.real?.id === 'bordeaux') far = Math.min(far, (near.i < 0 ? 8 : c.y[near.i] + 2) + smooth(d, 700, 1800) * 200);
       if (near.i < 0) return far + hh;
       const i = near.i;
       // Sous un pont : le sol (ou la rivière), pas la chaussée.

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.24 — 2026-12-27
+
+- Bordeaux : les pics de relief sur les quais sont supprimés.
+
 ## 0.23.23 — 2026-12-27
 
 - Vignes en hiver : les sarments sont visibles (avant : des piquets noirs).
