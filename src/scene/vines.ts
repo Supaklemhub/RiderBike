@@ -50,11 +50,12 @@ function vineTexture(): THREE.CanvasTexture {
   g.fillRect(0, Math.round(H * 0.36), W, 1);
   // Sarments (bois de l'année, 0.13.23) : visibles l'hiver, une fois les feuilles tombées. Le
   // shader reconnaît le bois (rouge ≥ vert / 1,15) et les feuilles (nettement plus vertes).
-  g.strokeStyle = '#6e5238';
-  g.lineWidth = 1.4;
+  // 0.23.23 : sarments plus épais et plus clairs (l'hiver on ne voyait que des piquets noirs).
+  g.strokeStyle = '#94704a';
+  g.lineWidth = 2.8;
   for (let k = 0; k < 3; k++) {
     const x0 = (k + 0.5) * (W / 3);
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < 11; j++) {
       const x = x0 + (rnd() - 0.5) * 40;
       g.beginPath();
       g.moveTo(x0 + (rnd() - 0.5) * 10, H * 0.62);
@@ -77,6 +78,20 @@ function vineTexture(): THREE.CanvasTexture {
       g.beginPath();
       g.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, 3 + rnd() * 3, 2.2 + rnd() * 2.5, rnd() * Math.PI, 0, Math.PI * 2);
       g.fill();
+    }
+  }
+  // 0.23.23 : sarments repeints par-dessus les feuilles (sinon, l'hiver, le bois caché partait
+  // avec elles et il ne restait que des piquets noirs).
+  g.strokeStyle = '#94704a';
+  g.lineWidth = 2.6;
+  for (let k = 0; k < 3; k++) {
+    const x0 = (k + 0.5) * (W / 3);
+    for (let j = 0; j < 7; j++) {
+      const x = x0 + (j - 3) * 11 + (rnd() - 0.5) * 8;
+      g.beginPath();
+      g.moveTo(x0 + (rnd() - 0.5) * 10, H * 0.62);
+      g.quadraticCurveTo(x0 + (x - x0) * 0.4, H * 0.44, x + (rnd() - 0.5) * 16, H * (0.14 + rnd() * 0.22));
+      g.stroke();
     }
   }
   const t = new THREE.CanvasTexture(cv);

@@ -5,7 +5,7 @@
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
 import { currentBuild, DROPS_CDA, dropsNext, hasAerobars, progress, tuckNext } from './garage';
-import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, type RideParams, type RoadKind, type Wind } from './physics';
+import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, windExposure, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
@@ -100,7 +100,7 @@ class Motion {
     this.tuck = hasAerobars(pg.frame, pg.aerobars) && tuckNext(this.tuck, this.grade, this.speedKmh, this.draft);
     this.clock += dt;
     this.wind = windAt(this.clock, this.seed, this.wet);
-    this.headwind = headwindOf(this.wind, pt.dx, pt.dz);
+    this.headwind = headwindOf(this.wind, pt.dx, pt.dz) * windExposure(this.road);
     // Pause café : le cycliste continue sa route tout seul, à allure tranquille (55 % de la FTP,
     // plus lent en côte), pendant que le home trainer est sans résistance.
     const p = coffee.active ? profile.ftp * COFFEE_PACE : live.stale ? 0 : live.powerW;

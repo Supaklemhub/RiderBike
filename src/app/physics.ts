@@ -143,6 +143,9 @@ export function windAt(t: number, seed: number, rainy = false): Wind {
   return { speed: base * gust, dx: Math.cos(dir), dz: Math.sin(dir) };
 }
 
+/** Part du vent ressentie selon le lieu : abrité entre les maisons, exposé sur un pont. */
+export const windExposure = (kind: RoadKind): number => (kind === 'bourg' ? 0.45 : kind === 'pont' ? 1.25 : 1);
+
 /** Vent de face (m/s, négatif = de dos) pour une route orientée selon (dx, dz). */
 export function headwindOf(w: Wind, dx: number, dz: number): number {
   return -(w.dx * dx + w.dz * dz) * w.speed;

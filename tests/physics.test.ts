@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airDensity, crrFor, equivalentGrade, headwindOf, steadySpeed, stepSpeed, windAt, type RideParams } from '../src/app/physics';
+import { airDensity, crrFor, equivalentGrade, headwindOf, steadySpeed, stepSpeed, windAt, type RideParams, windExposure } from '../src/app/physics';
 
 const base: RideParams = { mass: 83, cda: 0.32, crr: 0.004, rho: 1.2, grade: 0, headwind: 0 };
 const kmh = (v: number) => v * 3.6;
@@ -78,5 +78,12 @@ describe('repartir en côte', () => {
 
   it('sans puissance, pas de mouvement', () => {
     expect(run(0, 0)).toBe(0);
+  });
+});
+
+describe('vent selon le lieu', () => {
+  it('moins fort entre les maisons, plus fort sur un pont', () => {
+    expect(windExposure('bourg')).toBeLessThan(windExposure('route'));
+    expect(windExposure('pont')).toBeGreaterThan(windExposure('route'));
   });
 });

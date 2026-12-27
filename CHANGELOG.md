@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.23 — 2026-12-27
+
+- Vignes en hiver : les sarments sont visibles (avant : des piquets noirs).
+- Vent atténué entre les maisons, plus sensible sur les ponts.
+
 ## 0.23.22 — 2026-12-27
 
 - Mon cycliste : carte « Nouveautés » avec les éléments débloqués, à monter d'un toucher (accès aussi depuis l'accueil et la fin de sortie).
