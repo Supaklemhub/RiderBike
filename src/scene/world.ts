@@ -4555,6 +4555,11 @@ export class World {
           const e = l[k]!.elements, nr = road(e[12]!, e[14]!);
           if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + 0.7) l.splice(k, 1);
         }
+      // Voiture entière retirée seulement si elle est au milieu d'un autre passage (0.23.16).
+      for (let k = cars.length - 1; k >= 0; k--) {
+        const nr = road(cars[k]!.x, cars[k]!.z);
+        if (nr.i >= 0 && nr.d < this.halfW[nr.i]! - 0.6) cars.splice(k, 1);
+      }
       parkedSpots.push(...cars);
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
@@ -7788,7 +7793,8 @@ export class World {
       return nr.i >= 0 && nr.d < this.halfW[nr.i]! + margin && Math.abs(y - c.y[nr.i]!) < 4;
     };
     // Voitures en circulation et peinture au sol : sur la chaussée, c'est voulu.
-    const keep = /^(voitures$|roues$|ralentisseurs|zone-20|reperes-route|public)/;
+    // Voitures garées et leurs roues : à cheval sur le bord exprès, filtrées entières à la source.
+    const keep = /^(voitures|roues|ralentisseurs|zone-20|reperes-route|public)/;
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const mt = new THREE.Matrix4();
     this.scene.traverse((o) => {

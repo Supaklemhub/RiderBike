@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.16 — 2026-12-27
+
+- Les voitures garées à cheval sur le bord retrouvent leurs roues côté route (défaut de la 0.23.15).
+
 ## 0.23.15 — 2026-12-27
 
 - Plus d'arbres, lampadaires, potelets, barrières, terrasses ni glissières au milieu de la route là où un parcours repasse près de lui-même (Cap Ferrat, Alpe d'Huez, Luberon…).
