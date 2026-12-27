@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.14 — 2026-12-27
+
+- Plus de haies ni de clôtures qui mordent sur la route.
+- Haies : feuillage moins « mosaïque ».
+- Voitures garées : roues allégées (moins de calcul, même aspect).
+
 ## 0.23.13 — 2026-12-27
 
 - Pays plats (Île de Ré, Camargue, Landes, Carnac…) : plus de talus inventés au bord de la route ; plus de murets en pierre sèche dans les Landes et en Camargue.

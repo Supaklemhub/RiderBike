@@ -484,12 +484,15 @@ function buildBody(m: VehicleModel): THREE.BufferGeometry {
  * Roue (rayon 1, largeur 1, axe x) : pneu aux flancs arrondis, jante alliage à 5 branches
  * (ou enjoliveur à fentes), lèvre chromée, moyeu. Pour voir la rotation, la jante est dessinée.
  */
-export function wheelGeometry(hubcap = false): THREE.BufferGeometry {
+export function wheelGeometry(hubcap = false, parked = false): THREE.BufferGeometry {
   const b = new Builder();
-  const N = 30;
+  // Voitures garées (0.23.14) : roue immobile, vue de loin ou un instant : trois fois moins de triangles.
+  const N = parked ? 15 : 30;
   const tyre: Rgb = [0.018, 0.018, 0.02];
   // Profil du pneu (rayon, x) : bande de roulement plate, épaules arrondies, flanc bombé.
-  const prof = [[0.68, -0.48], [0.8, -0.5], [0.93, -0.47], [0.985, -0.38], [1, -0.25], [1, 0.25], [0.985, 0.38], [0.93, 0.47], [0.8, 0.5], [0.68, 0.48]];
+  const prof = parked
+    ? [[0.68, -0.48], [0.93, -0.47], [1, -0.25], [1, 0.25], [0.93, 0.47], [0.68, 0.48]]
+    : [[0.68, -0.48], [0.8, -0.5], [0.93, -0.47], [0.985, -0.38], [1, -0.25], [1, 0.25], [0.985, 0.38], [0.93, 0.47], [0.8, 0.5], [0.68, 0.48]];
   const P = (r: number, a: number, x: number) => [x, Math.sin(a) * r, Math.cos(a) * r];
   for (let k = 0; k < N; k++) {
     const a0 = (k / N) * Math.PI * 2;

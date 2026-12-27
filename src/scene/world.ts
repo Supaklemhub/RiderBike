@@ -4305,9 +4305,20 @@ export class World {
         this.windowSky = set.sky;
         this.buildingCount = set.count;
       }
+      // Rien du cadastre ni des haies sur la chaussée du parcours (0.23.14 : une haie mordait la route).
+      const offRoad = (f: { x1: number; z1: number; x2: number; z2: number }, margin: number) => {
+        const steps = Math.max(1, Math.ceil(Math.hypot(f.x2 - f.x1, f.z2 - f.z1) / 1.5));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const nr = road(f.x1 + (f.x2 - f.x1) * t, f.z1 + (f.z2 - f.z1) * t);
+          if (nr.i >= 0 && !c.bridge[nr.i] && nr.d < this.halfW[nr.i]! + margin) return false;
+        }
+        return true;
+      };
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
-        for (const m of buildFences(c.real.fences, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
+        const kept = c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35));
+        for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4) })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
           this.scene.add(m);
@@ -4320,7 +4331,7 @@ export class World {
         const keep = c.real.hedges.filter((f) => {
           const x = (f.x1 + f.x2) / 2, z = (f.z1 + f.z2) / 2;
           const sf = c.surface(x, z);
-          return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z);
+          return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z) && offRoad(f, 1.6);
         });
         for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), detail: q.name !== 'basse' })) {
           m.castShadow = q.shadows > 0 && !m.name.endsWith('feuilles');

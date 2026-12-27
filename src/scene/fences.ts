@@ -141,8 +141,11 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
         // sombre entre deux feuilles), fondues vers leur moyenne quand une cellule devient plus petite qu'un pixel.
         vec3 ha = abs(vHn);
         vec2 hp = ha.y > 0.6 ? vHw.xz : (ha.x > ha.z ? vHw.zy : vHw.xy);
-        hp *= 13.0;
+        hp *= 16.0;
+        // Fondu mesuré avant la déformation (sinon le bruit fait croire à un détail trop fin).
         float fade = clamp(length(fwidth(hp)) * 1.6 - 0.4, 0.0, 1.0);
+        // 0.23.14 : contours déformés par le bruit (les cellules droites faisaient « mosaïque »).
+        hp += (textureGrad(uHgNz, hgQ * 0.21, dFdx(hgQ) * 0.21, dFdy(hgQ) * 0.21).rg - 0.5) * 2.2;
         float leafL = 0.8;
         if (fade < 1.0) {
           vec2 hi = floor(hp), hf = fract(hp);
@@ -158,12 +161,12 @@ function hedgeMaterial(): THREE.MeshLambertMaterial {
           float edge = smoothstep(0.0, 0.18, sqrt(d2) - sqrt(d1));
           // Feuille bombée : plus claire du côté du ciel, creux sombre au bord ; touffes à 30 cm.
           float bulge = clamp(0.5 - hd.y * 0.9, 0.0, 1.0);
-          leafL = (0.62 + 0.62 * hv * hv) * (0.7 + 0.3 * edge) * (0.8 + 0.4 * bulge) * (0.7 + 0.6 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
+          leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge8';
+  m.customProgramCacheKey = () => 'hedge9';
   return m;
 }
 

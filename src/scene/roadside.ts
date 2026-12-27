@@ -159,7 +159,7 @@ export class Roadside {
     }
     const mats = VEHICLES.map((md) => vehicleMaterial(this.night, md, opts.gloss));
     const wm = vehicleMaterial(this.night, null, false);
-    const wheelGeos = [wheelGeometry(false), wheelGeometry(true)];
+    const wheelGeos = [wheelGeometry(false, true), wheelGeometry(true, true)];
     for (const list of cells.values()) {
       const wheels: THREE.Matrix4[][] = [[], []];
       VEHICLES.forEach((md, k) => {
