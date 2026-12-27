@@ -423,6 +423,13 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           if (fcFar > 0.0) {
             float cov = clamp((2.0 * ww + 0.2) * (wh + 0.2) * (1.0 + pair) / max(0.5, bay * flo), 0.0, 0.55) * fits * (1.0 - blankCol);
             vec3 farWall = fcBrd > 0.5 ? fcWood : wall;
+            // 0.23.20 : à mi-distance, les fenêtres restent des rectangles aux bords adoucis (sinon les
+            // grands bâtiments paraissent aveugles) ; au-delà, la moyenne.
+            vec2 fcPx = fcW; // taille d’un pixel sur le mur (m)
+            float fcWx = 1.0 - smoothstep(ww - fcPx.x, ww + fcPx.x, abs(lx));
+            float fcWy = smoothstep(sill - fcPx.y, sill + fcPx.y, ly) * (1.0 - smoothstep(sill + wh - fcPx.y, sill + wh + fcPx.y, ly));
+            float fcDot = fcWx * fcWy * fits * (1.0 - blankCol) * (1.0 - door) * (1.0 - garage);
+            cov = mix(cov, fcDot, 1.0 - smoothstep(0.3, 0.75, max(fcW.x, fcW.y)));
             vec3 farCol = farWall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
             if (fcTim > 0.5) farCol = mix(farCol, fcBeam, 0.22);
             fcCol = mix(fcCol, farCol, fcFar);

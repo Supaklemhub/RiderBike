@@ -1073,7 +1073,9 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     let A = cells.get(key);
     if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], wq: [], rp: [], rc: [] }));
     // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
-    const ind = b.kind === 1 && !bdx;
+    // 0.23.20 : un « commercial » haut (hôtel, résidence) garde des fenêtres ; l'habillage entrepôt,
+    // presque aveugle, faisait de grands blocs gris (Biarritz).
+    const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8;
     const mon = b.kind === 2;
     const brick = !bdx && !ind && !mon && R.brick > 0 && rnd() < (city ? 0.1 : R.brick);
     const walls = bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : R.walls;

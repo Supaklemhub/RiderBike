@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.20 — 2026-12-27
+
+- Les hôtels et grandes résidences ne sont plus habillés en entrepôts presque aveugles.
+- Les fenêtres restent visibles à mi-distance sur les façades (avant : un aplat gris).
+
 ## 0.23.19 — 2026-12-27
 
 - Freinage avant les virages : montré à l'écran, mais votre vitesse n'est plus réduite (sauf en course).
