@@ -4310,8 +4310,10 @@ export class World {
         const steps = Math.max(1, Math.ceil(Math.hypot(f.x2 - f.x1, f.z2 - f.z1) / 1.5));
         for (let k = 0; k <= steps; k++) {
           const t = k / steps;
-          const nr = road(f.x1 + (f.x2 - f.x1) * t, f.z1 + (f.z2 - f.z1) * t);
-          if (nr.i >= 0 && !c.bridge[nr.i] && nr.d < this.halfW[nr.i]! + margin) return false;
+          const x = f.x1 + (f.x2 - f.x1) * t, z = f.z1 + (f.z2 - f.z1) * t;
+          const nr = road(x, z);
+          // Sur un pont, seul ce qui passe nettement en dessous reste (0.23.17).
+          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + margin && !(c.bridge[nr.i] && groundAt(x, z) < c.y[nr.i]! - 3)) return false;
         }
         return true;
       };
@@ -4553,7 +4555,7 @@ export class World {
       for (const lists of [items.letter, items.bin, items.terrace])
         for (const l of lists) for (let k = l.length - 1; k >= 0; k--) {
           const e = l[k]!.elements, nr = road(e[12]!, e[14]!);
-          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + 0.7) l.splice(k, 1);
+          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + (lists === items.terrace ? 1.4 : 0.7)) l.splice(k, 1);
         }
       // Voiture entière retirée seulement si elle est au milieu d'un autre passage (0.23.16).
       for (let k = cars.length - 1; k >= 0; k--) {
@@ -5876,6 +5878,9 @@ export class World {
           if (onStreet(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s)) continue;
           // 0.8.53 : au cœur du bourg, lanternes murales au lieu des lampadaires.
           if (isCore(i, s) || isCore(i, -s)) continue;
+          // Pas au milieu d'un autre passage (le halo de nuit resterait).
+          const other = road(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s);
+          if (other.i >= 0 && other.d < halfW[other.i] + 0.2 && Math.abs(c.y[i] - c.y[other.i]) < 4) continue;
           // Lanterne tournée vers la route.
           quat.setFromAxisAngle(yAxis, Math.atan2(this.pt.dx, this.pt.dz) + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
           const mt = m.compose(p.set(c.x[i] - this.pt.dz * off * s, c.y[i] + 0.15, c.z[i] + this.pt.dx * off * s), quat, scl.set(1, 1, 1)).clone();
