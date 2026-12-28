@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.56 — 2026-12-27
+
+- Qualité Basse : les rues et chemins voisins ont un grain au lieu d'un aplat gris ou beige.
+
 ## 0.23.55 — 2026-12-27
 
 - Immeubles et maisons de travers (Paris surtout) : le toit suit le contour, sans pans qui dépassent ni murs ouverts.

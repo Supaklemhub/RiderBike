@@ -108,9 +108,29 @@ export interface StreetCtx {
 // rue la perçait en pointes (île de Ré).
 const OFFSET = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 };
 
+/** Qualité Basse (0.23.56) : grain calculé, sans texture (les rues voisines étaient en aplat). */
+function plain(color: THREE.Color): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ color, ...OFFSET });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSt;\nfloat stH(vec2 p) { return fract(sin(dot(mod(floor(p), 289.0), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat stN(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 i = floor(p); return mix(mix(stH(i), stH(i + vec2(1.0, 0.0)), f.x), mix(stH(i + vec2(0.0, 1.0)), stH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vSt;
+        float fine = mix(0.86 + 0.28 * stN(q * 9.0), 1.0, smoothstep(0.3, 0.9, fwidth(q.x * 9.0)));
+        diffuseColor.rgb *= fine * (0.9 + 0.2 * stN(q * 0.6));
+      }`);
+  };
+  m.customProgramCacheKey = () => 'street-plain1';
+  return m;
+}
+
 function material(kind: number, set: PbrSet | undefined): THREE.Material {
   const base = kind === 0 ? new THREE.Color(0x5f5d5a) : new THREE.Color(0x8c7d66);
-  if (!set) return new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8), ...OFFSET });
+  if (!set) return plain(base.clone().multiplyScalar(0.8));
   const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.r, roughness: 1, metalness: 0, ...OFFSET });
   // Teinte voulue : la texture est divisée par sa couleur moyenne (même principe que la route).
   const lin = base.clone();
