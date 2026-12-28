@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.51 — 2026-12-27
+
+- Du 1er décembre au 6 janvier : guirlandes au cœur des villages et sapin devant la mairie.
+
 ## 0.23.50 — 2026-12-27
 
 - Gravel : herbes folles et herbe sèche au bord des chemins, fougères en forêt.

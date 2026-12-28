@@ -5,6 +5,7 @@
 import { benchGpu, type BenchCase } from './gpubench';
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
+import { buildNoel, isNoel, type Fir, type Garland } from './noel';
 import { buildMonuments, monumentClearings } from './monuments';
 import { buildStreets, junctionSigns, streetMask, cutAtStreets } from './streets';
 import { buildFences, hash01 } from './fences';
@@ -1911,7 +1912,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
 /** Maillages masqués dans les reflets de l'eau (0.22.0, `World.mirrorHidden`). */
-const NO_REFLECT = /^(route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
+const NO_REFLECT = /^(noel-.*|route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
 /** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
 interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
 /** Lot d'arbres proches d'une essence (0.22.0). */
@@ -4503,6 +4504,34 @@ export class World {
           o.receiveShadow = true;
           this.scene.add(o);
         }
+      }
+      if (this.season === 'hiver' && isNoel(new Date())) {
+        // Noël (0.23.51) : guirlandes d'une façade à l'autre au cœur des villages, sapin à la mairie.
+        const garlands: Garland[] = [];
+        const firs: Fir[] = [];
+        const gap = Math.max(1, Math.round(38 / c.ds));
+        for (let i = 0, last = -gap; i < n; i++) {
+          if (i - last < gap || c.bridge[i] || !(isCore(i, 1) || isCore(i, -1))) continue;
+          const left = frontAt(i, -1), right = frontAt(i, 1);
+          if (left > halfW[i] + 9 || right > halfW[i] + 9) continue;
+          c.at(i * c.ds, this.pt);
+          const rx = -this.pt.dz, rz = this.pt.dx;
+          garlands.push({ ax: c.x[i] - rx * left, az: c.z[i] - rz * left, bx: c.x[i] + rx * right, bz: c.z[i] + rz * right, y: c.y[i] + 5.6 });
+          last = i;
+        }
+        for (const l of c.real.reperes ?? []) {
+          if (l[0] !== 'mairie') continue;
+          const [, , x, z, nx, nz] = l as [string, number, number, number, number, number];
+          const fx = x + nx * 1.7 + nz * 2.5, fz = z + nz * 1.7 - nx * 2.5;
+          const near = road(fx, fz);
+          if ((near.i >= 0 && near.d < halfW[near.i] + 1.3) || onStreet(fx, fz)) continue;
+          firs.push({ x: fx, y: groundAt(fx, fz), z: fz });
+        }
+        for (const mesh of buildNoel(garlands, firs)) {
+          this.scene.add(mesh);
+          this.fenceMeshes.push(mesh);
+        }
+        if (garlands.length || firs.length) log(`Monde 3D : Noël, ${garlands.length} guirlandes, ${firs.length} sapins`);
       }
       {
         // Monuments et ouvrages (0.15.0) : Arc de Triomphe, tour Eiffel, Fourvière, phares, chevalements…
