@@ -3054,6 +3054,8 @@ export class World {
     const groundMat = new THREE.MeshLambertMaterial({ map: ground, vertexColors: true, side: THREE.DoubleSide });
     if (city) {
       ground.repeat.set(1.6, 1.6);
+      // 0.23.35 : à Paris, l'asphalte sombre couvrait tout le sol (trottoirs et pelouses presque noirs).
+      if (c.real?.style === 'paris') groundMat.color.setScalar(1.6);
       // 0.22.29 : dallage seulement sur le plat (Lyon, Fourvière : falaises carrelées). Au-delà de
       // ≈ 25° de pente, roche et terre en grain aux couleurs des sommets.
       groundMat.onBeforeCompile = (sh) => {
@@ -3268,7 +3270,7 @@ export class World {
         parts.push(pg);
       }
       const mat = paved
-        ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)), color: c.real?.style === 'paris' ? 0xb4b2ae : haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
+        ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)), color: c.real?.style === 'paris' ? 0xe0ddd7 : haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
       for (const pg of parts) {
