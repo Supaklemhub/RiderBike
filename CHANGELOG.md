@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.33 — 2026-12-27
+
+- Haies des champs en hiver : vrais branchages nus, denses au pied et clairs à la cime.
+
 ## 0.23.32 — 2026-12-27
 
 - Pluie, pavés et chemin de terre : le cycliste freine plus tôt à l'image avant les virages.

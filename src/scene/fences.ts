@@ -115,16 +115,54 @@ function winterTint(sh: THREE.WebGLProgramParametersWithUniforms, bare: { value:
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.3, 0.95, 0.62), uHgBare * uHgAmt);');
 }
 
+/** Branchages nus (0.23.33) : texture raccordable de rameaux, fond transparent. */
+let twigMemo: THREE.CanvasTexture | null = null;
+function twigTexture(): THREE.CanvasTexture {
+  if (twigMemo) return twigMemo;
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.lineCap = 'round';
+  const colors = ['#5a4a3a', '#6b5844', '#4a3d31', '#7a6650', '#57503f'];
+  for (let k = 0; k < 520; k++) {
+    const x = rnd() * S, y = rnd() * S;
+    // Surtout montants : des troncs épais et rares, puis beaucoup de rameaux fins.
+    const thick = k < 40;
+    const len = thick ? 60 + rnd() * 60 : 14 + rnd() * 30;
+    const ang = -Math.PI / 2 + (rnd() - 0.5) * (thick ? 0.8 : 2.2);
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    const mx = (x + ex) / 2 + (rnd() - 0.5) * len * 0.5, my = (y + ey) / 2 + (rnd() - 0.5) * len * 0.3;
+    g.strokeStyle = colors[Math.floor(rnd() * colors.length)];
+    g.lineWidth = thick ? 3.5 + rnd() * 2 : 1.3 + rnd() * 1.4;
+    // Redessiné aux bords opposés : la texture se raccorde.
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      g.beginPath();
+      g.moveTo(x + ox, y + oy);
+      g.quadraticCurveTo(mx + ox, my + oy, ex + ox, ey + oy);
+      g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return (twigMemo = t);
+}
+
 function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     winterTint(sh, bare, amt);
     sh.uniforms.uHgNz = { value: noiseTexture() };
+    sh.uniforms.uTwig = { value: twigTexture() };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHw;\nvarying vec3 vHn;')
+      .replace('#include <common>', '#include <common>\nattribute float aT;\nvarying float vHt;\nvarying vec3 vHw;\nvarying vec3 vHn;')
       .replace(
         '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvHw = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHn = normalize(mat3(modelMatrix) * objectNormal);',
+        '#include <worldpos_vertex>\nvHw = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHn = normalize(mat3(modelMatrix) * objectNormal);\nvHt = aT;',
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
@@ -133,6 +171,8 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
         varying vec3 vHw;
         varying vec3 vHn;
         uniform sampler2D uHgNz;
+        uniform sampler2D uTwig;
+        varying float vHt;
                 float hgH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float hgN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(hgH(i), hgH(i + vec3(1,0,0)), f.x), mix(hgH(i + vec3(0,1,0)), hgH(i + vec3(1,1,0)), f.x), f.y),
@@ -174,12 +214,13 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
           leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);
-        // 0.23.30 : haie champêtre en hiver, ajourée de brindilles (les blocs pleins faisaient rochers).
-        // Seulement de près : au loin les trous scintilleraient.
-        if (uHgAmt > 0.5 && uHgBare > 0.5 && fade < 0.95) {
-          float tw = hgN(vec3(vHw.x * 9.0, vHw.y * 2.6, vHw.z * 9.0)) * 0.65 + hgN(vHw * 3.1) * 0.35;
-          if (tw < 0.5 * (1.0 - fade * fade)) discard;
-          diffuseColor.rgb *= 0.55 + 0.9 * smoothstep(0.45, 0.75, tw);
+        // 0.23.33 : haie champêtre en hiver, branchages nus (texture), serrés au pied, clairs à la cime
+        // (les trous aléatoires faisaient filet de camouflage).
+        if (uHgAmt > 0.5 && uHgBare > 0.5) {
+          vec2 tq = (ha.y > 0.6 ? vHw.xz : vec2(ha.x > ha.z ? vHw.z : vHw.x, vHw.y)) / 2.1;
+          vec4 t1 = texture2D(uTwig, tq), t2 = texture2D(uTwig, tq * 0.63 + vec2(0.43, 0.17));
+          if (max(t1.a, t2.a) < 0.2 + 0.35 * vHt) discard;
+          diffuseColor.rgb = (t1.a > 0.35 ? t1.rgb : t2.rgb * 0.55) * (0.55 + 0.85 * vHt);
         }`,
       );
   };
@@ -199,6 +240,8 @@ const HEDGE_PROF: [number, number][] = [
 class HedgeBuilder {
   pos: number[] = [];
   col: number[] = [];
+  /** Hauteur relative de chaque sommet (0 au pied, 1 à la cime). */
+  ht: number[] = [];
   idx: number[] = [];
   /** Cartes de feuilles qui dépassent : position, normale, couleur, uv. */
   cp: number[] = [];
@@ -253,6 +296,7 @@ class HedgeBuilder {
         pz += vz * nv * bump;
         py += ny * bump;
         this.pos.push(px, py, pz);
+        this.ht.push(Math.min(1, t));
         const sh = (0.68 + 0.42 * Math.min(1, t * 1.15)) * (0.92 + bump * 0.9);
         this.c.copy(base).multiplyScalar(sh);
         if (t > 0.9) this.c.offsetHSL(0.015, 0.03, 0.025);
@@ -310,6 +354,7 @@ class HedgeBuilder {
     g.computeVertexNormals();
     g.setAttribute('normal', normalAttr(g.attributes.normal.array as Float32Array));
     g.setAttribute('color', halfAttr(this.col, 3));
+    g.setAttribute('aT', new THREE.Float32BufferAttribute(this.ht, 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, body);
     m.name = name;
