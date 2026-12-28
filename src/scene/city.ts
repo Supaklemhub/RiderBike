@@ -699,6 +699,22 @@ function pushBox(out: number[], oc: number[], cx: number, cz: number, w: number,
 }
 
 /** Caisson orienté (u = axe de la longueur), quatre côtés et dessus. */
+/** Vrai si au moins 85 % du contour suit les axes (u, v) à 8° près. */
+export function squareish(p: Float32Array, ux: number, uz: number): boolean {
+  const np = p.length / 2;
+  let along = 0;
+  let all = 0;
+  for (let k = 0; k < np; k++) {
+    const j = (k + 1) % np;
+    const dx = p[j * 2] - p[k * 2];
+    const dz = p[j * 2 + 1] - p[k * 2 + 1];
+    const l = Math.hypot(dx, dz);
+    all += l;
+    if (Math.max(Math.abs(dx * ux + dz * uz), Math.abs(dz * ux - dx * uz)) >= 0.99 * l) along += l;
+  }
+  return along >= 0.85 * all;
+}
+
 /**
  * Emprise découpée en rectangles (0.8.43, toits LiDAR) dans le repère (u, v) du bâtiment : grille
  * de 0,5 m, plus grand rectangle de cases non couvertes, puis élargi tant qu'il reste dans
@@ -1220,13 +1236,19 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       }
     }
     // Toit.
-    const rects = lidPitched ? footprintRects(p, mx, mz, ux, uz) : [];
+    // 0.23.55 : emprise de biais (îlots d'angle, maisons de travers) : des rectangles la couvraient
+    // en escalier, pans débordants et murs ouverts. Le toit suit alors le contour.
+    const skew = lidPitched && !squareish(p, ux, uz);
+    const rects = lidPitched && !skew ? footprintRects(p, mx, mz, ux, uz) : [];
+    const slant = skew ? Math.max(0.25, Math.min(1, (b.ridge! - b.eave!) / 4)) : 0;
     if (rects.length) {
       // Pente mesurée : (faîtage − gouttière) sur la demi-largeur du plus grand rectangle.
       const [r0a, r0b, r0c, r0d] = rects[0];
       const half0 = Math.min(r0b - r0a, r0d - r0c) / 2 + 0.4;
       const slope = Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0));
       for (const r of rects) hipRoof(r, mx, mz, ux, uz, top, slope, 0.4, rcol, A.rp, A.rc);
+    } else if (skew && (mansard(p, top, 2.2, 2.2 * slant, col, rcol, false, bay, A.rp, A.rc) || mansard(p, top, 1.1, 1.1 * slant, col, rcol, false, bay, A.rp, A.rc))) {
+      // rien de plus : le toit à pans suit les murs.
     } else if (simple) {
       const vx = -uz;
       const vz = ux;

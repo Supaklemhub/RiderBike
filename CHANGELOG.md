@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.55 — 2026-12-27
+
+- Immeubles et maisons de travers (Paris surtout) : le toit suit le contour, sans pans qui dépassent ni murs ouverts.
+
 ## 0.23.54 — 2026-12-27
 
 - Chemins gravel : le grain ajouté en 0.23.53 faisait des carrés en qualité Basse ; il est adouci.
