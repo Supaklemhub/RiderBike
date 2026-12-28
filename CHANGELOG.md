@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.41 — 2026-12-27
+
+- Nuit : un peu plus de clair de lune, la route et les bas-côtés se lisent mieux.
+
 ## 0.23.40 — 2026-12-27
 
 - Paris et Montmartre : pelouses à nouveau vertes (grisées par la texture du sol).
