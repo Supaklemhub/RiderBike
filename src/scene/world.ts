@@ -6478,6 +6478,40 @@ export class World {
       for (let start = 0; start < n; start += chunk) {
         const ul: THREE.Matrix4[][] = [[], []];
         const ut: THREE.Color[][] = [[], []];
+        const lists: THREE.Matrix4[][] = [[], []];
+        const tints: THREE.Color[][] = [[], []];
+        // 0.23.50 : bords des chemins gravel : herbes folles au ras de la trace, fougères et ronces
+        // en forêt (l'herbe tondue jusqu'aux arbres faisait golf).
+        const every = Math.max(1, Math.round((q.name === 'basse' ? 2.4 : 1) / c.ds));
+        for (let i = start; i < Math.min(start + chunk, n); i += every) {
+          if (c.cobbles[i] !== 2 || c.bridge[i] || town[i] > 0.3) continue;
+          c.at(i * c.ds, this.pt);
+          for (const side of [-1, 1]) {
+            const off = halfW[i] + 0.45 + Math.pow(rnd(), 1.7) * 2.6;
+            const x = c.x[i] - this.pt.dz * off * side + (rnd() - 0.5);
+            const z = c.z[i] + this.pt.dx * off * side + (rnd() - 0.5);
+            const near = road(x, z);
+            if (near.i < 0 || near.d < halfW[i] + 0.3 || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati') continue;
+            const fern = off > halfW[i] + 1.3 && rnd() < 0.35 && isForest(x, z);
+            const sc = fern ? 0.5 + rnd() * 0.6 : 0.55 + rnd() * 0.6;
+            const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * sc));
+            quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
+            const mat = m.compose(p.set(x, y - 0.03, z), quat, scl.set(sc, sc * (0.7 + rnd() * 0.6), sc)).clone();
+            colorAt(x, z, near.d, tint);
+            if (fern) {
+              const lu = (tint.r + tint.g + tint.b) / 3;
+              tint.setRGB(0.55 + lu * 0.6, 0.62 + lu * 0.6, 0.5 + lu * 0.5).multiplyScalar(0.75 + rnd() * 0.25);
+              ul[0].push(mat);
+              ut[0].push(tint.clone());
+            } else {
+              tint.multiplyScalar(0.55 + (rnd() - 0.5) * 0.2);
+              // Une touffe sur deux en herbe sèche (paille), sinon le bord reste d'un vert uni.
+              if (rnd() < 0.5) tint.setRGB(tint.r * 1.5, tint.g * 1.2, tint.b * 0.85);
+              lists[0].push(mat);
+              tints[0].push(tint.clone());
+            }
+          }
+        }
         for (let k = 0; k < per * 0.45; k++) {
           const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
           c.at(i * c.ds, this.pt);
@@ -6514,8 +6548,6 @@ export class World {
           this.scene.add(mesh);
           this.grassMeshes.push(mesh);
         }
-        const lists: THREE.Matrix4[][] = [[], []];
-        const tints: THREE.Color[][] = [[], []];
         for (let k = 0; k < per; k++) {
           const i = start + Math.floor(rnd() * Math.min(chunk, n - start));
           c.at(i * c.ds, this.pt);

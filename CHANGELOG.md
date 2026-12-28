@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.50 — 2026-12-27
+
+- Gravel : herbes folles et herbe sèche au bord des chemins, fougères en forêt.
+
 ## 0.23.49 — 2026-12-27
 
 - Les haies et murs ne barrent plus le débouché des rues latérales.
