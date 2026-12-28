@@ -1336,7 +1336,7 @@ body { background: transparent; }
 .w-coach.boire { color: #b4e2f7; }
 .w-coach.bravo { color: #c4efdc; }
 .w-levelup b { text-shadow: none; filter: drop-shadow(0 1px 3px rgba(0,0,0,.9)); }
-.w-advice { font-size: 12px; font-weight: 700; color: #ffe39a; margin-top: 2px; white-space: nowrap; }
+.w-advice { font-size: 12px; font-weight: 700; color: #ffe39a; margin-top: 2px; white-space: normal; text-wrap: balance; }
 .kpi-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* 0.23.22 : passage de niveau dans le style des cartes de l'application ; nouveautés. */

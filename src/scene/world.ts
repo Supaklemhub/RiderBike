@@ -4536,7 +4536,7 @@ export class World {
           if (left > halfW[i] + 9 || right > halfW[i] + 9) continue;
           c.at(i * c.ds, this.pt);
           const rx = -this.pt.dz, rz = this.pt.dx;
-          garlands.push({ ax: c.x[i] - rx * left, az: c.z[i] - rz * left, bx: c.x[i] + rx * right, bz: c.z[i] + rz * right, y: c.y[i] + 5.6 });
+          garlands.push({ ax: c.x[i] - rx * (left - 0.2), az: c.z[i] - rz * (left - 0.2), bx: c.x[i] + rx * (right - 0.2), bz: c.z[i] + rz * (right - 0.2), y: c.y[i] + 5.6 });
           last = i;
         }
         for (const l of c.real.reperes ?? []) {

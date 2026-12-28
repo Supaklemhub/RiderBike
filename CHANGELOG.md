@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.59 — 2026-12-27
+
+- Écran de sortie : le conseil « tr/min · km/h » n'est plus coupé à droite.
+- Guirlandes de Noël : accrochées à des mâts, elles ne pendent plus dans le vide.
+
 ## 0.23.58 — 2026-12-27
 
 - Page Balade : la carte des routes est centrée.

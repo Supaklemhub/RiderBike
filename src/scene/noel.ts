@@ -52,6 +52,8 @@ function garland(g: Garland): THREE.BufferGeometry[] {
   w.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
   w.computeVertexNormals();
   out.push(paint(w, 0x2b2b2b));
+  // Mâts aux deux bouts : quand la façade est basse ou en retrait, le fil pendait dans le vide.
+  for (const [x, z] of [[g.ax, g.az], [g.bx, g.bz]] as const) out.push(paint(new THREE.CylinderGeometry(0.05, 0.08, 6.6, 5, 1, true).translate(x, g.y - 3.2, z), 0x33383c));
   const m = at(0.5);
   out.push(bulb(m.x, m.y - 0.42, m.z, 0.3, 0xffcf5a));
   return out;
