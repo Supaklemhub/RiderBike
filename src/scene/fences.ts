@@ -219,7 +219,10 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
         if (uHgAmt > 0.5 && uHgBare > 0.5) {
           vec2 tq = (ha.y > 0.6 ? vHw.xz : vec2(ha.x > ha.z ? vHw.z : vHw.x, vHw.y)) / 2.1;
           vec4 t1 = texture2D(uTwig, tq), t2 = texture2D(uTwig, tq * 0.63 + vec2(0.43, 0.17));
-          if (max(t1.a, t2.a) < 0.2 + 0.35 * vHt) discard;
+          // 0.23.36 : cime déchiquetée, par touffes de 1 à 2 m (les grandes haies faisaient des blocs).
+          float crest = 0.5 + 0.75 * hgN(vec3(vHw.x * 0.8, 0.0, vHw.z * 0.8)) + 0.3 * (hgN(vec3(vHw.x * 2.6, 3.0, vHw.z * 2.6)) - 0.5);
+          if (vHt > crest) discard;
+          if (max(t1.a, t2.a) < 0.2 + 0.35 * vHt + 0.3 * smoothstep(crest - 0.25, crest, vHt)) discard;
           diffuseColor.rgb = (t1.a > 0.35 ? t1.rgb : t2.rgb * 0.55) * (0.55 + 0.85 * vHt);
         }`,
       );
