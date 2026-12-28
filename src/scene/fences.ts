@@ -385,7 +385,7 @@ class HedgeBuilder {
 export function buildFences(
   fences: Fence[],
   ground: (x: number, z: number) => number,
-  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; bare?: { value: number } } = {},
+  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; stoneLow?: THREE.Texture | null; bare?: { value: number } } = {},
 ): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   // 0.23.34 : enduit nuancé et coulures (les grands murs clairs faisaient un aplat blanc).
@@ -422,6 +422,11 @@ export function buildFences(
         );
     };
     rubble.customProgramCacheKey = () => 'rubble1';
+  } else if (opts.stoneLow) {
+    // 0.23.42 : qualité Basse, pierres dessinées (le mur était un aplat beige) ; éclairci car la
+    // texture assombrit la teinte des sommets.
+    rubble.map = opts.stoneLow;
+    rubble.color.setScalar(3.2);
   }
   const leaf = opts.leaf ?? null;
   const detail = !!opts.detail && !!leaf;

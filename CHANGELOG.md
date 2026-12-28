@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.42 — 2026-12-27
+
+- Qualité Basse : les murs de pierre retrouvent leurs pierres (ils étaient unis, beiges).
+
 ## 0.23.41 — 2026-12-27
 
 - Nuit : un peu plus de clair de lune, la route et les bas-côtés se lisent mieux.
