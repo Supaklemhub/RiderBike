@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.52 — 2026-12-27
+
+- Plus d'éclats noirs dans l'herbe au bord de la route (vus surtout en qualité Basse).
+
 ## 0.23.51 — 2026-12-27
 
 - Du 1er décembre au 6 janvier : guirlandes au cœur des villages et sapin devant la mairie.

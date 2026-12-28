@@ -3117,6 +3117,13 @@ export class World {
       groundMat.userData.waitCm = true;
       holdMat = (m) => !colourMap.value && m.userData.waitCm === true;
     }
+    // 0.23.52 : le dos d'une face repliée ou verticale du bas-côté gardait sa normale retournée :
+    // éclats noirs dans l'herbe. Le sol est toujours éclairé par sa normale.
+    const lit = groundMat.onBeforeCompile;
+    groundMat.onBeforeCompile = (sh, r) => {
+      lit.call(groundMat, sh, r);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+    };
     // 0.22.15 : cycliste, poussière et effet de vitesse ajoutés tôt : leurs shaders (les plus lourds)
     // partent avec le premier `warm()` et se compilent pendant la construction (iPad).
     this.scene.add(this.rider.group, this.contact, this.spray.points, this.speedFx.group);
