@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.62 — 2026-12-27
+
+- Les haies champêtres ne sont plus des boules vertes lisses : essences mêlées et trouées d'ombre.
+
 ## 0.23.61 — 2026-12-27
 
 - Automne : les vignes prennent enfin leurs couleurs (or, roux) au lieu de rester vertes.

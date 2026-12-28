@@ -225,10 +225,18 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
           leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);
+        if (uHgAmt > 0.5) {
+          // 0.23.62 : haie champêtre en grosses boules lisses de loin ; arbustes d'essences mêlées
+          // (teintes par touffes de 2 m) et trouées d'ombre au mètre, plus sombres vers le pied.
+          float sp = texture2D(uHgNz, hgQ * 0.0157 + 0.61).b;
+          float hole = texture2D(uHgNz, hgQ * 0.031 + 0.83).a * 0.65 + texture2D(uHgNz, hgQ * 0.083 + 0.19).r * 0.35;
+          diffuseColor.rgb *= mix(vec3(0.72, 0.82, 0.8), vec3(1.18, 1.04, 0.8), smoothstep(0.3, 0.72, sp));
+          diffuseColor.rgb *= mix(0.45 + 0.3 * vHt, 1.04, smoothstep(0.3, 0.52, hole));
+        }
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge10';
+  m.customProgramCacheKey = () => 'hedge11';
   return m;
 }
 
