@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.44 — 2026-12-27
+
+- Champagne et autres allers-retours : plus de fil clair en travers de la chaussée.
+
 ## 0.23.43 — 2026-12-27
 
 - Gravel Donon : dans l'épingle très serrée, le sol ne manque plus à l'intérieur du virage.

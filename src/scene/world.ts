@@ -2763,6 +2763,8 @@ export class World {
       }
     }
     this.halfW = halfW;
+    /** Tronçons parcourus deux fois (aller et retour) : chaussées superposées. */
+    const over = overlapFlags(c.x, c.z, halfW, c.ds);
     /** Décalage latéral réel d'une colonne nominale a (≥ 3,25 m, route de 6,5 m) au point i. */
     const edgeShift = (i: number, a: number) => a + (halfW[((i % n) + n) % n] - ROAD_WIDTH / 2) * (1 - THREE.MathUtils.smoothstep(a, ROAD_WIDTH / 2, 12));
     /** Inverse approché : distance nominale (profil du fossé) d'une distance réelle d à l'axe. */
@@ -2803,7 +2805,6 @@ export class World {
       roadGeo.setAttribute('aNarrow', new THREE.Float32BufferAttribute(narrow, 1));
       roadGeo.setAttribute('aTown', new THREE.Float32BufferAttribute(c.real?.ville ? townA.map(() => 1) : townA, 1));
       roadGeo.setAttribute('aCobble', new THREE.Float32BufferAttribute(cob, 1));
-      const over = overlapFlags(c.x, c.z, halfW, c.ds);
       roadGeo.setAttribute('aOver', new THREE.Float32BufferAttribute(Array.from({ length: (n + 1) * 2 }, (_, v) => over[(v >> 1) % n]!), 1));
       roadGeo.setIndex(idx);
       roadGeo.computeVertexNormals();
@@ -3221,7 +3222,9 @@ export class World {
           // Décalage de v par côté : les deux bords ne sont pas identiques.
           const v = (k * c.ds) / 48 + (sg > 0 ? 0.37 : 0);
           // Carrefour (0.8.46) : pas de trottoir en travers d'une rue voisine.
-          const ok = want(i) && !(paved && !city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
+          // 0.23.44 : pas de bande de terre sur les chaussées superposées (elle barrait l'autre sens
+          // d'un fil clair, Champagne).
+          const ok = want(i) && !(!paved && over[i]) && !(paved && !city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
           // 0.8.53 : au cœur du bourg, le trottoir va jusqu'aux façades (au plus 9 m de l'axe).
           const fr = paved && !city && isCore(i, sg) ? frontAt(i, sg) : 99;
           D.forEach((d0, j) => {
