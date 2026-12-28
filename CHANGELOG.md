@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.57 — 2026-12-27
+
+- En hiver, sur les chemins gravel en altitude, la neige mord sur les bords au lieu d'un bord vert et droit.
+
 ## 0.23.56 — 2026-12-27
 
 - Qualité Basse : les rues et chemins voisins ont un grain au lieu d'un aplat gris ou beige.

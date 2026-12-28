@@ -986,10 +986,11 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
  */
 function roadPatches(mat: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSnowY = SEASON_U.uSnowY;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aCobble;\nvarying float vNarrow;\nvarying float vDirt;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvDirt = step(1.5, aCobble);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNarrow;\nvarying float vDirt;').replace(
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aCobble;\nvarying float vNarrow;\nvarying float vDirt;\nvarying float vRdY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvDirt = step(1.5, aCobble);\nvRdY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNarrow;\nvarying float vDirt;\nvarying float vRdY;\nuniform float uSnowY;').replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       {
@@ -1033,11 +1034,15 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
           // 0.22.33 : bande centrale en herbe rase claire, comme en haute (tache sombre avant).
           vec3 gm = mix(vec3(0.06, 0.08, 0.025), vec3(0.16, 0.18, 0.08), mg * (1.0 - eg)) * (0.8 + 0.4 * gr);
           diffuseColor.rgb = mix(dc, gm, max(eg, mg * 0.65));
+          if (uSnowY < 1e8) {
+            float lip = smoothstep(0.3, 0.45, abs(vMapUv.x - 0.5) + 0.05 * sin(along * 2.3 + 1.7 * sin(along * 0.7)) + 0.04 * sin(along * 5.1 + vMapUv.x * 23.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.6, 0.66), smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRdY) * lip);
+          }
         }
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road10';
+  mat.customProgramCacheKey = () => 'road11';
 }
 
 /**

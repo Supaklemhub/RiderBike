@@ -1,3 +1,4 @@
+import { SNOW_Y } from './snow';
 // RiderBike — chaussée réaliste et abîmée (0.7.0), textures PBR CC0 (voir pbr.ts).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -47,9 +48,10 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
+    sh.uniforms.uSnowY = SNOW_Y;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nattribute float aCobble;\nattribute float aOver;\nvarying float vNarrow;\nvarying float vTown;\nvarying float vCobble;\nvarying float vOver;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;\nvCobble = aCobble;\nvOver = aOver;');
+      .replace('#include <common>', '#include <common>\nattribute float aNarrow;\nattribute float aTown;\nattribute float aCobble;\nattribute float aOver;\nvarying float vRdY;\nvarying float vNarrow;\nvarying float vTown;\nvarying float vCobble;\nvarying float vOver;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNarrow = aNarrow;\nvTown = aTown;\nvCobble = aCobble;\nvOver = aOver;\nvRdY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
@@ -62,6 +64,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         uniform sampler2D uGrC; uniform sampler2D uGrN; uniform sampler2D uGrR; uniform vec3 uGrM;
         uniform sampler2D uDiC; uniform vec3 uDiM;
         uniform float uTime;
+        uniform float uSnowY;
+        varying float vRdY;
         float rdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float rdN(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -293,6 +297,13 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
           dc = mix(dc, gcol * mix(1.0, 0.8, edgeG), grass * mix(0.9, 0.7, midG * (1.0 - edgeG)));
           // Ornières et creux : plus sombres (eau sous la pluie, via rdLow et rdTrack).
           dc *= 1.0 - 0.18 * rdLow * trk;
+          // 0.23.57 : en hiver au-dessus de la limite de neige, elle mord sur les bords du chemin.
+          if (uSnowY < 1e8) {
+            float sn = smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRdY);
+            float lip = smoothstep(0.3, 0.45, abs(u - 0.5) + (rdN(rdM * vec2(1.1, 0.5) + 21.0) - 0.5) * 0.2 + (rdN(rdM * 4.0) - 0.5) * 0.06);
+            float patchS = smoothstep(0.62, 0.8, rdN(rdM * vec2(1.6, 0.7) + 33.0)) * (1.0 - trk);
+            dc = mix(dc, vec3(0.56, 0.6, 0.66) * (0.9 + 0.2 * rdN(rdM * 3.0)), sn * max(lip, patchS * 0.8));
+          }
           diffuseColor.rgb = mix(diffuseColor.rgb, dc, dtOn);
           rdLine = mix(rdLine, 0.0, dtOn);
           rdPot *= 1.0 - dtOn;
@@ -337,5 +348,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr20';
+  mat.customProgramCacheKey = () => 'road-pbr21';
 }
