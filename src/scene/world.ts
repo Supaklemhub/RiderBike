@@ -1019,12 +1019,14 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
           float trk = exp(-pow((vMapUv.x - 0.3) * 7.5, 2.0)) + exp(-pow((vMapUv.x - 0.7) * 7.5, 2.0));
           float gr = dot(sampledDiffuseColor.rgb, vec3(0.333));
           vec3 dc = vec3(0.26, 0.19, 0.11) * mix(0.82, 1.12, clamp(trk, 0.0, 1.0)) * (0.92 + 0.12 * slow) * (0.75 + 0.5 * gr);
-          // 0.23.53 : graviers (cellules de quelques cm, sans texture de plus), estompés au loin.
-          vec2 gp = vec2(vMapUv.x * 64.0, along * 16.0);
-          float st = fract(sin(dot(mod(floor(gp), 289.0), vec2(12.9898, 78.233))) * 43758.5453);
-          vec2 bp = vec2(vMapUv.x * 9.0, along * 2.2);
-          float bg = fract(sin(dot(mod(floor(bp + 0.6 * sin(bp.yx * 1.7)), 289.0), vec2(39.346, 11.135))) * 43758.5453);
-          dc *= mix(0.72 + 0.56 * st, 1.0, smoothstep(0.4, 1.2, fwidth(gp.y))) * mix(0.9 + 0.2 * bg, 1.0, smoothstep(0.5, 1.5, fwidth(bp.y)));
+          // 0.23.53 : graviers (bruit adouci à deux tailles, sans texture de plus), estompés au loin.
+          vec2 gp = mat2(0.8, -0.6, 0.6, 0.8) * vec2(vMapUv.x * 40.0, along * 10.0);
+          vec2 gi = floor(gp), gf = fract(gp);
+          gf = gf * gf * (3.0 - 2.0 * gf);
+          #define GH(c) fract(sin(dot(mod(c, 289.0), vec2(12.9898, 78.233))) * 43758.5453)
+          float st = mix(mix(GH(gi), GH(gi + vec2(1.0, 0.0)), gf.x), mix(GH(gi + vec2(0.0, 1.0)), GH(gi + vec2(1.0, 1.0)), gf.x), gf.y);
+          #undef GH
+          dc *= mix(0.84 + 0.32 * st, 1.0, smoothstep(0.35, 1.0, fwidth(along * 10.0)));
           // Herbe sur les bords et, par endroits, au milieu (sans texture de plus).
           float eg = smoothstep(0.36, 0.48, abs(vMapUv.x - 0.5) + 0.04 * sin(along * 0.9) + 0.03 * sin(along * 0.23));
           float mg = (1.0 - smoothstep(0.04, 0.12, abs(vMapUv.x - 0.5))) * smoothstep(0.45, 0.65, 0.5 + 0.5 * sin(along * 0.037 + 1.3));
@@ -1035,7 +1037,7 @@ function roadPatches(mat: THREE.MeshStandardMaterial): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'road8';
+  mat.customProgramCacheKey = () => 'road10';
 }
 
 /**
