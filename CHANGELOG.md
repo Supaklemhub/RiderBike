@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.40 — 2026-12-27
+
+- Paris et Montmartre : pelouses à nouveau vertes (grisées par la texture du sol).
+
 ## 0.23.39 — 2026-12-27
 
 - Écran de sortie : les calories dépensées remplacent les watts par kilo (case 6).

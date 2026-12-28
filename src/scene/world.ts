@@ -3066,6 +3066,11 @@ export class World {
           .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;\nfloat csH(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat csN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(csH(i), csH(i + vec2(1, 0)), f.x), mix(csH(i + vec2(0, 1)), csH(i + vec2(1, 1)), f.x), f.y); }')
           .replace('#include <map_fragment>', `#include <map_fragment>
           {
+            #ifdef RB_PARIS
+              // 0.23.40 : pelouses (sommets verts) sans la texture d'asphalte, qui les grisait.
+              float grs = smoothstep(1.06, 1.3, vColor.g / max(vColor.r, 0.01));
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * (0.42 + 0.3 * csN(vCsP.xz * 2.3) + 0.14 * csN(vCsP.xz * 0.31)), grs);
+            #endif
             vec3 fN = normalize(cross(dFdx(vCsP), dFdy(vCsP)));
             float up = abs(fN.y);
             float k = 1.0 - smoothstep(0.82, 0.92, up);
@@ -3086,7 +3091,8 @@ export class World {
             }
           }`);
       };
-      groundMat.customProgramCacheKey = () => 'city-slope1';
+      if (c.real?.style === 'paris') groundMat.defines = { RB_PARIS: '' };
+      groundMat.customProgramCacheKey = () => (c.real?.style === 'paris' ? 'city-slope2p' : 'city-slope2');
     }
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };
