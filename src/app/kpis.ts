@@ -19,7 +19,7 @@ export const KPIS = {
 
 export type KpiId = keyof typeof KPIS;
 
-export const DEFAULT_KPIS: KpiId[] = ['hr', 'cad', 'speed', 'vavg', 'ftp', 'wkg', 'dist', 'left'];
+export const DEFAULT_KPIS: KpiId[] = ['hr', 'cad', 'speed', 'vavg', 'ftp', 'kcal', 'dist', 'left'];
 
 const KEY = 'riderbike.chiffres';
 
