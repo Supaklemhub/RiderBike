@@ -3696,13 +3696,22 @@ export class World {
       // 0.23.43 : épingles serrées (Gravel Donon) : quand les deux branches se touchent, le côté
       // intérieur n'a plus d'accotement et on voyait à travers. Nappe de sol par mailles de 1 m,
       // posée sous la chaussée : visible seulement là où il n'y avait rien.
+      // 0.23.45 : demi-tour instantané (cul-de-sac) : d'une rangée à la suivante le sens s'inverse,
+      // la bande se vrillait et dressait un talus en travers de la route (Champagne, île de Ré).
+      const flip = rows.map((row, r) => {
+        if (r + 1 >= rows.length) return false;
+        c.at((row % n) * c.ds, this.pt);
+        const ax = this.pt.dx, az = this.pt.dz;
+        c.at((rows[r + 1]! % n) * c.ds, this.pt);
+        return ax * this.pt.dx + az * this.pt.dz < 0;
+      });
       const CELL = 1;
       const REACH = 7;
       const cells = new Set<string>();
       await this.slice();
       for (let r = 0; r < rows.length; r++) {
         const i = rows[r] % n;
-        if (c.bridge[i] || !(firstAll[r * 2] || firstAll[r * 2 + 1] || limAll[r * 2] < 7 || limAll[r * 2 + 1] < 7)) continue;
+        if (c.bridge[i] || !(flip[r] || flip[r - 1] || firstAll[r * 2] || firstAll[r * 2 + 1] || limAll[r * 2] < 7 || limAll[r * 2 + 1] < 7)) continue;
         for (let dx = -REACH; dx <= REACH; dx += CELL)
           for (let dz = -REACH; dz <= REACH; dz += CELL)
             if (dx * dx + dz * dz <= REACH * REACH) cells.add(`${Math.floor((c.x[i] + dx) / CELL)},${Math.floor((c.z[i] + dz) / CELL)}`);
@@ -3784,7 +3793,7 @@ export class World {
         }
         // Faces une fois toutes les rangées posées (il faut connaître la rangée suivante).
         for (let r = r0; r < r1; r++) {
-          if (c.bridge[rows[r] % n] || c.bridge[rows[r + 1] % n]) continue;
+          if (flip[r] || c.bridge[rows[r] % n] || c.bridge[rows[r + 1] % n]) continue;
           if (!closed && rows[r + 1] >= n) continue;
           const b = (r - r0) * cols;
           for (let k = 0; k < cols - 1; k++) {
@@ -3816,7 +3825,7 @@ export class World {
         for (let r = r0; r < r1; r += STRIP_COARSE) {
           const r2 = Math.min(r1, r + STRIP_COARSE);
           let skip = false;
-          for (let t = r; t <= r2 && !skip; t++) if (c.bridge[rows[t] % n]) skip = true;
+          for (let t = r; t <= r2 && !skip; t++) if (c.bridge[rows[t] % n] || (t < r2 && flip[t])) skip = true;
           if (skip || (!closed && rows[r2] >= n)) continue;
           const b0 = (r - r0) * cols;
           const b2 = (r2 - r0) * cols;

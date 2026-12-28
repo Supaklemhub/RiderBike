@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.45 — 2026-12-27
+
+- Demi-tours (culs-de-sac) : plus de talus d'herbe en travers de la route.
+
 ## 0.23.44 — 2026-12-27
 
 - Champagne et autres allers-retours : plus de fil clair en travers de la chaussée.
