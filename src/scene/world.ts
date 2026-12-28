@@ -1840,11 +1840,12 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     parts.push(trunk(0.26, 0.1, 13, rnd, barkW));
     const green = new THREE.Color(0x587a33);
     const leafy = green.clone().multiplyScalar(1.2);
-    parts.push(leafyUv(crown(1.1, 1, 0, 9, 0, 4.6, dark(green), rnd)));
+    // 0.23.63 : cœur plus mince et grappes plus fournies (il se voyait en colonne lisse, Arenberg).
+    parts.push(leafyUv(crown(0.65, 1, 0, 8.8, 0, 6.6, dark(green), rnd)));
     for (let i = 0; i < 5; i++) {
       const y = 4.2 + i * 2.3;
       const r = 1.55 - Math.abs(i - 1.6) * 0.18;
-      leaves.push(leafCloud(r, (rnd() - 0.5) * 0.4, y, (rnd() - 0.5) * 0.4, 1.5, 22, 1.25, leafy, rnd, 2));
+      leaves.push(leafCloud(r, (rnd() - 0.5) * 0.4, y, (rnd() - 0.5) * 0.4, 1.5, 30, 1.35, leafy, rnd, 2));
     }
   } else if (kind === 'platane') {
     // Platane taillé en têtes de chat (0.8.51, bourgs) : fût court et droit à l'écorce marbrée

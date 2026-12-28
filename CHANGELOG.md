@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.63 — 2026-12-27
+
+- Peupliers : plus de colonne verte lisse au milieu du feuillage.
+
 ## 0.23.62 — 2026-12-27
 
 - Les haies champêtres ne sont plus des boules vertes lisses : essences mêlées et trouées d'ombre.
