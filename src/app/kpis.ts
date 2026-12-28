@@ -14,6 +14,7 @@ export const KPIS = {
   climb: { label: 'Dénivelé monté', icon: 'climb', unit: 'm D+' },
   climbLeft: { label: 'Dénivelé restant', icon: 'climb', unit: 'm à monter' },
   kj: { label: 'Travail fourni', icon: 'bolt', unit: 'kJ' },
+  kcal: { label: 'Calories dépensées', icon: 'bolt', unit: 'kcal' },
 } as const;
 
 export type KpiId = keyof typeof KPIS;

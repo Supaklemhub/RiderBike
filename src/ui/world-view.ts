@@ -994,6 +994,8 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
         climb: fmt(session.climbM),
         climbLeft: roam ? '—' : fmt(Math.max(0, c.climb - session.climbM)),
         kj: fmt(session.workJ / 1000),
+        // Estimation usuelle (rendement ≈ 24 %) : 1 kJ fourni au pédalier ≈ 1 kcal dépensée.
+        kcal: fmt(session.workJ / 1000),
       };
       for (const x of T) x.v.textContent = kpi[x.id];
       const tip = advice(motion.grade, profile.ftp, motion.params());
