@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.34 — 2026-12-27
+
+- Murs de jardin : soubassement sali, ombre sous le chaperon, enduit nuancé et teinte propre à chaque propriété.
+
 ## 0.23.33 — 2026-12-27
 
 - Haies des champs en hiver : vrais branchages nus, denses au pied et clairs à la cime.

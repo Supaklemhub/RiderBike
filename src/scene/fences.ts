@@ -384,6 +384,22 @@ export function buildFences(
   opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; bare?: { value: number } } = {},
 ): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // 0.23.34 : enduit nuancé et coulures (les grands murs clairs faisaient un aplat blanc).
+  solid.onBeforeCompile = (sh) => {
+    sh.uniforms.uWn = { value: noiseTexture() };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uWn;\nvarying vec3 vWw;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float wu = vWw.x * 0.707 + vWw.z * 0.707;
+        diffuseColor.rgb *= (0.72 + 0.16 * texture2D(uWn, vec2(wu, vWw.y) * 0.13).r) * (0.93 + 0.14 * texture2D(uWn, vec2(wu * 0.7, vWw.y * 0.06)).g);`,
+      );
+  };
+  solid.customProgramCacheKey = () => 'wall-grime1';
   // Murs de moellons (0.8.53, photos de Beautiran et Castres) : pierre brute photo ramenée à la
   // teinte des sommets (gris-brun), relief par la normal map.
   const rubble = new THREE.MeshLambertMaterial({ vertexColors: true, map: opts.stone?.c ?? null });
@@ -517,8 +533,12 @@ export function buildFences(
         const lh = (h - 0.25) / lames;
         for (let r = 0; r < lames; r++) c.s.box(x, y0 + 0.2 + r * lh, z, ux, uz, pl - 0.44, lh - 0.025, 0.06, gate, 0.96 + (r % 2) * 0.05);
       } else {
-        // Mur enduit à piliers, chaperon.
-        c.s.box(x, y0, z, ux, uz, pl, h, 0.2, wall);
+        // Mur enduit à piliers, chaperon. 0.23.34 : teinte par propriété, soubassement sali et
+        // ombre sous le chaperon (grands aplats blancs et lisses sinon).
+        const tone = 0.88 + hash01(f.seed, 12) * 0.12;
+        c.s.box(x, y0, z, ux, uz, pl, h, 0.2, wall, tone);
+        c.s.box(x, y0, z, ux, uz, pl + 0.01, Math.max(ga, gb) - y0 + 0.34, 0.23, wall, tone * 0.72);
+        c.s.box(x, y0 + h - 0.07, z, ux, uz, pl + 0.01, 0.07, 0.22, wall, tone * 0.78);
         c.s.box(x, y0 + h, z, ux, uz, pl + 0.02, 0.06, 0.28, cap);
         if (first || hash01(f.seed, k) < 0.6) {
           c.s.box(x0, y0, z0, ux, uz, 0.38, h + 0.14, 0.38, wall, 0.97);
