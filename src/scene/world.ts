@@ -3690,6 +3690,47 @@ export class World {
           }
         }
       }
+      // 0.23.43 : épingles serrées (Gravel Donon) : quand les deux branches se touchent, le côté
+      // intérieur n'a plus d'accotement et on voyait à travers. Nappe de sol par mailles de 1 m,
+      // posée sous la chaussée : visible seulement là où il n'y avait rien.
+      const CELL = 1;
+      const REACH = 7;
+      const cells = new Set<string>();
+      await this.slice();
+      for (let r = 0; r < rows.length; r++) {
+        const i = rows[r] % n;
+        if (c.bridge[i] || !(firstAll[r * 2] || firstAll[r * 2 + 1] || limAll[r * 2] < 7 || limAll[r * 2 + 1] < 7)) continue;
+        for (let dx = -REACH; dx <= REACH; dx += CELL)
+          for (let dz = -REACH; dz <= REACH; dz += CELL)
+            if (dx * dx + dz * dz <= REACH * REACH) cells.add(`${Math.floor((c.x[i] + dx) / CELL)},${Math.floor((c.z[i] + dz) / CELL)}`);
+      }
+      /** Hauteur de chaque sommet de la nappe : le point le plus bas du chemin à moins de 8 m. */
+      const low = new Map<string, number>();
+      for (const key of cells) {
+        const [gx, gz] = key.split(',').map(Number);
+        for (const v of [`${gx},${gz}`, `${gx + 1},${gz}`, `${gx},${gz + 1}`, `${gx + 1},${gz + 1}`]) low.set(v, Infinity);
+      }
+      if (cells.size) {
+        for (let k = 0; k < n; k++) {
+          if (k % 2000 === 0) await this.slice();
+          if (c.bridge[k]) continue;
+          for (let gx = Math.ceil((c.x[k] - 8) / CELL); gx <= (c.x[k] + 8) / CELL; gx++)
+            for (let gz = Math.ceil((c.z[k] - 8) / CELL); gz <= (c.z[k] + 8) / CELL; gz++) {
+              const key = `${gx},${gz}`;
+              const h = low.get(key);
+              if (h !== undefined && c.y[k] < h && (gx * CELL - c.x[k]) ** 2 + (gz * CELL - c.z[k]) ** 2 <= 64) low.set(key, c.y[k]);
+            }
+        }
+      }
+      /** Triangle replié (retourné) au-dessus de la nappe : on le retire, il dépassait de la chaussée. */
+      const folded = (sp: number[], a: number, b: number, d: number) => {
+        if (!cells.size) return false;
+        const ax = sp[a * 3], az = sp[a * 3 + 2], bx = sp[b * 3], bz = sp[b * 3 + 2], dx = sp[d * 3], dz = sp[d * 3 + 2];
+        if ((bz - az) * (dx - ax) - (bx - ax) * (dz - az) > -1e-3) return false;
+        const has = (x: number, z: number) => cells.has(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+        // Les trois sommets sur la nappe : un grand triangle qui en sort laisserait un jour.
+        return has(ax, az) && has(bx, bz) && has(dx, dz);
+      };
       for (let r0 = 0; r0 < rows.length - 1; r0 += rowsPerChunk) {
         const r1 = Math.min(rows.length - 1, r0 + rowsPerChunk);
         const sp: number[] = [];
@@ -3749,7 +3790,8 @@ export class World {
             if (off[a] || off[a + 1] || off[a + cols] || off[a + cols + 1]) continue;
             // Sens antihoraire vu du dessus (normales vers le haut) : avant 0.6.2 les faces
             // regardaient vers le bas et l'accotement n'était pas dessiné (terrain enfoncé visible).
-            si.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
+            if (!folded(sp, a, a + 1, a + cols)) si.push(a, a + 1, a + cols);
+            if (!folded(sp, a + 1, a + cols + 1, a + cols)) si.push(a + 1, a + cols + 1, a + cols);
           }
         }
         const g = new THREE.BufferGeometry();
@@ -3794,6 +3836,56 @@ export class World {
           this.scene.add(far);
           this.stripLods.push({ near: mesh, far });
         } else this.stripMeshes.push(mesh);
+      }
+
+      if (cells.size) {
+        const pos: number[] = [];
+        const cl: number[] = [];
+        const uv: number[] = [];
+        const ix: number[] = [];
+        const at = new Map<string, number>();
+        const vertex = (gx: number, gz: number) => {
+          const key = `${gx},${gz}`;
+          let v = at.get(key);
+          if (v !== undefined) return v;
+          const x = gx * CELL;
+          const z = gz * CELL;
+          const h = low.get(key)!;
+          const y = (h < Infinity ? h : heightAt(x, z)) - 0.45;
+          v = pos.length / 3;
+          at.set(key, v);
+          pos.push(x, y, z);
+          colorAt(x, z, 5, col);
+          cl.push(col.r, col.g, col.b);
+          uvAt(x, z, uv);
+          return v;
+        };
+        let done = 0;
+        for (const key of cells) {
+          if (++done % 500 === 0) await this.slice();
+          const [gx, gz] = key.split(',').map(Number);
+          const a = vertex(gx, gz);
+          const b = vertex(gx + 1, gz);
+          const d = vertex(gx, gz + 1);
+          const e = vertex(gx + 1, gz + 1);
+          ix.push(a, d, b, b, d, e);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+        g.setAttribute('aBlend', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(ix);
+        // Normales vers le haut : entre deux branches de hauteurs différentes, les marches restaient noires.
+        const up = new Float32Array(pos.length);
+        for (let k = 1; k < up.length; k += 3) up[k] = 1;
+        g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+        g.computeBoundingSphere();
+        const fill = new THREE.Mesh(g, groundMat);
+        fill.name = 'accot';
+        fill.receiveShadow = true;
+        this.scene.add(fill);
+        this.stripMeshes.push(fill);
       }
     }
 

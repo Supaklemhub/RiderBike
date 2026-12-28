@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.43 — 2026-12-27
+
+- Gravel Donon : dans l'épingle très serrée, le sol ne manque plus à l'intérieur du virage.
+
 ## 0.23.42 — 2026-12-27
 
 - Qualité Basse : les murs de pierre retrouvent leurs pierres (ils étaient unis, beiges).
