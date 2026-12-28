@@ -52,6 +52,50 @@ export function streetMask(streets: Street[]): StreetMask {
   return mask;
 }
 
+/**
+ * Coupe les clôtures qui barrent le débouché d'une rue (cadastre : un côté de parcelle traverse
+ * parfois une voie) : morceaux à moins de la demi-largeur − 0,3 m d'un axe retirés.
+ */
+export function cutAtStreets<T extends { x1: number; z1: number; x2: number; z2: number }>(fences: T[], streets: Street[]): T[] {
+  const CELL = 8;
+  const grid = new Map<string, number[][]>();
+  for (const s of streets) {
+    const r = Math.max(0.8, s.w / 2 - 0.3);
+    for (let k = 2; k + 1 < s.pts.length; k += 2) {
+      const g = [s.pts[k - 2]!, s.pts[k - 1]!, s.pts[k]!, s.pts[k + 1]!, r];
+      for (let i = Math.floor((Math.min(g[0]!, g[2]!) - r) / CELL); i <= Math.floor((Math.max(g[0]!, g[2]!) + r) / CELL); i++)
+        for (let j = Math.floor((Math.min(g[1]!, g[3]!) - r) / CELL); j <= Math.floor((Math.max(g[1]!, g[3]!) + r) / CELL); j++) {
+          const id = `${i},${j}`;
+          const l = grid.get(id);
+          if (l) l.push(g);
+          else grid.set(id, [g]);
+        }
+    }
+  }
+  const inside = (x: number, z: number): boolean =>
+    (grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []).some(([ax, az, bx, bz, r]) => {
+      const dx = bx! - ax!, dz = bz! - az!;
+      const t = Math.max(0, Math.min(1, ((x - ax!) * dx + (z - az!) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - ax! - dx * t, z - az! - dz * t) < r!;
+    });
+  const out: T[] = [];
+  for (const f of fences) {
+    const n = Math.max(1, Math.ceil(Math.hypot(f.x2 - f.x1, f.z2 - f.z1) / 0.5));
+    const at = (k: number): [number, number] => [f.x1 + ((f.x2 - f.x1) * k) / n, f.z1 + ((f.z2 - f.z1) * k) / n];
+    const free = Array.from({ length: n + 1 }, (_, k) => !inside(...at(k)));
+    if (free.every(Boolean)) { out.push(f); continue; }
+    for (let k = 0, from = -1; k <= n + 1; k++) {
+      if (k <= n && free[k]) { if (from < 0) from = k; continue; }
+      if (from >= 0 && ((k - 1 - from) / n) * Math.hypot(f.x2 - f.x1, f.z2 - f.z1) >= 1) {
+        const [x1, z1] = at(from), [x2, z2] = at(k - 1);
+        out.push({ ...f, x1, z1, x2, z2 });
+      }
+      from = -1;
+    }
+  }
+  return out;
+}
+
 export interface StreetCtx {
   /** Sol tel qu'il est dessiné. */
   ground: (x: number, z: number) => number;

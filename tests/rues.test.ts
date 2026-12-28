@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseFences, parseStreets } from '../src/scene/course';
 import { fenceHeight, hash01 } from '../src/scene/fences';
-import { densifyStreet, streetMask } from '../src/scene/streets';
+import { cutAtStreets, densifyStreet, streetMask } from '../src/scene/streets';
 
 function bin(vals: number[]): ArrayBuffer {
   return new Int16Array(vals).buffer;
@@ -65,5 +65,15 @@ describe('clôtures du cadastre (0.8.47)', () => {
       expect(hash01(s, 3)).toBeGreaterThanOrEqual(0);
       expect(hash01(s, 3)).toBeLessThan(1);
     }
+  });
+});
+
+describe('clôtures au débouché des rues', () => {
+  it('coupe la partie qui barre la rue et garde le reste', () => {
+    const out = cutAtStreets([{ x1: 10, z1: -10, x2: 10, z2: 10, kind: 1 }], [{ w: 5, kind: 0, pts: new Float32Array([0, 0, 30, 0]) }]);
+    expect(out).toHaveLength(2);
+    expect(out.every((f) => Math.min(Math.abs(f.z1), Math.abs(f.z2)) >= 2)).toBe(true);
+    const side = { x1: 0, z1: 4, x2: 30, z2: 4 };
+    expect(cutAtStreets([side], [{ w: 5, kind: 0, pts: new Float32Array([0, 0, 30, 0]) }])).toEqual([side]);
   });
 });

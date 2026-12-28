@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.49 — 2026-12-27
+
+- Les haies et murs ne barrent plus le débouché des rues latérales.
+
 ## 0.23.48 — 2026-12-27
 
 - Talus taillés : facettes de roche, terre et mousse, au lieu de grands murs lisses et sombres.

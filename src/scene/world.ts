@@ -6,7 +6,7 @@ import { benchGpu, type BenchCase } from './gpubench';
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
 import { buildMonuments, monumentClearings } from './monuments';
-import { buildStreets, junctionSigns, streetMask } from './streets';
+import { buildStreets, junctionSigns, streetMask, cutAtStreets } from './streets';
 import { buildFences, hash01 } from './fences';
 import { AoBuilder, aoMaterial } from './ao';
 import { bakeImpostors, impostorGeometry, impostorMaterial, type ImpostorAtlas } from './impostor';
@@ -4473,7 +4473,7 @@ export class World {
       };
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
-        const kept = c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35));
+        const kept = cutAtStreets(c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35)), c.real.streets ?? []);
         for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4), stoneLow: q.name === 'basse' ? stoneTexture() : null })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
