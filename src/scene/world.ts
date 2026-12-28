@@ -603,6 +603,15 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           rc = mix(rc, rc * vec3(1.45, 1.15, 0.78), smoothstep(0.45, 0.75, rkN(vec2(hz * 0.09, vRkP.y * 0.16))) * 0.8);
           float tuft = smoothstep(0.55, 0.72, rkN(vec2(hz * 0.3, vRkP.y * 0.55) + 7.3)) * smoothstep(0.35, 0.65, rkN(vec2(hz * 1.8, vRkP.y * 2.4)));
           rc = mix(rc, vec3(0.045, 0.07, 0.028) * (0.6 + 0.9 * rkN(vec2(hz, vRkP.y) * 6.0)), tuft * 0.9);
+          // 0.23.48 : blocs et grain nets, terre et mousse en plaques (les talus ressemblaient à de la tôle).
+          float grain = rkN(vec2(hz * 3.7, vRkP.y * 4.3));
+          // Facettes irrégulières (deux bruits seuillés), sans lignes droites : la grille faisait mur de briques.
+          vec2 bk = vec2(hz * 0.8 + vRkP.y * 0.7, vRkP.y * 1.7 - hz * 0.35);
+          float f1 = smoothstep(0.47, 0.53, rkN(bk + rkN(bk * 2.3) * 0.9));
+          float f2 = smoothstep(0.47, 0.53, rkN(bk * 1.9 + 4.7 + rkN(bk * 0.8) * 1.4));
+          rc *= (0.74 + 0.3 * f1 + 0.24 * f2) * (0.8 + 0.4 * grain);
+          float moss = smoothstep(0.5, 0.68, rkN(vec2(hz * 0.35, vRkP.y * 0.6) + 2.1) * 0.65 + rkN(vec2(hz * 2.4, vRkP.y * 2.9)) * 0.35);
+          rc = mix(rc, mix(vec3(0.15, 0.1, 0.055), vec3(0.085, 0.135, 0.04), smoothstep(0.35, 0.65, rkN(vec2(hz * 0.8, vRkP.y * 1.1) + 5.3))) * (0.6 + 0.9 * grain), moss * 0.85);
           // 0.23.28 : neige accrochée aux vires au-dessus de la limite (roche noire au milieu du blanc).
           if (uSnowY < 1e8) rc = mix(rc, vec3(0.42, 0.44, 0.48), smoothstep(0.42, 0.7, rkN(vec2(hz * 0.22, vRkP.y * 1.3) + 3.1)) * smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y) * 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, rc * uRockTint, clamp(rk, 0.0, 1.0));

@@ -471,6 +471,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.23.45 : Vu en Champagne et à l'île de Ré.
   - 0.23.46 : Triangles retournés remis à l'endroit.
   - 0.23.47 : Vu à Saint-Émilion.
+  - 0.23.48 : Surtout visible sur les gravel et les cols.
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).

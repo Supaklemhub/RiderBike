@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.48 — 2026-12-27
+
+- Talus taillés : facettes de roche, terre et mousse, au lieu de grands murs lisses et sombres.
+
 ## 0.23.47 — 2026-12-27
 
 - Demi-tours : la glissière ne barre plus la route.
