@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.60 — 2026-12-27
+
+- Conseil de cadence : « 85 tr/min » et « 14 km/h » ne sont plus coupés en deux.
+
 ## 0.23.59 — 2026-12-27
 
 - Écran de sortie : le conseil « tr/min · km/h » n'est plus coupé à droite.

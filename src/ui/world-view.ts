@@ -999,7 +999,7 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       };
       for (const x of T) x.v.textContent = kpi[x.id];
       const tip = advice(motion.grade, profile.ftp, motion.params());
-      el.advice.textContent = tip && !launch.active ? `conseil ${tip.cad} tr/min · ${tip.kmh} km/h` : '';
+      el.advice.textContent = tip && !launch.active ? `conseil ${tip.cad}\u00a0tr/min · ${tip.kmh}\u00a0km/h` : '';
       el.time.textContent = formatDuration(session.elapsedS);
       liveLevel(c);
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;
