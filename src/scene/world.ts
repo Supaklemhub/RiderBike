@@ -3743,6 +3743,16 @@ export class World {
         // Les trois sommets sur la nappe : un grand triangle qui en sort laisserait un jour.
         return has(ax, az) && has(bx, bz) && has(dx, dz);
       };
+      /**
+       * 0.23.46 : un triangle retourné (intérieur d'un virage) est éclairé comme un dos : dalle sombre
+       * « métallique » dans l'herbe (Landes). Il est remis à l'endroit.
+       */
+      const face = (out: number[], sp: number[], a: number, b: number, d: number) => {
+        if (folded(sp, a, b, d)) return;
+        const up = (sp[b * 3 + 2]! - sp[a * 3 + 2]!) * (sp[d * 3]! - sp[a * 3]!) - (sp[b * 3]! - sp[a * 3]!) * (sp[d * 3 + 2]! - sp[a * 3 + 2]!);
+        if (up < 0) out.push(a, d, b);
+        else out.push(a, b, d);
+      };
       for (let r0 = 0; r0 < rows.length - 1; r0 += rowsPerChunk) {
         const r1 = Math.min(rows.length - 1, r0 + rowsPerChunk);
         const sp: number[] = [];
@@ -3802,8 +3812,8 @@ export class World {
             if (off[a] || off[a + 1] || off[a + cols] || off[a + cols + 1]) continue;
             // Sens antihoraire vu du dessus (normales vers le haut) : avant 0.6.2 les faces
             // regardaient vers le bas et l'accotement n'était pas dessiné (terrain enfoncé visible).
-            if (!folded(sp, a, a + 1, a + cols)) si.push(a, a + 1, a + cols);
-            if (!folded(sp, a + 1, a + cols + 1, a + cols)) si.push(a + 1, a + cols + 1, a + cols);
+            face(si, sp, a, a + 1, a + cols);
+            face(si, sp, a + 1, a + cols + 1, a + cols);
           }
         }
         const g = new THREE.BufferGeometry();
@@ -3834,7 +3844,8 @@ export class World {
             const a0 = b0 + k;
             const a2 = b2 + k;
             if (off[a0] || off[a0 + 1] || off[a2] || off[a2 + 1]) continue;
-            ci.push(a0, a0 + 1, a2, a0 + 1, a2 + 1, a2);
+            face(ci, sp, a0, a0 + 1, a2);
+            face(ci, sp, a0 + 1, a2 + 1, a2);
           }
         }
         if (ci.length && ci.length < si.length * 0.7) {

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.46 — 2026-12-27
+
+- Intérieur des virages : plus de dalle sombre dans l'herbe (vue dans les Landes).
+
 ## 0.23.45 — 2026-12-27
 
 - Demi-tours (culs-de-sac) : plus de talus d'herbe en travers de la route.
