@@ -187,9 +187,20 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
         vec2 hgQx = dFdx(hgQ) * 0.1031, hgQy = dFdy(hgQ) * 0.1031;
         float hgC = texture2D(uHgNz, hgQ * 0.0531).r * 0.6 + texture2D(uHgNz, hgQ * 0.1344 + 0.37).g * 0.4;
         diffuseColor.rgb *= 0.8 + 0.45 * hgC;
+        vec3 ha = abs(vHn);
+        // 0.23.37 : en hiver, les feuilles des haies champêtres ne sont plus calculées puis remplacées
+        // (Voronoï et bruits perdus) ; la cime se lit dans la texture de bruit partagée.
+        if (uHgAmt > 0.5 && uHgBare > 0.5) {
+          // Haie champêtre en hiver : branchages nus (texture), serrés au pied, clairs à la cime.
+          vec2 tq = (ha.y > 0.6 ? vHw.xz : vec2(ha.x > ha.z ? vHw.z : vHw.x, vHw.y)) / 2.1;
+          vec4 t1 = texture2D(uTwig, tq), t2 = texture2D(uTwig, tq * 0.63 + vec2(0.43, 0.17));
+          float crest = 0.5 + 0.75 * texture2D(uHgNz, vHw.xz * 0.047).r + 0.3 * (texture2D(uHgNz, vHw.xz * 0.15 + 0.29).g - 0.5);
+          if (vHt > crest) discard;
+          if (max(t1.a, t2.a) < 0.2 + 0.35 * vHt + 0.3 * smoothstep(crest - 0.25, crest, vHt)) discard;
+          diffuseColor.rgb = (t1.a > 0.35 ? t1.rgb : t2.rgb * 0.55) * (0.55 + 0.85 * vHt);
+        } else {
         // Feuilles : cellules de ~9 cm sur le plan le plus en face (clarté tirée par cellule, bord
         // sombre entre deux feuilles), fondues vers leur moyenne quand une cellule devient plus petite qu'un pixel.
-        vec3 ha = abs(vHn);
         vec2 hp = ha.y > 0.6 ? vHw.xz : (ha.x > ha.z ? vHw.zy : vHw.xy);
         hp *= 16.0;
         // Fondu mesuré avant la déformation (sinon le bruit fait croire à un détail trop fin).
@@ -214,20 +225,10 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
           leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);
-        // 0.23.33 : haie champêtre en hiver, branchages nus (texture), serrés au pied, clairs à la cime
-        // (les trous aléatoires faisaient filet de camouflage).
-        if (uHgAmt > 0.5 && uHgBare > 0.5) {
-          vec2 tq = (ha.y > 0.6 ? vHw.xz : vec2(ha.x > ha.z ? vHw.z : vHw.x, vHw.y)) / 2.1;
-          vec4 t1 = texture2D(uTwig, tq), t2 = texture2D(uTwig, tq * 0.63 + vec2(0.43, 0.17));
-          // 0.23.36 : cime déchiquetée, par touffes de 1 à 2 m (les grandes haies faisaient des blocs).
-          float crest = 0.5 + 0.75 * hgN(vec3(vHw.x * 0.8, 0.0, vHw.z * 0.8)) + 0.3 * (hgN(vec3(vHw.x * 2.6, 3.0, vHw.z * 2.6)) - 0.5);
-          if (vHt > crest) discard;
-          if (max(t1.a, t2.a) < 0.2 + 0.35 * vHt + 0.3 * smoothstep(crest - 0.25, crest, vHt)) discard;
-          diffuseColor.rgb = (t1.a > 0.35 ? t1.rgb : t2.rgb * 0.55) * (0.55 + 0.85 * vHt);
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge9';
+  m.customProgramCacheKey = () => 'hedge10';
   return m;
 }
 
