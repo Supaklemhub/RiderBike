@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.47 — 2026-12-27
+
+- Demi-tours : la glissière ne barre plus la route.
+
 ## 0.23.46 — 2026-12-27
 
 - Intérieur des virages : plus de dalle sombre dans l'herbe (vue dans les Landes).

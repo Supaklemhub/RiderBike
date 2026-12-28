@@ -5038,8 +5038,11 @@ export class World {
         }
         let cur: RailPoint[] = [];
         let stone = false;
+        let turned = false;
         const flush = () => {
-          if (cur.length * step2 * c.ds >= 24) runs.push({ pts: cur, stone });
+          // Tronçon coupé par un demi-tour : gardé même court (chaque sens n'en a qu'un bout).
+          if (cur.length * step2 * c.ds >= (turned ? 8 : 24)) runs.push({ pts: cur, stone });
+          turned = false;
           cur = [];
         };
         for (let i = 0; i < n; i += step2) {
@@ -5051,6 +5054,13 @@ export class World {
           // Pas de glissière en travers d'un autre passage du parcours (0.23.15).
           const other = road(x, z);
           if (other.i >= 0 && other.d < halfW[other.i] + 0.3) { flush(); continue; }
+          // 0.23.47 : au demi-tour, le côté change : on coupe, sinon la glissière barre la route.
+          const prev = cur[cur.length - 1];
+          if (prev && prev.ox * -this.pt.dz * sg + prev.oz * this.pt.dx * sg < 0) {
+            turned = true;
+            flush();
+            turned = true;
+          }
           cur.push({ x, y: c.y[i], z, ground: groundAt(x, z), ox: -this.pt.dz * sg, oz: this.pt.dx * sg });
         }
         flush();
