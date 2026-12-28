@@ -32,6 +32,12 @@ export function crrFor(kind: RoadKind, wet = false): number {
   return base + (wet ? 0.0006 : 0);
 }
 
+/** Part de la vitesse en virage gardée selon l'adhérence : route mouillée ou chemin de terre. */
+export function cornerGrip(kind: RoadKind, wet = false): number {
+  const dry = kind === 'terre' ? 0.9 : kind === 'paves' ? 0.93 : 1;
+  return dry * (wet ? 0.86 : 1);
+}
+
 /** Densité de l'air (kg/m³) à l'altitude donnée (atmosphère type, 15 °C au niveau de la mer). */
 export function airDensity(altM: number): number {
   return 1.225 * Math.exp(-Math.max(-500, altM) / 8434);

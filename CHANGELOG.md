@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.32 — 2026-12-27
+
+- Pluie, pavés et chemin de terre : le cycliste freine plus tôt à l'image avant les virages.
+
 ## 0.23.31 — 2026-12-27
 
 - Calanques de Piana : la roche a sa couleur de granite rouge.

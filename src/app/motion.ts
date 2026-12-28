@@ -5,7 +5,7 @@
 import { course } from '../scene/course';
 import { DRAFT_SAVING } from '../sim/simulator';
 import { currentBuild, DROPS_CDA, dropsNext, hasAerobars, progress, tuckNext } from './garage';
-import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, windExposure, type RideParams, type RoadKind, type Wind } from './physics';
+import { airDensity, crrFor, equivalentGrade, REF_BIKE_KG, headwindOf, stepSpeed, windAt, windExposure, cornerGrip, type RideParams, type RoadKind, type Wind } from './physics';
 import { live } from './live';
 import { profile } from './profile';
 import { coffee } from './coffee';
@@ -113,7 +113,9 @@ class Motion {
     if (v < 0.1 && p <= 0) v = 0;
     // 0.19.2 : freinage avant les virages (vitesse limite selon le rayon, anticipée), pas en survol.
     const lim = c.bendLimit(this.distance, 1, 'bike');
-    this.braking = v > lim + 1;
+    // 0.23.32 : sous la pluie ou sur la terre, le cycliste se relève et freine plus tôt à l'image
+    // (la course garde la même limite pour tous les coureurs).
+    this.braking = v > (this.realBraking ? lim : lim * cornerGrip(this.road, this.wet)) + 1;
     if (this.realBraking) v = brakeTo(v, lim, dt);
     const before = this.distance;
     let next = this.distance + v * dt;
