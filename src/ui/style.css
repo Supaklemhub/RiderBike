@@ -943,7 +943,7 @@ body { background: transparent; }
 .w-turn .wt-h { font-size: 12px; opacity: .75; }
 .w-turn .wt-note { font-size: 14px; font-weight: 700; color: #f3d37a; }
 @media (max-height: 520px) { .w-turn { top: calc(8px + var(--sat)); padding: 4px 10px 6px; } .w-turn svg { width: 96px; height: 74px; } }
-.balade-map { width: 100%; max-width: 720px; aspect-ratio: 1; border-radius: 14px; margin-top: 12px; display: block; }
+.balade-map { width: 100%; max-width: 720px; aspect-ratio: 1; border-radius: 14px; margin: 12px auto 0; display: block; }
 
 /* 0.10.0 — départ lancé : compte à rebours au centre, puis distance jusqu'à la ligne. */
 /* 0.23.4 : départ sans encart, grands chiffres gris en pleine page qui se dispersent (façon course). */

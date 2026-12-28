@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.58 — 2026-12-27
+
+- Page Balade : la carte des routes est centrée.
+
 ## 0.23.57 — 2026-12-27
 
 - En hiver, sur les chemins gravel en altitude, la neige mord sur les bords au lieu d'un bord vert et droit.
