@@ -426,7 +426,7 @@ export function buildFences(
     // 0.23.42 : qualité Basse, pierres dessinées (le mur était un aplat beige) ; éclairci car la
     // texture assombrit la teinte des sommets.
     rubble.map = opts.stoneLow;
-    rubble.color.setScalar(3.2);
+    rubble.color.setRGB(2.2, 2.4, 2.65); // 0.23.53 : moins jaune (effet briques de jouet).
   }
   const leaf = opts.leaf ?? null;
   const detail = !!opts.detail && !!leaf;

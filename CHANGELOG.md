@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.53 — 2026-12-27
+
+- Chemins gravel : graviers visibles au sol.
+- Qualité Basse : murets moins jaunes, joints moins marqués.
+
 ## 0.23.52 — 2026-12-27
 
 - Plus d'éclats noirs dans l'herbe au bord de la route (vus surtout en qualité Basse).
