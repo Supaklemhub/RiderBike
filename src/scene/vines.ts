@@ -248,13 +248,16 @@ export function buildVines(
         `#include <color_fragment>
   {
     float autumn = step(1.5, uLeafTint.r);
-    vec3 au = mix(vec3(1.75, 1.45, 0.4), vec3(1.7, 0.62, 0.38), smoothstep(0.35, 0.95, vVnR));
-    vec3 tint = mix(mix(vec3(1.0), uLeafTint, 0.85), au, autumn);
-    diffuseColor.rgb *= mix(vec3(1.0), tint, vnLeaf);
+    // 0.23.61 : multiplier le vert restait vert ; en automne la feuille prend la couleur, à la
+    // luminosité de son dessin : or le plus souvent, roux ou encore vert-jaune par endroits.
+    vec3 au = mix(vec3(1.05, 1.1, 0.14), vec3(1.6, 1.05, 0.08), smoothstep(0.1, 0.4, vVnR));
+    au = mix(au, vec3(1.35, 0.36, 0.12), smoothstep(0.6, 0.85, vVnR));
+    vec3 tinted = mix(diffuseColor.rgb * mix(vec3(1.0), uLeafTint, 0.85), au * diffuseColor.g, autumn);
+    diffuseColor.rgb = mix(diffuseColor.rgb, tinted * 1.65, vnLeaf);
   }`,
       );
   };
-  mat.customProgramCacheKey = () => 'vine-season3';
+  mat.customProgramCacheKey = () => 'vine-season4';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
   depth.onBeforeCompile = (sh) => {
     sh.uniforms.uBare = bare;

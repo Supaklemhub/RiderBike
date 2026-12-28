@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.61 — 2026-12-27
+
+- Automne : les vignes prennent enfin leurs couleurs (or, roux) au lieu de rester vertes.
+- Les vignes sont moins sombres toute l'année.
+
 ## 0.23.60 — 2026-12-27
 
 - Conseil de cadence : « 85 tr/min » et « 14 km/h » ne sont plus coupés en deux.
