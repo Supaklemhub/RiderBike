@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.69 — 2026-12-27
+
+- Ombres au pied des arbres : 4 à 8 fois moins de triangles en montagne, sans retour de la bande sombre (fluidité).
+
 ## 0.23.68 — 2026-12-27
 
 - Les longues façades ne restent plus presque aveugles : davantage de fenêtres et de volets.

@@ -131,8 +131,8 @@ export class AoBuilder {
     // sombre en travers des arbres, gravel du Vercors) : il est alors découpé pour suivre le sol.
     const mid = this.ground(x, z);
     const off = Math.max(Math.abs((h[0] + h[2]) / 2 - mid), Math.abs((h[1] + h[3]) / 2 - mid));
-    const flat = off < 0.3 && Math.max(...h) - Math.min(...h) < 0.5 * r;
-    const n = flat ? 1 : r > 4 ? 4 : 2;
+    const flat = off < 0.5; // une pente régulière se couvre d'un seul carré
+    const n = flat ? 1 : 2;
     const y: number[] = [];
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) y.push(flat ? h[j ? (i ? 2 : 3) : i ? 1 : 0] : this.ground(x + r * ((2 * i) / n - 1), z + r * ((2 * j) / n - 1)));
