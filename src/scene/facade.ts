@@ -611,11 +611,22 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
             // Toit plat : membrane ou gravillons, taches lentes, coulures vers les bords.
             float g = mix(0.9 + 0.14 * rfN(vRw.xz * 6.0), 0.96, far);
             rc = vec3(g * (0.86 + 0.18 * rfN(vRw.xz * 0.4 + 9.0)));
+            // 0.23.96 : lés d'étanchéité, rustines et auréoles d'eau : lisibles aussi en survol.
+            float lay = 1.0 - smoothstep(0.0, 0.07, abs(fract((vRw.x * 0.866 + vRw.z * 0.5) / 1.6) - 0.5) - 0.43);
+            rc *= 1.0 + 0.16 * lay * (1.0 - smoothstep(0.1, 0.5, px));
+            vec2 cellR = floor(vRw.xz / vec2(3.7, 2.9));
+            float fix_ = rfH(cellR + 4.2);
+            rc *= fix_ > 0.93 ? 1.17 : fix_ < 0.07 ? 0.84 : 1.0;
+            rc *= 1.0 - 0.18 * smoothstep(0.62, 0.8, rfN(vRw.xz * 0.19 + 2.0));
           }
+          // 0.23.96 : âge inégal par grandes plaques (les grands toits faisaient un aplat de loin).
+          float age = rfN(vRw.xz * 0.13 + 5.0) * 0.65 + rfN(vRw.xz * 0.47 + 1.0) * 0.35;
+          rc *= 0.8 + 0.4 * age;
+          rc = mix(rc, rc * vec3(1.14, 1.0, 0.86), smoothstep(0.55, 0.78, rfN(vRw.xz * 0.09 + 8.0)));
           diffuseColor.rgb *= rc;
         }`,
       );
   };
-  mat.customProgramCacheKey = () => (zinc ? 'roof-v7z' : 'roof-v7');
+  mat.customProgramCacheKey = () => (zinc ? 'roof-v8z' : 'roof-v8');
   return mat;
 }

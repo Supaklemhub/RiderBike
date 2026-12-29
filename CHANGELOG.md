@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.96 — 2026-12-27
+
+- Les grands toits ne sont plus des aplats : plaques d'âge différent, réfections, lés et auréoles sur les toits plats, visibles aussi de loin et en survol.
+
 ## 0.23.95 — 2026-12-27
 
 - Les voitures qui roulent ont aussi leur ombre de contact, y compris en qualité basse.
