@@ -28,6 +28,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
 import { RoadIndex } from './road-index';
 import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
+import { buildBoats } from './boats';
 import { overlapFlags } from './overlap';
 import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, spireGeometry } from './spires';
 import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
@@ -4988,6 +4989,27 @@ export class World {
       }
       const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'ultra' ? 1024 : q.name === 'haute' ? 768 : 512 });
       for (const m of qs) this.scene.add(m);
+      // Bateaux amarrés le long des quais, et voitures en stationnement entre la chaussée et la promenade.
+      const boats = buildBoats(quays, (x, z, wl) => c.surface(x, z) === 'eau' && c.terrain(x, z) < wl - 0.2);
+      if (boats) this.scene.add(boats);
+      {
+        const cars: Parked[] = [];
+        const tint = [0xd9d9d6, 0x2b2d31, 0x8b9096, 0x9a2a24, 0x2e4d7a, 0xf1f1ee, 0x4a4f55];
+        const hs = (k: number) => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
+        let k = 0, lastS = -1e9;
+        for (const side of quays) for (const r of side) {
+          k++;
+          if (Math.abs(r.s - lastS) < 6.5 || r.gardens === false || r.w - r.a < 14 || hs(k) < 0.4) continue;
+          const x = r.x + r.ox * (r.a + 1.3), z = r.z + r.oz * (r.a + 1.3);
+          if (onStreet(x, z) || (mirrorXZ && Math.hypot(x - mirrorXZ[0], z - mirrorXZ[1]) < 100)) continue;
+          lastS = r.s;
+          cars.push({ x, y: groundAt(x, z), z, yaw: Math.atan2(-r.oz, r.ox), kind: Math.floor(hs(k + 3) * VEHICLES.length), color: tint[Math.floor(hs(k + 9) * tint.length)]! });
+          if (cars.length >= 220) break;
+        }
+        const rs = new Roadside({ letter: [], bin: [], terrace: [] }, cars, { shadows: q.shadows > 0, gloss: q.name !== 'basse' });
+        for (const m of rs.meshes) this.scene.add(m);
+        this.parkedMeshes.push(...rs.farMeshes);
+      }
       // Voies du tram : suites d'au moins 300 m, deux voies à 1,6 et 4,6 m du bord de la plateforme.
       const tracks: THREE.Vector3[][] = [];
       {

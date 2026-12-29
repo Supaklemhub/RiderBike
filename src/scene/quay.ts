@@ -83,7 +83,7 @@ function quayMaterial(): THREE.MeshLambertMaterial {
               float r = (k < 2 ? 1.4 : 4.6) + (k == 0 || k == 2 ? -0.72 : 0.72);
               float d = abs(u - r);
               col = mix(col, vec3(0.16), 1.0 - smoothstep(0.05, 0.08 + px, d));
-              col = mix(col, vec3(0.82, 0.82, 0.85), 1.0 - smoothstep(0.02, 0.035 + px, abs(d - 0.065)));
+              col = mix(col, vec3(0.62, 0.62, 0.64), (1.0 - smoothstep(0.02, 0.035 + px, abs(d - 0.065))) * (1.0 - far));
             }
           } else if (W < -0.5) {
             // Mur de quai : moellons de pierre en assises décalées, coulures, algues sous l'eau.
@@ -118,12 +118,12 @@ function quayMaterial(): THREE.MeshLambertMaterial {
             float h = qH(vec2(k, floor(v / 60.0)));
             float path = step(3.5, mod(k, 5.0)) + step(0.92, fract(v / 38.0));
             vec3 g = vec3(0.24, 0.36, 0.14) * (0.8 + 0.4 * qN(vec2(u, v) * 1.7));
-            vec3 fl = mix(vec3(0.75, 0.38, 0.12), vec3(0.72, 0.42, 0.55), step(0.5, qH(vec2(k, 9.0))));
-            vec3 bed = h < 0.4 ? g : h < 0.65 ? mix(g, fl, smoothstep(0.55, 0.8, qN(vec2(u, v) * 6.0)) * (1.0 - far * 0.5)) : h < 0.85 ? vec3(0.45, 0.48, 0.3) : vec3(0.3, 0.22, 0.15);
+            float hf = qH(vec2(k, 9.0)); vec3 fl = hf < 0.25 ? vec3(0.95, 0.5, 0.1) : hf < 0.5 ? vec3(0.85, 0.4, 0.66) : hf < 0.72 ? vec3(0.86, 0.14, 0.12) : hf < 0.86 ? vec3(0.96, 0.9, 0.3) : vec3(0.55, 0.4, 0.82);
+            vec3 bed = h < 0.3 ? g : h < 0.72 ? mix(g, fl, smoothstep(0.45, 0.68, qN(vec2(u, v) * 4.0)) * (1.0 - far * 0.5)) : h < 0.85 ? vec3(0.45, 0.48, 0.3) : vec3(0.3, 0.22, 0.15);
             col = path > 0.5 ? vec3(0.7, 0.66, 0.58) : bed;
           } else {
             // Promenade en béton désactivé rosé, joints tous les 6 m, plaques plus claires.
-            col = vec3(0.68, 0.53, 0.46) * (0.92 + 0.1 * qN(vec2(u, v) * 0.35));
+            col = vec3(0.71, 0.66, 0.55) * (0.92 + 0.1 * qN(vec2(u, v) * 0.35));
             float j = 1.0 - smoothstep(0.0, 0.02, min(fract(v / 6.0), 1.0 - fract(v / 6.0)) * 6.0);
             col *= 1.0 - 0.2 * j * (1.0 - far);
             col *= 0.96 + 0.08 * qH(floor(vec2(u, v) * 4.0)) * (1.0 - far);
@@ -133,7 +133,7 @@ function quayMaterial(): THREE.MeshLambertMaterial {
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'quay6';
+  mat.customProgramCacheKey = () => 'quay7';
   return mat;
 }
 
