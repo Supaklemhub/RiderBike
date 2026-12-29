@@ -1129,7 +1129,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8;
     const mon = b.kind === 2;
     const brick = !bdx && !ind && !mon && ((R.brick > 0 && rnd() < (city ? 0.1 : R.brick)) || !!b.palace);
-    const walls = style === 'bordeaux' ? BDX_STONE : bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : R.walls;
+    // 0.23.109 : les grands immeubles d'Alsace en grès rose, crème et ocre (le vert menthe et le bleu
+    // pâle sont des couleurs de maisons de village).
+    const tall = city && R.id === 'alsace' && Math.max(b.eave ?? 0, b.h) >= 7;
+    const walls = style === 'bordeaux' ? BDX_STONE : bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : tall ? [0xd9a894, 0xece0c6, 0xdcc9a4, 0xf0e8d8, 0xc99a86, 0xe2c08c] : R.walls;
     col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (city && R.id === 'tempere' ? CITY_ROOFS : R.roofs)[Math.floor(rnd() * 5)]);

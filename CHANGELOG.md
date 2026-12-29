@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.109 — 2026-12-29
+
+- Strasbourg : les grands immeubles passent au grès rose, au crème et à l’ocre ; fin des grands blocs vert menthe.
+
 ## 0.23.108 — 2026-12-29
 
 - Paris, Montmartre, Lyon et Strasbourg : voitures garées contre la bordure, par files, et terrasses de café devant les façades quand le trottoir est large (les rues étaient vides).
