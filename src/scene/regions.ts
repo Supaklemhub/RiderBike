@@ -281,6 +281,7 @@ const BY_ID: Record<string, RegionId> = {
   champagne: 'champagne', bourgogne: 'bourgogne',
   tourmalet: 'pyrenees', 'planche-belles-filles': 'vosges',
   lyon: 'lyon', verdon: 'provence', piana: 'corse',
+  oleron: 'charente', flandres: 'nord', 'baie-somme': 'nord', strasbourg: 'alsace', colmar: 'alsace', marseille: 'provence', nice: 'azur',
 };
 
 export function regionOf(id: string | undefined, style?: string): RegionLook {

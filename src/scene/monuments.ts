@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Building } from './course';
+import { spireGeometry } from './spires';
 
 export interface MonumentCtx {
   id: string;
@@ -24,7 +25,7 @@ export interface MonumentCtx {
 
 /** Monuments placés à la main, par parcours : genre, longitude, latitude, réglage. */
 interface Spot {
-  kind: 'arc' | 'chaillot' | 'iena' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye' | 'sacre-coeur' | 'moulin-rouge' | 'moulin';
+  kind: 'arc' | 'chaillot' | 'iena' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye' | 'sacre-coeur' | 'moulin-rouge' | 'moulin' | 'strasbourg' | 'garde';
   lon: number;
   lat: number;
   /** Point vers lequel est orienté l'axe du monument (longitude, latitude). */
@@ -32,6 +33,9 @@ interface Spot {
 }
 
 const SPOTS: Record<string, Spot[]> = {
+  // Cathédrale : tour et flèche de grès rose (142 m) ; Notre-Dame de la Garde : statue dorée du clocher.
+  strasbourg: [{ kind: 'strasbourg', lon: 7.75045, lat: 48.5817 }],
+  marseille: [{ kind: 'garde', lon: 5.37102, lat: 43.28408, toward: [5.37122, 43.28423] }],
   paris: [
     { kind: 'arc', lon: 2.29504, lat: 48.87378, toward: [2.3212, 48.8656] },
     { kind: 'chaillot', lon: 2.28815, lat: 48.8621 },
@@ -63,12 +67,65 @@ const ALIGNMENTS: Record<string, [number, number, number, number, number, number
   ],
 };
 
+/** Notre-Dame de la Garde : terrasse fortifiée, nef à assises claires et vertes, coupole, clocher de
+ *  41 m et Vierge dorée. Clocher à l'origine, nef vers +z, pied à y = 0. */
+function garde(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, hex: number) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    const col = new THREE.Color(hex);
+    const n = ng.getAttribute('position').count;
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3);
+    ng.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    ng.deleteAttribute('uv');
+    P.push(ng);
+  };
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex);
+  const white = 0xe4dac2, green = 0x7f8b74, rock = 0xc9bb9c, dark = 0x2b2620, lead = 0x6d767c, gold = 0xe0b23c;
+  // Terrasse fortifiée et ses merlons.
+  box(26, 10, 52, 0, -3, 14, rock);
+  for (let z = -11; z <= 39; z += 4) for (const x of [-12.6, 12.6]) box(0.8, 1.1, 2, x, 7, z, rock);
+  const banded = (w: number, h: number, d: number, z: number, y0: number) => {
+    for (let k = 0; k * 1.2 < h; k++) box(w, Math.min(1.2, h - k * 1.2), d, 0, y0 + k * 1.2, z, k % 2 ? green : white);
+  };
+  // Nef, transept et abside.
+  banded(13, 13, 28, 19, 7);
+  banded(22, 11, 9, 26, 7);
+  add(new THREE.CylinderGeometry(6, 6, 11, 14).translate(0, 12.5, 34), white);
+  add(new THREE.ConeGeometry(6.4, 3.5, 14).translate(0, 19.7, 34), 0xb46a4c);
+  for (let z = 8; z <= 32; z += 4.5) for (const x of [-6.6, 6.6]) box(0.2, 3.4, 1.1, x, 11, z, dark);
+  // Toit à deux pans.
+  const roof = new THREE.Shape([new THREE.Vector2(-6.8, 0), new THREE.Vector2(6.8, 0), new THREE.Vector2(0, 3.6)]);
+  add(new THREE.ExtrudeGeometry(roof, { depth: 28, bevelEnabled: false }).translate(0, 20, 5), 0xb46a4c);
+  // Coupole sur la croisée.
+  add(new THREE.CylinderGeometry(5.4, 5.6, 7, 8).translate(0, 22.5, 26), white);
+  for (let f = 0; f < 8; f++) add(new THREE.BoxGeometry(1.4, 3.2, 0.2).translate(0, 23, 5.25).rotateY((f * Math.PI) / 4 + Math.PI / 8).translate(0, 0, 26), dark);
+  add(new THREE.SphereGeometry(5.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 26, 26), lead);
+  add(new THREE.CylinderGeometry(0.7, 0.9, 2.2, 8).translate(0, 32.4, 26), white);
+  // Clocher-porche : fût carré, étage des cloches à colonnes, couronnement.
+  banded(9, 24, 9, 0, 7);
+  box(10, 0.8, 10, 0, 31, 0, white);
+  box(7.6, 9, 7.6, 0, 31.8, 0, white);
+  for (let f = 0; f < 4; f++) for (const x of [-1.8, 1.8]) add(new THREE.BoxGeometry(1.5, 6, 0.2).translate(x, 36, 3.85).rotateY((f * Math.PI) / 2), dark);
+  box(8.6, 0.8, 8.6, 0, 40.8, 0, white);
+  add(new THREE.CylinderGeometry(2.6, 3, 6, 8).translate(0, 44.6, 0), white);
+  for (const [r0, hex] of [[2.9, green], [3.1, white]] as const) add(new THREE.CylinderGeometry(r0, r0, 0.5, 8).translate(0, hex === green ? 47.2 : 47.7, 0), hex);
+  // Vierge à l'Enfant dorée (≈ 11 m).
+  add(new THREE.LatheGeometry([[0, 0], [1.6, 0], [1.25, 2.5], [0.85, 5], [1.05, 6], [0.55, 6.8], [0, 7]].map(([r, y]) => new THREE.Vector2(r, y)), 12).translate(0, 48, 0), gold);
+  add(new THREE.SphereGeometry(0.62, 10, 8).translate(0, 55.4, 0), gold);
+  add(new THREE.CylinderGeometry(0.5, 0.42, 0.5, 8).translate(0, 56.1, 0), gold);
+  add(new THREE.CylinderGeometry(0.3, 0.55, 2.2, 8).translate(0.95, 52.4, 0.5), gold);
+  add(new THREE.SphereGeometry(0.36, 8, 6).translate(0.95, 53.8, 0.5), gold);
+  return mergeGeometries(P)!;
+}
+
 /** Zones à vider des bâtiments BD TOPO (le monument les remplace) : x, z, rayon (m). */
 export function monumentClearings(id: string, origine?: { lon: number; lat: number }): [number, number, number][] {
   const list = SPOTS[id];
   if (!list || !origine) return [];
   const toXZ = proj(origine);
-  const R: Partial<Record<Spot['kind'], number>> = { arc: 32, eiffel: 75, liberte: 6, 'tour-metal': 8, 'sacre-coeur': 48, 'moulin-rouge': 14 };
+  const R: Partial<Record<Spot['kind'], number>> = { arc: 32, eiffel: 75, liberte: 6, 'tour-metal': 8, 'sacre-coeur': 48, 'moulin-rouge': 14, garde: 38 };
   return list.filter((s) => R[s.kind]).map((s) => [...toXZ(s.lon, s.lat), R[s.kind]!] as [number, number, number]);
 }
 
@@ -912,6 +969,8 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
         solid.push(place(arcGeometry(), x, z, yaw));
         solid.push(etoile(x, z, ctx.groundAt));
       }
+      else if (s.kind === 'strasbourg') solid.push(place(spireGeometry({ lon: s.lon, lat: s.lat, w: 17, tower: 66, total: 142, gothic: true, color: 0xb9735a }), x, z, 1.09, ctx.groundAt(x, z) - 0.5));
+      else if (s.kind === 'garde') solid.push(place(garde(), x, z, yaw, ctx.groundAt(x, z) - 0.5));
       else if (s.kind === 'sacre-coeur') solid.push(place(sacreCoeur(), x, z, yaw, ctx.groundAt(x, z) - 1.5));
       else if (s.kind === 'moulin-rouge' || s.kind === 'moulin') {
         const red = s.kind === 'moulin-rouge';

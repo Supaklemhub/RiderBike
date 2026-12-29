@@ -845,6 +845,14 @@ export const COURSES: CourseInfo[] = [
   { id: 'gravel-donon', nom: 'Gravel dans les Vosges : massif du Donon', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · longue boucle sous les sapins · 53,7 km · 1 800 m D+', km: 53.7, dplus: 1800 },
   { id: 'gravel-aigoual', nom: 'Gravel dans les Cévennes : mont Aigoual', lieu: 'Gard', meta: 'Gard · pistes forestières et crêtes · 46,8 km · 1 590 m D+', km: 46.8, dplus: 1590 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
+  // 0.23.77 : sept parcours de plus (Oléron, Flandres, Somme, Alsace, Méditerranée).
+  { id: 'oleron', nom: 'Île d\'Oléron, du Château à La Cotinière', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · citadelle, port et pins · 39,3 km · 70 m D+', km: 39.3, dplus: 70 },
+  { id: 'flandres', nom: 'Monts de Flandre, de Cassel à Bailleul', lieu: 'Nord', meta: 'Nord · monts et moulins · 27,2 km · 335 m D+', km: 27.2, dplus: 335, aller: true },
+  { id: 'baie-somme', nom: 'Baie de Somme, de Saint-Valery à Quend', lieu: 'Somme', meta: 'Somme · baie et dunes · 31,4 km · 55 m D+', km: 31.4, dplus: 55, aller: true },
+  { id: 'strasbourg', nom: 'Strasbourg, de la Petite France à l’Orangerie', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · cathédrale et colombages · 12,6 km · 30 m D+', km: 12.6, dplus: 30 },
+  { id: 'colmar', nom: 'Colmar et le vignoble, par Eguisheim', lieu: 'Haut-Rhin', meta: 'Haut-Rhin · villages alsaciens et vignes · 24,6 km · 200 m D+', km: 24.6, dplus: 200 },
+  { id: 'marseille', nom: 'Marseille, du Vieux-Port aux Goudes', lieu: 'Bouches-du-Rhône', meta: 'Bouches-du-Rhône · Bonne Mère et Corniche · 14,6 km · 220 m D+', km: 14.6, dplus: 220, aller: true },
+  { id: 'nice', nom: 'Nice, de la Promenade des Anglais à Èze', lieu: 'Alpes-Maritimes', meta: 'Alpes-Maritimes · Grande Corniche et village perché · 16,9 km · 570 m D+', km: 16.9, dplus: 570, aller: true },
 ];
 
 const KEY = 'riderbike.parcours';

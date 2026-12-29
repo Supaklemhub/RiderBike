@@ -1,0 +1,39 @@
+{
+ "id": "strasbourg",
+ "nom": "Strasbourg, de la Petite France à l’Orangerie",
+ "lieu": "Bas-Rhin",
+ "description": "La cathédrale, la Petite France, les quais de l'Ill, la place de la République, le Parlement européen et l'Orangerie.",
+ "waypoints": [
+  [
+   7.7505,
+   48.5813
+  ],
+  [
+   7.7405,
+   48.5797
+  ],
+  [
+   7.7535,
+   48.5875
+  ],
+  [
+   7.769,
+   48.5975
+  ],
+  [
+   7.775,
+   48.592
+  ],
+  [
+   7.764,
+   48.583
+  ]
+ ],
+ "pas": 10,
+ "marge": 1500,
+ "maille": 10,
+ "zoom_relief": 14,
+ "masque": 2048,
+ "rayon_bati": 420,
+ "ville": true
+}

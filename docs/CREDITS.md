@@ -36,3 +36,6 @@ Aucun code, image ni modèle d'une autre appli de vélo n'est repris. Les marque
 ## Logo
 
 - Logo RiderBike (cycliste, roues lumineuses, « rider bike ») : dessiné et fourni par l’utilisateur.
+
+## Parcours ajoutés en 0.23.77
+Île d’Oléron, monts de Flandre, baie de Somme, Strasbourg, Colmar, Marseille, Nice : itinéraires, altitudes, orthophotos, BD TOPO, LiDAR HD et parcellaire de l’IGN (Licence Ouverte 2.0), relief Terrarium.

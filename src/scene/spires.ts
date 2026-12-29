@@ -17,6 +17,7 @@ export interface SpireSpec {
   /** Tour couronnée (Pey-Berland : balustrade, petit dôme et statue dorée) au lieu d'une flèche. */
   crown?: boolean;
   gothic?: boolean;
+  color?: number;
 }
 
 /** Saint-Michel (flèche isolée, 114 m), Saint-André (deux flèches du transept nord, 81 m,
@@ -106,7 +107,7 @@ export function spireGeometry(sp: SpireSpec): THREE.BufferGeometry {
 /** Flèche Saint-Michel (114 m) : tour isolée à contreforts étagés, grandes baies, forêt de
  *  pinacles, flèche à huit pans hérissée de crochets et percée de jours. */
 function gothicSpire(sp: SpireSpec): THREE.BufferGeometry {
-  const stone = 0xc3ac83, shade = 0xa89470, dark = 0x57493a;
+  const stone = sp.color ?? 0xc3ac83, shade = sp.color ? new THREE.Color(sp.color).multiplyScalar(0.82).getHex() : 0xa89470, dark = sp.color ? 0x4a2e28 : 0x57493a;
   const P: THREE.BufferGeometry[] = [];
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex = stone) => P.push(paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
   const pin = (x: number, y: number, z: number, b: number, h: number) => {

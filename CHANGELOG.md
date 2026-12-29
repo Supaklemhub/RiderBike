@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.23.77 — 2026-12-27
+
+- Île d'Oléron, monts de Flandre, baie de Somme.
+- Strasbourg et Colmar.
+- Marseille (du Vieux-Port aux Goudes) et Nice (jusqu'à Èze).
+- Flèche de grès rose à Strasbourg ; basilique et statue dorée à Marseille.
+
 ## 0.23.76 — 2026-12-27
 
 - Abat-sons de deux faces qui se superposaient au mur.

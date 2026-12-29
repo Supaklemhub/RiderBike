@@ -4546,7 +4546,12 @@ export class World {
       }
       if (c.real.reperes?.length) {
         // Clochers, mairies, châteaux d'eau (0.8.44) : vus de loin, reconnaissables.
-        for (const o of buildLandmarks(c.real.reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
+        // Grands édifices découpés en plusieurs blocs par la BD TOPO : un clocher par bloc donnait des tours en
+        // double. Strasbourg a sa flèche dans `monuments.ts` ; à la Garde restent le clocher et le dôme.
+        const big: Record<string, [number, number, number, number]> = { strasbourg: [-560, 690, 70, 999], marseille: [825, -3195, 60, 999] };
+        const cut = c.real.id ? big[c.real.id] : undefined;
+        const reperes = cut ? c.real.reperes.filter((r) => !(r[0] === 'eglise' && Math.hypot((r[2] as number) - cut[0], (r[3] as number) - cut[1]) < cut[2] && (r[7] as number) > 10 && (r[7] as number) < cut[3])) : c.real.reperes;
+        for (const o of buildLandmarks(reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
           o.castShadow = q.shadows > 0 && !o.userData.noShadow;
           o.receiveShadow = true;
           this.scene.add(o);
