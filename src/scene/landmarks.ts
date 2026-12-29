@@ -55,8 +55,8 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
     const [a1, b1] = c[(k + 1) % 4];
     m.quad(P(a0, b0, y0), P(a0, b0, wall), P(a1, b1, wall), P(a1, b1, y0), stone);
     // Abat-sons : deux baies sombres en haut de chaque face, à peine en saillie.
-    const na = (b1 - b0) === 0 ? Math.sign(a0) : 0;
-    const nb = (a1 - a0) === 0 ? 0 : Math.sign(b0);
+    const na = b1 === b0 ? 0 : Math.sign(a0);
+    const nb = a1 === a0 ? 0 : Math.sign(b0);
     const out = 0.04;
     const len = Math.hypot(a1 - a0, b1 - b0);
     const bayH = Math.min(2.4, (wall - y0) * 0.16);

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.76 — 2026-12-27
+
+- Abat-sons de deux faces qui se superposaient au mur.
+
 ## 0.23.75 — 2026-12-27
 
 - Nef : contreforts, baies cintrées, corniche, portail et oculus ; plus de fenêtres de maison.
