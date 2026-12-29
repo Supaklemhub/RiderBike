@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.95 — 2026-12-27
+
+- Les voitures qui roulent ont aussi leur ombre de contact, y compris en qualité basse.
+
 ## 0.23.94 — 2026-12-27
 
 - Ombre douce sous chaque voiture garée, dans toutes les qualités : elles ne paraissent plus flotter.

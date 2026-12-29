@@ -638,3 +638,31 @@ export function pickModel(r: number, bus = true): number {
   }
   return 0;
 }
+
+/** Ombre de contact (0.23.94) : rectangle aux bords fondus, deux triangles par véhicule. */
+export function contactShade(): { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial } {
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const u = Math.abs((i + 0.5) / n - 0.5) * 2, v = Math.abs((j + 0.5) / n - 0.5) * 2;
+    const k = (t: number, from: number) => 1 - Math.min(1, Math.max(0, (t - from) / (1 - from)));
+    const a = k(u, 0.55) * k(v, 0.7);
+    data.fill(Math.round(255 * a * a * (3 - 2 * a)), (j * n + i) * 4, (j * n + i) * 4 + 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return {
+    geo: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    mat: new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: t, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  };
+}
+
+/** Place l'ombre de contact d'un modèle d'après la matrice du véhicule. */
+export function shadeMatrix(out: THREE.Matrix4, md: { half: number; axles: readonly number[] }, car: THREE.Matrix4): THREE.Matrix4 {
+  const lo = Math.min(...md.axles), hi = Math.max(...md.axles);
+  out.makeScale(md.half * 2 + 0.45, 1, hi - lo + 2.3);
+  out.setPosition(0, 0.012, (hi + lo) / 2);
+  return out.premultiply(car);
+}

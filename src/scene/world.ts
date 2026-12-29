@@ -1964,7 +1964,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
 /** Maillages masqués dans les reflets de l'eau (0.22.0, `World.mirrorHidden`). */
-const NO_REFLECT = /^(noel-.*|route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
+const NO_REFLECT = /^(noel-.*|route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|voitures-garees-ombre|voitures-ombre|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
 /** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
 interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
 /** Lot d'arbres proches d'une essence (0.22.0). */

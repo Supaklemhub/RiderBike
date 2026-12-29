@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Course, CoursePoint } from './course';
 import { mulberry32 } from './noise';
-import { VEHICLES, parkedGeometries, pickModel, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
+import { VEHICLES, contactShade, parkedGeometries, shadeMatrix, pickModel, vehicleGeometries, vehicleMaterial, wheelGeometry } from './vehicles';
 
 /** Au-delà (m de la caméra), modèle allégé des voitures garées (0.22.6). */
 const CAR_NEAR = 70;
@@ -97,6 +97,8 @@ export class Traffic {
   /** Roues : jantes alliage (0) et enjoliveurs (1). */
   private wheels: THREE.InstancedMesh[];
   private night = { value: 0 };
+  /** Ombres de contact (0.23.94). */
+  private shade: THREE.InstancedMesh;
   private rnd = mulberry32(911);
   private nextSame: number;
   private nextOpp: number;
@@ -151,6 +153,13 @@ export class Traffic {
       scene.add(w);
       return w;
     });
+    const cs = contactShade();
+    this.shade = new THREE.InstancedMesh(cs.geo, cs.mat, 12);
+    this.shade.count = 0;
+    this.shade.frustumCulled = false;
+    this.shade.renderOrder = 1;
+    this.shade.name = 'voitures-ombre';
+    scene.add(this.shade);
     this.nextSame = 20 + this.rnd() * 40;
     this.nextOpp = 8 + this.rnd() * 30;
   }
@@ -196,6 +205,7 @@ export class Traffic {
     const counts = this.meshes.map(() => 0);
     const countsF = this.meshes.map(() => 0);
     const nw = [0, 0];
+    let ns = 0;
     this.nearest = Infinity;
     for (let k = this.cars.length - 1; k >= 0; k--) {
       const car = this.cars[k];
@@ -226,6 +236,7 @@ export class Traffic {
       this.m.compose(this.p.set(x, this.pt.y + 0.02, z), this.q, this.one);
       mesh.setMatrixAt(idx, this.m);
       mesh.setColorAt(idx, this.col.set(car.color));
+      if (ns < 12) this.shade.setMatrixAt(ns++, shadeMatrix(this.w, md, this.m));
       // Roues : rotation autour de x selon la distance parcourue.
       const ang = (car.spin ?? 0) / md.wheelR;
       const wk = md.hubcap ? 1 : 0;
@@ -247,6 +258,9 @@ export class Traffic {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
+    this.shade.count = ns;
+    this.shade.visible = ns > 0;
+    if (ns > 0) this.shade.instanceMatrix.needsUpdate = true;
     this.wheels.forEach((w, k) => {
       w.count = nw[k];
       w.visible = w.count > 0;
