@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.111 — 2026-12-29
+
+- Camargue : taureaux noirs, chevaux blancs-gris et colonies de flamants roses dans les étangs.
+
 ## 0.23.110 — 2026-12-29
 
 - Nice : deux alignements de palmiers le long de la mer.

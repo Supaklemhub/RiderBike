@@ -6798,6 +6798,8 @@ export class World {
         shadows: q.shadows > 0,
         time: this.wind,
         density: q.name === 'basse' ? 0.5 : q.name === 'moyenne' ? 0.8 : 1,
+        camargue: c.real?.id === 'camargue',
+        water: c.real?.id === 'camargue' ? (x, z) => (c.surface(x, z) === 'eau' && road(x, z).d > 9 ? groundAt(x, z) : null) : undefined,
       });
       if (herds) {
         this.scene.add(herds.group);
