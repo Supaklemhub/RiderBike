@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.106 — 2026-12-29
+
+- Boutiques : fin des grands aplats bleus (le reflet du ciel ne touche plus que les vitres), portes vitrées, rideaux métalliques baissés sur certains commerces, intérieurs plus chauds.
+- Voies voisines : asphalte un peu plus clair, moins de grandes plaques sombres.
+
 ## 0.23.105 — 2026-12-29
 
 - Spectateurs : visages moins blancs (effet mannequin), et plus de haut bleu sur jean bleu (effet combinaison).

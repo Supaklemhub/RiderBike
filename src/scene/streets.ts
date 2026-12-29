@@ -152,7 +152,7 @@ function ragged<T extends THREE.Material>(mat: T, key: string): T {
 }
 
 function material(kind: number, set: PbrSet | undefined): THREE.Material {
-  const base = kind === 0 ? new THREE.Color(0x4c4a48) : new THREE.Color(0x857660);
+  const base = kind === 0 ? new THREE.Color(0x5e5b57) : new THREE.Color(0x857660);
   if (!set) return ragged(plain(base.clone().multiplyScalar(0.8)), 'street-plain3');
   const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.r, roughness: 1, metalness: 0, ...OFFSET });
   // Teinte voulue : la texture est divisée par sa couleur moyenne (même principe que la route).

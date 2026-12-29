@@ -1411,7 +1411,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p-al2' : 'facade10b-al2') : 'facade3-al2');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade11p-al2' : 'facade11b-al2') : 'facade3-al2');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1539,6 +1539,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
             vec3 sign_ = hb < 0.2 ? vec3(0.03, 0.11, 0.07) : hb < 0.4 ? vec3(0.2, 0.025, 0.035) : hb < 0.55 ? vec3(0.025, 0.04, 0.13) : hb < 0.7 ? vec3(0.02, 0.02, 0.022) : hb < 0.82 ? vec3(0.16, 0.1, 0.04) : vec3(0.42, 0.39, 0.33);
             vec3 stone = vec3(0.55, 0.5, 0.41) * (fract(fv * 9.0) < 0.07 ? 0.72 : 1.0);
             vec3 c = stone;
+            // 0.23.106 : seul le verre reflète le ciel (toute la devanture sombre virait à l'aplat bleu).
+            bool glassPx = false;
+            // Un commerce fermé sur sept : rideau métallique baissé, sali en bas.
+            bool closed = fract(hb * 13.7) < 0.14;
             float inner = step(0.07, u) * step(u, 0.93);
             if (hd < 0.13) {
               // Porte cochère : deux vantaux de bois peint, cadres moulurés, encadrement de pierre clair.
@@ -1554,7 +1558,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
               c = sign_;
               // Vitrine : intérieur chaud, étagères et objets, montant central.
               if (u > 0.11 && u < 0.89 && fv > 0.11 && fv < 0.7) {
-                vec3 room = mix(vec3(0.055, 0.04, 0.03), vec3(0.3, 0.2, 0.1), smoothstep(0.3, 0.7, fv) * (0.4 + 0.6 * hb));
+                vec3 room = mix(vec3(0.075, 0.052, 0.035), vec3(0.46, 0.31, 0.15), smoothstep(0.3, 0.7, fv) * (0.4 + 0.6 * hb));
                 float gx = floor(u * 9.0), gy = floor(fv * 11.0);
                 float obj = bxH(vec2(gx + bay * 3.0, gy + shop));
                 // 0.23.90 : objets isolés, posés sur les étagères (les cases jointives faisaient un patchwork).
@@ -1563,6 +1567,20 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
                   room = mix(room, obj > 0.88 ? vec3(0.3, 0.09, 0.06) : obj > 0.75 ? vec3(0.42, 0.34, 0.2) : vec3(0.08, 0.17, 0.16), 0.8 * (1.0 - smoothstep(0.03, 0.08, pxF)));
                 if (fract(fv * 11.0) < 0.12 && fv < 0.45) room *= 0.5;
                 c = abs(u - 0.5) < 0.012 ? sign_ * 1.3 : room;
+                glassPx = abs(u - 0.5) >= 0.012;
+              }
+              // Porte vitrée dans la travée du milieu : cadre clair, poignée en laiton.
+              if (mod(bay, 3.0) == 1.0 && abs(u - 0.5) < 0.19 && fv < 0.7) {
+                float x = abs(u - 0.5);
+                bool pane = x < 0.15 && fv > 0.1 && fv < 0.64;
+                c = pane ? vec3(0.1, 0.07, 0.045) + vec3(0.14, 0.09, 0.04) * smoothstep(0.2, 0.62, fv) : vec3(0.5, 0.47, 0.4);
+                if (u > 0.6 && u < 0.625 && fv > 0.3 && fv < 0.38) c = vec3(0.5, 0.38, 0.12);
+                glassPx = pane;
+              }
+              if (closed && u > 0.11 && u < 0.89 && fv < 0.7) {
+                float slat = mix(fract(fv * 26.0) < 0.3 ? 0.62 : 1.0, 0.89, smoothstep(0.015, 0.04, pxF));
+                c = vec3(0.2, 0.21, 0.22) * slat * (0.65 + 0.35 * smoothstep(0.0, 0.3, fv));
+                glassPx = false;
               }
               // Lettres suggérées au milieu du bandeau, de près seulement.
               float letters = step(0.77, fv) * step(fv, 0.84) * step(0.45, fract(along2 * 3.1)) * step(abs(u - 0.5), 0.3);
@@ -1570,7 +1588,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
             }
             // Store banne (un commerce sur trois), rayé pour certains, et son ombre.
             float ha = fract(hb * 7.31);
-            if (hd >= 0.13 && ha < 0.34 && fv < 0.74) {
+            if (hd >= 0.13 && !closed && ha < 0.34 && fv < 0.74) {
+              if (fv > 0.56) glassPx = false;
               if (fv > 0.56) {
                 vec3 cloth = ha < 0.12 ? vec3(0.3, 0.03, 0.035) : ha < 0.23 ? vec3(0.03, 0.12, 0.09) : vec3(0.45, 0.4, 0.3);
                 float stripe = ha < 0.06 || ha > 0.23 ? step(0.5, fract(along2 / 0.5)) * (1.0 - smoothstep(0.05, 0.12, pxF)) : 0.0;
@@ -1580,6 +1599,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
             }
             sampledDiffuseColor.rgb = c * (0.82 + 0.18 * smoothstep(0.0, 0.3, fv));
             wl = dot(c, vec3(0.299, 0.587, 0.114));
+            if (!glassPx) wl = max(wl, 0.4);
           }
         }
         #endif
