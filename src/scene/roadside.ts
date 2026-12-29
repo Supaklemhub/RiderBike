@@ -93,6 +93,23 @@ const CLOTH = [0xb32a2a, 0xece6d6, 0x234a6b, 0x2f6b46];
 /** Côté des cases de voitures garées (m). */
 const PARK_CELL = 300;
 
+/** Rectangle aux bords fondus (blanc = opaque), pour l'ombre de contact des voitures garées. */
+function contactAlpha(): THREE.DataTexture {
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const u = Math.abs((i + 0.5) / n - 0.5) * 2, v = Math.abs((j + 0.5) / n - 0.5) * 2;
+    const k = (t: number, from: number) => 1 - Math.min(1, Math.max(0, (t - from) / (1 - from)));
+    const a = k(u, 0.55) * k(v, 0.7);
+    data.fill(Math.round(255 * a * a * (3 - 2 * a)), (j * n + i) * 4, (j * n + i) * 4 + 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class Roadside {
   readonly meshes: THREE.Object3D[] = [];
   /** Maillages à masquer au loin (voitures garées, par cases). */
@@ -162,7 +179,25 @@ export class Roadside {
     const mats = VEHICLES.map((md) => vehicleMaterial(this.night, md, opts.gloss));
     const wm = vehicleMaterial(this.night, null, false);
     const wheelGeos = [wheelGeometry(false, true), wheelGeometry(true, true)];
+    // 0.23.94 : ombre de contact sous chaque voiture (sans elle, elle paraît flotter).
+    const shadeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const shadeMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: contactAlpha(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (const list of cells.values()) {
+      const shade = new THREE.InstancedMesh(shadeGeo, shadeMat, list.length);
+      list.forEach((c, j) => {
+        const md = VEHICLES[c.kind]!;
+        const long = Math.max(...md.axles) - Math.min(...md.axles);
+        const mid = (Math.max(...md.axles) + Math.min(...md.axles)) / 2;
+        m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromEuler(eu.set(-(c.pitch ?? 0), c.yaw, c.roll ?? 0, 'YXZ')), one);
+        w.makeScale(md.half * 2 + 0.45, 1, long + 2.3);
+        w.setPosition(0, 0.012, mid);
+        shade.setMatrixAt(j, w.premultiply(m));
+      });
+      shade.computeBoundingSphere();
+      shade.name = 'voitures-garees-ombre';
+      shade.renderOrder = 1;
+      this.meshes.push(shade);
+      this.farMeshes.push(shade);
       const wheels: THREE.Matrix4[][] = [[], []];
       VEHICLES.forEach((md, k) => {
         const mine = list.filter((c) => c.kind === k);
