@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.110 — 2026-12-29
+
+- Nice : deux alignements de palmiers le long de la mer.
+
 ## 0.23.109 — 2026-12-29
 
 - Strasbourg : les grands immeubles passent au grès rose, au crème et à l’ocre ; fin des grands blocs vert menthe.

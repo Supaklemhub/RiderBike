@@ -2,6 +2,7 @@
 // hameaux, balises, montagnes à l'horizon, cycliste et caméra de poursuite.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { buildPalms } from './palms';
 import { benchGpu, type BenchCase } from './gpubench';
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
@@ -5009,6 +5010,39 @@ export class World {
       for (const m of rc.meshes) this.scene.add(m);
       this.parkedMeshes.push(...rc.farMeshes);
       this.roadsides.push(rc);
+    }
+
+    // ---------------- 0.23.110 : palmiers du front de mer à Nice, tous les 14 m côté mer.
+    if (c.real?.id === 'nice') {
+      const spots: { x: number; y: number; z: number; turn: number; s: number }[] = [];
+      for (let d = 20; d < c.length - 20; d += 14) {
+        const i = Math.round(d / c.ds) % n;
+        if (c.bridge[i]) continue;
+        c.at(d, this.pt);
+        if (this.pt.y > 14) continue;
+        // La mer d'un côté ou de l'autre à moins de 250 m : alignement côté mer d'abord.
+        const wet = (sg: number) => [30, 60, 100, 150, 200, 250].some((o) => {
+          const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
+          return c.surface(x, z) === 'eau' || c.terrain(x, z) < 0.6;
+        });
+        const sea = wet(1) ? 1 : wet(-1) ? -1 : 0;
+        if (!sea) continue;
+        for (const sg of [sea, -sea]) {
+          if (sg !== sea && Math.round(d / 14) % 2) continue;
+          // Au-delà d'une voie ou d'une piste parallèle quand elle occupe le premier emplacement.
+          const o = [2.6, 5.5, 8.5, 12].map((e) => this.halfW[i]! + e).find((e) => {
+            const px = this.pt.x - this.pt.dz * e * sg, pz = this.pt.z + this.pt.dx * e * sg;
+            const nr = road(px, pz);
+            return !onStreet(px, pz) && c.surface(px, pz) !== 'eau' && c.surface(px, pz) !== 'bati' && !(nr.i >= 0 && nr.d < this.halfW[nr.i]! + 1.6);
+          });
+          if (o === undefined) continue;
+          const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
+          const y = groundAt(x, z);
+          if (Math.abs(y - this.pt.y) > 2.5) continue;
+          spots.push({ x, y, z, turn: hash01(Math.floor(d) * 3 + sg) * 6.28, s: 0.85 + hash01(Math.floor(d) * 7 + sg) * 0.3 });
+        }
+      }
+      for (const m of buildPalms(spots, q.shadows > 0)) this.scene.add(m);
     }
 
     // ---------------- rochers dans les prés de montagne (0.13.26) : blocs épars à demi enterrés,
