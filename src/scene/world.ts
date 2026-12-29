@@ -3040,8 +3040,15 @@ export class World {
     /** Part de litière (sous-bois) du dernier point de `colorAt`, rangée dans l'alpha de la carte de couleurs. */
     let litW = 0;
     const parisGreen = c.real?.style === 'paris';
+    // 0.23.79 : baie du Mont-Saint-Michel, tangue gris-beige (la grève sortait blanche comme de la neige).
+    const bay = c.real?.id === 'mont-saint-michel';
+    const bayWet = new THREE.Color(0.2, 0.17, 0.12);
+    const baySand = new THREE.Color(0.38, 0.32, 0.22);
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
       litW = 0;
+      if (bay && d > 30 && c.terrain(x, z) < 3.5 && c.surface(x, z) !== 'eau') {
+        return out.copy(baySand).lerp(bayWet, Math.min(1, Math.max(0, fbm(x / 140, z / 90, 3) * 2.4 - 0.7))).multiplyScalar(0.92 + fbm(x / 12, z / 40, 2) * 0.16);
+      }
       if (city) {
         const sf = c.surface(x, z);
         if (sf === 'eau') return out.copy(water);
@@ -4561,8 +4568,8 @@ export class World {
       if (c.real.reperes?.length) {
         // Clochers, mairies, châteaux d'eau (0.8.44) : vus de loin, reconnaissables.
         // Grands édifices découpés en plusieurs blocs par la BD TOPO : un clocher par bloc donnait des tours en
-        // double. Strasbourg a sa flèche dans `monuments.ts` ; à la Garde restent le clocher et le dôme.
-        const big: Record<string, [number, number, number, number]> = { strasbourg: [-560, 690, 70, 999], marseille: [825, -3195, 60, 999] };
+        // double. Strasbourg, la Garde et le Sacré-Cœur ont leur modèle dans `monuments.ts`.
+        const big: Record<string, [number, number, number, number]> = { strasbourg: [-560, 690, 70, 999], marseille: [825, -3195, 60, 999], montmartre: [213, -230, 70, 999] };
         const cut = c.real.id ? big[c.real.id] : undefined;
         const reperes = cut ? c.real.reperes.filter((r) => !(r[0] === 'eglise' && Math.hypot((r[2] as number) - cut[0], (r[3] as number) - cut[1]) < cut[2] && (r[7] as number) > 10 && (r[7] as number) < cut[3])) : c.real.reperes;
         for (const o of buildLandmarks(reperes, c.real.buildings, (x, z) => groundAt(x, z))) {

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.79 — 2026-12-27
+
+- Mont-Saint-Michel : remparts, tours, village en gradins, abbaye à contreforts et grève de sable.
+- Sacré-Cœur : baies, contreforts et corniches ; faux clochers retirés.
+
 ## 0.23.78 — 2026-12-27
 
 - Rives très déchiquetées et accotements de calcaire clair caillouteux.

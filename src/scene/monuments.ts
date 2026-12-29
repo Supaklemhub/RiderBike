@@ -664,6 +664,33 @@ function sacreCoeur(): THREE.BufferGeometry {
     P.push(dome(3.6, 1.45, W).translate(sx * 12.5, 33.4, 22));
     P.push(...lantern(38.6, 0.42, W).map((g) => g.translate(sx * 12.5, 0, 22)));
   }
+  // Flancs : baies en plein cintre en retrait, contreforts, corniches.
+  const bay = (bw: number, bh: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-bw / 2, 0);
+    sh.lineTo(-bw / 2, bh);
+    sh.absarc(0, bh, bw / 2, Math.PI, 0, true);
+    sh.lineTo(bw / 2, 0);
+    return new THREE.ShapeGeometry(sh, 6);
+  };
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < 6; k++) {
+      const bz = -25 + k * 8.6;
+      P.push(paint(bay(3.2, 6).rotateY((sx * Math.PI) / 2).translate(sx * 17.06, 16, bz), 0x57534a));
+      P.push(paint(bay(1.6, 2).rotateY((sx * Math.PI) / 2).translate(sx * 17.06, 9, bz), 0x57534a));
+      P.push(paint(new THREE.BoxGeometry(1.8, 24, 1.6).translate(sx * 17.6, 18, bz + 4.3), W, 0.93));
+    }
+    P.push(paint(new THREE.BoxGeometry(1.6, 1.1, 53).translate(sx * 17.2, 30, -4), W, 1.06));
+    P.push(paint(new THREE.BoxGeometry(1, 0.7, 53).translate(sx * 17.2, 24.6, -4), 0xcfcabd));
+    P.push(paint(bay(3.4, 7).rotateY((sx * Math.PI) / 2).translate(sx * 15.06, 9, 25), 0x57534a));
+  }
+  // Porche : niches de l'étage et rosaces.
+  for (let k = -4; k <= 4; k++) P.push(paint(bay(1.5, 2.2).translate(k * 2.6, 19.6, 29.56), 0x6a655a));
+  // Abside : baies rayonnantes.
+  for (let k = 0; k < 7; k++) {
+    const t = Math.PI / 2 + ((k + 0.5) / 7) * Math.PI;
+    P.push(paint(bay(2.6, 7).rotateY(t).translate(Math.sin(t) * 17.08, 12, -30 + Math.cos(t) * 17.08), 0x57534a));
+  }
   // Grand dôme : tambour, colonnade, dôme ovoïde, lanterne.
   P.push(paint(new THREE.CylinderGeometry(12, 12.5, 16, 24).translate(0, 38, 0), W, 0.98));
   for (let k = 0; k < 20; k++) {
@@ -737,41 +764,85 @@ function abbeySpire(x: number, y: number, z: number): THREE.BufferGeometry {
 /** Le Mont-Saint-Michel vu de loin : rocher de 80 m, remparts, maisons en gradins, abbaye et flèche (170 m). */
 function mont(x: number, y: number, z: number): THREE.BufferGeometry[] {
   const P: THREE.BufferGeometry[] = [];
-  const prof: [number, number][] = [[170, 0], [158, 6], [140, 14], [118, 26], [96, 40], [74, 54], [56, 66], [40, 76], [24, 82], [0, 84]];
-  const rock = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 18);
-  // Rocher irrégulier : rayon bruité selon l'angle.
+  const prof: [number, number][] = [[140, 0], [132, 9], [112, 18], [94, 32], [76, 46], [62, 57], [50, 68], [40, 76], [26, 80], [0, 80]];
+  const rock = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 28).toNonIndexed();
+  // Rocher irrégulier : rayon bruité selon l'angle et la hauteur, facettes franches.
   const pa = rock.getAttribute('position');
+  const k = (a: number, h: number) => 1 + 0.09 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7 + h * 0.09) + 0.05 * Math.sin(a * 13 - h * 0.21);
   for (let i = 0; i < pa.count; i++) {
     const px = pa.getX(i), pz = pa.getZ(i), py = pa.getY(i);
     const a = Math.atan2(pz, px);
-    const k = 1 + 0.08 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7 + py * 0.05);
-    pa.setXYZ(i, px * k * (1 + 0.15 * Math.cos(a)), py, pz * k);
+    const q = k(a, py);
+    pa.setXYZ(i, px * q * (1 + 0.15 * Math.cos(a)), py, pz * q);
   }
   rock.computeVertexNormals();
-  P.push(paint(rock, 0x8d8576).translate(x, y, z));
-  // Remparts au pied (côté sud-est), tours rondes.
-  const wall = new THREE.CylinderGeometry(150, 156, 12, 24, 1, true, Math.PI * 0.15, Math.PI * 0.9);
-  P.push(paint(wall, 0x9e978a).translate(x, y + 6, z));
-  for (let k = 0; k < 6; k++) {
-    const a = Math.PI * (0.15 + (0.9 * k) / 5);
-    P.push(paint(new THREE.CylinderGeometry(7, 8, 16, 10), 0x9a9386).translate(x + Math.sin(a) * 152, y + 8, z + Math.cos(a) * 152));
+  const painted = paint(rock, 0x7d766a);
+  // Bois sur le flanc nord, roche nue ailleurs ; teintes variées par facette.
+  const col = painted.getAttribute('color');
+  const green = new THREE.Color(0x4c5a3a), stone = new THREE.Color(0x7d766a);
+  for (let t = 0; t < pa.count; t += 3) {
+    const h = (pa.getY(t) + pa.getY(t + 1) + pa.getY(t + 2)) / 3;
+    const nz = (pa.getZ(t) + pa.getZ(t + 1) + pa.getZ(t + 2)) / 3;
+    const c = (nz < -20 && h > 10 && h < 62 && hash(t * 0.7) < 0.7 ? green : stone).clone().multiplyScalar(0.82 + 0.36 * hash(t * 1.9));
+    for (let v = 0; v < 3; v++) col.setXYZ(t + v, c.r, c.g, c.b);
   }
-  // Maisons du village en gradins, toits d'ardoise.
-  for (let k = 0; k < 40; k++) {
-    const a = Math.PI * (0.1 + 0.95 * hash(k * 3.1));
-    const lv = hash(k * 5.7);
-    const r = 135 - lv * 70;
-    const h0 = 8 + lv * 48;
-    const hx = x + Math.sin(a) * r, hz = z + Math.cos(a) * r;
-    const w = 8 + hash(k * 1.3) * 8;
-    P.push(paint(new THREE.BoxGeometry(w, 9, 7).rotateY(a).translate(hx, y + h0 + 4.5, hz), 0xb8ae9c, 0.85 + 0.3 * hash(k * 2.2)));
-    P.push(paint(new THREE.ConeGeometry(w * 0.72, 5, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.65).rotateY(a).translate(hx, y + h0 + 11.5, hz), 0x4a4f56));
+  P.push(painted.translate(x, y, z));
+  // Point du pied ou du flanc : angle `a` compté depuis le sud, vers l'est.
+  const at = (a: number, r: number): [number, number] => [x + Math.sin(a) * r, z + Math.cos(a) * r];
+  const box = (w: number, h: number, d: number, a: number, px: number, py: number, pz: number, hex: number, k2 = 1) => P.push(paint(new THREE.BoxGeometry(w, h, d).rotateY(a).translate(px, py, pz), hex, k2));
+  const roof = (w: number, h: number, d: number, a: number, px: number, py: number, pz: number, hex: number) =>
+    P.push(paint(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).scale(w, h, d).rotateY(a).translate(px, py + h / 2, pz), hex));
+  // Remparts au pied (sud et est) : courtines droites et tours rondes coiffées.
+  const R = 150;
+  for (let s = 0; s < 9; s++) {
+    const a0 = -0.9 + s * 0.3, a1 = a0 + 0.3;
+    const [ax, az] = at(a0, R), [bx, bz] = at(a1, R);
+    box(Math.hypot(bx - ax, bz - az) + 2, 13, 5, Math.atan2(-(bz - az), bx - ax), (ax + bx) / 2, y + 6, (az + bz) / 2, 0x97907f);
+    if (s % 2 === 0) {
+      P.push(paint(new THREE.CylinderGeometry(7, 8.5, 18, 10), 0x8f887a).translate(ax, y + 8, az));
+      P.push(paint(new THREE.ConeGeometry(8, 7, 10), 0x4c525a).translate(ax, y + 20.5, az));
+    }
   }
-  // Abbaye : bâtiments massifs sur la pente nord (la Merveille), abbatiale au sommet.
-  P.push(paint(new THREE.BoxGeometry(70, 34, 22).translate(x - 6, y + 62, z - 38), 0x9a968c));
-  P.push(paint(new THREE.BoxGeometry(64, 20, 16).translate(x - 8, y + 92, z), 0x9e9a90));
-  P.push(paint(new THREE.CylinderGeometry(0.1, 12, 8, 4, 1).rotateY(Math.PI / 4).scale(2.7, 1, 0.95).translate(x - 8, y + 106, z), 0x5f6468));
-  P.push(abbeySpire(x + 6, y + 100, z));
+  // Village : deux rues en gradins au sud et à l'est, maisons à toit d'ardoise ou de tuile.
+  for (let n = 0; n < 70; n++) {
+    const a = -0.75 + 2.3 * hash(n * 3.1);
+    const lv = hash(n * 5.7);
+    const r = 140 - lv * 66;
+    const h0 = 4 + lv * 46;
+    const [hx, hz] = at(a, r);
+    const w = 7 + hash(n * 1.3) * 8, h = 7 + hash(n * 8.9) * 6;
+    box(w, h + 8, 7, a, hx, y + h0 + h / 2 - 3, hz, hash(n * 4.4) < 0.5 ? 0xc3b9a4 : 0x9d9482, 0.85 + 0.3 * hash(n * 2.2));
+    roof(w + 0.8, 4.5, 8, a, hx, y + h0 + h + 1, hz, hash(n * 6.6) < 0.75 ? 0x474d55 : 0x8a5540);
+  }
+  // La Merveille : grande muraille nord à contreforts, toit à deux pans.
+  box(78, 40, 24, 0, x - 8, y + 70, z - 34, 0x938e82);
+  for (let n = 0; n <= 9; n++) box(2.6, 38, 4, 0, x - 45 + n * 8.2, y + 68, z - 47, 0xa29c8e);
+  for (let n = 0; n < 9; n++) for (const h of [62, 74, 84]) box(2.2, 4.5, 0.6, 0, x - 41 + n * 8.2, y + h, z - 46.1, 0x2e3136);
+  roof(80, 10, 26, 0, x - 8, y + 90, z - 34, 0x545b63);
+  // Logis au sud, abbatiale au sommet (nef, chœur gothique à pinacles) et flèche.
+  box(46, 30, 16, 0, x - 24, y + 76, z + 26, 0xa59e8d);
+  roof(48, 8, 18, 0, x - 24, y + 91, z + 26, 0x4c525a);
+  box(62, 26, 20, 0, x - 10, y + 93, z - 4, 0xaaa392);
+  for (let n = 0; n < 7; n++) for (const sz of [-1, 1]) box(2.6, 7, 0.6, 0, x - 34 + n * 8, y + 97, z - 4 + sz * 10.2, 0x2e3136);
+  roof(64, 12, 22, 0, x - 10, y + 106, z - 4, 0x4c525a);
+  P.push(paint(new THREE.CylinderGeometry(12, 12, 30, 9).translate(x + 24, y + 93, z - 4), 0xb2ab99));
+  P.push(paint(new THREE.ConeGeometry(12.6, 9, 9).translate(x + 24, y + 112.5, z - 4), 0x4c525a));
+  for (let n = 0; n < 9; n++) {
+    const a = (n / 9) * Math.PI * 2;
+    const px = x + 24 + Math.sin(a) * 13.5, pz = z - 4 + Math.cos(a) * 13.5;
+    box(1.6, 30, 1.6, a, px, y + 93, pz, 0xbdb6a4);
+    P.push(paint(new THREE.ConeGeometry(1.3, 6, 4), 0xbdb6a4).translate(px, y + 111, pz));
+  }
+  P.push(abbeySpire(x + 4, y + 108, z - 4));
+  // Grève : au-delà du sol dessiné le long de la route, le Mont se dressait sur le vide (blanc).
+  // Disque de tangue sous le terrain et les chenaux, teintes variées par secteur.
+  const flat = paint(new THREE.RingGeometry(1, 1800, 64, 10).rotateX(-Math.PI / 2).toNonIndexed(), 0xa89a7c);
+  const fp = flat.getAttribute('position'), fc = flat.getAttribute('color');
+  for (let t = 0; t < fp.count; t += 3) {
+    const m = 0.84 + 0.22 * hash(Math.floor(t / 6) * 2.7);
+    for (let v = 0; v < 3; v++) fc.setXYZ(t + v, fc.getX(t + v) * m, fc.getY(t + v) * m, fc.getZ(t + v) * m);
+  }
+  P.push(flat.translate(x, y - 1.4, z));
   return P;
 }
 
