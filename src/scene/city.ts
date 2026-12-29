@@ -347,19 +347,42 @@ export interface MirrorOpts {
   hide: () => THREE.Object3D[];
 }
 
+/** Villes dont le fleuve coule entre des quais de pierre (0.23.84). */
+export const QUAY_CITIES = ['paris', 'lyon', 'strasbourg'];
+
+/** Eau du masque, adoucie en ville à quais : le même bord pour le mur, le sol découpé et le fleuve. */
+function waterMask(c: Course): Uint8Array {
+  const { w, h, data } = c.real!.mask!;
+  let cur = new Uint8Array(w * h);
+  for (let k = 0; k < w * h; k++) cur[k] = data[k * 4 + 1]!;
+  if (!QUAY_CITIES.includes(c.real!.id ?? '')) return cur;
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      let sum = 0;
+      for (let u = -2; u <= 2; u++) sum += cur[j * w + Math.max(0, Math.min(w - 1, i + u))]!;
+      tmp[j * w + i] = sum / 5;
+    }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      let sum = 0;
+      for (let v = -2; v <= 2; v++) sum += tmp[Math.max(0, Math.min(h - 1, j + v)) * w + i]!;
+      out[j * w + i] = sum / 5;
+    }
+    cur = out;
+  }
+  return cur;
+}
+
 export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | null, cap?: (x: number, z: number, y: number) => number): Water | null {
   const r = c.real;
   if (!r?.mask) return null;
-  const { w, h, data } = r.mask;
+  const { w, h } = r.mask;
   const g = r.relief;
   const W = (g.nx - 1) * g.maille;
   const H = (g.nz - 1) * g.maille;
-  const red = new Uint8Array(w * h);
+  const red = waterMask(c);
   let any = 0;
-  for (let k = 0; k < w * h; k++) {
-    red[k] = data[k * 4 + 1];
-    if (red[k] > 127) any++;
-  }
+  for (let k = 0; k < w * h; k++) if (red[k]! > 127) any++;
   if (any < 20) return null;
   const sp = Math.max(12, g.maille);
   const cx = Math.ceil(W / sp);
@@ -406,8 +429,10 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       const y0 = level(x, z);
       const y1 = cap ? cap(x, z, y0) : y0;
       // 0.22.29 : sommet qui flotterait sur le sol affiché : maille d'eau retirée.
-      if (y1 < y0 - 0.01) dropped.add(vid[k]);
-      pos.push(x, y0, z);
+      // Ville à quais : maille abaissée plutôt que retirée (le sol y est découpé, on verrait un trou).
+      const quays = QUAY_CITIES.includes(r.id ?? '');
+      if (!quays && y1 < y0 - 0.01) dropped.add(vid[k]);
+      pos.push(x, quays ? y1 : y0, z);
       uv.push(x / 9, z / 9);
     }
     return vid[k];
@@ -457,6 +482,10 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
     uReflM: { value: new THREE.Matrix4() },
     uReflY: { value: 0 },
     uReflOn: { value: 0 },
+    // Fleuve de ville (Seine) : clapot, l'image des rives s'y devine seulement (un miroir avant 0.23.84).
+    uReflK: { value: seine ? 0.4 : 1 },
+    // Eau bordée de quais (0.23.84) : ni haut-fond clair ni écume au pied des murs.
+    uShoreK: { value: QUAY_CITIES.includes(r.id ?? '') ? 0 : 1 },
   };
   // Reflet des rives (0.13.24) : niveau le plus fréquent de la nappe (le lac ou la mer ; un fleuve
   // à un autre niveau garde le seul reflet du ciel). Sonde = `Reflector` de three dont le matériau
@@ -535,7 +564,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       .replace('#include <common>', '#include <common>\nuniform vec2 uMaskO;\nuniform vec2 uMaskS;\nuniform mat4 uReflM;\nvarying vec2 vMaskUv;\nvarying vec4 vReflP;\nvarying float vWy;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaskUv = (position.xz - uMaskO) / uMaskS;\nvReflP = uReflM * modelMatrix * vec4(position, 1.0);\nvWy = (modelMatrix * vec4(position, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nuniform vec3 uZen;\nuniform vec3 uHor;\nuniform float uSunK;\nuniform float uMuddy;\nuniform sampler2D uRefl;\nuniform float uReflY;\nuniform float uReflOn;\nvarying vec2 vMaskUv;\nvarying vec4 vReflP;\nvarying float vWy;\nfloat wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat wNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform float uTime;\nuniform vec3 uZen;\nuniform vec3 uHor;\nuniform float uSunK;\nuniform float uMuddy;\nuniform sampler2D uRefl;\nuniform float uReflY;\nuniform float uReflOn;\nuniform float uReflK;\nuniform float uShoreK;\nvarying vec2 vMaskUv;\nvarying vec4 vReflP;\nvarying float vWy;\nfloat wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat wNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }')
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat wM = texture2D(uMask, vMaskUv).r;\nif (wM < 0.5) discard;')
       .replace(
         '#include <normal_fragment_maps>',
@@ -569,15 +598,15 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
             vec2 wRuv = vReflP.xy / vReflP.w + mapN.xy * 0.035;
             vec3 wRef = sRGBTransferEOTF(texture2D(uRefl, clamp(wRuv, 0.002, 0.998))).rgb;
             // 0.13.25 : reflet un peu assombri (l'eau absorbe) : le lac sortait laiteux.
-            wRefK = mix(0.38, 0.85, pow(1.0 - wCos, 2.0)) * (0.75 + 0.25 * wRip);
+            wRefK = mix(0.38, 0.85, pow(1.0 - wCos, 2.0)) * (0.75 + 0.25 * wRip) * uReflK;
             wRefC = wRef * vec3(0.66, 0.74, 0.78);
           }
-          float wShallow = 1.0 - smoothstep(0.5, 0.86, wM);
+          float wShallow = (1.0 - smoothstep(0.5, 0.86, wM)) * uShoreK;
           vec3 wClear = mix(vec3(0.16, 0.42, 0.40), vec3(0.42, 0.34, 0.22), uMuddy) * (0.5 + 0.5 * uSunK);
           outgoingLight = mix(outgoingLight, wClear, wShallow * 0.55);
           wRefK *= 1.0 - wShallow * 0.55;
           // 0.22.5 : écume calculée seulement sur la bande de rive (masque < 0,74).
-          if (wM < 0.74) {
+          if (wM < 0.74 && uShoreK > 0.5) {
             vec2 wP = vMaskUv * 900.0;
             float wWave = sin(uTime * 1.3 + wNoise(wP * 0.7) * 6.0);
             float wBand = smoothstep(0.5, 0.56, wM) * (1.0 - smoothstep(0.56 + 0.05 * wWave, 0.68 + 0.05 * wWave, wM));
@@ -2112,3 +2141,121 @@ export function windSway(mat: THREE.Material, time: { value: number }, amount: n
     );
   };
 }
+
+/**
+ * Quais de pierre (0.23.84 : Paris, Lyon, Strasbourg) : un mur et son couronnement le long du bord de
+ * l'eau, tracé sur le masque (diagonales plutôt que marches), à moins de 250 m du parcours. Sans eux,
+ * le fleuve venait lécher un talus d'herbe.
+ */
+export function buildEmbankments(c: Course, ground: (x: number, z: number) => number, onRoad: (x: number, z: number) => boolean): THREE.Mesh[] {
+  const r = c.real;
+  if (!r?.mask) return [];
+  const { w, h } = r.mask;
+  const g = r.relief;
+  const W = (g.nx - 1) * g.maille, H = (g.nz - 1) * g.maille;
+  const dx = W / w, dz = H / h, sp = Math.max(12, g.maille);
+  const red = waterMask(c);
+  const val = (i: number, j: number) => (i >= 0 && j >= 0 && i < w && j < h ? red[j * w + i]! : 0);
+  const wet = (i: number, j: number) => val(i, j) > 127;
+  /** Passage du bord entre deux pixels voisins (interpolé : pas de marches). */
+  const cut = (a: number, b: number, c2: number, d: number): [number, number] => {
+    const u = val(a, b), v = val(c2, d);
+    const t = u === v ? 0.5 : Math.max(0, Math.min(1, (127.5 - u) / (v - u)));
+    return [a + (c2 - a) * t, b + (d - b) * t];
+  };
+  const NEAR = 450;
+  const near = new Set<string>();
+  for (let i = 0; i < c.n; i += 8) {
+    const a = Math.floor(c.x[i]! / NEAR), b = Math.floor(c.z[i]! / NEAR);
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) near.add(`${a + u},${b + v}`);
+  }
+  const level = (x: number, z: number) => Math.min(c.terrain(x, z), c.terrain(x + sp, z), c.terrain(x - sp, z), c.terrain(x, z + sp), c.terrain(x, z - sp)) - 0.35;
+  /** Bout de mur en un point du bord (coordonnées en pixels du masque) : pied, crête, côté terre. */
+  const end = (pi: number, pj: number) => {
+    let nx = 0, nz = 0;
+    for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) {
+      if (!wet(Math.round(pi + u), Math.round(pj + v))) (nx += u * dx), (nz += v * dz);
+    }
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l;
+    nz /= l;
+    const x = g.x0 + (pi + 0.5) * dx, z = g.z0 + (pj + 0.5) * dz;
+    const low = level(x, z);
+    // Crête lissée sur une douzaine de mètres le long de la berge.
+    let sum = 0;
+    for (const [side, back] of [[0, 4], [-9, 5], [9, 5], [-4, 8], [4, 8]] as const) sum += ground(x + nx * back - nz * side, z + nz * back + nx * side);
+    const top = Math.max(low + 1.1, Math.min(low + 9, sum / 5 + 0.25));
+    return { x, z, nx, nz, low: low - 1.2, top };
+  };
+  const cells = new Map<string, { p: number[]; col: number[] }>();
+  const stone = new THREE.Color(0xb6ab95), cap = new THREE.Color(0xd2c9b4);
+  for (let j = -1; j < h; j++) {
+    for (let i = -1; i < w; i++) {
+      const code = (wet(i, j) ? 1 : 0) | (wet(i + 1, j) ? 2 : 0) | (wet(i + 1, j + 1) ? 4 : 0) | (wet(i, j + 1) ? 8 : 0);
+      if (code === 0 || code === 15 || i < 0 || j < 0 || i >= w - 1 || j >= h - 1) continue;
+      const x = g.x0 + (i + 1) * dx, z = g.z0 + (j + 1) * dz;
+      if (!near.has(`${Math.floor(x / NEAR)},${Math.floor(z / NEAR)}`)) continue;
+      // Côtés de la maille traversés par le bord : haut, droite, bas, gauche.
+      const cuts: [number, number][] = [];
+      if ((code & 1) !== ((code >> 1) & 1)) cuts.push(cut(i, j, i + 1, j));
+      if (((code >> 1) & 1) !== ((code >> 2) & 1)) cuts.push(cut(i + 1, j, i + 1, j + 1));
+      if (((code >> 2) & 1) !== ((code >> 3) & 1)) cuts.push(cut(i + 1, j + 1, i, j + 1));
+      if (((code >> 3) & 1) !== (code & 1)) cuts.push(cut(i, j + 1, i, j));
+      const key = `${Math.floor(x / 500)},${Math.floor(z / 500)}`;
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = { p: [], col: [] }));
+      for (let k = 0; k + 1 < cuts.length; k += 2) {
+        const a = end(...cuts[k]!), b = end(...cuts[k + 1]!);
+        if (onRoad(a.x, a.z) || onRoad(b.x, b.z) || onRoad(a.x + a.nx, a.z + a.nz)) continue;
+        const quad = (p: number[][], col: THREE.Color) => {
+          for (const q of [0, 1, 2, 0, 2, 3]) cell!.p.push(...p[q]!), cell!.col.push(col.r, col.g, col.b);
+        };
+        quad([[a.x, a.low, a.z], [b.x, b.low, b.z], [b.x, b.top, b.z], [a.x, a.top, a.z]], stone);
+        // Couronnement : bandeau de 0,9 m vers la terre, puis retombée.
+        const ai = [a.x + a.nx * 0.9, a.top, a.z + a.nz * 0.9], bi = [b.x + b.nx * 0.9, b.top, b.z + b.nz * 0.9];
+        quad([[a.x, a.top, a.z], [b.x, b.top, b.z], bi, ai], cap);
+        quad([ai, bi, [bi[0]!, bi[1]! - 1.4, bi[2]!], [ai[0]!, ai[1]! - 1.4, ai[2]!]], stone);
+      }
+    }
+  }
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  masonry(mat);
+  return [...cells.values()].filter((v) => v.p.length).map((v) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v.p, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(v.col, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat);
+    m.name = 'quais-pierre';
+    return m;
+  });
+}
+
+/** Sol découpé sur l'eau (villes à quais) : ses grandes mailles recouvraient le fleuve près des rives. */
+export function clipWater(mat: THREE.Material, c: Course): void {
+  const r = c.real;
+  if (!r?.mask) return;
+  const { w, h } = r.mask;
+  const wet = waterMask(c);
+  const tex = new THREE.DataTexture(wet, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  const g = r.relief;
+  const inner = mat.onBeforeCompile.bind(mat);
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, gl) => {
+    inner(sh, gl);
+    sh.uniforms.uCw = { value: tex };
+    sh.uniforms.uCwO = { value: new THREE.Vector2(g.x0, g.z0) };
+    sh.uniforms.uCwS = { value: new THREE.Vector2((g.nx - 1) * g.maille, (g.nz - 1) * g.maille) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCwP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCwP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCw;\nuniform vec2 uCwO;\nuniform vec2 uCwS;\nvarying vec2 vCwP;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (texture2D(uCw, (vCwP - uCwO) / uCwS).r > 0.5) discard;');
+  };
+  mat.customProgramCacheKey = () => `${key()}-clipwater`;
+}
+

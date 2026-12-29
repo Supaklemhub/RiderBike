@@ -38,7 +38,7 @@ import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
-import { borneGeometry, buildBridges, buildBuildings, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, windSway, type Water } from './city';
+import { borneGeometry, buildBridges, buildBuildings, buildEmbankments, clipWater, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, QUAY_CITIES, windSway, type Water } from './city';
 import { isHigh, type Quality } from './quality';
 import { UltraPost } from './post';
 import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
@@ -3184,6 +3184,7 @@ export class World {
       lit.call(groundMat, sh, r);
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     };
+    if (QUAY_CITIES.includes(c.real?.id ?? '')) clipWater(groundMat, c); // villes à quais (0.23.84)
     // 0.22.15 : cycliste, poussière et effet de vitesse ajoutés tôt : leurs shaders (les plus lourds)
     // partent avec le premier `warm()` et se compilent pendant la construction (iPad).
     this.scene.add(this.rider.group, this.contact, this.spray.points, this.speedFx.group);
@@ -4461,6 +4462,13 @@ export class World {
         if (nr.i < 0 || nr.d > 30 || c.bridge[nr.i] || y < c.y[nr.i] - 1.5) return y;
         return Math.min(y, groundAt(x, z, nr) - 0.4);
       };
+      if (QUAY_CITIES.includes(c.real?.id ?? '')) {
+        for (const m of buildEmbankments(c, (x, z) => groundAt(x, z), (x, z) => { const nr = road(x, z); return nr.i >= 0 && nr.d < this.halfW[nr.i]! + 3; })) {
+          m.receiveShadow = true;
+          this.scene.add(m);
+          this.stripMeshes.push(m);
+        }
+      }
       const w = buildWater(c, flat, mirrorOpts, capWater);
       if (w) {
         this.water = w;

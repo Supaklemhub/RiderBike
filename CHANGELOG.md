@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.84 — 2026-12-27
+
+- Seine, Saône et Ill : quais de pierre avec couronnement ; le sol ne recouvre plus l'eau près des rives.
+- Seine : reflet plus doux (elle faisait miroir), sans liseré clair ni écume au pied des quais.
+
 ## 0.23.83 — 2026-12-27
 
 - Haies taillées : bouts francs et plus de feuilles (les courtes faisaient des boules vertes) ; en bourg, plus de haie ni de mur en travers ou au milieu du trottoir.
