@@ -1212,7 +1212,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
       // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
       for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
-      for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : fseed, look.winW, look.winH, look.shutter);
+      for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : fseed, b.church ? -1 : look.winW, b.church ? -1 : look.winH, b.church ? 3 : look.shutter);
       for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material, look.shutterColor);
       {
         const c0 = convexAt(k);

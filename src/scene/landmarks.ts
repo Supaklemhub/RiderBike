@@ -44,6 +44,8 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
   const stone = new THREE.Color(0xd8c9a8);
   const dark = new THREE.Color(0x2a2622);
   const corn = new THREE.Color(0xe6dcc4);
+  const shade = new THREE.Color(0xc4b390);
+  const louvre = new THREE.Color(0x6a5640);
   const spireTall = top - wall > 3;
   const spire = new THREE.Color(spireTall ? 0x5d636b : 0xa8694c);
   // Murs (faces vers l'extérieur, sens antihoraire vu de dehors).
@@ -67,7 +69,42 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
       const da = ((a1 - a0) / len) * w;
       const db = ((b1 - b0) / len) * w;
       const yb = wall - 0.9 - bayH;
-      m.quad(P(ca - da + na * out, cb - db + nb * out, yb), P(ca - da + na * out, cb - db + nb * out, yb + bayH), P(ca + da + na * out, cb + db + nb * out, yb + bayH), P(ca + da + na * out, cb + db + nb * out, yb), dark);
+      // Baie en plein cintre : encadrement clair, ouverture sombre, abat-son de bois.
+      const at = (t: number, y: number, o: number): V3 => P(ca + da * t + na * o, cb + db * t + nb * o, y);
+      const arch = (s: number, y0b: number, y1b: number, o: number, k2: THREE.Color) => {
+        m.quad(at(-s, y0b, o), at(-s, y1b, o), at(s, y1b, o), at(s, y0b, o), k2);
+        const r = s * Math.hypot(da, db);
+        for (let q = 0; q < 5; q++) {
+          const a0q = Math.PI - (q * Math.PI) / 5, a1q = Math.PI - ((q + 1) * Math.PI) / 5;
+          m.tri(at(0, y1b, o), at(s * Math.cos(a0q), y1b + r * Math.sin(a0q), o), at(s * Math.cos(a1q), y1b + r * Math.sin(a1q), o), k2);
+        }
+      };
+      arch(1.45, yb - 0.25, yb + bayH, out, corn);
+      arch(1, yb, yb + bayH, out * 2, dark);
+      for (let q = 1; q < 4; q++) m.quad(at(-1, yb + (bayH * q) / 4, out * 3), at(-1, yb + (bayH * q) / 4 + 0.09, out * 3), at(1, yb + (bayH * q) / 4 + 0.09, out * 3), at(1, yb + (bayH * q) / 4, out * 3), louvre);
+    }
+  }
+  // Contreforts d'angle en deux retraits et bandeaux d'étage.
+  const block = (a: number, b: number, s: number, yb: number, yt: number, k2: THREE.Color) => {
+    const q: [number, number][] = [[a - s, b - s], [a + s, b - s], [a + s, b + s], [a - s, b + s]];
+    for (let k = 0; k < 4; k++) {
+      const [a0, b0] = q[k], [a1, b1] = q[(k + 1) % 4];
+      m.quad(P(a0, b0, yb), P(a0, b0, yt), P(a1, b1, yt), P(a1, b1, yb), k2);
+    }
+    m.quad(P(q[0][0], q[0][1], yt), P(q[3][0], q[3][1], yt), P(q[2][0], q[2][1], yt), P(q[1][0], q[1][1], yt), corn);
+  };
+  const tall = wall - y0;
+  for (const [a, b] of c) {
+    block(a, b, 0.5, y0, y0 + tall * 0.55, shade);
+    block(a, b, 0.32, y0 + tall * 0.55, y0 + tall * 0.82, shade);
+  }
+  for (const f of [0.55, 0.8]) {
+    const y = y0 + tall * f;
+    const g = 0.12;
+    const q: [number, number][] = [[-hu - g, -hv - g], [hu + g, -hv - g], [hu + g, hv + g], [-hu - g, hv + g]];
+    for (let k = 0; k < 4; k++) {
+      const [a0, b0] = q[k], [a1, b1] = q[(k + 1) % 4];
+      m.quad(P(a0, b0, y), P(a0, b0, y + 0.25), P(a1, b1, y + 0.25), P(a1, b1, y), corn);
     }
   }
   // Corniche : bandeau débordant de 0,25 m sous la flèche.
@@ -91,6 +128,87 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
     m.tri(P(a0, b0, wall), apex, P(a1, b1, wall), spire);
   }
   m.quad(P(ce[0][0], ce[0][1], wall), P(ce[1][0], ce[1][1], wall), P(ce[2][0], ce[2][1], wall), P(ce[3][0], ce[3][1], wall), corn);
+}
+
+/**
+ * Nef d'église (0.23.75) le long de l'emprise BD TOPO : contreforts à glacis, baies hautes en plein
+ * cintre, corniche, portail à voussures et oculus sur la façade la plus à l'ouest. Pur.
+ */
+export function churchNave(m: Mesher, pts: ArrayLike<number>, H: number, ground: (x: number, z: number) => number): void {
+  const n = pts.length / 2;
+  const stone = new THREE.Color(0xc9b791), corn = new THREE.Color(0xe2d6b8), dark = new THREE.Color(0x26252b), wood = new THREE.Color(0x4a3020);
+  let area = 0, cx = 0;
+  for (let k = 0; k < n; k++) {
+    const j = (k + 1) % n;
+    area += pts[2 * k] * pts[2 * j + 1] - pts[2 * j] * pts[2 * k + 1];
+    cx += pts[2 * k] / n;
+  }
+  const sg = area > 0 ? 1 : -1;
+  let base = Infinity;
+  for (let k = 0; k < n; k++) base = Math.min(base, ground(pts[2 * k], pts[2 * k + 1]));
+  // Façade d'entrée : arête d'au moins 4 m la plus à l'ouest.
+  let west = -1, wx = cx;
+  for (let k = 0; k < n; k++) {
+    const j = (k + 1) % n;
+    const mx = (pts[2 * k] + pts[2 * j]) / 2;
+    if (Math.hypot(pts[2 * j] - pts[2 * k], pts[2 * j + 1] - pts[2 * k + 1]) >= 4 && mx < wx) { wx = mx; west = k; }
+  }
+  for (let k = 0; k < n; k++) {
+    const j = (k + 1) % n;
+    const x0 = pts[2 * k], z0 = pts[2 * k + 1], x1 = pts[2 * j], z1 = pts[2 * j + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 1.6) continue;
+    const ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = uz * sg, nz = -ux * sg;
+    const g = ground((x0 + x1) / 2, (z0 + z1) / 2);
+    const top = base + H;
+    const at = (s: number, y: number, o: number): V3 => [x0 + ux * s + nx * o, y, z0 + uz * s + nz * o];
+    const face = (a: V3, b: V3, c: V3, d: V3, k2: THREE.Color) => (sg > 0 ? m.quad(a, b, c, d, k2) : m.quad(d, c, b, a, k2));
+    const arch = (s: number, y0: number, y1: number, r: number, o: number, k2: THREE.Color) => {
+      face(at(s - r, y0, o), at(s - r, y1, o), at(s + r, y1, o), at(s + r, y0, o), k2);
+      for (let q = 0; q < 6; q++) {
+        const a0 = Math.PI - (q * Math.PI) / 6, a1 = Math.PI - ((q + 1) * Math.PI) / 6;
+        const b = at(s + r * Math.cos(a0), y1 + r * Math.sin(a0), o), c = at(s + r * Math.cos(a1), y1 + r * Math.sin(a1), o), a = at(s, y1, o);
+        if (sg > 0) m.tri(a, b, c, k2);
+        else m.tri(a, c, b, k2);
+      }
+    };
+    face(at(0, top - 0.35, 0.18), at(0, top, 0.18), at(L, top, 0.18), at(L, top - 0.35, 0.18), corn);
+    const bays = Math.max(1, Math.round(L / 4.6));
+    const step = L / bays;
+    for (let b = 0; b <= bays; b++) {
+      const s = Math.min(L - 0.35, Math.max(0.35, b * step));
+      const h = g + (top - g) * 0.78;
+      for (const e of [-0.32, 0.32]) face(at(s + e, g - 0.5, 0), at(s + e, h + 0.7, 0), at(s + e, h, 0.7), at(s + e, g - 0.5, 0.7), stone);
+      face(at(s - 0.32, g - 0.5, 0.7), at(s - 0.32, h, 0.7), at(s + 0.32, h, 0.7), at(s + 0.32, g - 0.5, 0.7), stone);
+      face(at(s - 0.32, h, 0.7), at(s - 0.32, h + 0.7, 0), at(s + 0.32, h + 0.7, 0), at(s + 0.32, h, 0.7), corn);
+    }
+    if (k === west) {
+      const s = L / 2;
+      for (const [r, o, col] of [[1.75, 0.08, corn], [1.45, 0.1, stone], [1.15, 0.12, corn], [0.95, 0.14, wood]] as const) arch(s, g - 0.3, g + 2.3, r, o, col);
+      face(at(s - 0.03, g - 0.3, 0.16), at(s - 0.03, g + 3.1, 0.16), at(s + 0.03, g + 3.1, 0.16), at(s + 0.03, g - 0.3, 0.16), dark);
+      const yo = g + Math.max(5, (top - g) * 0.72);
+      if (yo < top - 1) {
+        for (const [r, o, col] of [[1.0, 0.08, corn], [0.7, 0.12, dark]] as const) {
+          for (let q = 0; q < 10; q++) {
+            const a0 = (q * Math.PI) / 5, a1 = ((q + 1) * Math.PI) / 5;
+            const a = at(s, yo, o), b = at(s + r * Math.cos(a0), yo + r * Math.sin(a0), o), c = at(s + r * Math.cos(a1), yo + r * Math.sin(a1), o);
+            if (sg > 0) m.tri(a, c, b, col);
+            else m.tri(a, b, c, col);
+          }
+        }
+      }
+      continue;
+    }
+    if (step < 2.4) continue;
+    const y0 = g + Math.min(2.2, (top - g) * 0.3);
+    const y1 = Math.min(top - 1.3, y0 + (top - g) * 0.4);
+    if (y1 - y0 < 0.8) continue;
+    for (let b = 0; b < bays; b++) {
+      const s = (b + 0.5) * step;
+      arch(s, y0 - 0.2, y1, 0.62, 0.05, corn);
+      arch(s, y0, y1, 0.42, 0.09, dark);
+    }
+  }
 }
 
 /**
@@ -322,7 +440,9 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
   for (const L of list) {
     const kind = L[0];
     if (kind === 'eglise') {
-      const [, , x, z, hu, hv, ang, wall, top, forme] = L as [string, number, number, number, number, number, number, number, number, string?];
+      const [, bi, x, z, hu, hv, ang, wall, top, forme] = L as [string, number, number, number, number, number, number, number, number, string?];
+      const nave = buildings?.[bi];
+      if (nave) churchNave(m, nave.pts, nave.eave ?? nave.h, groundAt);
       const g = groundAt(x, z);
       steeple(m, x, z, hu, hv, ang, g - 1.5, g + wall, g + top, forme === 'dome');
     } else if (kind === 'eau') {

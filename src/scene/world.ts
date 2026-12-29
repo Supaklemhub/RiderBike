@@ -4470,6 +4470,10 @@ export class World {
           const bz = -(44.84126 - o.lat) * (Math.PI / 180) * 6378137;
           for (const b of kept) b.stately = Math.hypot(b.pts[0] - bx, b.pts[1] - bz) < 120;
         }
+        for (const r of c.real.reperes ?? []) {
+          const b = r[0] === 'eglise' ? c.real.buildings?.[r[1] as number] : undefined;
+          if (b) b.church = true;
+        }
         const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? (c.real.style === 'paris' ? 'paris' : 'bordeaux') : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {

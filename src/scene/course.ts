@@ -88,6 +88,8 @@ export interface Building {
   flat?: boolean;
   /** Ensemble classé (place de la Bourse) : pierre claire ravalée, ardoise, ni volets ni commerces. */
   stately?: boolean;
+  /** Nef d'église : murs de pierre nus (baies et contreforts posés par `landmarks.ts`). */
+  church?: boolean;
 }
 
 /** Lit batiments.bin (Int16 : n, puis hauteur en dm, genre, nombre de points, x, z au pas de 0,5 m). */
