@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.114 — 2026-12-29
+
+- Bordeaux : les façades à l'ombre ne virent plus au brun sombre, la pierre reste lisible.
+- Quais en hiver : massifs défleuris et herbe ternie.
+
 ## 0.23.113 — 2026-12-29
 
 - Nord et Flandres : maisons de brique moins rouge vif.

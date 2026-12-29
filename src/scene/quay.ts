@@ -53,7 +53,7 @@ float qN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 
 
 /** Matériau du quai : x = distance au bord intérieur (m), y = distance le long (m), z = largeur
  *  (> 0 sol), −1 mur (x = profondeur), −2 plateforme du tram. */
-function quayMaterial(): THREE.MeshLambertMaterial {
+function quayMaterial(winter = false): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -120,7 +120,9 @@ function quayMaterial(): THREE.MeshLambertMaterial {
             vec3 g = vec3(0.24, 0.36, 0.14) * (0.8 + 0.4 * qN(vec2(u, v) * 1.7));
             float hf = qH(vec2(k, 9.0)); vec3 fl = hf < 0.25 ? vec3(0.95, 0.5, 0.1) : hf < 0.5 ? vec3(0.85, 0.4, 0.66) : hf < 0.72 ? vec3(0.86, 0.14, 0.12) : hf < 0.86 ? vec3(0.96, 0.9, 0.3) : vec3(0.55, 0.4, 0.82);
             vec3 bed = h < 0.3 ? g : h < 0.72 ? mix(g, fl, smoothstep(0.45, 0.68, qN(vec2(u, v) * 4.0)) * (1.0 - far * 0.5)) : h < 0.85 ? vec3(0.45, 0.48, 0.3) : vec3(0.3, 0.22, 0.15);
-            col = path > 0.5 ? vec3(0.7, 0.66, 0.58) : bed;
+${winter ? `            // Hiver : massifs défleuris (terre et quelques touffes), herbe ternie.
+            bed = h < 0.3 ? g * vec3(1.15, 0.92, 0.8) : h < 0.85 ? mix(vec3(0.31, 0.24, 0.17), vec3(0.3, 0.34, 0.2), smoothstep(0.52, 0.72, qN(vec2(u, v) * 3.0)) * (1.0 - far * 0.6)) : vec3(0.3, 0.22, 0.15);
+` : ''}            col = path > 0.5 ? vec3(0.7, 0.66, 0.58) : bed;
           } else {
             // Promenade en béton désactivé rosé, joints tous les 6 m, plaques plus claires.
             col = vec3(0.71, 0.66, 0.55) * (0.92 + 0.1 * qN(vec2(u, v) * 0.35));
@@ -133,7 +135,7 @@ function quayMaterial(): THREE.MeshLambertMaterial {
         }`,
       );
   };
-  mat.customProgramCacheKey = () => 'quay7';
+  mat.customProgramCacheKey = () => (winter ? 'quay7-hiver' : 'quay7');
   return mat;
 }
 
@@ -173,6 +175,7 @@ export interface QuayOpts {
   /** Couleur de l'eau du fleuve (limon). */
   water: number;
   shadows: boolean;
+  winter?: boolean;
   /** Miroir d'eau : centre (x, z), demi-longueur le long du quai, demi-largeur, angle. */
   mirror?: { x: number; z: number; y: number; hl: number; hw: number; yaw: number } | null;
   reflect: number;
@@ -180,7 +183,7 @@ export interface QuayOpts {
 
 export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
-  const mat = quayMaterial();
+  const mat = quayMaterial(o.winter);
   const pos: number[] = [];
   const q: number[] = [];
   const idx: number[] = [];

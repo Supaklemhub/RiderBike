@@ -687,7 +687,7 @@ const BDX_WALLS = [0xe0d2b3, 0xd9c9a7, 0xe6dbc2, 0xd2c19e, 0xdccdb0, 0xcfc3a8, 0
 const BDX_ZINC = [0x5d6670, 0x67717b, 0x535b65, 0x6f7781, 0x4d5560];
 // 0.23.74 : Bordeaux intra-muros, un immeuble ne ressemble pas au voisin (pierre ravalée, miel,
 // patinée, noircie, enduit blanc, ocre, rosée) et les couvertures mêlent ardoise, zinc et tuiles.
-const BDX_STONE = [0xe8d8ae, 0xdcc28e, 0xece4cf, 0xc7b28c, 0xa5977b, 0x8a7f6b, 0xf2ede0, 0xd8b483, 0xc5bdac, 0xdfbfa3, 0xe3cf9f, 0xb8a684];
+const BDX_STONE = [0xe8d8ae, 0xdcc28e, 0xece4cf, 0xc7b28c, 0xb2a58a, 0x9d937f, 0xf2ede0, 0xd8b483, 0xc5bdac, 0xdfbfa3, 0xe3cf9f, 0xb8a684];
 const BDX_COVER = [0x4a525d, 0x5d6670, 0x747d86, 0x3f454d, 0xb0674a, 0x9a5a40, 0x8a6450, 0xbc7d55, 0x6e564a];
 // Toits plats : gris.
 const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
@@ -1414,7 +1414,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade11p-al2' : 'facade12b-al2') : 'facade3-al2');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade11p-al2' : 'facade12c-al2') : 'facade3-al2');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1625,6 +1625,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           totalEmissiveRadiance += mix(uSky, vec3(dot(uSky, vec3(0.333))), 0.5) * glass * (0.05 + 0.4 * fres);
           #else
           totalEmissiveRadiance += uSky * glass * (0.12 + 0.6 * fres);
+          // Ciel renvoyé par le fleuve et les quais : la pierre à l'ombre reste claire, sans virer au brun.
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.07, 0.085, 0.11) * (1.0 - glass);
           #endif
         }
         #endif

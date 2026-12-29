@@ -5243,7 +5243,7 @@ export class World {
           return g;
         };
       }
-      const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'ultra' ? 1024 : q.name === 'haute' ? 768 : 512 });
+      const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, winter: this.season === 'hiver', mirror, reflect: q.name === 'basse' ? 0 : q.name === 'ultra' ? 1024 : q.name === 'haute' ? 768 : 512 });
       for (const m of qs) this.scene.add(m);
       // Bateaux amarrés le long des quais, et voitures en stationnement entre la chaussée et la promenade.
       const boats = buildBoats(quays, (x, z, wl) => c.surface(x, z) === 'eau' && c.terrain(x, z) < wl - 0.2, toXZ(-0.5693, 44.8425));
