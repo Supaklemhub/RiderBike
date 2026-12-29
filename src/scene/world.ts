@@ -1841,7 +1841,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const green = new THREE.Color(0x587a33);
     const leafy = green.clone().multiplyScalar(1.2);
     // 0.23.63 : cœur plus mince et grappes plus fournies (il se voyait en colonne lisse, Arenberg).
-    parts.push(leafyUv(crown(0.65, 1, 0, 8.8, 0, 6.6, dark(green), rnd)));
+    parts.push(leafyUv(crown(0.65, 1, 0, 8.8, 0, 6.6, dark(green).multiplyScalar(0.55), rnd)));
     for (let i = 0; i < 5; i++) {
       const y = 4.2 + i * 2.3;
       const r = 1.55 - Math.abs(i - 1.6) * 0.18;
@@ -1892,7 +1892,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const green = new THREE.Color([0x4a6c2c, 0x527434][seed % 2]);
     const leafy = green.clone().multiplyScalar(1.25);
     const base = new THREE.Vector3(0, 4.0, 0);
-    parts.push(leafyUv(crown(1.25, 0, 0, 8.2, 0, 1.15, dark(green), rnd)));
+    parts.push(leafyUv(crown(1.0, 0, 0, 8.2, 0, 1.15, dark(green).multiplyScalar(0.75), rnd)));
     leaves.push(leafCloud(2.8, 0, 8.4, 0, 1.15, 34, 2.6, leafy, rnd));
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + rnd() * 0.8;
@@ -1910,8 +1910,9 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const y = 0.32 + rnd() * 0.25;
       const z = (rnd() - 0.5) * 1.4;
       // Cœur aplati qui descend jusqu'au sol (pas de vide sous le buisson).
-      parts.push(leafyUv(crown(r * 0.8, 0, x, y, z, 0.7, dark(green), rnd)));
-      leaves.push(leafCloud(r, x, y, z, 0.8, 16, 1.0, green.clone().multiplyScalar(1.2), rnd, 3));
+      // 0.23.64 : cœur plus petit et plus sombre (buissons en boules lisses vert clair, Carnac).
+      parts.push(leafyUv(crown(r * 0.65, 0, x, y, z, 0.7, dark(green).multiplyScalar(0.65), rnd)));
+      leaves.push(leafCloud(r, x, y, z, 0.8, 18, 1.05, green.clone().multiplyScalar(1.2), rnd, 3));
     }
   } else {
     const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.35, rnd).scale(1.2, 0.7, 1).translate(0, 0.2, 0);

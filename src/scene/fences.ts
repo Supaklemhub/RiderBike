@@ -183,7 +183,9 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
         `#include <color_fragment>
         // 0.22.37 : touffes lues dans la texture de bruit partagée (noisetex.ts) ; feuilles (Voronoï, 27
         // hachages) calculées seulement là où elles ne sont pas encore fondues (près de la caméra).
-        vec2 hgQ = vHw.xz + vHw.y * vec2(0.71, 1.37);
+        // 0.23.64 : plan le plus en face (la projection oblique xz + y s'étirait en rayures droites).
+        vec3 hgA = abs(vHn);
+        vec2 hgQ = hgA.y > 0.6 ? vHw.xz : (hgA.x > hgA.z ? vHw.zy : vHw.xy);
         vec2 hgQx = dFdx(hgQ) * 0.1031, hgQy = dFdy(hgQ) * 0.1031;
         float hgC = texture2D(uHgNz, hgQ * 0.0531).r * 0.6 + texture2D(uHgNz, hgQ * 0.1344 + 0.37).g * 0.4;
         diffuseColor.rgb *= 0.8 + 0.45 * hgC;
@@ -229,14 +231,14 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
           // 0.23.62 : haie champêtre en grosses boules lisses de loin ; arbustes d'essences mêlées
           // (teintes par touffes de 2 m) et trouées d'ombre au mètre, plus sombres vers le pied.
           float sp = texture2D(uHgNz, hgQ * 0.0157 + 0.61).b;
-          float hole = texture2D(uHgNz, hgQ * 0.031 + 0.83).a * 0.65 + texture2D(uHgNz, hgQ * 0.083 + 0.19).r * 0.35;
+          float hole = texture2D(uHgNz, hgQ * 0.036 + 0.83).a * 0.55 + texture2D(uHgNz, hgQ * 0.097 + 0.19).r * 0.45;
           diffuseColor.rgb *= mix(vec3(0.72, 0.82, 0.8), vec3(1.18, 1.04, 0.8), smoothstep(0.3, 0.72, sp));
-          diffuseColor.rgb *= mix(0.45 + 0.3 * vHt, 1.04, smoothstep(0.3, 0.52, hole));
+          diffuseColor.rgb *= mix(0.3 + 0.3 * vHt, 1.08, smoothstep(0.38, 0.58, hole));
         }
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge11';
+  m.customProgramCacheKey = () => 'hedge14';
   return m;
 }
 
@@ -314,8 +316,9 @@ class HedgeBuilder {
         if (t > 0.9) this.c.offsetHSL(0.015, 0.03, 0.025);
         this.col.push(this.c.r, this.c.g, this.c.b);
         // Touffes qui dépassent du flanc et du dessus.
-        if (cards && t > 0.2 && k < st && te > 0.5 && hash01(f.seed * 31 + k, p) < 0.55) {
-          this.card(px, py, pz, vx * nv, ny, vz * nv, ux, uz, this.c, hash01(k * 7 + p, f.seed));
+        // 0.23.64 : haies champêtres plus hérissées, bouts compris (petites haies en dômes lisses).
+        if (cards && t > 0.2 && k < st && te > (wild ? 0.1 : 0.5) && hash01(f.seed * 31 + k, p) < (wild ? 0.8 : 0.55)) {
+          this.card(px, py, pz, vx * nv, ny, vz * nv, ux, uz, this.c, hash01(k * 7 + p, f.seed), wild ? Math.max(1, Math.min(2.2, H / 2.6)) : 1);
         }
       }
     }
@@ -336,8 +339,8 @@ class HedgeBuilder {
       }
     }
   }
-  private card(x: number, y: number, z: number, nx: number, ny: number, nz: number, ux: number, uz: number, col: THREE.Color, r: number): void {
-    const s = 0.32 + r * 0.22;
+  private card(x: number, y: number, z: number, nx: number, ny: number, nz: number, ux: number, uz: number, col: THREE.Color, r: number, big = 1): void {
+    const s = (0.32 + r * 0.22) * big;
     // Plan presque tangent, incliné vers l'extérieur.
     const tx = ux, tz = uz;
     const bx = ny * tz - 0, by = nz * tx - nx * tz, bz = -ny * tx; // b = n × t

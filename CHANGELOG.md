@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.64 — 2026-12-27
+
+- Haies champêtres au loin : du feuillage au lieu de dômes lisses et de rayures en biais.
+- Buissons et grands arbres : le cœur plein ne se voit plus.
+
 ## 0.23.63 — 2026-12-27
 
 - Peupliers : plus de colonne verte lisse au milieu du feuillage.
