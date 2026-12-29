@@ -1830,21 +1830,23 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     const tiers = 6;
     for (let t = 0; t < tiers; t++) {
       const f = t / (tiers - 1);
-      const y = H * (0.22 + 0.72 * f);
+      const y0 = H * (0.22 + 0.72 * f);
       const R = 5.2 * (1 - f) ** 0.8 + 1.1;
       const nb = Math.max(2, Math.round(6 - f * 3));
       for (let k = 0; k < nb; k++) {
         const a = (k / nb) * Math.PI * 2 + rnd() * 0.9 + t;
         const d = R * (0.5 + rnd() * 0.25);
         const px = Math.cos(a) * d, pz = Math.sin(a) * d;
+        // Chaque branche à sa hauteur : les étages se mêlent au lieu de former des disques empilés.
+        const y = y0 + (rnd() - 0.5) * (f < 0.85 ? 1.7 : 0.5);
         if (f < 0.85) parts.push(limb(new THREE.Vector3(0, y - 0.6, 0), new THREE.Vector3(px * 0.8, y, pz * 0.8), 0.14 * (1 - f) + 0.04, 0.04, rnd, barkC));
         // Plateau : masse aplatie sombre + touffes sur le dessus et le bord.
-        const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.25, rnd).scale(R * 0.42, 0.5, R * 0.42).translate(px * 0.75, y, pz * 0.75);
+        const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.4, rnd).scale(R * 0.34, 0.42, R * 0.26).rotateY(-a).translate(px * 0.75, y, pz * 0.75);
         parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.62), 0.35, rnd), new THREE.Vector3(0, y - 1, 0), 0.7));
-        for (let j = 0; j < 3; j++) {
-          const b = a + (rnd() - 0.5) * 0.9;
-          const e = d * (0.45 + rnd() * 0.6);
-          needleParts.push(needleTuft(Math.cos(b) * e, y + 0.15 + rnd() * 0.2, Math.sin(b) * e, 0.85 + rnd() * 0.3, 6, green, rnd));
+        for (let j = 0; j < 5; j++) {
+          const b = a + (rnd() - 0.5) * 1.3;
+          const e = d * (0.4 + rnd() * 0.85);
+          needleParts.push(needleTuft(Math.cos(b) * e, y + (rnd() - 0.35) * 0.7, Math.sin(b) * e, 0.85 + rnd() * 0.3, 6, green, rnd));
         }
       }
     }

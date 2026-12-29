@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.115 — 2026-12-29
+
+- Cèdres : branches à des hauteurs différentes et plateaux irréguliers au lieu de disques empilés.
+
 ## 0.23.114 — 2026-12-29
 
 - Bordeaux : les façades à l'ombre ne virent plus au brun sombre, la pierre reste lisible.
