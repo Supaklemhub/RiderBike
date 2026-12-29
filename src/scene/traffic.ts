@@ -221,7 +221,7 @@ export class Traffic {
       const mesh = near ? this.meshes[car.kind] : this.far[car.kind];
       const idx = (near ? counts : countsF)[car.kind]++;
       if (idx >= PER) continue;
-      this.e.set(-Math.atan((this.pt.grade * c.vis) / 100) * car.dir, Math.atan2(this.pt.dx, this.pt.dz) + (car.dir < 0 ? Math.PI : 0) + carYaw(car), 0);
+      this.e.set(-Math.atan((this.pt.grade * c.vis) / 100) * car.dir, Math.atan2(this.pt.dx, this.pt.dz) + (car.dir < 0 ? Math.PI : 0) + carYaw(car), 0, 'YXZ'); // tangage dans le repère de la voiture (sinon un essieu s'enfonçait en côte)
       this.q.setFromEuler(this.e);
       this.m.compose(this.p.set(x, this.pt.y + 0.02, z), this.q, this.one);
       mesh.setMatrixAt(idx, this.m);

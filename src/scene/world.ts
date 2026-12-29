@@ -4794,15 +4794,31 @@ export class World {
             return onStreet(x, z) || c.surface(x, z) === 'eau' || c.surface(x, z) === 'bati' || nearFence(x, z, 1.4);
           });
           if (bad) continue;
+          const gap = [-4, -2, 0, 2, 4].some((a) => {
+            const j = (i + Math.round(a / c.ds) + n) % n;
+            const rx = -(c.z[(j + 1) % n] - c.z[(j + n - 1) % n]) / (2 * c.ds), rz = (c.x[(j + 1) % n] - c.x[(j + n - 1) % n]) / (2 * c.ds);
+            if (c.bridge[j] || (!city && (town[j]! < 0.5 || isLot(j) || onStreet(c.x[j] + rx * 4.3 * sg, c.z[j] + rz * 4.3 * sg)))) return true;
+            return [3.25, 4.3, 5.4].some((v) => { const da = edgeShift(j, v); return foreign(j, c.x[j] + rx * da * sg, c.z[j] + rz * da * sg, da + 0.4); });
+          });
+          if (gap) continue;
+          // Dans une courbe, une roue mordait la chaussée et flottait au-dessus d'elle.
+          const dirAt = (j: number) => { const a = (j + n - 1) % n, b = (j + 1) % n; return Math.atan2(c.x[b] - c.x[a], c.z[b] - c.z[a]); };
+          const turn = dirAt((i + 2) % n) - dirAt((i + n - 2) % n);
+          if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.14) continue;
           const r = hash01(Math.floor(d) * 13 + (sg > 0 ? 7 : 3));
           const kind = pickModel(r, false);
           const md = VEHICLES[kind];
           if (md.length > 5) continue;
           // 0.22.49 : voiture penchée selon la côte (à plat dans 8 %, un bout flottait de 17 cm).
           const rise = Math.atan2(c.y[(i + 2) % n] - c.y[(i + n - 2) % n], 4 * c.ds) * (sg > 0 ? 1 : -1);
+          // Sur le trottoir tel qu'il est dessiné (bordure à 3,25 m, fond à 5,4 m) : posée à hauteur
+          // fixe, la voiture avait les roues enfoncées dans les dalles (0.23.81). +x de la voiture : côté route.
+          const h0 = city ? 0 : ditchAt(i, 3.25), h1 = city ? 0 : ditchAt(i, 5.4);
+          const walk = (d: number) => this.pt.y + 0.17 + h0 + (h1 - h0) * Math.max(0, Math.min(1, (d - 3.25) / 2.15));
           cars.push({
             pitch: Math.abs(rise) < 0.25 ? rise : 0,
-            x: this.pt.x - this.pt.dz * off * sg, y: c.y[i] + 0.17, z: this.pt.z + this.pt.dx * off * sg,
+            roll: Math.atan((walk(4.15 - md.track) - walk(4.15 + md.track)) / (2 * md.track)),
+            x: this.pt.x - this.pt.dz * off * sg, y: (walk(4.15 - md.track) + walk(4.15 + md.track)) / 2, z: this.pt.z + this.pt.dx * off * sg,
             yaw: Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? 0 : Math.PI) + (r - 0.5) * 0.06,
             kind, color: md.colors[Math.floor(hash01(Math.floor(d) * 17) * md.colors.length)],
           });
@@ -5054,7 +5070,12 @@ export class World {
           const x = r.x + r.ox * (r.a + 1.3), z = r.z + r.oz * (r.a + 1.3);
           if (onStreet(x, z) || (mirrorXZ && Math.hypot(x - mirrorXZ[0], z - mirrorXZ[1]) < 100)) continue;
           lastS = r.s;
-          cars.push({ x, y: groundAt(x, z), z, yaw: Math.atan2(-r.oz, r.ox), kind: Math.floor(hs(k + 3) * VEHICLES.length), color: tint[Math.floor(hs(k + 9) * tint.length)]! });
+          // Posée sur la dalle du quai, comme les passants (0.23.81 : elle s'y enfonçait).
+          // Hauteur prise sous les quatre roues (la dalle est en pente le long et en travers).
+          const fx = -r.oz, fz = r.ox; // avant de la voiture (yaw = atan2(fx, fz))
+          const at = (f: number, s: number) => Math.max(r.y, groundAt(x + fx * f + fz * s, z + fz * f - fx * s) + 0.04); // comme la dalle (quay.ts)
+          const fl = at(1.35, 0.78), fr = at(1.35, -0.78), bl = at(-1.35, 0.78), br = at(-1.35, -0.78);
+          cars.push({ x, y: (fl + fr + bl + br) / 4, z, pitch: Math.atan((fl + fr - bl - br) / 5.4), roll: Math.atan((fl + bl - fr - br) / 3.12), yaw: Math.atan2(fx, fz), kind: Math.floor(hs(k + 3) * VEHICLES.length), color: tint[Math.floor(hs(k + 9) * tint.length)]! });
           if (cars.length >= 220) break;
         }
         const rs = new Roadside({ letter: [], bin: [], terrace: [] }, cars, { shadows: q.shadows > 0, gloss: q.name !== 'basse' });

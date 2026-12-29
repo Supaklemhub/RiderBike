@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.81 — 2026-12-27
+
+- Voitures garées : les roues ne s'enfoncent plus dans le trottoir ni dans les quais (hauteur et inclinaison prises sous les roues) ; plus de voiture là où le trottoir s'interrompt ni en virage serré.
+- Voitures en circulation : en côte, elles penchent dans le bon sens (un essieu pouvait s'enfoncer).
+- Rues voisines : moins claires, bords irréguliers, raccord au carrefour sans carrés.
+
 ## 0.23.80 — 2026-12-27
 
 - La mer est dessinée sur douze parcours côtiers (Nice, Marseille, Cap Ferrat, Biarritz, Étretat…) au lieu d'un champ vert.

@@ -128,15 +128,37 @@ function plain(color: THREE.Color): THREE.MeshLambertMaterial {
   return m;
 }
 
+/** Rives des rues (0.23.81) : bord irrégulier, gravillons, au lieu d'une dalle au cordeau. */
+function ragged<T extends THREE.Material>(mat: T, key: string): T {
+  const inner = mat.onBeforeCompile.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    inner(sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aEdge;\nvarying vec2 vEdge;\nvarying vec2 vEdW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;\nvEdW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vEdge;\nvarying vec2 vEdW;\nfloat edH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat edN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(edH(i), edH(i + vec2(1.0, 0.0)), f.x), mix(edH(i + vec2(0.0, 1.0)), edH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float edD = min(vEdge.x, 1.0 - vEdge.x) * vEdge.y;
+        float edB = 0.04 + 0.3 * edN(vEdW * 1.3) + 0.08 * edN(vEdW * 7.0);
+        if (edD < edB) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.11), (1.0 - smoothstep(edB, edB + 0.3, edD)) * 0.55);
+      }`);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
 function material(kind: number, set: PbrSet | undefined): THREE.Material {
-  const base = kind === 0 ? new THREE.Color(0x5f5d5a) : new THREE.Color(0x8c7d66);
-  if (!set) return plain(base.clone().multiplyScalar(0.8));
+  const base = kind === 0 ? new THREE.Color(0x4c4a48) : new THREE.Color(0x857660);
+  if (!set) return ragged(plain(base.clone().multiplyScalar(0.8)), 'street-plain2');
   const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.r, roughness: 1, metalness: 0, ...OFFSET });
   // Teinte voulue : la texture est divisée par sa couleur moyenne (même principe que la route).
   const lin = base.clone();
   m.color.setRGB(lin.r / set.mean.x * 0.5, lin.g / set.mean.y * 0.5, lin.b / set.mean.z * 0.5);
   m.normalScale.set(0.6, 0.6);
-  return m;
+  return ragged(m, 'street-pbr2');
 }
 
 /**
@@ -145,7 +167,7 @@ function material(kind: number, set: PbrSet | undefined): THREE.Material {
  */
 export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
   const mats = [material(0, ctx.sets?.asphalte), material(1, ctx.sets?.gravillon)];
-  const cells = new Map<string, { kind: number; pos: number[]; uv: number[]; idx: number[] }>();
+  const cells = new Map<string, { kind: number; pos: number[]; uv: number[]; edge: number[]; idx: number[] }>();
   for (const s of streets) {
     const p = densifyStreet(s.pts);
     const n = p.length / 2;
@@ -154,7 +176,7 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
     // Une rue entière va dans la case de son premier point (les rues sont courtes).
     const key = `${s.kind}:${Math.floor(p[0] / CELL)}:${Math.floor(p[1] / CELL)}`;
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kind: s.kind, pos: [], uv: [], idx: [] }));
+    if (!g) cells.set(key, (g = { kind: s.kind, pos: [], uv: [], edge: [], idx: [] }));
     const base = g.pos.length / 3;
     let nearPrev = false;
     for (let k = 0; k < n; k++) {
@@ -177,11 +199,15 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
           // Sous la chaussée du parcours, puis rampe jusqu'au sol à 14 m (le fossé est enjambé).
           const under = cr.y - 0.09;
           const t = Math.min(1, Math.max(0, (cr.d - cr.half) / (14 - cr.half)));
-          const ramp = under + (Math.max(y, ctx.ground(vx, vz) + 0.05) - under) * t * t * (3 - 2 * t);
+          // Hors chaussée, au niveau du bord (0.23.81) : 9 cm plus bas, la bordure perçait la rue en
+          // carrés au débouché.
+          const top = cr.y + 0.01;
+          const ramp = top + (Math.max(y, ctx.ground(vx, vz) + 0.05) - top) * t * t * (3 - 2 * t);
           y = cr.d <= cr.half ? under : Math.max(y, ramp);
         }
         g.pos.push(vx, y - s.kind * 0.02, vz);
         g.uv.push(vx / TEX_M, vz / TEX_M);
+        g.edge.push(side < 0 ? 0 : 1, s.w);
       }
       if (k > 0) {
         const v = base + k * 2;
@@ -200,6 +226,7 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+    geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(g.edge, 2));
     geo.setIndex(g.idx);
     geo.computeVertexNormals();
     geo.computeBoundingSphere();

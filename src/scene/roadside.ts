@@ -80,6 +80,8 @@ export interface Parked {
   yaw: number;
   /** Pente de la chaussée le long de la voiture (rad, positif = l'avant monte). */
   pitch?: number;
+  /** Inclinaison en travers (rad) : le côté +x de la voiture monte. */
+  roll?: number;
   kind: number;
   color: number;
 }
@@ -167,7 +169,7 @@ export class Roadside {
         if (!mine.length) return;
         const im = new THREE.InstancedMesh(geos[k], mats[k], mine.length);
         mine.forEach((c, j) => {
-          m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromEuler(eu.set(-(c.pitch ?? 0), c.yaw, 0, 'YXZ')), one);
+          m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromEuler(eu.set(-(c.pitch ?? 0), c.yaw, c.roll ?? 0, 'YXZ')), one);
           im.setMatrixAt(j, m);
           im.setColorAt(j, col.set(c.color));
           for (const az of md.axles) for (const sx of [-1, 1]) {
