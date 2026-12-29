@@ -1167,6 +1167,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // 0.23.82 : en ville (Lyon, Strasbourg), boutiques au rez-de-chaussée, bandeau et corniche : sans
     // eux, les immeubles sortaient en barres uniformes. Tirage d'après la position.
     const shops = city && !bdx && !ind && !mon && !b.church && Math.abs(Math.sin(mx * 12.9898 + mz * 78.233) * 43758.5453) % 1 < 0.8;
+    // 0.23.103 : immeuble haut (5 étages et plus) : enduit (un moellon de 9 étages n'existe pas),
+    // nez de dalle, baies hautes, balcons (facade.ts).
+    const block = !bdx && !ind && !mon && !b.church && !b.stately && (lid ? b.eave! : b.h) >= 14 && Math.abs(area) / 2 > 120;
+    if (block && look.material !== 3) look.material = 0;
     const bay = bdx ? BDX_BAY : look.bay;
     const floor = bdx ? BDX_FLOOR : look.floor;
     const fseed = rnd();
@@ -1260,7 +1264,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
       for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
       for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : fseed, b.church ? -1 : look.winW, b.church ? -1 : look.winH, b.church ? 3 : look.shutter);
-      for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material + (shops ? 8 : 0), look.shutterColor);
+      for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material + (shops ? 8 : 0) + (block ? 16 : 0), look.shutterColor);
       {
         const c0 = convexAt(k);
         const c1 = convexAt((k + 1) % np);

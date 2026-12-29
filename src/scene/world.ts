@@ -1603,7 +1603,9 @@ function needleTuft(cx: number, cy: number, cz: number, r: number, count: number
     const q = [P(0, -1), P(1, -1), P(1, 1), P(0, 1)];
     const quv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     nv.set(out.x, out.y + 0.6, out.z).normalize();
-    const shade = (0.7 + out.y * 0.4) * (0.88 + rnd() * 0.24);
+    // × 4 (0.23.103) : comme les sapins (0.13.22), la texture grise (≈ 15 %) × vert sombre donnait
+    // des houppiers noirs vus d'en dessous.
+    const shade = (0.7 + out.y * 0.4) * (0.88 + rnd() * 0.24) * 4;
     for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) {
       for (const o of order) {
         pos.push(...q[o]);
@@ -1759,8 +1761,9 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + rnd();
       const rr = crownR * 0.38;
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.22, rnd).scale(crownR * 0.5, 0.75, crownR * 0.5).translate(top.x + Math.cos(a) * rr, crownY + 0.35, top.z + Math.sin(a) * rr);
-      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.34), 0.3, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
+      // 0.23.103 : plus petite, plus haute et moins sombre (vue d'en dessous : « assiette » noire).
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.4, rnd).scale(crownR * 0.38, 0.6, crownR * 0.38).translate(top.x + Math.cos(a) * rr, crownY + 0.5, top.z + Math.sin(a) * rr);
+      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.62), 0.45, rnd), new THREE.Vector3(top.x, crownY - 0.5, top.z), 0.7));
     }
     for (const cl of clumps) {
       const r = 0.85 + rnd() * 0.35;
@@ -1791,8 +1794,9 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const a = (i / 6) * Math.PI * 2 + rnd();
       const rr = R * (i ? 0.55 : 0);
       // 0.23.83 : masses plus petites et moins anguleuses (grandes étoiles plates au Cap Ferrat).
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.24, rnd).scale(R * 0.4, 0.95, R * 0.4).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
-      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.36), 0.25, rnd), new THREE.Vector3(lean.x, cy - 1, lean.z), 0.8));
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.24, rnd).scale(R * 0.33, 0.8, R * 0.33).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
+      // 0.23.103 : éclaircies (les aiguilles sont devenues vertes, le dessous restait noir).
+      parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.8), 0.45, rnd), new THREE.Vector3(lean.x, cy - 1, lean.z), 0.8));
     }
     const needleParts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 22; i++) {
@@ -1835,7 +1839,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
         if (f < 0.85) parts.push(limb(new THREE.Vector3(0, y - 0.6, 0), new THREE.Vector3(px * 0.8, y, pz * 0.8), 0.14 * (1 - f) + 0.04, 0.04, rnd, barkC));
         // Plateau : masse aplatie sombre + touffes sur le dessus et le bord.
         const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.25, rnd).scale(R * 0.42, 0.5, R * 0.42).translate(px * 0.75, y, pz * 0.75);
-        parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.38), 0.25, rnd), new THREE.Vector3(0, y - 1, 0), 0.7));
+        parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.62), 0.35, rnd), new THREE.Vector3(0, y - 1, 0), 0.7));
         for (let j = 0; j < 3; j++) {
           const b = a + (rnd() - 0.5) * 0.9;
           const e = d * (0.45 + rnd() * 0.6);

@@ -194,7 +194,14 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           vec2 mw = vec2(vFUv.x * bay, vFUv.y * flo);
           // Taille d'un pixel sur le mur (m) : au-delà de quelques cm, les détails se fondent (0.8.13).
           // 0.23.82 : matériau + 8 = rez-de-chaussée commerçant (immeuble de ville).
-          float fcShop = step(7.5, vG.z); float fcG = vG.z - 8.0 * fcShop;
+          // 0.23.103 : + 16 = immeuble haut (nez de dalle, baies plus grandes, balcons une fois sur deux).
+          float fcBlock = step(15.5, vG.z); float fcZ = vG.z - 16.0 * fcBlock;
+          float fcShop = step(7.5, fcZ); float fcG = fcZ - 8.0 * fcShop;
+          // Immeuble moderne (balcons, volets roulants) ou ancien (hautes fenêtres).
+          float fcKb = fcH(vec2(fcSd * 5.9, 1.7));
+          float fcMod = fcBlock * step(fcKb, 0.55);
+          if (fcMod > 0.5) fcSh = 2.0;
+          float fcBal = fcMod * step(mod(cell.x + floor(fcSd * 37.0), 2.0), 0.5);
           vec2 fcW = fwidth(mw);
           float fcFar = smoothstep(0.035, 0.11, max(fcW.x, fcW.y));
           // Colombages (4) et bardage (5) : seulement aux étages ; dessous, enduit ou pierre.
@@ -320,7 +327,16 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float fcSx = pair > 0.5 && lx < 0.0 ? -1.0 : 1.0;
           if (pair > 0.5) { lx = abs(lx) - bay * 0.23; ww = min(ww * 0.6, bay * 0.17); }
           if (tall > 0.5) { wh = sill + wh - 0.12; sill = 0.12; }
-          float win = fits * (1.0 - door) * (1.0 - garage) * step(0.1, h) * (1.0 - blankCol);
+          if (fcBlock > 0.5) {
+            blankCol *= 1.0 - fcMod;
+            if (cell.y > 0.5) {
+              small = 0.0; pair = 0.0; lx = (f.x - 0.5) * bay; fcSx = 1.0;
+              ww = max(vF.y * 0.5, min(0.75, bay * 0.21)); wh = 1.65; sill = 0.78; tall = 1.0 - fcMod;
+              if (tall > 0.5) { wh = 2.25; sill = 0.14; }
+              if (fcBal > 0.5) { ww = bay * 0.3; wh = 2.2; sill = 0.1; tall = 0.0; }
+            }
+          }
+          float win = fits * (1.0 - door) * (1.0 - garage) * max(step(0.1, h), fcBlock) * (1.0 - blankCol);
           if (door > 0.5) {
             vec2 lo = vec2(-0.48, 0.0); vec2 hi = vec2(0.48, 2.15);
             float fr = box(vec2(lx, ly), lo - vec2(0.12, 0.0), hi + vec2(0.12, 0.12));
@@ -482,6 +498,29 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             fcGlass *= 1.0 - fcFar;
             fcRefl *= 1.0 - fcFar;
           }
+          if (fcBlock > 0.5) {
+            // 0.23.103 : grands immeubles (Lyon, Nice : blocs nus percés de petits carrés). Nez de
+            // dalle à chaque étage, balcons filtrés à la taille du pixel (lisibles de loin).
+            float blx = (f.x - 0.5) * bay;
+            float fade = 1.0 - smoothstep(0.3, 0.9, max(fcW.x, fcW.y));
+            float up = step(0.5, cell.y) * fits;
+            float slab = (1.0 - smoothstep(0.09 - lyW, 0.09 + lyW, abs(ly - 0.09))) * up * mix(0.3, 0.85, fade);
+            fcCol = mix(fcCol, vec3(0.83, 0.81, 0.77), slab); fcPaint = mix(fcPaint, 1.0, slab);
+            if (fcBal > 0.5) {
+              float in_ = 1.0 - smoothstep(bay * 0.43 - fcW.x, bay * 0.43 + fcW.x, abs(blx));
+              // Ombre portée du balcon du dessus.
+              float sh = smoothstep(flo - 0.55 - lyW, flo - 0.55 + lyW, ly) * step(-0.5, cell.y) * step(cell.y + 1.78, topV);
+              fcCol *= 1.0 - 0.34 * sh * in_ * mix(0.5, 1.0, fade);
+              // Garde-corps : panneau plein clair, verre fumé ou barreaux sombres.
+              float g = smoothstep(0.14 - lyW, 0.14 + lyW, ly) * (1.0 - smoothstep(1.02 - lyW, 1.02 + lyW, ly)) * in_ * up;
+              float lip = (1.0 - smoothstep(0.04 - lyW, 0.04 + lyW, abs(ly - 1.04))) * in_ * up;
+              vec3 gc = fcKb < 0.2 ? vec3(0.8, 0.79, 0.75) : fcKb < 0.38 ? vec3(0.3, 0.4, 0.46) : mix(fcCol, vec3(0.1, 0.1, 0.11), 0.25 + 0.6 * slat(blx / 0.14, fwidth(blx) / 0.14, 0.7));
+              fcCol = mix(fcCol, gc, g);
+              fcCol = mix(fcCol, vec3(0.2, 0.2, 0.21), lip);
+              float cov = max(g, lip);
+              fcPaint = mix(fcPaint, 1.0, cov); fcGlass *= 1.0 - cov; fcRefl *= 1.0 - cov;
+            }
+          }
           // Soubassement plus sombre, filet d'ombre sous la corniche, corniche claire.
           float vv = vFUv.y;
           float tp = topV - vv;
@@ -504,7 +543,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v12t' : 'facade-v12');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v13t' : 'facade-v13');
   return mat;
 }
 

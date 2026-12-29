@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.103 — 2026-12-29
+
+- Lyon, Nice : les grands immeubles (14 m et plus) ont des nez de dalle à chaque étage, des baies plus hautes et, une fois sur deux, des balcons avec garde-corps et ombre portée.
+- Pins maritimes et parasols : aiguilles vertes au lieu de noires vues d’en dessous, masses internes éclaircies.
+
 ## 0.23.102 — 2026-12-27
 
 - En qualité basse, plus de taches gris lilas entre la bande de terre et l'herbe.
