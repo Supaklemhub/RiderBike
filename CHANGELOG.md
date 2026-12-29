@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.89 — 2026-12-27
+
+- En pente, les boutiques et les étages partent du sol devant la façade au lieu d'être à moitié enterrés.
+- Vitrines : étagères et articles à la place des grosses taches.
+- Grain des sols et des toits stabilisé loin du départ.
+
 ## 0.23.88 — 2026-12-27
 
 - Petites routes des Graves : le bord calcaire sortait en bande beige unie loin du départ (calcul trop peu précis) ; il a de nouveau son grain.

@@ -296,10 +296,11 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float h = fcH(cell + fcSd * 17.0);
           float h2 = fcH(cell.yx + fcSd * 5.0 + 3.1);
           float topV = vStyle.y;
-          float fits = step(cell.y + 0.78, topV); // assez de mur au-dessus de la fenêtre
+          // assez de mur au-dessus de la fenêtre ; rien sous le niveau de la rue (soubassement, 0.23.89).
+          float fits = step(cell.y + 0.78, topV) * step(-0.5, cell.y);
           float ww = vF.y * 0.5; float wh = vF.z; float sill = fcSh > 2.5 ? flo - wh - 0.5 : 0.95;
           // Rez-de-chaussée : porte (1 travée sur 5 environ), garage, ou fenêtre.
-          float isGround = 1.0 - step(0.5, cell.y);
+          float isGround = (1.0 - step(0.5, cell.y)) * step(-0.5, cell.y);
           float door = isGround * step(h, 0.2) * step(fcSh, 2.5);
           float garage = isGround * step(0.2, h) * step(h, 0.3) * step(2.4, bay) * step(fcSh, 2.5);
           // 0.13.7 : rythme propre au bâtiment. Travées aveugles (même colonne à tous les étages :
@@ -405,7 +406,17 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
               fcPaint = 1.0; fcRefl = 0.0; fcGlass = 0.0;
               if (box(vec2(lx, ly), vec2(-bay * 0.39, 0.42), vec2(bay * 0.39, 2.3)) > 0.5) {
                 float gy = (ly - 0.42) / 1.88;
-                fcCol = mix(vec3(0.11, 0.12, 0.13), vec3(0.5, 0.58, 0.66), smoothstep(0.3, 1.0, gy) * 0.8) + vec3(0.34, 0.24, 0.12) * step(gy, 0.42) * step(0.45, fcN(vec2(lx * 3.0, ly * 3.0) + shopK * 9.0));
+                fcCol = mix(vec3(0.11, 0.12, 0.13), vec3(0.5, 0.58, 0.66), smoothstep(0.3, 1.0, gy) * 0.8);
+                // 0.23.89 : deux étagères et leurs articles (le bruit faisait des taches de vache).
+                for (float sh = 0.0; sh < 2.0; sh += 1.0) {
+                  float base = 0.1 + 0.36 * sh;
+                  float id = floor(lx / 0.3 + sh * 0.5);
+                  float u = fract(lx / 0.3 + sh * 0.5) - 0.5;
+                  float ih = fcH(vec2(id + sh * 17.0, shopK * 31.0));
+                  if (gy > base && gy < base + 0.06 + 0.14 * ih && abs(u) < 0.14 + 0.2 * fcH(vec2(id, shopK * 9.0 + sh)) * (1.0 - step(base + 0.08, gy)) + 0.08 * ih)
+                    fcCol = ih < 0.25 ? vec3(0.62, 0.3, 0.2) : ih < 0.5 ? vec3(0.78, 0.68, 0.42) : ih < 0.75 ? vec3(0.34, 0.46, 0.38) : vec3(0.82, 0.8, 0.74);
+                  if (abs(gy - base + 0.012) < 0.014) fcCol = vec3(0.36, 0.24, 0.14);
+                }
                 fcCol = mix(fcCol, tone, 1.0 - step(0.03, abs(lx))); fcGlass = 0.8;
               }
               // Lettres de l'enseigne (petits pavés clairs).
@@ -493,7 +504,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v10t' : 'facade-v10');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v12t' : 'facade-v12');
   return mat;
 }
 
@@ -517,7 +528,7 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
         '#include <common>',
         `#include <common>
         varying vec3 vRw; varying vec3 vRn;
-        float rfH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rfH(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
         float rfN(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(rfH(i), rfH(i + vec2(1.0, 0.0)), f.x), mix(rfH(i + vec2(0.0, 1.0)), rfH(i + 1.0), f.x), f.y);
@@ -605,6 +616,6 @@ export function roofMaterial(rich: boolean, zinc = false): THREE.MeshLambertMate
         }`,
       );
   };
-  mat.customProgramCacheKey = () => (zinc ? 'roof-v6z' : 'roof-v6');
+  mat.customProgramCacheKey = () => (zinc ? 'roof-v7z' : 'roof-v7');
   return mat;
 }

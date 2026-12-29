@@ -563,7 +563,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
         uniform float uLav;
         varying vec3 vRkN;
         varying vec3 vRkP;
-        float rkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rkH(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(127.1, 311.7))) * 43758.5453); }
         float rkN(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(rkH(i), rkH(i + vec2(1.0, 0.0)), f.x), mix(rkH(i + vec2(0.0, 1.0)), rkH(i + 1.0), f.x), f.y);
@@ -643,7 +643,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or9' : 'ground-cm-rk15') : 'ground-rk15') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or10' : 'ground-cm-rk16') : 'ground-rk16') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
@@ -3136,7 +3136,7 @@ export class World {
           .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCsN = normalize(mat3(modelMatrix) * objectNormal);\nvCsP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;\nfloat csH(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat csN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(csH(i), csH(i + vec2(1, 0)), f.x), mix(csH(i + vec2(0, 1)), csH(i + vec2(1, 1)), f.x), f.y); }')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vCsN;\nvarying vec3 vCsP;\nfloat csH(vec2 p) { return fract(sin(dot(mod(floor(p), 289.0), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat csN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(csH(i), csH(i + vec2(1, 0)), f.x), mix(csH(i + vec2(0, 1)), csH(i + vec2(1, 1)), f.x), f.y); }')
           .replace('#include <map_fragment>', `#include <map_fragment>
           {
             #ifdef RB_PARIS
@@ -3165,7 +3165,7 @@ export class World {
           }`);
       };
       if (c.real?.style === 'paris') groundMat.defines = { RB_PARIS: '' };
-      groundMat.customProgramCacheKey = () => (c.real?.style === 'paris' ? 'city-slope2p' : 'city-slope2');
+      groundMat.customProgramCacheKey = () => (c.real?.style === 'paris' ? 'city-slope3p' : 'city-slope3');
     }
     // Carte de couleurs : remplie après la grille du terrain (hors ville).
     const colourMap: ColourMap = { value: null, box: new THREE.Vector4() };

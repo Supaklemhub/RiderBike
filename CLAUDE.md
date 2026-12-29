@@ -512,6 +512,7 @@ Lire ce fichier, puis `CHANGELOG.md` et `docs/RAPPORT-LOT0.md` avant toute actio
   - 0.23.86 : facade.ts (mi-distance), roseaux dans le bloc des herbes de world.ts
   - 0.23.87 : sens des faces du profil de pneu (wheelGeometry)
   - 0.23.88 : rdG sans sinus dans road.ts, edge-chalk2
+  - 0.23.89 : étages comptés depuis le sol devant chaque mur (hors Bordeaux)
   - Demandes du 13/12 (validées) : 0.4.6 suite = météo/heure automatiques (fait en 0.4.14), pédalage plus fluide, boire plus souvent ; 0.5.0 = écran de sortie épuré façon Rouvy (colonne de chiffres à gauche, profil en bas, carte en bas à droite, un seul bouton ☰, qualité automatique) ; 0.5.1 = pages pleines Accueil / Parcours / Entraînement, Réglages derrière une roue crantée ; 0.5.2 = page « Mon cycliste » (aperçu 3D, catalogues) ; logo à refaire à la fin. Boire plus souvent (après un effort, en haut des côtes). Rouvy : idées seulement.
   - Feuille de route demandée le 12/12 (d'après deux vidéos « NCT Ride » résumées par l'utilisateur ; idées seulement, rien à reprendre de Zwift ni de NCT) :
     - Monde : cycle jour/nuit (éclairage, lampadaires et phares allumés la nuit), météo (pluie, gouttes, route mouillée et reflets), poussière soulevée par la roue arrière (chemins, bas-côtés), saisons (feuilles mortes, neige, vergers en fleurs), sons spatialisés (vent selon la vitesse, roue libre, oiseaux, cloches, vaches), circulation (voitures qui doublent large), animaux et passants, public et barrières à l'arrivée, virages en lacets (Alpe d'Huez : fait en 0.6.15).

@@ -1245,8 +1245,15 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const u0 = per / bay;
       const u1 = (per + len) / bay;
       per += len;
-      const v0 = (y0 - base) / floor;
-      const v1 = (wallTop - base) / floor;
+      // 0.23.89 : étages comptés depuis le sol devant ce mur (sur une pente, la devanture partait du
+      // point le plus bas du bâtiment et se retrouvait à moitié enterrée). Bordeaux garde son atlas.
+      let gw = base;
+      if (!bdx) {
+        const g0 = groundAt(ax, az), g1 = groundAt(bx, bz);
+        gw = Math.max(base, Math.min((g0 + g1) / 2 + 0.25 * Math.abs(g1 - g0), wallTop - 2 * floor));
+      }
+      const v0 = (y0 - gw) / floor;
+      const v1 = (wallTop - gw) / floor;
       A.wp.push(ax, y0, az, bx, y0, bz, bx, wallTop, bz, ax, y0, az, bx, wallTop, bz, ax, wallTop, az);
       A.wu.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
