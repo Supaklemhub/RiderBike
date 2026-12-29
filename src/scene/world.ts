@@ -4627,6 +4627,12 @@ export class World {
           const a = back(at(t0)), b = back(at(t1));
           return [{ ...f, x1: a.x, z1: a.z, x2: b.x, z2: b.z }];
         });
+        // 0.23.93 : les plaques de béton sont une clôture de Gironde et du Nord ; ailleurs, haie le plus
+        // souvent, sinon muret surmonté d'une grille.
+        const reg = regionOf(c.real.id, c.real.style).id;
+        if (!['gironde', 'graves', 'landes', 'nord'].includes(reg)) {
+          for (const f of trimmed) if (f.kind === 2) f.kind = hash01(f.seed, 17) < 0.65 ? 1 : 3;
+        }
         const kept = cutAtStreets(trimmed, c.real.streets ?? []);
         for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4), stoneLow: q.name === 'basse' ? stoneTexture() : null })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
