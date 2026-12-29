@@ -386,9 +386,15 @@ function arcGeometry(): THREE.BufferGeometry {
   }
   // Quatre groupes sculptés (Départ, Triomphe, Résistance, Paix) : socle, figures, figure ailée au-dessus.
   const figure = (x: number, y: number, z: number, h: number, lean: number, k: number) => {
-    P.push(paint(new THREE.CylinderGeometry(h * 0.09, h * 0.19, h * 0.72, 6).translate(0, h * 0.36, 0).rotateZ(lean).translate(x, y, z), stone, k));
-    P.push(paint(new THREE.SphereGeometry(h * 0.1, 6, 4).translate(0, h * 0.82, 0).rotateZ(lean).translate(x, y, z), stone, k * 1.04));
-    P.push(paint(new THREE.BoxGeometry(h * 0.07, h * 0.45, h * 0.07).translate(0, h * 0.2, 0).rotateZ(lean - 2.3 * (lean < 0 ? 1 : -1)).translate(x - Math.sin(lean) * h * 0.6, y + Math.cos(lean) * h * 0.6, z), stone, k));
+    const part = (g: THREE.BufferGeometry, q = 1) => P.push(paint(g.rotateZ(lean).translate(x, y, z), stone, k * q));
+    const side = lean < 0 ? -1 : 1;
+    // Jambes écartées, draperie, buste aux épaules larges, petite tête, un bras levé et un bras le long du corps.
+    for (const w of [-1, 1]) part(new THREE.CylinderGeometry(h * 0.055, h * 0.04, h * 0.45, 5).rotateZ(w * 0.11).translate(w * h * 0.075, h * 0.22, 0), 0.92);
+    part(new THREE.CylinderGeometry(h * 0.09, h * 0.14, h * 0.24, 6).scale(1, 1, 0.6).translate(0, h * 0.48, -h * 0.02), 0.86);
+    part(new THREE.CylinderGeometry(h * 0.14, h * 0.08, h * 0.28, 6).scale(1, 1, 0.55).translate(0, h * 0.71, 0));
+    part(new THREE.IcosahedronGeometry(h * 0.065, 0).translate(side * h * 0.015, h * 0.92, h * 0.01 * Math.sign(z)), 1.06);
+    part(new THREE.CylinderGeometry(h * 0.025, h * 0.038, h * 0.4, 5).translate(0, h * 0.2, 0).rotateZ(-side * 0.55).translate(side * h * 0.13, h * 0.8, 0), 1.02);
+    part(new THREE.CylinderGeometry(h * 0.035, h * 0.022, h * 0.36, 5).translate(0, -h * 0.18, 0).rotateZ(-side * 0.28).translate(-side * h * 0.14, h * 0.82, 0), 0.94);
   };
   for (const sz of [-1, 1]) {
     for (const sx of [-1, 1]) {
@@ -425,21 +431,24 @@ function arcGeometry(): THREE.BufferGeometry {
 /** Place de l'Étoile : couronne pavée (rayon 85 m) qui suit le sol, sous l'Arc. */
 function etoile(x: number, z: number, groundAt: (x: number, z: number) => number): THREE.BufferGeometry {
   const g = new THREE.RingGeometry(0.1, 85, 48, 10).rotateX(-Math.PI / 2);
-  const p = g.getAttribute('position');
+  const flat = g.toNonIndexed();
+  const p = flat.getAttribute('position');
   const col: number[] = [];
   const c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const px = p.getX(i) + x, pz = p.getZ(i) + z;
-    const r = Math.hypot(p.getX(i), p.getZ(i));
-    p.setXYZ(i, px, groundAt(px, pz) + 0.12, pz);
-    // Parvis clair autour de l'Arc, chaussée pavée sombre autour.
-    c.set(r < 34 ? 0xb9b0a0 : 0x6f6b66).multiplyScalar(0.92 + 0.16 * hash(i));
-    col.push(c.r, c.g, c.b);
+  // 0.23.99 : couleur par facette (le dégradé par sommet faisait une tache de projecteur sous l'Arc).
+  for (let i = 0; i < p.count; i += 3) {
+    const mx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, mz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const r = Math.hypot(mx, mz);
+    const wedge = Math.floor(((Math.atan2(mz, mx) + Math.PI) / (Math.PI * 2)) * 24) % 2;
+    // Parvis en pierre grise à secteurs, bordure claire, puis chaussée pavée sombre.
+    c.set(r < 34 ? (wedge ? 0x8f8a80 : 0x9b958a) : r < 42 ? 0xaea799 : 0x6f6b66).multiplyScalar(0.95 + 0.1 * hash(i));
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  g.deleteAttribute('uv');
-  return g.toNonIndexed();
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + x, groundAt(p.getX(i) + x, p.getZ(i) + z) + 0.3, p.getZ(i) + z);
+  flat.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  flat.computeVertexNormals();
+  flat.deleteAttribute('uv');
+  return flat;
 }
 
 /** Largeur interpolée dans une table [hauteur, valeur]. */
