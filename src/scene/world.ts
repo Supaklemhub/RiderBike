@@ -2993,7 +2993,7 @@ export class World {
     const forestCol = new THREE.Color(0.2, 0.3, 0.15);
     const verge = new THREE.Color(0.4, 0.55, 0.16);
     const dirtVerge = new THREE.Color(0.3, 0.26, 0.14);
-    const gravel = new THREE.Color(0.62, 0.6, 0.54);
+    const gravel = new THREE.Color(0.4, 0.37, 0.2); // 0.23.102 : terre ; le gris clair virait au lilas sur la texture d'herbe
     const col = new THREE.Color();
     /** Indice de parcelle (champ) au point donné : bords irréguliers. */
     const parcel = (x: number, z: number) => {

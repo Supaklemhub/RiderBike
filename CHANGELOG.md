@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.102 — 2026-12-27
+
+- En qualité basse, plus de taches gris lilas entre la bande de terre et l'herbe.
+
 ## 0.23.101 — 2026-12-27
 
 - À Bordeaux et Paris, coulures et crasse restent verticales sur les murs en diagonale.
