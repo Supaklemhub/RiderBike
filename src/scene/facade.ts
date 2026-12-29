@@ -307,6 +307,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float fcB1 = fcH(vec2(fcSd * 13.7, 2.3));
           float fcB2 = fcH(vec2(fcSd * 7.1, 9.4));
           float blankR = fcB1 < 0.3 ? 0.0 : (fcB1 < 0.7 ? 0.22 : 0.4);
+          blankR *= 1.0 - 0.7 * step(15.0, floor(vSg.y + 0.5)); // longue façade : peu de travées aveugles
           float colH = fcH(vec2(cell.x, fcSd * 23.0 + 0.7));
           float blankCol = step(colH, blankR) * fcHouse;
           float small = step(0.9, colH) * fcHouse * (1.0 - door);

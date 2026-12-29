@@ -1883,6 +1883,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       }
       // 0.23.67 : houppier descendu sur la tête (les charpentières finissaient nues, comme des rondins).
       leaves.push(leafCloud(1.45 + rnd() * 0.3, head.x * 1.08, head.y + 0.65, head.z * 1.08, 0.95, 30, 1.5, leafy, rnd));
+      // Touffe au ras de la tête : le nuage, creux au centre, laissait le bout de branche à nu.
+      leaves.push(leafCloud(0.55, head.x * 1.05, head.y + 0.2, head.z * 1.05, 0.8, 8, 0.9, leafy, rnd));
     }
     // 0.22.29 : cœur plus petit, caché par un nuage central (il se voyait en boule lisse, Champagne).
     parts.push(leafyUv(crown(0.7, 0, 0, 5.8, 0, 0.55, dark(green), rnd)));

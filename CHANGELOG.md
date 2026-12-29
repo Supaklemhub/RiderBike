@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.68 — 2026-12-27
+
+- Les longues façades ne restent plus presque aveugles : davantage de fenêtres et de volets.
+- Platanes : plus de bout de branche à nu sous le feuillage.
+
 ## 0.23.67 — 2026-12-27
 
 - Bande sombre en travers des arbres dans les côtes : les ombres de contact suivent maintenant le sol.
