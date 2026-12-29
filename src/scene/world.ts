@@ -1881,7 +1881,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
         const tip = head.clone().add(new THREE.Vector3(Math.cos(b) * L * 0.35 + Math.cos(a) * 0.3, L, Math.sin(b) * L * 0.35 + Math.sin(a) * 0.3));
         parts.push(limb(head, tip, 0.035, 0.012, rnd, barkP.clone().multiplyScalar(0.75)));
       }
-      leaves.push(leafCloud(1.35 + rnd() * 0.3, head.x * 1.1, head.y + 1.1, head.z * 1.1, 0.9, 28, 1.5, leafy, rnd));
+      // 0.23.67 : houppier descendu sur la tête (les charpentières finissaient nues, comme des rondins).
+      leaves.push(leafCloud(1.45 + rnd() * 0.3, head.x * 1.08, head.y + 0.65, head.z * 1.08, 0.95, 30, 1.5, leafy, rnd));
     }
     // 0.22.29 : cœur plus petit, caché par un nuage central (il se voyait en boule lisse, Champagne).
     parts.push(leafyUv(crown(0.7, 0, 0, 5.8, 0, 0.55, dark(green), rnd)));
@@ -3258,7 +3259,7 @@ export class World {
           // Carrefour (0.8.46) : pas de trottoir en travers d'une rue voisine.
           // 0.23.44 : pas de bande de terre sur les chaussées superposées (elle barrait l'autre sens
           // d'un fil clair, Champagne).
-          const ok = want(i) && !(!paved && over[i]) && !(paved && !city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
+          const ok = want(i) && !(!paved && over[i]) && !(!city && onStreet(c.x[i] + rx * 4.3 * sg, c.z[i] + rz * 4.3 * sg));
           // 0.8.53 : au cœur du bourg, le trottoir va jusqu'aux façades (au plus 9 m de l'axe).
           const fr = paved && !city && isCore(i, sg) ? frontAt(i, sg) : 99;
           D.forEach((d0, j) => {
@@ -6095,6 +6096,8 @@ export class World {
           if (onStreet(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s)) continue;
           // 0.8.53 : au cœur du bourg, lanternes murales au lieu des lampadaires.
           if (isCore(i, s) || isCore(i, -s)) continue;
+          // 0.23.67 : pas à travers une voiture garée.
+          if (nearParked(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s, 0.35)) continue;
           // Pas au milieu d'un autre passage (le halo de nuit resterait).
           const other = road(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s);
           if (other.i >= 0 && other.d < halfW[other.i] + 0.2 && Math.abs(c.y[i] - c.y[other.i]) < 4) continue;
@@ -6192,7 +6195,7 @@ export class World {
         const off = halfW[i] + (inLot ? 1.15 : 4.6);
         const [x, z] = right(i, off, side);
         const bad = (town[i] >= 0.5 && !inLot) || c.bridge[i] || c.real?.piste || foreign(i, x, z, off * side) || c.surface(x, z) === 'eau' || (!inLot && c.surface(x, z) === 'bati') || onStreet(x, z);
-        if (bad || (!inLot && valueNoise((i * c.ds) / 2600, 3.1) < 0.3)) {
+        if (bad || nearParked(x, z, 0.3) || (!inLot && valueNoise((i * c.ds) / 2600, 3.1) < 0.3)) {
           prev = null;
           continue;
         }
@@ -6223,7 +6226,15 @@ export class World {
         this.cellInstances(poles, poleGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), 'poteaux', 700, q.shadows > 0, 500);
         const wg = new THREE.BufferGeometry();
         wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
-        const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75 }));
+        const wireMat = new THREE.LineBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.75 });
+        // 0.23.67 : les fils s'effacent au loin (trois fils d'un pixel formaient une barre noire sur
+        // l'horizon à Arenberg).
+        wireMat.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  gl_FragColor.a *= 1.0 - smoothstep(70.0, 240.0, 1.0 / gl_FragCoord.w);`);
+        };
+        wireMat.customProgramCacheKey = () => 'wire-fade1';
+        const wl = new THREE.LineSegments(wg, wireMat);
         wl.name = 'fils';
         this.scene.add(wl);
       }

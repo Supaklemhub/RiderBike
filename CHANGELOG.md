@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.67 — 2026-12-27
+
+- Bande sombre en travers des arbres dans les côtes : les ombres de contact suivent maintenant le sol.
+- Plus de lampadaire ni de poteau à travers une voiture garée.
+- Fils électriques lointains effacés (ils formaient une barre sur l'horizon).
+- Platanes : le feuillage couvre les bouts de branches.
+- Embouchure des rues : la bande de terre ne les traverse plus.
+
 ## 0.23.66 — 2026-12-27
 
 - Altitudes reportées sur le tracé d'après la distance réelle (elles glissaient jusqu'à 63 m le long du parcours, soit jusqu'à 10 m d'erreur de hauteur) : cycliste enfoncé dans le chemin au km 8 du gravel de l'Aigoual, entre autres.

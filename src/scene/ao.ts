@@ -127,12 +127,24 @@ export class AoBuilder {
     const h = [this.ground(x - r, z - r), this.ground(x + r, z - r), this.ground(x + r, z + r), this.ground(x - r, z + r)];
     if (Math.max(...h) - Math.min(...h) > 2 * r) return;
     const c = this.cell(x, z);
-    const q = [[-1, -1, 0], [1, -1, 1], [1, 1, 2], [-1, -1, 0], [1, 1, 2], [-1, 1, 3]];
-    for (const [i, j, k] of q) {
-      const px = x + i * r, pz = z + j * r;
-      c.p.push(px, h[k] + LIFT + 0.02, pz);
-      c.c.push(1, 1, 1);
-      c.u.push((i + 1) / 2, (j + 1) / 2);
+    // 0.23.67 : en pente ou sur un sol creux, un seul carré plat flottait à hauteur des yeux (bande
+    // sombre en travers des arbres, gravel du Vercors) : il est alors découpé pour suivre le sol.
+    const mid = this.ground(x, z);
+    const off = Math.max(Math.abs((h[0] + h[2]) / 2 - mid), Math.abs((h[1] + h[3]) / 2 - mid));
+    const flat = off < 0.3 && Math.max(...h) - Math.min(...h) < 0.5 * r;
+    const n = flat ? 1 : r > 4 ? 4 : 2;
+    const y: number[] = [];
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) y.push(flat ? h[j ? (i ? 2 : 3) : i ? 1 : 0] : this.ground(x + r * ((2 * i) / n - 1), z + r * ((2 * j) / n - 1)));
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        for (const [di, dj] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+          const u = (i + di) / n, v = (j + dj) / n;
+          c.p.push(x + r * (2 * u - 1), y[(j + dj) * (n + 1) + i + di] + LIFT + 0.02, z + r * (2 * v - 1));
+          c.c.push(1, 1, 1);
+          c.u.push(u, v);
+        }
+      }
     }
   }
 
