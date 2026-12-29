@@ -326,7 +326,7 @@ export function buildQuays(quays: QuayRow[][], trams: TramRow[], o: QuayOpts): T
     out.push(im);
   };
   inst(new THREE.BoxGeometry(0.05, 1.05, 0.05).translate(0, 0.525, 0), nearOnly(new THREE.MeshLambertMaterial({ color: 0x3e4247 }), 60), posts, 'garde-corps-poteaux');
-  const bitt = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.17, 0.08], [0.13, 0.12], [0.11, 0.42], [0.2, 0.5], [0.21, 0.58], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  const bitt = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.17, 0.08], [0.13, 0.12], [0.11, 0.42], [0.2, 0.5], [0.21, 0.58], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
   inst(bitt, nearOnly(new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.5, metalness: 0.4 }), 110), bitts, 'bittes');
   if (o.mirror) out.push(mirrorMesh(o.mirror, o.reflect));
   return out;

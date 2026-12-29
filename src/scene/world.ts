@@ -1968,7 +1968,7 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
 // 0.18.8 : 300 m (200 avant) : moins de lots d'arbres détaillés (chaque essence a maintenant plusieurs formes).
 const LOD_CELL = 300;
 /** Maillages masqués dans les reflets de l'eau (0.22.0, `World.mirrorHidden`). */
-const NO_REFLECT = /^(noel-.*|route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|voitures-garees-ombre|voitures-ombre|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
+const NO_REFLECT = /^(noel-.*|route|bordure|bordures|bordure-jaune|accot|accot-loin|rues|occlusion|balises|bornes|lampadaires|lampadaires-crosse|lanternes|poteaux|fils|panneaux.*|voitures|roues|voitures-garees|voitures-garees-loin|voitures-garees-ombre|voitures-ombre|roues-garees|mobilier|potelets.*|barrieres.*|glissieres.*|grilles|herbe|sous-bois|haies-feuilles|ralentisseurs|ilots-hachures|zone-20|reperes-route|halos|flaques|soleil|etiquette)$/;
 /** Case d'arbres dans le lot d'une essence (0.22.0) : centre, rayon, plage d'instances. */
 interface VegCell { cx: number; cz: number; r: number; a: number; b: number }
 /** Lot d'arbres proches d'une essence (0.22.0). */
@@ -4947,6 +4947,7 @@ export class World {
       parkedSpots.push(...cars);
       const rs2 = new Roadside(items, cars, { shadows: q.shadows > 0, gloss: !low });
       this.parked = rs2;
+      this.roadsides.push(rs2);
       for (const m of rs2.meshes) this.scene.add(m);
       this.parkedMeshes.push(...rs2.farMeshes);
     }
@@ -5177,6 +5178,7 @@ export class World {
         const rs = new Roadside({ letter: [], bin: [], terrace: [] }, cars, { shadows: q.shadows > 0, gloss: q.name !== 'basse' });
         for (const m of rs.meshes) this.scene.add(m);
         this.parkedMeshes.push(...rs.farMeshes);
+        this.roadsides.push(rs);
       }
       // Voies du tram : suites d'au moins 300 m, deux voies à 1,6 et 4,6 m du bord de la plateforme.
       const tracks: THREE.Vector3[][] = [];
@@ -8333,6 +8335,7 @@ export class World {
   private fenceMeshes: THREE.Mesh[] = [];
   /** Voitures garées par cases (0.13.15) : cachées au-delà de `PARKED_FAR`. */
   private parkedMeshes: THREE.Mesh[] = [];
+  private roadsides: Roadside[] = [];
   /** Petits objets par cases (0.21.0) : maillage et distance au-delà de laquelle il est masqué. */
   private nearMeshes: { m: THREE.InstancedMesh; far: number }[] = [];
   private bales: BaleSet | null = null;
@@ -8937,6 +8940,7 @@ export class World {
       const bs = m.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 450 * detail;
     }
+    for (const r of this.roadsides) r.lod(cam.x, cam.z, 55 * detail);
     for (const m of this.streetMeshes) {
       const bs = m.geometry.boundingSphere;
       if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 600 * detail;

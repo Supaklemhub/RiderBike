@@ -538,6 +538,44 @@ export function wheelGeometry(hubcap = false, parked = false): THREE.BufferGeome
   return b.geometry();
 }
 
+/**
+ * Voiture garée vue de loin (0.23.107) : une section par clé du gabarit et deux blocs par essieu pour
+ * les roues (≈ 150 triangles au lieu de 5 000).
+ */
+function buildFar(m: VehicleModel): THREE.BufferGeometry {
+  const b = new Builder();
+  const body = m.stripe ? GREYBODY : WHITE;
+  const sec = (k: Key): number[][] => {
+    const [z, yb, ybelt, ytop, wb, wbelt, wtop] = k;
+    const cabin = ytop - ybelt > 0.14;
+    return [[-wb, yb, z], [-wbelt, ybelt, z], [cabin ? -wtop : -wbelt * 0.9, cabin ? ytop : ybelt + 0.03, z],
+      [cabin ? wtop : wbelt * 0.9, cabin ? ytop : ybelt + 0.03, z], [wbelt, ybelt, z], [wb, yb, z]];
+  };
+  for (let i = 0; i < m.keys.length - 1; i++) {
+    const A = sec(m.keys[i]!), B = sec(m.keys[i + 1]!);
+    const cabin = Math.min(m.keys[i]![3] - m.keys[i]![2], m.keys[i + 1]![3] - m.keys[i + 1]![2]) > 0.14;
+    for (let j = 0; j < 5; j++) {
+      const slope = j === 2 && Math.abs(A[2]![1]! - B[2]![1]!) > 0.45 * Math.abs(A[2]![2]! - B[2]![2]!);
+      const glass = cabin && (j === 1 || j === 3 || slope);
+      b.quad(A[j]!, A[j + 1]!, B[j + 1]!, B[j]!, glass ? GLASS : body, glass ? GLASSM : PAINT);
+    }
+  }
+  for (const [k, front] of [[m.keys[0]!, true], [m.keys[m.keys.length - 1]!, false]] as const) {
+    const p = sec(k);
+    for (let j = 1; j < 5; j++) {
+      if (front) b.tri([p[0]!, p[j + 1]!, p[j]!], body);
+      else b.tri([p[0]!, p[j]!, p[j + 1]!], body);
+    }
+  }
+  for (const az of m.axles) for (const sx of [-1, 1]) b.box(sx * (m.half - 0.08), m.wheelR, az, 0.18, m.wheelR * 1.7, m.wheelR * 1.7, [0.02, 0.02, 0.022], PLAST);
+  return b.geometry();
+}
+
+let farCache: THREE.BufferGeometry[] | null = null;
+export function farParkedGeometries(): THREE.BufferGeometry[] {
+  return (farCache ??= VEHICLES.map(buildFar));
+}
+
 let cache: THREE.BufferGeometry[] | null = null;
 export function vehicleGeometries(): THREE.BufferGeometry[] {
   return (cache ??= VEHICLES.map(buildBody));

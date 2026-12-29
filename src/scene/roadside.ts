@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { masonry } from './city';
-import { VEHICLES, contactShade, parkedGeometries, shadeMatrix, vehicleMaterial, wheelGeometry } from './vehicles';
+import { VEHICLES, contactShade, farParkedGeometries, parkedGeometries, shadeMatrix, vehicleMaterial, wheelGeometry } from './vehicles';
 
 /**
  * Vie au bord de la route (0.13.10) : objets du quotidien devant les maisons et dans les bourgs,
@@ -98,6 +98,35 @@ export class Roadside {
   /** Maillages à masquer au loin (voitures garées, par cases). */
   readonly farMeshes: THREE.Mesh[] = [];
   readonly night = { value: 0 };
+  /** Voitures garées par case et par modèle : proches détaillées, les autres en version simple. */
+  private readonly lodGroups: { cars: { m: THREE.Matrix4; color: THREE.Color; wheels: THREE.Matrix4[]; x: number; z: number }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh; wheels: THREE.InstancedMesh; key: string }[] = [];
+
+  /** Répartit les voitures garées entre version détaillée (à moins de `dist` m) et version simple. */
+  lod(x: number, z: number, dist: number): void {
+    const d2 = dist * dist;
+    for (const g of this.lodGroups) {
+      let key = '';
+      for (const c of g.cars) key += (c.x - x) ** 2 + (c.z - z) ** 2 < d2 ? '1' : '0';
+      if (key === g.key) continue;
+      g.key = key;
+      let n = 0, f = 0, w = 0;
+      g.cars.forEach((c, i) => {
+        const mesh = key[i] === '1' ? g.near : g.far;
+        const j = key[i] === '1' ? n++ : f++;
+        mesh.setMatrixAt(j, c.m);
+        mesh.setColorAt(j, c.color);
+        if (key[i] === '1') for (const mt of c.wheels) g.wheels.setMatrixAt(w++, mt);
+      });
+      g.near.count = n;
+      g.far.count = f;
+      g.wheels.count = w;
+      for (const mesh of [g.near, g.far]) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+      g.wheels.instanceMatrix.needsUpdate = true;
+    }
+  }
 
   /** Petits objets : listes de matrices par sorte (variantes de couleur dans `kind`). */
   constructor(
@@ -162,6 +191,7 @@ export class Roadside {
     const mats = VEHICLES.map((md) => vehicleMaterial(this.night, md, opts.gloss));
     const wm = vehicleMaterial(this.night, null, false);
     const wheelGeos = [wheelGeometry(false, true), wheelGeometry(true, true)];
+    const farGeos = farParkedGeometries();
     // 0.23.94 : ombre de contact sous chaque voiture (sans elle, elle paraît flotter).
     const { geo: shadeGeo, mat: shadeMat } = contactShade();
     for (const list of cells.values()) {
@@ -175,35 +205,40 @@ export class Roadside {
       shade.renderOrder = 1;
       this.meshes.push(shade);
       this.farMeshes.push(shade);
-      const wheels: THREE.Matrix4[][] = [[], []];
       VEHICLES.forEach((md, k) => {
         const mine = list.filter((c) => c.kind === k);
         if (!mine.length) return;
-        const im = new THREE.InstancedMesh(geos[k], mats[k], mine.length);
+        const near = new THREE.InstancedMesh(geos[k], mats[k], mine.length);
+        const far = new THREE.InstancedMesh(farGeos[k], mats[k], mine.length);
+        const wheels = new THREE.InstancedMesh(wheelGeos[md.hubcap ? 1 : 0]!, wm, mine.length * md.axles.length * 2);
+        const group = { cars: [] as { m: THREE.Matrix4; color: THREE.Color; wheels: THREE.Matrix4[]; x: number; z: number }[], near, far, wheels, key: '' };
         mine.forEach((c, j) => {
           m.compose(p.set(c.x, c.y + 0.02, c.z), q.setFromEuler(eu.set(-(c.pitch ?? 0), c.yaw, c.roll ?? 0, 'YXZ')), one);
-          im.setMatrixAt(j, m);
-          im.setColorAt(j, col.set(c.color));
+          near.setMatrixAt(j, m);
+          far.setMatrixAt(j, m);
+          near.setColorAt(j, col.set(c.color));
+          far.setColorAt(j, col);
+          const wl: THREE.Matrix4[] = [];
           for (const az of md.axles) for (const sx of [-1, 1]) {
             w.makeScale(md.wheelR * 0.62, md.wheelR, md.wheelR);
             w.setPosition(sx * (md.half - 0.05), md.wheelR, az);
-            wheels[md.hubcap ? 1 : 0].push(w.clone().premultiply(m));
+            wl.push(w.clone().premultiply(m));
           }
+          wl.forEach((mt, i) => wheels.setMatrixAt(j * wl.length + i, mt));
+          group.cars.push({ m: m.clone(), color: col.clone(), wheels: wl, x: c.x, z: c.z });
         });
-        im.computeBoundingSphere();
-        im.castShadow = opts.shadows;
-        im.name = 'voitures-garees';
-        this.meshes.push(im);
-        this.farMeshes.push(im);
-      });
-      wheels.forEach((wl, k) => {
-        if (!wl.length) return;
-        const im = new THREE.InstancedMesh(wheelGeos[k], wm, wl.length);
-        wl.forEach((mt, j) => im.setMatrixAt(j, mt));
-        im.computeBoundingSphere();
-        im.name = 'roues-garees';
-        this.meshes.push(im);
-        this.farMeshes.push(im);
+        // Sphères calculées sur toutes les voitures, avant de réduire le nombre affiché.
+        near.computeBoundingSphere();
+        far.computeBoundingSphere();
+        wheels.computeBoundingSphere();
+        near.castShadow = opts.shadows;
+        near.name = 'voitures-garees';
+        far.name = 'voitures-garees-loin';
+        wheels.name = 'roues-garees';
+        far.count = 0;
+        this.lodGroups.push(group);
+        this.meshes.push(near, far, wheels);
+        this.farMeshes.push(near, far, wheels);
       });
     }
   }

@@ -1411,7 +1411,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade11p-al2' : 'facade11b-al2') : 'facade3-al2');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade11p-al2' : 'facade12b-al2') : 'facade3-al2');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1489,6 +1489,12 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           float drip = step(fv, 0.09) * step(abs(u - 0.5), 0.24) * step(1.0, fl) * smoothstep(0.3, 0.8, bxN(vec2(along * 9.0, fl * 7.0)));
           sampledDiffuseColor.rgb *= 1.0 - 0.3 * drip * h1 * det;
           sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sampledDiffuseColor.rgb * vec3(0.8, 0.86, 0.72), dirt * (1.0 - smoothstep(0.3, 1.6, hM)));
+          // 0.23.107 : patine inégale le long des façades (pierre ravalée ou noircie par tronçons), pour
+          // que les très longs bâtiments ne fassent pas un seul bloc.
+          float pat = bxN(vBw.xz * 0.075), pat2 = bxN(vBw.xz * 0.11 + 31.0);
+          float patK = smoothstep(0.3, 0.7, pat);
+          float stoneK = step(0.2, dot(sampledDiffuseColor.rgb, vec3(0.333)));
+          sampledDiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.78, 0.76, 0.73), vec3(1.14, 1.11, 1.04), patK) * mix(vec3(0.97, 1.0, 1.03), vec3(1.04, 1.0, 0.95), pat2), stoneK);
         }
         #endif
         #if defined(RB_PARIS) || defined(RB_BDX)

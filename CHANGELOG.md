@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.107 — 2026-12-29
+
+- Voitures garées : au-delà d’environ 55 m, une version simple remplace la version détaillée (quais de Bordeaux : 2,3 à 1,7 million de triangles au même endroit, soit environ 30 % de moins).
+- Bornes de trottoir allégées.
+- Bordeaux : patine inégale le long des longues façades.
+
 ## 0.23.106 — 2026-12-29
 
 - Boutiques : fin des grands aplats bleus (le reflet du ciel ne touche plus que les vitres), portes vitrées, rideaux métalliques baissés sur certains commerces, intérieurs plus chauds.
