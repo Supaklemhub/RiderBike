@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.78 — 2026-12-27
+
+- Rives très déchiquetées et accotements de calcaire clair caillouteux.
+- Piquets et fils le long des vignes en bord de route.
+
 ## 0.23.77 — 2026-12-27
 
 - Île d'Oléron, monts de Flandre, baie de Somme.

@@ -696,7 +696,8 @@ function makeDirtEdgeTexture(): THREE.CanvasTexture {
  * Bordure de terre : garde la découpe (alpha) et l'assombrissement de la texture calculée, le grain
  * vient du sable PBR projeté en coordonnées monde (1,7 m), moins saturé (0.7.1).
  */
-function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet): void {
+function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet, chalk = false): void {
+  if (chalk) mat.defines = { RB_CHALK: '' };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSaC = { value: sand.c };
     sh.uniforms.uSaM = { value: sand.mean };
@@ -704,7 +705,7 @@ function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet): void {
       .replace('#include <common>', '#include <common>\nvarying vec2 vSaW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSaW = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uSaC;\nuniform vec3 uSaM;\nvarying vec2 vSaW;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uSaC;\nuniform vec3 uSaM;\nvarying vec2 vSaW;\nfloat saH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat saN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(saH(i), saH(i + vec2(1.0, 0.0)), f.x), mix(saH(i + vec2(0.0, 1.0)), saH(i + vec2(1.0, 1.0)), f.x), f.y); }')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -713,10 +714,20 @@ function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet): void {
         vec3 saD = mix(saA, saB, 0.35);
         saD = mix(vec3(dot(saD, vec3(0.333))), saD, 0.6);
         float saL = dot(diffuseColor.rgb, vec3(0.333));
-        diffuseColor.rgb = vec3(0.19, 0.16, 0.12) * saD * (0.5 + 0.5 * saL / 0.14);`,
+        diffuseColor.rgb = vec3(0.19, 0.16, 0.12) * saD * (0.5 + 0.5 * saL / 0.14);
+        #ifdef RB_CHALK
+        {
+          // Calcaire concassé des petites routes des Graves : cailloux, traînées, fondu vers le gravier.
+          float near = 1.0 - smoothstep(0.03, 0.14, length(fwidth(vSaW)));
+          float st = saH(floor(vSaW * 18.0));
+          vec3 ck = vec3(0.43, 0.36, 0.23) * saD * (0.72 + 0.4 * saN(vSaW * 1.7) + 0.24 * saN(vSaW * 7.0)) * mix(1.0, st < 0.24 ? 0.45 : st > 0.85 ? 1.35 : 1.0, near);
+          float out_ = smoothstep(0.16, 0.3, vMapUv.x + 0.22 * (saN(vSaW * 2.3 + 11.0) - 0.5) + 0.06 * (saN(vSaW * 11.0) - 0.5));
+          diffuseColor.rgb = mix(ck, diffuseColor.rgb * 1.35, out_);
+        }
+        #endif`,
       );
   };
-  mat.customProgramCacheKey = () => 'edge-sand1';
+  mat.customProgramCacheKey = () => (chalk ? 'edge-chalk1' : 'edge-sand1');
 }
 
 /**
@@ -2841,7 +2852,8 @@ export class World {
       this.roadMat.map = asphaltTexture();
       // 0.7.0 : chaussée PBR abîmée (textures CC0 de public/pbr) ; qualité basse : texture calculée seule.
       const roadSets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon', 'terre'], isHigh(this.quality) ? 16 : 8);
-      if (roadSets) roadPbr(this.roadMat, roadSets, this.wind);
+      const chalk = c.real && regionOf(c.real.id, c.real.style).id === 'graves' ? 1 : 0;
+      if (roadSets) roadPbr(this.roadMat, roadSets, this.wind, chalk);
       else roadPatches(this.roadMat);
       road.receiveShadow = true;
       this.scene.add(road);
@@ -3319,7 +3331,9 @@ export class World {
       const mat = paved
         ? new THREE.MeshLambertMaterial({ map: pavingTexture(c.real?.style === 'paris' ? 'paris' : haussmann(c)), color: c.real?.style === 'paris' ? 0xe0ddd7 : haussmann(c) ? 0x9a8f7e : 0x8f8a82, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 })
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-      if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand);
+      const chalky = !paved && !!c.real && regionOf(c.real.id, c.real.style).id === 'graves';
+      if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand, chalky);
+      else if (chalky) (mat as THREE.MeshLambertMaterial).color.setRGB(1.9, 1.7, 1.3);
       for (const pg of parts) {
         const edge = new THREE.Mesh(pg, mat); edge.name = "bordure";
         edge.receiveShadow = true;
@@ -5102,6 +5116,49 @@ export class World {
       this.scene.add(sm);
     }
 
+    // 0.23.78 : Graves, clôtures de vigne au bord de la route (piquets de bois et trois fils, photo).
+    if (c.real && regionOf(c.real.id, c.real.style).id === 'graves') {
+      await this.slice();
+      const cells = new Map<string, THREE.BufferGeometry[]>();
+      const post = new THREE.BoxGeometry(0.1, 1.5, 0.1).translate(0, 0.7, 0).toNonIndexed();
+      const step = Math.max(1, Math.round(3.5 / c.ds));
+      for (const sg of [-1, 1]) {
+        let prev: [number, number, number] | null = null;
+        for (let i = 0; i < n; i += step) {
+          c.at(i * c.ds, this.pt);
+          const at = (off: number): [number, number] => [c.x[i] - this.pt.dz * off * sg, c.z[i] + this.pt.dx * off * sg];
+          const [vx, vz] = at(halfW[i]! + 6);
+          const [x, z] = at(halfW[i]! + 2.6);
+          if (c.surface(vx, vz) !== 'vigne' || c.surface(x, z) === 'bati' || c.bridge[i] || town[i]! > 0.2 || road(x, z).d < halfW[i]! + 1.8 || onStreet(x, z)) {
+            prev = null;
+            continue;
+          }
+          const p: [number, number, number] = [x, groundAt(x, z), z];
+          const key = `${Math.floor(x / 400)},${Math.floor(z / 400)}`;
+          let l = cells.get(key);
+          if (!l) cells.set(key, (l = []));
+          l.push(post.clone().translate(p[0], p[1], p[2]));
+          if (prev) {
+            const d = new THREE.Vector3(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]);
+            for (const h of [0.55, 0.95, 1.35]) {
+              const w = new THREE.BoxGeometry(d.length(), 0.014, 0.014).toNonIndexed();
+              w.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.clone().normalize()));
+              l.push(w.translate((p[0] + prev[0]) / 2, (p[1] + prev[1]) / 2 + h, (p[2] + prev[2]) / 2));
+            }
+          }
+          prev = p;
+        }
+      }
+      const wood = new THREE.MeshLambertMaterial({ color: 0x8a7a62 });
+      for (const list of cells.values()) {
+        const mesh = new THREE.Mesh(mergeGeometries(list)!, wood);
+        mesh.name = 'piquets';
+        mesh.geometry.computeBoundingSphere();
+        list.forEach((g) => g.dispose());
+        this.scene.add(mesh);
+        this.stripMeshes.push(mesh);
+      }
+    }
     // ---------------- panneaux d'itinéraire cyclable (0.13.11) : tous les 1,8–2,6 km, à droite.
     if (c.real?.lieux?.length && !c.real.ouvert) {
       await this.slice();

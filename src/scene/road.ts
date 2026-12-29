@@ -28,7 +28,7 @@ const TILE_ASPH = 2.6;
 const TILE_GRAV = 1.8;
 const TILE_DIRT = 2.2;
 
-export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { value: number } = { value: 0 }): void {
+export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { value: number } = { value: 0 }, chalk = 0): void {
   mat.normalMap = s.asphalte.n;
   mat.normalMap.repeat.set(6.5 / TILE_ASPH, 12 / TILE_ASPH);
   mat.normalScale.set(0.9, 0.9);
@@ -44,6 +44,7 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
     uDiC: { value: s.terre.c },
     uDiM: { value: s.terre.mean },
     uTime: time,
+    uChalk: { value: chalk },
     uRdNz: { value: noiseTexture() },
   };
   mat.onBeforeCompile = (sh) => {
@@ -56,7 +57,8 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
       .replace(
         '#include <common>',
         `#include <common>
-        varying float vNarrow;
+                uniform float uChalk;
+varying float vNarrow;
         varying float vTown;
         varying float vOver;
         varying float vCobble;
@@ -156,8 +158,12 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         // gravillons 0,35 m au-delà) : plus de 4 bruits par pixel au milieu de la chaussée.
         float rdBite = 0.0;
         float rdEdge = 0.0;
+        float rdCk = 0.0;
         if (rdEx < 0.95 && rdRural > 0.0) {
           rdBite = min(0.45, (0.04 + (0.1 + vNarrow * 0.18) * textureGrad(uRdNz, vec2(rdM.y * 0.55, rdSide * 17.0) * 0.03125, vec2(rdGx.y * 0.55, 0.0), vec2(rdGy.y * 0.55, 0.0)).g + 0.16 * smoothstep(0.75, 0.95, textureGrad(uRdNz, vec2(rdM.y * 2.3, rdSide * 5.0 + 3.0) * 0.03125, vec2(rdGx.y * 2.3, 0.0), vec2(rdGy.y * 2.3, 0.0)).b)) * (0.6 + 0.6 * rdWear)) * rdRural;
+          // 0.23.78 : petites routes des Graves (photo) : rives très déchiquetées sur calcaire clair.
+          rdCk = uChalk * step(0.5, vNarrow) * step(0.98, rdRural);
+          if (rdCk > 0.0) rdBite = 0.14 + 0.3 * smoothstep(0.3, 0.75, rdN(vec2(rdM.y * 0.21, rdSide * 31.0))) + 0.15 * smoothstep(0.55, 0.62, rdN(vec2(rdM.y * 1.3, rdSide * 11.0 + 5.0))) + 0.07 * rdN(vec2(rdM.y * 4.0, rdSide * 7.0));
           rdEdge = 1.0 - smoothstep(rdBite - 0.03, rdBite + 0.03, rdEx + (rdN(rdM * 9.0) - 0.5) * 0.08);
         }
         // Terre sombre et peu saturée (la photo, divisée par sa moyenne, virait au lilas, 0.7.1).
@@ -167,7 +173,19 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         #define RD_DIRT if (!rdDF) { vec3 rdDt = RDX(uDiC, ${(1 / TILE_DIRT).toFixed(4)}).rgb / uDiM; rdDirt = mix(vec3(dot(rdDt, vec3(0.333))), rdDt, 0.35) * vec3(0.23, 0.2, 0.155); rdDF = true; }
         if (rdEdge > 0.0) {
           RD_DIRT
-          diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
+          if (rdCk > 0.0) {
+            float peb = rdN(rdM * 28.0);
+            float fine = 1.0 - smoothstep(0.015, 0.05, length(rdDx) + length(rdDy));
+            float stones = rdH(floor(rdM * 22.0));
+            float near = 1.0 - smoothstep(0.03, 0.12, length(rdDx) + length(rdDy));
+            vec3 chalk = vec3(0.4, 0.34, 0.23) * (0.7 + 0.55 * rdN(rdM * vec2(2.0, 0.7)) + 0.2 * rdN(rdM * 8.0)) * (1.0 + (peb - 0.5) * 0.9 * fine) * mix(1.0, stones < 0.22 ? 0.42 : stones > 0.86 ? 1.4 : 1.0, near);
+            // Cailloux sombres et traînées de boue dans le calcaire.
+            chalk *= 1.0 - 0.45 * smoothstep(0.68, 0.82, rdN(rdM * 14.0 + 3.0)) * fine - 0.22 * smoothstep(0.5, 0.8, rdN(rdM * vec2(1.1, 0.25) + 9.0));
+            // Bord extérieur irrégulier : le calcaire se mêle au gravier gris du bas-côté.
+            float outer = 1.0 - smoothstep(0.02, 0.06, rdEx - 0.34 * smoothstep(0.35, 0.75, rdN(rdM * vec2(3.0, 0.9) + 17.0)));
+            chalk = mix(chalk, vec3(0.2, 0.18, 0.13) * (0.7 + 0.6 * peb), outer);
+            diffuseColor.rgb = mix(diffuseColor.rgb, chalk, rdEdge);
+          } else diffuseColor.rgb = mix(diffuseColor.rgb, rdDirt, rdEdge);
         }
         // Gravillons projetés le long des rives.
         // Grains fins (bruit, pas de cases visibles), dans les 35 cm au-delà de la cassure.
@@ -348,5 +366,5 @@ export function roadPbr(mat: THREE.MeshStandardMaterial, s: RoadSets, time: { va
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr21';
+  mat.customProgramCacheKey = () => 'road-pbr22';
 }
