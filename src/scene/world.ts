@@ -1397,9 +1397,15 @@ function paint(g: THREE.BufferGeometry, color: THREE.Color, vary: number, rnd: (
 
 function jitter(g: THREE.BufferGeometry, amount: number, rnd: () => number): THREE.BufferGeometry {
   const p = g.attributes.position as THREE.BufferAttribute;
+  // 0.23.83 : les sommets confondus (faces d'un polyèdre) bougent ensemble, sinon le volume s'ouvrait
+  // en fentes. Les tirages restent faits pour chaque sommet : le reste de la scène ne change pas.
+  const moved = new Map<string, [number, number]>();
   for (let v = 0; v < p.count; v++) {
-    const s = 1 + (rnd() - 0.5) * amount;
-    p.setXYZ(v, p.getX(v) * s, p.getY(v) * (1 + (rnd() - 0.5) * amount * 0.5), p.getZ(v) * s);
+    const own: [number, number] = [1 + (rnd() - 0.5) * amount, 1 + (rnd() - 0.5) * amount * 0.5];
+    const key = `${Math.round(p.getX(v) * 1000)},${Math.round(p.getY(v) * 1000)},${Math.round(p.getZ(v) * 1000)}`;
+    let m = moved.get(key);
+    if (!m) moved.set(key, (m = own));
+    p.setXYZ(v, p.getX(v) * m[0], p.getY(v) * m[1], p.getZ(v) * m[0]);
   }
   return g;
 }
@@ -1782,7 +1788,8 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + rnd();
       const rr = R * (i ? 0.55 : 0);
-      const cg = jitter(new THREE.IcosahedronGeometry(1, 0), 0.18, rnd).scale(R * 0.48, 0.9, R * 0.48).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
+      // 0.23.83 : masses plus petites et moins anguleuses (grandes étoiles plates au Cap Ferrat).
+      const cg = jitter(new THREE.IcosahedronGeometry(1, 1), 0.24, rnd).scale(R * 0.4, 0.95, R * 0.4).translate(lean.x + Math.cos(a) * rr, cy + 0.2, lean.z + Math.sin(a) * rr);
       parts.push(soft(paint(cg.toNonIndexed(), green.clone().multiplyScalar(0.36), 0.25, rnd), new THREE.Vector3(lean.x, cy - 1, lean.z), 0.8));
     }
     const needleParts: THREE.BufferGeometry[] = [];
@@ -1791,6 +1798,18 @@ function objectGeometry(kind: Kind, seed: number): ObjectGeo {
       const rr = R * Math.sqrt(rnd());
       const hY = (1 - (rr / R) ** 2) * 0.9;
       needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy + 0.3 + hY + rnd() * 0.3, lean.z + Math.sin(a) * rr, 1.08 + rnd() * 0.38, 6, green, rnd));
+    }
+    // Frange de rameaux sur le pourtour : le bord de l'ombrelle n'est plus un polygone.
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + rnd() * 0.3;
+      const rr = R * (0.88 + rnd() * 0.16);
+      needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy - 0.1 + rnd() * 0.5, lean.z + Math.sin(a) * rr, 0.85 + rnd() * 0.35, 5, green, rnd));
+    }
+    // Et quelques rameaux sous l'ombrelle : vue d'en bas, elle n'est plus un disque lisse.
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = R * (0.2 + 0.7 * Math.sqrt(rnd()));
+      needleParts.push(needleTuft(lean.x + Math.cos(a) * rr, cy - 0.55 - rnd() * 0.35, lean.z + Math.sin(a) * rr, 0.8 + rnd() * 0.4, 4, green, rnd));
     }
     needles = mergeGeometries(needleParts)!;
   } else if (kind === 'cedre') {
@@ -4556,7 +4575,34 @@ export class World {
       };
       if (c.real.fences?.length) {
         // Clôtures des terrains bâtis (0.8.47, cadastre) : murs, haies, plaques, grilles, portails.
-        const kept = cutAtStreets(c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35)), c.real.streets ?? []);
+        // 0.23.83 : en bourg, une clôture en travers s'arrête au fond du trottoir (son bout de haie ou de
+        // mur dépassait sur les dalles).
+        const trimmed = c.real.fences.filter((f) => offRoad(f, f.kind === 1 ? 0.8 : 0.35)).flatMap((f) => {
+          const L = Math.hypot(f.x2 - f.x1, f.z2 - f.z1);
+          if (L < 0.3) return [];
+          const at = (t: number) => ({ x: f.x1 + (f.x2 - f.x1) * t, z: f.z1 + (f.z2 - f.z1) * t });
+          const free = (t: number) => {
+            const p = at(t), nr = road(p.x, p.z);
+            if (nr.i < 0 || town[nr.i]! < 0.5 || nr.d >= this.halfW[nr.i]! + 2.4) return true;
+            const a = (nr.i + n - 1) % n, b = (nr.i + 1) % n, tx = c.x[b]! - c.x[a]!, tz = c.z[b]! - c.z[a]!;
+            return Math.abs((f.x2 - f.x1) * tx + (f.z2 - f.z1) * tz) > 0.7 * L * Math.hypot(tx, tz); // le long de la route : gardée
+          };
+          const steps = Math.max(1, Math.ceil(L / 0.5));
+          let t0 = 0, t1 = 1;
+          for (let k = 0; k <= steps && !free(t0); k++) t0 = k / steps;
+          for (let k = steps; k >= 0 && !free(t1); k--) t1 = k / steps;
+          if ((t1 - t0) * L < 0.8) return [];
+          // Le long de la route mais au milieu du trottoir : reculée au fond (le mur coupait les dalles en deux).
+          const back = (p: { x: number; z: number }) => {
+            const nr = road(p.x, p.z);
+            if (nr.i < 0 || town[nr.i]! < 0.5 || isLot(nr.i)) return p;
+            const want = this.halfW[nr.i]! + 2.2, dx = p.x - c.x[nr.i]!, dz = p.z - c.z[nr.i]!, d = Math.hypot(dx, dz);
+            return d < 0.5 || nr.d >= want ? p : { x: p.x + (dx / d) * (want - nr.d), z: p.z + (dz / d) * (want - nr.d) };
+          };
+          const a = back(at(t0)), b = back(at(t1));
+          return [{ ...f, x1: a.x, z1: a.z, x2: b.x, z2: b.z }];
+        });
+        const kept = cutAtStreets(trimmed, c.real.streets ?? []);
         for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4), stoneLow: q.name === 'basse' ? stoneTexture() : null })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;

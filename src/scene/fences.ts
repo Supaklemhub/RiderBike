@@ -286,11 +286,12 @@ class HedgeBuilder {
       const g = ground(x, z);
       const y0 = g - 0.15;
       // 0.22.29 : bouts arrondis (la haie finissait en mur vertical, Mont-Saint-Michel).
-      const tR = Math.min(b * 1.3 + 0.3, L * 0.3);
+      // 0.23.83 : haie taillée aux bouts presque francs (les courtes sortaient en « œufs » verts).
+      const tR = wild ? Math.min(b * 1.3 + 0.3, L * 0.3) : Math.min(0.35, L * 0.15);
       const te = Math.min(1, Math.max(0, Math.min(a, L - a) / tR));
       const tp = Math.sqrt(te * (2 - te));
-      const hh = (H + 0.15) * (0.45 + 0.55 * tp);
-      const bw = b * (0.3 + 0.7 * tp);
+      const hh = (H + 0.15) * (wild ? 0.45 + 0.55 * tp : 0.86 + 0.14 * tp);
+      const bw = b * (wild ? 0.3 + 0.7 * tp : 0.78 + 0.22 * tp);
       // 0.22.38 : pied de chaque flanc posé sur le sol de son côté (en pente, le flanc aval flottait
       // et laissait voir le creux de la haie, Tourmalet).
       const gP = Math.min(g, ground(x + vx * bw, z + vz * bw)) - 0.25;
@@ -317,7 +318,7 @@ class HedgeBuilder {
         this.col.push(this.c.r, this.c.g, this.c.b);
         // Touffes qui dépassent du flanc et du dessus.
         // 0.23.64 : haies champêtres plus hérissées, bouts compris (petites haies en dômes lisses).
-        if (cards && t > 0.2 && k < st && te > (wild ? 0.1 : 0.5) && hash01(f.seed * 31 + k, p) < (wild ? 0.8 : 0.55)) {
+        if (cards && t > 0.2 && k < st && te > (wild ? 0.1 : 0.5) && hash01(f.seed * 31 + k, p) < (wild ? 0.8 : 0.72)) {
           this.card(px, py, pz, vx * nv, ny, vz * nv, ux, uz, this.c, hash01(k * 7 + p, f.seed), wild ? Math.max(1, Math.min(2.2, H / 2.6)) : 1);
         }
       }
@@ -479,6 +480,7 @@ export function buildFences(
       continue;
     }
     if (f.kind === 1) {
+      if (L < 2) continue; // un bout de haie isolé faisait une boule verte au bord de la route
       // Haie taillée : profil bosselé extrudé (0.8.48 ; c'était une boîte verte unie).
       c.h.add(f, ux, uz, L, H, ground, detail, detail ? 0.6 : 1.2);
       continue;

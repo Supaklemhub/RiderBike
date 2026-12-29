@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.83 — 2026-12-27
+
+- Haies taillées : bouts francs et plus de feuilles (les courtes faisaient des boules vertes) ; en bourg, plus de haie ni de mur en travers ou au milieu du trottoir.
+- Arbres et rochers : fentes blanches refermées dans les volumes.
+- Pins parasols : houppiers moins anguleux, bordés de rameaux.
+
 ## 0.23.82 — 2026-12-27
 
 - Lyon et Strasbourg : boutiques au rez-de-chaussée (vitrine, enseigne, store), bandeau et corniche sur les immeubles, qui sortaient en barres uniformes.
