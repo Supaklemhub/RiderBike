@@ -54,7 +54,7 @@ export function addSnow(mat: THREE.Material, cover = 0.9, minUp = 0.25, clumps =
           float snU = smoothstep(${minUp.toFixed(2)}, ${(minUp + 0.35).toFixed(2)}, gl_FrontFacing ? vSnUp : -vSnUp);
           float snP = 0.75 + 0.25 * snN(vSnP.xz * 3.1 + vSnP.y);
           float sn = snL * snU * smoothstep(0.25, 0.55, snN(vSnP.xz * 1.3 + vSnP.y * 0.7) + 0.35) * ${cover.toFixed(2)};
-          ${clumps > 0 ? `sn *= smoothstep(${(0.5 - clumps * 0.25).toFixed(2)}, ${(0.72 - clumps * 0.25).toFixed(2)}, snN(vSnP.xz * 4.5 + vSnP.y * 3.7) * 0.7 + snN(vSnP.xz * 11.0 - vSnP.y * 9.0) * 0.3);` : ''}
+          ${clumps > 0 ? `sn *= smoothstep(${(0.5 - clumps * 0.25).toFixed(2)}, ${(0.72 - clumps * 0.25).toFixed(2)}, snN(vSnP.xz * 2.2 + vSnP.y * 1.8) * 0.8 + snN(vSnP.xz * 5.0 - vSnP.y * 4.0) * 0.2);` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.58, 0.62) * snP, sn);
         }`,
       );

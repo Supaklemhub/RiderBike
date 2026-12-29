@@ -188,7 +188,7 @@ export const REGIONS: Record<RegionId, RegionLook> = {
   },
   nord: {
     ...BASE, id: 'nord', label: 'Hauts-de-France', cypress: false, brick: 0.7,
-    walls: [0x9c4f3a, 0x8e4634, 0xa85c44, 0xb36a4f, 0xefe9dc, 0x7f4030],
+    walls: [0x8f5747, 0x835041, 0x966454, 0xa06e5c, 0xefe9dc, 0x764c40],
     roofs: [0x8a4032, 0x7a382c, 0x4a4f56, 0x96483a, 0x3f444b],
     pitch: [0.8, 1.0], material: [0.2, 0.05, 0, 0.75], shutters: [4, 0, 2, 1],
     forest: [['chene', 30], ['feuillu2', 30], ['feuillu', 20], ['peuplier', 12], ['buisson', 8]],

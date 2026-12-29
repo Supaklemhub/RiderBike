@@ -80,7 +80,8 @@ export function wallTint(pal: number[], prev: number, rnd: () => number, opts: {
   }
   const [h, s, l] = toHsl(base);
   const h2 = (h + (rnd() - 0.5) * 0.06 + 1) % 1;
-  const s2 = Math.min(0.75, s * (0.55 + rnd() * 1.05) + (rnd() < 0.5 ? 0 : 0.04));
+  // Rouges de brique : saturation plafonnée (au-delà, façades vermillon).
+  const s2 = Math.min(h < 0.06 || h > 0.95 ? 0.44 : 0.75, s * (0.55 + rnd() * 1.05) + (rnd() < 0.5 ? 0 : 0.04));
   const l2 = Math.max(0.5, Math.min(0.95, l + (rnd() - 0.6) * 0.2));
   return { hex: fromHsl(h2, s2, l2), index };
 }

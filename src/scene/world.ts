@@ -5790,7 +5790,7 @@ export class World {
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
     windSway(needleMat, this.wind, 0.008, 2);
     // Neige sur les branches des sapins au-dessus de la limite (0.13.27).
-    addSnow(needleMat, 0.85, 0.1, 0.4);
+    addSnow(needleMat, 0.62, 0.3, 0.1);
     // Ombres découpées (sinon chaque carte projette un carré).
     // Ombres des feuilles en taches (0.8.13) : une version 8 × 8 de la carte, sinon chaque brin fait
     // un grain de 4 cm qui scintille sur les façades et la route en roulant.

@@ -679,7 +679,7 @@ export interface BuildingSet {
 // Enduits de ville (pierre claire). Villages : couleurs par région dans regions.ts.
 const CITY_WALLS = [0xeee2c8, 0xe6d6b8, 0xf2eadb, 0xdccbab, 0xe9dcc6, 0xd8cfc2];
 // Briques (du rouge au brun).
-const BRICKS = [0xc0644a, 0xa9533f, 0x8a4a3c, 0x7a5146, 0xb07a5c];
+const BRICKS = [0xa66856, 0x95594b, 0x805046, 0x765248, 0x9c725e];
 const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
 // Bordeaux : pierre blonde (plus ou moins patinée), toits mansardés en zinc ou ardoise.
 // 0.13.11 : pierre blonde de Bordeaux, claire et peu saturée (façades des quais quasi uniformes).
