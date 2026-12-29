@@ -197,14 +197,15 @@ export function buildStreets(streets: Street[], ctx: StreetCtx): THREE.Mesh[] {
         // pied d'une falaise, sous une route en corniche, montait jusqu'à elle).
         if (cr.d < 14 && Math.abs(cr.y - y) < 8) {
           near = true;
-          // Sous la chaussée du parcours, puis rampe jusqu'au sol à 14 m (le fossé est enjambé).
-          const under = cr.y - 0.09;
+          // Au niveau de la chaussée, puis rampe jusqu'au sol à 14 m (le fossé est enjambé). 0.23.85 :
+          // le sommet sur la chaussée n'est plus 9 cm dessous (la rue passait sous le bas-côté) ; ce
+          // qui dépasse sur la chaussée n'est pas dessiné (aEdge).
           const t = Math.min(1, Math.max(0, (cr.d - cr.half) / (14 - cr.half)));
           // Hors chaussée, au niveau du bord (0.23.81) : 9 cm plus bas, la bordure perçait la rue en
           // carrés au débouché.
           const top = cr.y + 0.01;
           const ramp = top + (Math.max(y, ctx.ground(vx, vz) + 0.05) - top) * t * t * (3 - 2 * t);
-          y = cr.d <= cr.half ? under : Math.max(y, ramp);
+          y = cr.d <= cr.half ? top : Math.max(y, ramp);
         }
         g.pos.push(vx, y - s.kind * 0.02, vz);
         g.uv.push(vx / TEX_M, vz / TEX_M);

@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.85 — 2026-12-27
+
+- Grandes halles : toit limité à 7 m de montée (certaines portaient une pyramide de plus de 20 m).
+- Carrefours : les rues latérales arrivent jusqu'à la chaussée au lieu de s'arrêter avant.
+- Haies taillées : profil plus carré et feuilles sur les bouts.
+
 ## 0.23.84 — 2026-12-27
 
 - Seine, Saône et Ill : quais de pierre avec couronnement ; le sol ne recouvre plus l'eau près des rives.

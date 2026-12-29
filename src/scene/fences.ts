@@ -250,6 +250,11 @@ const HEDGE_PROF: [number, number][] = [
   [1, 0], [1.02, 0.3], [0.99, 0.62], [0.93, 0.86], [0.7, 0.97], [0.3, 1.01], [-0.3, 1.01], [-0.7, 0.97], [-0.93, 0.86], [-0.99, 0.62], [-1.02, 0.3], [-1, 0],
 ];
 
+/** Haie taillée (0.23.85) : flancs droits et dessus plat (le profil rond faisait des arches). */
+const HEDGE_BOX: [number, number][] = [
+  [1, 0], [1.02, 0.3], [1.01, 0.62], [0.99, 0.9], [0.92, 0.99], [0.45, 1.01], [-0.45, 1.01], [-0.92, 0.99], [-0.99, 0.9], [-1.01, 0.62], [-1.02, 0.3], [-1, 0],
+];
+
 /** Haie : profil extrudé le long du côté, bosselé (bruit continu en coordonnées monde), bouts fermés. */
 class HedgeBuilder {
   pos: number[] = [];
@@ -270,10 +275,11 @@ class HedgeBuilder {
     const st = Math.max(1, Math.ceil(L / step));
     const base = new THREE.Color(wild ? WILD[Math.floor(hash01(f.seed, 23) * WILD.length)] : 0x52793a).multiplyScalar(0.88 + hash01(f.seed, 22) * 0.22);
     const amp = wild ? 2.6 : 1;
-    const P = HEDGE_PROF.length;
+    const prof = wild ? HEDGE_PROF : HEDGE_BOX;
+    const P = prof.length;
     // Normales approchées du profil (pour bosseler le long de la normale).
-    const pn = HEDGE_PROF.map(([v, t], i) => {
-      const a = HEDGE_PROF[Math.max(0, i - 1)], c = HEDGE_PROF[Math.min(P - 1, i + 1)];
+    const pn = prof.map((_, i) => {
+      const a = prof[Math.max(0, i - 1)], c = prof[Math.min(P - 1, i + 1)];
       const dv = (c[0] - a[0]) * b, dy = (c[1] - a[1]) * H;
       const l = Math.hypot(dv, dy) || 1;
       return [dy / l, -dv / l] as [number, number]; // (latéral, vertical), vers l'extérieur
@@ -298,7 +304,7 @@ class HedgeBuilder {
       const gM = Math.min(g, ground(x - vx * bw, z - vz * bw)) - 0.25;
       const top = y0 + hh;
       for (let p = 0; p < P; p++) {
-        const [v, t] = HEDGE_PROF[p];
+        const [v, t] = prof[p];
         const [nv, ny] = pn[p];
         const foot = Math.min(y0, v >= 0 ? y0 + (gP - y0) * v : y0 + (gM - y0) * -v);
         let px = x + vx * v * bw, pz = z + vz * v * bw, py = foot + t * (top - foot);
@@ -337,6 +343,20 @@ class HedgeBuilder {
       for (let p = 1; p < P - 1; p++) {
         if (k === 0) this.idx.push(r, r + p, r + p + 1);
         else this.idx.push(r, r + p + 1, r + p);
+      }
+      // 0.23.85 : rameaux aussi sur les bouts (vus de face, ils restaient lisses, en arche).
+      if (cards) {
+        const s0 = k === 0 ? -1 : 1;
+        for (let p = 1; p < P - 1; p++) {
+          for (const m of [0.55, 0.92]) {
+            const i = r + p, j = r + P - 1 - p;
+            const at = (axis: number) => {
+              const mid = (this.pos[i * 3 + axis]! + this.pos[j * 3 + axis]!) / 2;
+              return mid + (this.pos[i * 3 + axis]! - mid) * m;
+            };
+            if (hash01(f.seed * 17 + k + p, m * 10) < 0.6) this.card(at(0), at(1) - 0.05, at(2), ux * s0, 0.15, uz * s0, -uz, ux, this.c, hash01(p + k, f.seed), 1);
+          }
+        }
       }
     }
   }

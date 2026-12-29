@@ -1290,7 +1290,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       // Pente mesurée : (faîtage − gouttière) sur la demi-largeur du plus grand rectangle.
       const [r0a, r0b, r0c, r0d] = rects[0];
       const half0 = Math.min(r0b - r0a, r0d - r0c) / 2 + 0.4;
-      const slope = Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0));
+      // 0.23.85 : montée de 7 m au plus (grande halle : une pyramide de 25 m dominait le quartier).
+      const slope = Math.min(Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0)), 7 / half0);
       for (const r of rects) hipRoof(r, mx, mz, ux, uz, top, slope, 0.4, rcol, A.rp, A.rc);
     } else if (skew && (mansard(p, top, 2.2, 2.2 * slant, col, rcol, false, bay, A.rp, A.rc) || mansard(p, top, 1.1, 1.1 * slant, col, rcol, false, bay, A.rp, A.rc))) {
       // rien de plus : le toit à pans suit les murs.
@@ -1299,7 +1300,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const vz = ux;
       const oh = 0.4;
       const half = (b1 - b0) / 2;
-      const rise = half * (R.pitch[0] + rnd() * (R.pitch[1] - R.pitch[0]));
+      const rise = Math.min(7, half * (R.pitch[0] + rnd() * (R.pitch[1] - R.pitch[0])));
       const bm = (b0 + b1) / 2;
       const P = (a: number, bb: number, y: number): [number, number, number] => [mx + ux * a + vx * bb, y, mz + uz * a + vz * bb];
       const eave = top - oh * (rise / half);
