@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.100 — 2026-12-27
+
+- Les stores rayés, grilles de balcon et lettres d'enseigne ne grésillent plus sur les murs en diagonale.
+
 ## 0.23.99 — 2026-12-27
 
 - Le disque blanc au pied de l'Arc (effet projecteur) devient un parvis dallé à secteurs.

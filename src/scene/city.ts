@@ -1407,7 +1407,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p' : 'facade10b') : 'facade3');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p-al' : 'facade10b-al') : 'facade3-al');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1495,7 +1495,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           float fl = floor(vv + 1e-3);
           float fv = vv - fl;
           float nf = floor(vStyle.y + 0.01);
-          float along2 = vBw.x + vBw.z;
+          // 0.23.100 : longueur le long du mur (x + z du monde ne variait presque pas sur un mur en
+          // diagonale : stores, grilles et lettres se tiraient au pixel). seed2 sert aux tirages.
+          float along2 = vMapUv.x * 3.3;
+          float seed2 = floor((vBw.x + vBw.z) / 90.0);
           float pxF = length(fwidth(vBw));
           bool bal = (fl == 2.0 && nf >= 4.0) || (fl == nf - 1.0 && nf >= 5.0 && fl != 2.0);
           bool under = (fl == 1.0 && nf >= 4.0) || (fl == nf - 2.0 && nf >= 5.0 && fl != 1.0);
@@ -1527,8 +1530,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
             float u = fract(vMapUv.x);
             // Une enseigne par commerce de 3 travées ; de temps en temps une porte cochère.
             float shop = floor(bay / 3.0);
-            float hb = fract(sin(shop * 12.9898 + floor(along2 / 90.0) * 4.1) * 43758.5453);
-            float hd = fract(sin(bay * 78.233 + floor(along2 / 90.0) * 7.7) * 24634.6345);
+            float hb = fract(sin(shop * 12.9898 + seed2 * 4.1) * 43758.5453);
+            float hd = fract(sin(bay * 78.233 + seed2 * 7.7) * 24634.6345);
             vec3 sign_ = hb < 0.2 ? vec3(0.03, 0.11, 0.07) : hb < 0.4 ? vec3(0.2, 0.025, 0.035) : hb < 0.55 ? vec3(0.025, 0.04, 0.13) : hb < 0.7 ? vec3(0.02, 0.02, 0.022) : hb < 0.82 ? vec3(0.16, 0.1, 0.04) : vec3(0.42, 0.39, 0.33);
             vec3 stone = vec3(0.55, 0.5, 0.41) * (fract(fv * 9.0) < 0.07 ? 0.72 : 1.0);
             vec3 c = stone;
