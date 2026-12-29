@@ -24,7 +24,7 @@ export interface MonumentCtx {
 
 /** Monuments placés à la main, par parcours : genre, longitude, latitude, réglage. */
 interface Spot {
-  kind: 'arc' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye' | 'sacre-coeur' | 'moulin-rouge' | 'moulin';
+  kind: 'arc' | 'chaillot' | 'iena' | 'eiffel' | 'liberte' | 'fourviere' | 'tour-metal' | 'abbaye' | 'sacre-coeur' | 'moulin-rouge' | 'moulin';
   lon: number;
   lat: number;
   /** Point vers lequel est orienté l'axe du monument (longitude, latitude). */
@@ -34,6 +34,8 @@ interface Spot {
 const SPOTS: Record<string, Spot[]> = {
   paris: [
     { kind: 'arc', lon: 2.29504, lat: 48.87378, toward: [2.3212, 48.8656] },
+    { kind: 'chaillot', lon: 2.28815, lat: 48.8621 },
+    { kind: 'iena', lon: 2.29213, lat: 48.85955, toward: [2.29448, 48.85826] },
     { kind: 'eiffel', lon: 2.29448, lat: 48.85826, toward: [2.3054, 48.8506] },
     { kind: 'liberte', lon: 2.27966, lat: 48.84998, toward: [2.2, 48.85] },
   ],
@@ -68,6 +70,93 @@ export function monumentClearings(id: string, origine?: { lon: number; lat: numb
   const toXZ = proj(origine);
   const R: Partial<Record<Spot['kind'], number>> = { arc: 32, eiffel: 75, liberte: 6, 'tour-metal': 8, 'sacre-coeur': 48, 'moulin-rouge': 14 };
   return list.filter((s) => R[s.kind]).map((s) => [...toXZ(s.lon, s.lat), R[s.kind]!] as [number, number, number]);
+}
+
+/** Emprises BD TOPO redessinées par un monument (palais de Chaillot : les grands corps de ses deux ailes). */
+export function monumentClaims(id: string, origine?: { lon: number; lat: number }): (b: Building) => boolean {
+  const list = SPOTS[id]?.filter((s) => s.kind === 'chaillot');
+  if (!list?.length || !origine) return () => false;
+  const toXZ = proj(origine);
+  const at = list.map((s) => toXZ(s.lon, s.lat));
+  return (b) => {
+    const m = b.pts.length / 2;
+    let sx = 0, sz = 0, a = 0;
+    for (let k = 0; k < m; k++) {
+      const j = (k + 1) % m;
+      sx += b.pts[2 * k]; sz += b.pts[2 * k + 1];
+      a += b.pts[2 * k] * b.pts[2 * j + 1] - b.pts[2 * j] * b.pts[2 * k + 1];
+    }
+    return Math.abs(a) / 2 > 2000 && at.some(([x, z]) => Math.hypot(sx / m - x, sz / m - z) < 185);
+  };
+}
+
+/** Une aile du palais de Chaillot (1937) sur son emprise réelle : soubassement, hautes baies entre pilastres, attique plat. */
+function chaillot(b: Building, groundAt: (x: number, z: number) => number): THREE.BufferGeometry[] {
+  const stone = 0xe4d9bd;
+  const n = b.pts.length / 2;
+  const pts: THREE.Vector2[] = [];
+  let lo = Infinity, mid = 0;
+  for (let k = 0; k < n; k++) {
+    const x = b.pts[2 * k], z = b.pts[2 * k + 1];
+    pts.push(new THREE.Vector2(x, z));
+    const y = groundAt(x, z);
+    lo = Math.min(lo, y);
+    mid += y / n;
+  }
+  const top = mid + Math.min(b.h, 24);
+  const P: THREE.BufferGeometry[] = [];
+  const shape = new THREE.Shape(pts.map((v) => new THREE.Vector2(v.x, -v.y)));
+  P.push(paint(new THREE.ExtrudeGeometry(shape, { depth: top - lo + 1, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, lo - 1, 0), stone));
+  for (let k = 0; k < n; k++) {
+    const a = pts[k], c = pts[(k + 1) % n];
+    const dx = c.x - a.x, dz = c.y - a.y;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.5) continue;
+    const yaw = -Math.atan2(dz, dx);
+    const strip = (w: number, h: number, t: number, along: number, y: number, k2: number, hex = stone) =>
+      P.push(paint(new THREE.BoxGeometry(w, h, t).rotateY(yaw).translate(a.x + (dx / len) * along, y, a.y + (dz / len) * along), hex, k2));
+    strip(len + 0.4, 1, 1.2, len / 2, top, 1.1);
+    strip(len + 0.2, 0.6, 0.8, len / 2, top - 4.2, 1.06);
+    strip(len + 0.3, 5, 0.6, len / 2, mid + 1.6, 0.82);
+    const bays = Math.floor(len / 5);
+    for (let j = 0; j < bays; j++) {
+      const at = ((j + 0.5) * len) / bays;
+      strip(2.3, top - mid - 10, 0.35, at, (mid + 5 + top - 5) / 2, 1, 0x4a5258);
+      strip(1.1, top - mid - 8.4, 0.8, at + len / bays / 2, (mid + 4.4 + top - 4) / 2, 1.07);
+    }
+  }
+  return P;
+}
+
+/** Pont d'Iéna : cinq arches de pierre (155 × 35 m), axe local x, piédestaux des statues équestres aux quatre coins. */
+function iena(water: number, deck: number): THREE.BufferGeometry {
+  const stone = 0xd9cdb0;
+  const L = 155, W = 30, span = 26, pier = 4.2;
+  const s = new THREE.Shape();
+  s.moveTo(-L / 2, water - 2);
+  let x = -L / 2 + (L - 5 * span - 4 * pier) / 2;
+  for (let k = 0; k < 5; k++) {
+    s.lineTo(x, water - 2);
+    s.lineTo(x, water);
+    s.quadraticCurveTo(x + span / 2, 2 * (deck - 1.4) - water, x + span, water);
+    s.lineTo(x + span, water - 2);
+    x += span + pier;
+  }
+  s.lineTo(L / 2, water - 2);
+  s.lineTo(L / 2, deck);
+  s.lineTo(-L / 2, deck);
+  const P = [paint(new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -W / 2), stone)];
+  for (const z of [-1, 1]) {
+    P.push(paint(new THREE.BoxGeometry(L, 1.1, 0.7).translate(0, deck + 0.55, (z * W) / 2), stone, 1.08));
+    for (const sx of [-1, 1]) {
+      const ex = (sx * L) / 2, ez = z * (W / 2 + 1);
+      P.push(paint(new THREE.BoxGeometry(4.4, 6, 3).translate(ex, deck + 2, ez), stone, 1.02));
+      P.push(paint(new THREE.BoxGeometry(3, 1.6, 1.1).translate(ex, deck + 6.6, ez), stone, 0.86));
+      P.push(paint(new THREE.BoxGeometry(0.8, 1.8, 0.8).rotateZ(-sx * 0.6).translate(ex + sx * 1.4, deck + 7.8, ez), stone, 0.86));
+      P.push(paint(new THREE.CylinderGeometry(0.35, 0.55, 2.6, 6).translate(ex - sx * 1.9, deck + 6.4, ez), stone, 0.9));
+    }
+  }
+  return mergeGeometries(P.map((g) => (g.index ? g.toNonIndexed() : g)))!;
 }
 
 function proj(o: { lon: number; lat: number }): (lon: number, lat: number) => [number, number] {
@@ -149,85 +238,258 @@ function latticeMaterial(hex: number, cell: number): THREE.MeshLambertMaterial {
       {
         vec2 g = vLat / uCell;
         vec2 fw = fwidth(g);
-        float bar = max(0.09, max(fw.x, fw.y) * 0.9);
+        float px = max(fw.x, fw.y);
+        float bar = max(0.045, px * 0.5);
         vec2 f = fract(g);
         float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
         float d1 = abs(f.x - f.y) * 0.7071;
         float d2 = abs(f.x + f.y - 1.0) * 0.7071;
-        float keep = step(min(e, min(d1, d2) * 1.6), bar);
+        float keep = step(min(e, min(d1, d2)), bar);
+        // Au loin (case de quelques pixels) : trame à 28 %, la silhouette reste ajourée.
+        float dith = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (px > 0.18) keep = step(dith, 0.28);
         if (keep < 0.5) discard;
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `lattice-${cell}`;
+  mat.customProgramCacheKey = () => `lattice2-${cell}`;
   return mat;
 }
 
 // ------------------------------------------------------------------ monuments
 
-/** Arc de Triomphe : 45 × 22 m, 50 m de haut, grande arche de 14,6 × 29,2 m dans l'axe. */
+/**
+ * Arc de Triomphe : 45 × 22 m, 50 m de haut, grande arche de 14,6 × 29,2 m dans l'axe des
+ * Champs-Élysées, arches latérales traversantes de 8,4 × 18,7 m, quatre groupes sculptés au pied des
+ * piles, bas-reliefs, frise, attique à boucliers et tombe du Soldat inconnu.
+ */
 function arcGeometry(): THREE.BufferGeometry {
-  const stone = 0xd8ccb0;
-  const W = 45, D = 22, H = 50, aw = 14.6, ah = 29.2;
-  const s = new THREE.Shape();
-  s.moveTo(-W / 2, 0);
-  s.lineTo(-aw / 2, 0);
-  s.lineTo(-aw / 2, ah - aw / 2);
-  s.absarc(0, ah - aw / 2, aw / 2, Math.PI, 0, true);
-  s.lineTo(aw / 2, 0);
-  s.lineTo(W / 2, 0);
-  s.lineTo(W / 2, 41);
-  s.lineTo(-W / 2, 41);
-  s.lineTo(-W / 2, 0);
-  const body = new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -D / 2);
-  const P: THREE.BufferGeometry[] = [paint(body, stone)];
-  // Corniche, attique et son couronnement.
-  P.push(paint(new THREE.BoxGeometry(W + 1.6, 1.6, D + 1.6).translate(0, 41.8, 0), stone, 1.04));
-  P.push(paint(new THREE.BoxGeometry(W - 0.6, 7, D - 0.6).translate(0, 46.1, 0), stone, 0.98));
-  P.push(paint(new THREE.BoxGeometry(W + 0.4, 1, D + 0.4).translate(0, 50, 0), stone, 1.05));
-  // Arches latérales (petits côtés) et frise sombre, groupes sculptés en relief sur les piles.
+  const stone = 0xdccfb2;
+  const P: THREE.BufferGeometry[] = [];
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, k = 1, hex = stone) => P.push(paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex, k));
+  /** Bloc dont le dessous est une arche en plein cintre de rayon r, naissance à `spring`, haut à `top`. */
+  const vault = (r: number, spring: number, top: number, depth: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-r, spring);
+    sh.absarc(0, spring, r, Math.PI, 0, true);
+    sh.lineTo(r, top);
+    sh.lineTo(-r, top);
+    sh.lineTo(-r, spring);
+    return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -depth / 2);
+  };
+  // Piles : deux jambages par côté, séparés par l'arche latérale.
   for (const sx of [-1, 1]) {
-    const side = new THREE.Shape();
-    side.moveTo(-4.2, 0);
-    side.lineTo(-4.2, 14.5);
-    side.absarc(0, 14.5, 4.2, Math.PI, 0, true);
-    side.lineTo(4.2, 0);
-    const g = new THREE.ShapeGeometry(side, 8).rotateY((sx * Math.PI) / 2).translate(sx * (W / 2 + 0.05), 0, 0);
-    P.push(paint(g, 0x3a352e));
-    for (const sz of [-1, 1]) P.push(paint(new THREE.BoxGeometry(9, 11, 0.8).translate(sx * 11.5, 14, sz * (D / 2 + 0.4)), stone, 0.88));
+    for (const sz of [-1, 1]) {
+      box(15.2, 29.2, 6.8, sx * 14.9, 14.6, sz * 7.6);
+      box(16.2, 2.6, 7.8, sx * 14.9, 1.3, sz * 7.6, 0.9); // socle
+    }
+    P.push(paint(vault(4.2, 14.5, 29.2, 15.2).rotateY(Math.PI / 2).translate(sx * 14.9, 0, 0), stone, 0.93));
   }
-  for (const sz of [-1, 1]) P.push(paint(new THREE.BoxGeometry(W - 1, 2.2, 0.3).translate(0, 37.5, sz * (D / 2 + 0.15)), stone, 0.82));
-  return mergeGeometries(P)!;
-}
-
-/** Tour Eiffel (330 m) en treillis : quatre piles jusqu'au 2e étage, puis un fût unique. */
-function eiffel(): { lattice: THREE.BufferGeometry; solid: THREE.BufferGeometry } {
-  const L = new Lattice();
-  // Demi-côté de la silhouette selon la hauteur (m) : 62,5 m au sol, 35 au 1er, 20 au 2e, 5 en haut.
-  const half = (y: number) => (y < 57 ? 62.5 - (27.5 * y) / 57 - 6 * Math.sin((Math.PI * y) / 57) * 0.4 : y < 115 ? 35 - (15 * (y - 57)) / 58 : 20 * Math.pow(1 - (y - 115) / 200, 2.2) + 4);
-  const leg = (y: number) => (y < 57 ? 13 - (4 * y) / 57 : 9 - (4 * (y - 57)) / 58);
-  const ys = [0, 14, 28, 42, 57, 75, 95, 115];
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    for (let k = 0; k < ys.length - 1; k++) {
-      const a = ys[k], b = ys[k + 1];
-      const ca = half(a) - leg(a), cb = half(b) - leg(b);
-      L.tube(sx * ca, sz * ca, leg(a), a, sx * cb, sz * cb, leg(b), b);
+  P.push(paint(vault(7.3, 21.9, 29.2, 22), stone, 0.96));
+  box(45, 8.8, 22, 0, 33.6, 0);
+  // Archivolte et impostes de la grande arche, sur les deux faces.
+  for (const sz of [-1, 1]) {
+    const ring = new THREE.RingGeometry(7.3, 8.5, 24, 1, 0, Math.PI).translate(0, 21.9, 0);
+    if (sz < 0) ring.rotateY(Math.PI);
+    P.push(paint(ring.translate(0, 0, sz * 11.12), stone, 1.08));
+    for (const sx of [-1, 1]) {
+      box(14.8, 1.1, 1, sx * 15.2, 21.6, sz * 11.3, 1.1);
+      // Écoinçons : renommées allongées au-dessus de l'arche.
+      P.push(paint(new THREE.CylinderGeometry(0.5, 1.1, 6, 6).rotateZ(sx * 1.05).translate(sx * 7.6, 29.3, sz * 11.15), stone, 0.86));
+      // Bas-relief encadré au-dessus de chaque groupe.
+      box(10.4, 5.6, 0.35, sx * 14.9, 25.6, sz * 11.15, 1.07);
+      box(9.4, 4.6, 0.3, sx * 14.9, 25.6, sz * 11.34, 0.82);
+      for (let k = -3; k <= 3; k++) box(0.7, 2.6 + (k % 2 ? 0.7 : 0), 0.4, sx * 14.9 + k * 1.2, 25, sz * 11.5, 0.97);
+    }
+    // Frise sculptée : petites figures serrées.
+    box(45.4, 2.2, 0.4, 0, 34.4, sz * 11.1, 0.84);
+    for (let x = -21.6; x <= 21.6; x += 1.35) box(0.55, 1.6 + 0.3 * Math.sin(x * 3.7), 0.35, x, 34.3, sz * 11.4, 1.02);
+  }
+  for (const sx of [-1, 1]) {
+    box(0.4, 2.2, 22.4, sx * 22.6, 34.4, 0, 0.84);
+    for (let z = -10; z <= 10; z += 1.35) box(0.35, 1.6 + 0.3 * Math.sin(z * 2.9), 0.55, sx * 22.85, 34.3, z, 1.02);
+    box(1, 1.1, 22.6, sx * 22.7, 21.6, 0, 1.1);
+  }
+  // Corniche principale, attique à boucliers, couronnement à antéfixes.
+  box(46.2, 0.7, 23.2, 0, 32.6, 0, 1.08);
+  box(46.8, 1, 23.8, 0, 38.2, 0, 1.1);
+  box(48, 0.8, 25, 0, 39.1, 0, 1.03);
+  box(44.4, 7.8, 21.4, 0, 43.4, 0, 0.98);
+  box(46, 0.8, 23, 0, 47.7, 0, 1.1);
+  box(44.8, 1.2, 21.8, 0, 48.7, 0, 1);
+  box(45.8, 0.5, 22.8, 0, 49.5, 0, 1.12);
+  const shield = (x: number, z: number, ry: number) => {
+    P.push(paint(new THREE.CylinderGeometry(1.15, 1.15, 0.35, 10).rotateX(Math.PI / 2).rotateY(ry).translate(x, 43.6, z), stone, 0.82));
+    P.push(paint(new THREE.CylinderGeometry(0.4, 0.4, 0.6, 6).rotateX(Math.PI / 2).rotateY(ry).translate(x, 43.6, z), stone, 1.1));
+  };
+  for (const s of [-1, 1]) {
+    for (let k = -4.5; k <= 4.5; k++) shield(k * 4.5, s * 10.8, 0);
+    for (let k = -2; k <= 2; k++) shield(s * 22.3, k * 4.1, Math.PI / 2);
+    for (let x = -22; x <= 22; x += 2) box(0.7, 0.9, 0.5, x, 50.1, s * 11.2, 1.05);
+  }
+  // Quatre groupes sculptés (Départ, Triomphe, Résistance, Paix) : socle, figures, figure ailée au-dessus.
+  const figure = (x: number, y: number, z: number, h: number, lean: number, k: number) => {
+    P.push(paint(new THREE.CylinderGeometry(h * 0.09, h * 0.19, h * 0.72, 6).translate(0, h * 0.36, 0).rotateZ(lean).translate(x, y, z), stone, k));
+    P.push(paint(new THREE.SphereGeometry(h * 0.1, 6, 4).translate(0, h * 0.82, 0).rotateZ(lean).translate(x, y, z), stone, k * 1.04));
+    P.push(paint(new THREE.BoxGeometry(h * 0.07, h * 0.45, h * 0.07).translate(0, h * 0.2, 0).rotateZ(lean - 2.3 * (lean < 0 ? 1 : -1)).translate(x - Math.sin(lean) * h * 0.6, y + Math.cos(lean) * h * 0.6, z), stone, k));
+  };
+  for (const sz of [-1, 1]) {
+    for (const sx of [-1, 1]) {
+      const x = sx * 14.9, z = sz * 11.7;
+      box(10.6, 5.6, 2.2, x, 4, sz * 11.6, 1.02);
+      box(11.2, 0.6, 2.8, x, 7, sz * 11.6, 1.12);
+      for (let k = 0; k < 16; k++) {
+        const u = hash(k * 7 + sx * 3 + sz * 11 + 40), v = hash(k * 13 + sx * 5 + sz + 90);
+        P.push(paint(new THREE.IcosahedronGeometry(0.7 + 0.9 * u, 0).scale(1, 1.5, 0.55).rotateZ((v - 0.5) * 1.6).translate(x + (v - 0.5) * 8.4, 8 + u * u * 6.4 * (1 - Math.abs(v - 0.5)), sz * 11.3), stone, 0.82 + 0.2 * hash(k + 7)));
+      }
+      figure(x - 3.2, 7.3, z, 6.2, 0.16, 0.9);
+      figure(x + 3.2, 7.3, z, 5.8, -0.18, 0.93);
+      figure(x - 1.1, 7.3, z + sz * 0.5, 7.4, -0.05, 1);
+      figure(x + 1.4, 7.3, z + sz * 0.2, 6.6, 0.1, 0.95);
+      figure(x, 13.2, z, 5.2, 0.28 * sx, 1.02);
+      for (const w of [-1, 1]) {
+        const wing = new THREE.Shape();
+        wing.moveTo(0, 0);
+        wing.lineTo(w * 4.6, 2.6);
+        wing.lineTo(w * 3.4, 0.2);
+        wing.lineTo(w * 1.2, -1.2);
+        const g = new THREE.ShapeGeometry(wing);
+        if (sz < 0) g.rotateY(Math.PI);
+        P.push(paint(g.translate(x, 16.4, sz * 11.4), stone, 0.9));
+      }
     }
   }
-  const ups = [115, 140, 170, 200, 235, 276, 300];
-  for (let k = 0; k < ups.length - 1; k++) L.tube(0, 0, half(ups[k]), ups[k], 0, 0, half(ups[k + 1]), ups[k + 1]);
-  const brown = 0x6a5644;
-  const S: THREE.BufferGeometry[] = [];
-  // Plates-formes des trois étages, arcs du premier étage, sommet et antenne.
-  S.push(paint(new THREE.BoxGeometry(72, 6, 72).translate(0, 60, 0), brown, 0.95));
-  S.push(paint(new THREE.BoxGeometry(42, 4, 42).translate(0, 117, 0), brown, 0.95));
-  S.push(paint(new THREE.BoxGeometry(18, 5, 18).translate(0, 278, 0), brown));
-  S.push(paint(new THREE.CylinderGeometry(4, 6, 14, 8).translate(0, 287, 0), brown, 1.05));
-  S.push(paint(new THREE.CylinderGeometry(0.6, 1, 30, 6).translate(0, 309, 0), 0xb9b4aa));
-  for (let f = 0; f < 4; f++) {
-    const arc = new THREE.TorusGeometry(38, 1.4, 5, 24, Math.PI).translate(0, 18, 0).translate(0, 0, 50).rotateY((f * Math.PI) / 2);
-    S.push(paint(arc, brown, 0.9));
+  // Tombe du Soldat inconnu : dalle sombre et flamme, sous la voûte.
+  box(4.4, 0.25, 2.2, 0, 0.45, 0, 1, 0x3c3a36);
+  P.push(paint(new THREE.ConeGeometry(0.35, 0.9, 6).translate(3, 0.9, 0), 0xffa62e, 1.2));
+  return mergeGeometries(P.map((g) => (g.index ? g.toNonIndexed() : g)))!;
+}
+
+/** Place de l'Étoile : couronne pavée (rayon 85 m) qui suit le sol, sous l'Arc. */
+function etoile(x: number, z: number, groundAt: (x: number, z: number) => number): THREE.BufferGeometry {
+  const g = new THREE.RingGeometry(0.1, 85, 48, 10).rotateX(-Math.PI / 2);
+  const p = g.getAttribute('position');
+  const col: number[] = [];
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i) + x, pz = p.getZ(i) + z;
+    const r = Math.hypot(p.getX(i), p.getZ(i));
+    p.setXYZ(i, px, groundAt(px, pz) + 0.12, pz);
+    // Parvis clair autour de l'Arc, chaussée pavée sombre autour.
+    c.set(r < 34 ? 0xb9b0a0 : 0x6f6b66).multiplyScalar(0.92 + 0.16 * hash(i));
+    col.push(c.r, c.g, c.b);
   }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.deleteAttribute('uv');
+  return g.toNonIndexed();
+}
+
+/** Largeur interpolée dans une table [hauteur, valeur]. */
+const table = (t: [number, number][], y: number): number => {
+  let k = 0;
+  while (k < t.length - 2 && y > t[k + 1][0]) k++;
+  const [y0, v0] = t[k], [y1, v1] = t[k + 1];
+  return v0 + ((v1 - v0) * (y - y0)) / (y1 - y0);
+};
+
+/**
+ * Tour Eiffel (330 m) : membrures réelles (arêtes, croix de Saint-André, lisses) de quatre piliers
+ * jusqu'au 2e étage puis d'un fût, arches ajourées sous le 1er étage, trois plates-formes, campanile
+ * et antenne. Cotes : 125 m de côté au sol, étages à 57,6 / 115,7 / 276 m. Treillis fin au pixel.
+ */
+function eiffel(): { lattice: THREE.BufferGeometry; solid: THREE.BufferGeometry } {
+  const L = new Lattice();
+  const brown = 0x9a744c;
+  const S: THREE.BufferGeometry[] = [];
+  // Demi-côté extérieur selon la hauteur, et côté d'un pilier.
+  const half = (y: number) => table([[0, 62.5], [20, 50.5], [40, 41.5], [57.6, 34.5], [80, 27.5], [115.7, 20], [150, 14.5], [200, 10], [250, 7], [276, 5.8]], y);
+  const leg = (y: number) => table([[0, 25], [57.6, 15], [115.7, 11]], y);
+  /** Une face entre deux niveaux : deux arêtes, une croix et une lisse haute. */
+  const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, chord: number, brace: number) => {
+    // a, b en bas ; d, c en haut.
+    S.push(beam(a, d, chord, brown), beam(a, c, brace, brown), beam(b, d, brace, brown), beam(d, c, brace * 1.2, brown));
+    const m0 = a.clone().add(d).multiplyScalar(0.5), m1 = b.clone().add(c).multiplyScalar(0.5);
+    S.push(beam(m0, m1, brace * 0.7, brown));
+  };
+  const ys = [0, 11, 22, 32.5, 42, 50, 57.6, 66, 75, 85, 95, 105, 115.7];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    for (let k = 0; k < ys.length - 1; k++) {
+      const y0 = ys[k], y1 = ys[k + 1];
+      const ring = (y: number) => {
+        const o = half(y), i = o - leg(y);
+        return [V(sx * i, y, sz * i), V(sx * o, y, sz * i), V(sx * o, y, sz * o), V(sx * i, y, sz * o)];
+      };
+      const p = ring(y0), q = ring(y1);
+      const chord = y0 < 57 ? 1.9 : 1.3;
+      for (let f = 0; f < 4; f++) face(p[f], p[(f + 1) % 4], q[(f + 1) % 4], q[f], chord, chord * 0.45);
+      const c0 = half(y0) - leg(y0) / 2, c1 = half(y1) - leg(y1) / 2;
+      L.tube(sx * c0, sz * c0, leg(y0) / 2 - 0.4, y0, sx * c1, sz * c1, leg(y1) / 2 - 0.4, y1);
+    }
+    // Massif de maçonnerie au pied de chaque pilier.
+    S.push(paint(new THREE.BoxGeometry(28, 3.4, 28).translate(sx * 50, 1.4, sz * 50), 0xb8ad97));
+  }
+  // Fût : les quatre piliers réunis au-dessus du 2e étage.
+  const ups = [115.7, 128, 141, 154, 167, 180, 193, 206, 219, 232, 245, 257, 267, 276];
+  for (let k = 0; k < ups.length - 1; k++) {
+    const y0 = ups[k], y1 = ups[k + 1];
+    const a = half(y0), b = half(y1);
+    const p = [V(-a, y0, -a), V(a, y0, -a), V(a, y0, a), V(-a, y0, a)];
+    const q = [V(-b, y1, -b), V(b, y1, -b), V(b, y1, b), V(-b, y1, b)];
+    for (let f = 0; f < 4; f++) face(p[f], p[(f + 1) % 4], q[(f + 1) % 4], q[f], 0.95, 0.5);
+    L.tube(0, 0, a - 0.3, y0, 0, 0, b - 0.3, y1);
+  }
+  // Arches décoratives sous le 1er étage, dans le plan incliné de chaque face : deux arcs et leurs rayons.
+  for (let f = 0; f < 4; f++) {
+    const rot = (v: THREE.Vector3) => v.applyAxisAngle(V(0, 1, 0), (f * Math.PI) / 2);
+    const at = (t: number, r: number) => {
+      const y = 4 + r * Math.sin(t);
+      return rot(V(r * Math.cos(t), y, half(y) - 0.6));
+    };
+    const N = 22;
+    for (let k = 0; k < N; k++) {
+      const t0 = (k / N) * Math.PI, t1 = ((k + 1) / N) * Math.PI;
+      S.push(beam(at(t0, 36), at(t1, 36), 2.4, brown), beam(at(t0, 39), at(t1, 39), 0.8, brown), beam(at(t0, 42), at(t1, 42), 1.7, brown), beam(at(t0, 36), at(t0, 42), 0.8, brown), beam(at(t0, 36), at(t1, 42), 0.55, brown), beam(at(t1, 36), at(t0, 42), 0.55, brown));
+    }
+    // Écoinçons : montants entre l'arche et la poutre du 1er étage.
+    for (let x = -33; x <= 33; x += 3) {
+      const yA = 4 + Math.sqrt(42 * 42 - x * x);
+      if (yA < 50) S.push(beam(rot(V(x, yA, half(yA) - 0.6)), rot(V(x, 51, half(51) - 0.6)), 0.55, brown));
+    }
+    S.push(beam(rot(V(-half(51), 51, half(51))), rot(V(half(51), 51, half(51))), 1.6, brown));
+  }
+  /** Plate-forme évidée : poutre de rive à arcades (bandeau, montants) et garde-corps sur les 4 côtés. */
+  const deck = (y: number, side: number, h: number, step: number) => {
+    const e = side / 2;
+    for (let f = 0; f < 4; f++) {
+      const rot = (g: THREE.BufferGeometry) => g.rotateY((f * Math.PI) / 2);
+      S.push(paint(rot(new THREE.BoxGeometry(side, h * 0.28, 1.4).translate(0, y, e)), brown, 1.08));
+      S.push(paint(rot(new THREE.BoxGeometry(side, h * 0.22, 1.2).translate(0, y - h, e - 0.4)), brown, 0.9));
+      S.push(paint(rot(new THREE.BoxGeometry(side, 0.35, 0.35).translate(0, y + 1.6, e + 0.3)), brown, 1.15));
+      for (let x = -e; x <= e + 0.01; x += step) S.push(paint(rot(new THREE.BoxGeometry(0.7, h, 0.8).translate(x, y - h / 2, e - 0.2)), brown));
+      S.push(paint(rot(new THREE.BoxGeometry(side, 0.8, 7).translate(0, y - 0.2, e - 3.5)), brown, 0.85));
+    }
+  };
+  deck(57.6, 74, 7.4, 2.6);
+  // Frise du 1er étage (noms des savants) : large bandeau plein sur les quatre faces.
+  for (let f = 0; f < 4; f++) S.push(paint(new THREE.BoxGeometry(71, 2.4, 0.5).translate(0, 53.4, 36.6).rotateY((f * Math.PI) / 2), brown, 1.16));
+  deck(115.7, 43, 4.2, 3.4);
+  // Pavillons vitrés du 1er étage (un par côté) et du 2e.
+  for (let f = 0; f < 4; f++) {
+    const rot = (g: THREE.BufferGeometry) => g.rotateY((f * Math.PI) / 2);
+    S.push(paint(rot(new THREE.BoxGeometry(30, 4.4, 6).translate(0, 60, 28)), 0x42525c));
+  }
+  S.push(paint(new THREE.BoxGeometry(22, 4, 22).translate(0, 118, 0), 0x6d5a46));
+  // 3e étage : cabine à deux niveaux vitrés, campanile, coupole et antenne.
+  S.push(paint(new THREE.BoxGeometry(17, 1, 17).translate(0, 276, 0), brown, 1.05));
+  S.push(paint(new THREE.BoxGeometry(14.5, 3.6, 14.5).translate(0, 278.3, 0), 0x3f4a52));
+  S.push(paint(new THREE.BoxGeometry(16, 0.8, 16).translate(0, 280.5, 0), brown, 1.1));
+  S.push(paint(new THREE.CylinderGeometry(4.2, 4.6, 7, 8).translate(0, 284.4, 0), brown));
+  S.push(paint(new THREE.CylinderGeometry(5.2, 5.2, 0.7, 8).translate(0, 288.2, 0), brown, 1.1));
+  S.push(paint(new THREE.SphereGeometry(3.6, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 288.5, 0), brown, 0.95));
+  S.push(paint(new THREE.CylinderGeometry(1.1, 1.7, 14, 6).translate(0, 299, 0), 0x9b948a));
+  S.push(paint(new THREE.CylinderGeometry(0.45, 0.8, 24, 6).translate(0, 318, 0), 0xc4bfb4));
+  for (const y of [296, 303, 308]) S.push(paint(new THREE.CylinderGeometry(2.2, 2.2, 1.4, 6).translate(0, y, 0), 0xb9b4aa));
   return { lattice: L.geometry(), solid: mergeGeometries(S)! };
 }
 
@@ -639,7 +901,17 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
         // Axe local +z vers le point visé.
         yaw = Math.atan2(tx - x, tz - z);
       }
-      if (s.kind === 'arc') solid.push(place(arcGeometry(), x, z, yaw));
+      if (s.kind === 'chaillot') {
+        const mine = monumentClaims(ctx.id, ctx.origine);
+        for (const b of ctx.buildings ?? []) if (mine(b)) solid.push(...chaillot(b, ctx.groundAt));
+      } else if (s.kind === 'iena') {
+        const water = ctx.groundAt(x, z);
+        const ends = [-85, 85].map((d) => ctx.groundAt(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d));
+        solid.push(iena(water, Math.max(water + 6, (ends[0] + ends[1]) / 2 + 0.3)).rotateY(yaw - Math.PI / 2).translate(x, 0, z));
+      } else if (s.kind === 'arc') {
+        solid.push(place(arcGeometry(), x, z, yaw));
+        solid.push(etoile(x, z, ctx.groundAt));
+      }
       else if (s.kind === 'sacre-coeur') solid.push(place(sacreCoeur(), x, z, yaw, ctx.groundAt(x, z) - 1.5));
       else if (s.kind === 'moulin-rouge' || s.kind === 'moulin') {
         const red = s.kind === 'moulin-rouge';
@@ -668,8 +940,10 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
       else if (s.kind === 'eiffel' || s.kind === 'tour-metal') {
         const t = s.kind === 'eiffel' ? eiffel() : metalTower();
         const y = ctx.groundAt(x, z) - 0.3;
-        lattice.push(t.lattice.rotateY(yaw + Math.PI / 4).translate(x, y, z));
-        solid.push(t.solid.rotateY(yaw + Math.PI / 4).translate(x, y, z));
+        // Tour Eiffel : faces vers le Trocadéro et le Champ de Mars (sans le quart de tour).
+        const turn = s.kind === 'eiffel' ? yaw : yaw + Math.PI / 4;
+        lattice.push(t.lattice.rotateY(turn).translate(x, y, z));
+        solid.push(t.solid.rotateY(turn).translate(x, y, z));
       } else if (s.kind === 'fourviere' || s.kind === 'abbaye') {
         // Bâtiment BD TOPO le plus haut à moins de 60 m du point.
         let best: Building | null = null;
@@ -752,7 +1026,7 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
     else if (kind === 'cheminee') solid.push(place(chimney(Math.max(15, Math.min(90, h))), x, z));
     else if (kind === 'antenne') {
       // Antennes sur les toits (bâti) ou trop basses : ignorées (le relief ne porte pas le toit).
-      if (h >= 12 && ctx.free(x, z) && !ctx.nearRoad(x, z, 6)) solid.push(place(relayMast(Math.min(110, h)), x, z, hash(seed) * 2));
+      if (ctx.id !== 'paris' && ctx.id !== 'montmartre' && h >= 12 && ctx.free(x, z) && !ctx.nearRoad(x, z, 6)) solid.push(place(relayMast(Math.min(110, h)), x, z, hash(seed) * 2));
     } else if (kind === 'puits') {
       if (ctx.free(x, z) && !ctx.nearRoad(x, z, 8)) pumps.push([x, z, hash(seed) * 6.28]);
     } else if (kind === 'transfo') {
@@ -818,7 +1092,7 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
     out.push(mesh);
   }
   if (lattice.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(lattice)!, latticeMaterial(0x6a5644, 3.2));
+    const mesh = new THREE.Mesh(mergeGeometries(lattice)!, latticeMaterial(0x9a744c, 3.2));
     mesh.name = 'treillis';
     out.push(mesh);
   }

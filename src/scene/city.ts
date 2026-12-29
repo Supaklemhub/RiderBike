@@ -1350,7 +1350,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade8p' : 'facade5r') : 'facade3');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade9p' : 'facade5r') : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1425,14 +1425,52 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           if (under && fv > 0.9) sampledDiffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.9, 1.0, 1.0 - (fv - 0.9) * 10.0);
           if (fl == 0.0 && vStyle.z > 0.5) {
             float bay = floor(vMapUv.x);
-            // 0.23.65 : une enseigne par commerce de 3 travées (chaque travée de sa couleur : bariolé).
-            float hb = fract(sin(floor(bay / 3.0) * 12.9898 + floor(along2 / 90.0) * 4.1) * 43758.5453);
-            vec3 sign_ = hb < 0.2 ? vec3(0.08, 0.2, 0.14) : hb < 0.4 ? vec3(0.32, 0.06, 0.08) : hb < 0.55 ? vec3(0.07, 0.1, 0.22) : hb < 0.7 ? vec3(0.05, 0.05, 0.05) : hb < 0.82 ? vec3(0.3, 0.22, 0.11) : vec3(0.55, 0.52, 0.47);
-            float band = step(0.74, fv) * step(fv, 0.9);
-            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sign_, band * 0.92);
-            // Lettres suggérées (traits clairs) au milieu du bandeau, de près seulement.
-            float letters = band * step(0.79, fv) * step(fv, 0.85) * step(0.55, fract(along2 * 3.1)) * step(abs(fract(vMapUv.x) - 0.5), 0.3);
-            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.9, 0.86, 0.7), letters * (1.0 - smoothstep(0.02, 0.05, pxF)));
+            float u = fract(vMapUv.x);
+            // Une enseigne par commerce de 3 travées ; de temps en temps une porte cochère.
+            float shop = floor(bay / 3.0);
+            float hb = fract(sin(shop * 12.9898 + floor(along2 / 90.0) * 4.1) * 43758.5453);
+            float hd = fract(sin(bay * 78.233 + floor(along2 / 90.0) * 7.7) * 24634.6345);
+            vec3 sign_ = hb < 0.2 ? vec3(0.03, 0.11, 0.07) : hb < 0.4 ? vec3(0.2, 0.025, 0.035) : hb < 0.55 ? vec3(0.025, 0.04, 0.13) : hb < 0.7 ? vec3(0.02, 0.02, 0.022) : hb < 0.82 ? vec3(0.16, 0.1, 0.04) : vec3(0.42, 0.39, 0.33);
+            vec3 stone = vec3(0.55, 0.5, 0.41) * (fract(fv * 9.0) < 0.07 ? 0.72 : 1.0);
+            vec3 c = stone;
+            float inner = step(0.07, u) * step(u, 0.93);
+            if (hd < 0.13) {
+              // Porte cochère : deux vantaux de bois peint, cadres moulurés, encadrement de pierre clair.
+              float x = abs(u - 0.5);
+              vec3 wood = hb < 0.5 ? vec3(0.025, 0.08, 0.055) : hb < 0.75 ? vec3(0.09, 0.04, 0.018) : vec3(0.025, 0.045, 0.11);
+              if (x < 0.34 && fv < 0.84) c = stone * 1.18;
+              if (x < 0.29 && fv < 0.8) {
+                float panel = step(0.05, x) * step(x, 0.23) * (step(0.08, fv) * step(fv, 0.34) + step(0.42, fv) * step(fv, 0.72));
+                c = wood * (1.0 + 0.45 * panel) * (x < 0.008 ? 0.4 : 1.0);
+                if (x > 0.03 && x < 0.05 && fv > 0.35 && fv < 0.39) c = vec3(0.5, 0.38, 0.12);
+              }
+            } else if (inner > 0.5 && fv < 0.9) {
+              c = sign_;
+              // Vitrine : intérieur chaud, étagères et objets, montant central.
+              if (u > 0.11 && u < 0.89 && fv > 0.11 && fv < 0.7) {
+                vec3 room = mix(vec3(0.055, 0.04, 0.03), vec3(0.3, 0.2, 0.1), smoothstep(0.3, 0.7, fv) * (0.4 + 0.6 * hb));
+                float gx = floor(u * 9.0), gy = floor(fv * 11.0);
+                float obj = bxH(vec2(gx + bay * 3.0, gy + shop));
+                if (gy < 5.0 && obj > 0.55) room = mix(room, obj > 0.85 ? vec3(0.5, 0.12, 0.08) : obj > 0.7 ? vec3(0.55, 0.45, 0.25) : vec3(0.1, 0.25, 0.3), 0.7 * (1.0 - smoothstep(0.03, 0.08, pxF)));
+                if (fract(fv * 11.0) < 0.12 && fv < 0.45) room *= 0.5;
+                c = abs(u - 0.5) < 0.012 ? sign_ * 1.3 : room;
+              }
+              // Lettres suggérées au milieu du bandeau, de près seulement.
+              float letters = step(0.77, fv) * step(fv, 0.84) * step(0.45, fract(along2 * 3.1)) * step(abs(u - 0.5), 0.3);
+              c = mix(c, hb > 0.82 ? vec3(0.04) : vec3(0.75, 0.68, 0.45), letters * (1.0 - smoothstep(0.02, 0.05, pxF)));
+            }
+            // Store banne (un commerce sur trois), rayé pour certains, et son ombre.
+            float ha = fract(hb * 7.31);
+            if (hd >= 0.13 && ha < 0.34 && fv < 0.74) {
+              if (fv > 0.56) {
+                vec3 cloth = ha < 0.12 ? vec3(0.3, 0.03, 0.035) : ha < 0.23 ? vec3(0.03, 0.12, 0.09) : vec3(0.45, 0.4, 0.3);
+                float stripe = ha < 0.06 || ha > 0.23 ? step(0.5, fract(along2 / 0.5)) * (1.0 - smoothstep(0.05, 0.12, pxF)) : 0.0;
+                c = mix(cloth, vec3(0.6, 0.57, 0.5), stripe) * (0.75 + 0.45 * (fv - 0.56) / 0.18);
+                if (fv < 0.59 && fract(along2 / 0.22) < 0.5) c *= 0.8;
+              } else c *= 0.6 + 0.4 * smoothstep(0.02, 0.2, 0.56 - fv);
+            }
+            sampledDiffuseColor.rgb = c * (0.82 + 0.18 * smoothstep(0.0, 0.3, fv));
+            wl = dot(c, vec3(0.299, 0.587, 0.114));
           }
         }
         #endif

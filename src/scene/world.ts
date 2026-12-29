@@ -6,7 +6,7 @@ import { benchGpu, type BenchCase } from './gpubench';
 import { pickWeighted, regionOf, type TreeKind } from './regions';
 import { buildLandmarks } from './landmarks';
 import { buildNoel, isNoel, type Fir, type Garland } from './noel';
-import { buildMonuments, monumentClearings } from './monuments';
+import { buildMonuments, monumentClaims, monumentClearings } from './monuments';
 import { buildStreets, junctionSigns, streetMask, cutAtStreets } from './streets';
 import { buildFences, hash01 } from './fences';
 import { AoBuilder, aoMaterial } from './ao';
@@ -4435,13 +4435,22 @@ export class World {
         // 0.7.0 : murs en textures CC0 (enduit, pierre, moellon, brique) sauf en qualité basse.
         const walls = this.quality.name === 'basse' ? null : await loadPbrs(['enduit', 'pierre', 'moellon', 'brique'], 4);
         const clear = monumentClearings(c.real.id, c.real.origine);
-        const kept = clear.length ? c.real.buildings.filter((b) => {
+        const claimed = monumentClaims(c.real.id, c.real.origine);
+        const placed = clear.length ? c.real.buildings.filter((b) => {
+          if (claimed(b)) return false;
           const m = b.pts.length / 2;
           let sx = 0, sz = 0;
           for (let k = 0; k < m; k++) { sx += b.pts[2 * k]; sz += b.pts[2 * k + 1]; }
           sx /= m; sz /= m;
           return !clear.some(([x, z, r]) => Math.hypot(sx - x, sz - z) < r);
         }) : c.real.buildings;
+        // Paris : les édicules étroits et hauts de la BD TOPO (piédestaux, colonnes) devenaient des tours à fenêtres.
+        const kept = c.real.style === 'paris' ? placed.filter((b) => {
+          const m = b.pts.length / 2;
+          let a = 0;
+          for (let k = 0; k < m; k++) { const j = (k + 1) % m; a += b.pts[2 * k] * b.pts[2 * j + 1] - b.pts[2 * j] * b.pts[2 * k + 1]; }
+          return b.h < 8 || Math.abs(a) / 2 >= 60;
+        }) : placed;
         if (aoB && !city) {
           for (const b of kept) {
             const m = b.pts.length / 2;

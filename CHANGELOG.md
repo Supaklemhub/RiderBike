@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.71 — 2026-12-27
+
+- Tour Eiffel reconstruite : piliers en treillis, arches, trois étages, campanile et antenne.
+- Arc de Triomphe détaillé (arches, groupes sculptés, frise, attique) sur la place de l'Étoile.
+- Palais de Chaillot sur ses emprises réelles et pont d'Iéna à cinq arches.
+- Devantures parisiennes (vitrines, stores, portes cochères) au lieu des arcades bordelaises.
+- Retrait des antennes posées au sol et des édicules rendus comme des tours.
+
 ## 0.23.70 — 2026-12-27
 
 - Fini les plaques sombres à bords droits sur les chemins et les bas-côtés, sous les arbres.
