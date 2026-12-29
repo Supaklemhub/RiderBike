@@ -101,6 +101,61 @@ function vineTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * Vigne taillée d'hiver (0.23.104) : ceps, baguette couchée sur le fil, coursons, piquets et fils.
+ * Sans les feuilles, les longs sarments en éventail faisaient « petits palmiers morts ».
+ */
+function vineWinterTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext('2d')!;
+  let s = 11;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.lineCap = 'round';
+  // Fils de palissage.
+  g.fillStyle = '#8d8a84';
+  for (const y of [0.22, 0.42, 0.62]) g.fillRect(0, Math.round(H * y), W, 1);
+  // Piquet (un tous les 3 m).
+  g.fillStyle = '#8a7760';
+  g.fillRect(8, Math.round(H * 0.14), 5, H);
+  for (let k = 0; k < 3; k++) {
+    const x = (k + 0.5) * (W / 3) + (rnd() - 0.5) * 12;
+    const head = x + (rnd() - 0.5) * 8;
+    g.strokeStyle = '#584434';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(x, H);
+    g.quadraticCurveTo(x + (rnd() - 0.5) * 18, H * 0.82, head, H * 0.66);
+    g.stroke();
+    // Baguette arquée sur le fil bas, de chaque côté une fois sur deux.
+    g.strokeStyle = '#8d6a48';
+    g.lineWidth = 3;
+    for (const side of k % 2 ? [-1, 1] : [1]) {
+      g.beginPath();
+      g.moveTo(head, H * 0.66);
+      g.quadraticCurveTo(head + side * 14, H * 0.53, head + side * (30 + rnd() * 8), H * 0.63);
+      g.stroke();
+    }
+    // Coursons : deux yeux, courts.
+    g.lineWidth = 2.6;
+    for (let j = 0; j < 3; j++) {
+      const x0 = head + (j - 1) * 7;
+      g.beginPath();
+      g.moveTo(x0, H * 0.64);
+      g.lineTo(x0 + (rnd() - 0.5) * 8, H * (0.5 + rnd() * 0.06));
+      g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** Rangs envoyés au passage d'ombre : à moins de ce rayon de la caméra (m, 0.22.0). */
 const VINE_SHADOW = 140;
 
@@ -136,7 +191,8 @@ function vineGeometry(): THREE.BufferGeometry {
   quad(
     [[-L, top * 0.86, -tw], [L, top * 0.86, -tw], [L, top * 0.86, tw], [-L, top * 0.86, tw]],
     [0, 1, 0],
-    [[0, 0.3], [1, 0.3], [1, 0.55], [0, 0.55]],
+    // u + 8 (même image, texture répétée) : marque le dessus, jeté l'hiver.
+    [[8, 0.3], [9, 0.3], [9, 0.55], [8, 0.55]],
     [0.85, 0.85, 0.85, 0.85],
   );
   const geo = new THREE.BufferGeometry();
@@ -216,6 +272,7 @@ export function buildVines(
     }
   }
   const tex = vineTexture();
+  const winter = vineWinterTexture();
   const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true });
   // Saisons (0.13.23) : feuilles jetées l'hiver (ceps, fil et sarments restent) ; à l'automne, du
   // jaune au rouge selon le rang. Une feuille = vert nettement au-dessus du rouge dans la texture.
@@ -223,6 +280,7 @@ export function buildVines(
   const vineR = { value: range };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLeafTint = tint;
+    sh.uniforms.uWinter = { value: winter };
     sh.uniforms.uBare = bare;
     sh.uniforms.uVineR = vineR;
     // 0.22.0 : au-delà de 72 % de la portée, les rangs s'enfoncent dans le sol (pas de coupure nette).
@@ -233,13 +291,13 @@ export function buildVines(
         '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvVnR = fract(sin(dot(instanceMatrix[3].xz, vec2(0.0731, 0.0217))) * 43758.5453);\n{ vec3 vnO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float vnK = 1.0 - smoothstep(uVineR * 0.72, uVineR, distance(vnO, cameraPosition)); transformed.y = transformed.y * vnK - (1.0 - vnK) * 0.15; }\n#else\nvVnR = 0.5;\n#endif',
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBare;\nvarying float vVnR;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafTint;\nuniform float uBare;\nuniform sampler2D uWinter;\nvarying float vVnR;')
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
   vec4 texelColor = texture2D( map, vMapUv );
+  if (uBare > 0.5) { if (vMapUv.x > 4.0) discard; texelColor = texture2D( uWinter, vMapUv ); }
   ${LEAF}
-  if (uBare > 0.5 && vnLeaf > 0.5) discard;
   diffuseColor *= texelColor;
 #endif`,
       )
@@ -257,23 +315,24 @@ export function buildVines(
   }`,
       );
   };
-  mat.customProgramCacheKey = () => 'vine-season4';
+  mat.customProgramCacheKey = () => 'vine-season5';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
   depth.onBeforeCompile = (sh) => {
     sh.uniforms.uBare = bare;
+    sh.uniforms.uWinter = { value: winter };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBare;')
+      .replace('#include <common>', '#include <common>\nuniform float uBare;\nuniform sampler2D uWinter;')
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
   vec4 texelColor = texture2D( map, vMapUv );
+  if (uBare > 0.5) { if (vMapUv.x > 4.0) discard; texelColor = texture2D( uWinter, vMapUv ); }
   ${LEAF}
-  if (uBare > 0.5 && vnLeaf > 0.5) discard;
   diffuseColor *= texelColor;
 #endif`,
       );
   };
-  depth.customProgramCacheKey = () => 'vine-depth2';
+  depth.customProgramCacheKey = () => 'vine-depth3';
   const geo = vineGeometry();
   const meshes: THREE.InstancedMesh[] = [];
   type Kept = { mesh: THREE.InstancedMesh; m: Float32Array; p: Float32Array; main: number; shadow: number; lx: number; lz: number; d: Float32Array };

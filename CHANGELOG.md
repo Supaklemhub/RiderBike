@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.104 — 2026-12-29
+
+- Vignes en hiver : ceps, baguette sur le fil, coursons et piquets, à la place des longs sarments en éventail (on aurait dit de petits palmiers morts).
+- Arbres à feuilles caduques en hiver : houppiers nettement éclaircis, branches visibles, teintes moins rousses.
+
 ## 0.23.103 — 2026-12-29
 
 - Lyon, Nice : les grands immeubles (14 m et plus) ont des nez de dalle à chaque étage, des baies plus hautes et, une fois sur deux, des balcons avec garde-corps et ombre portée.

@@ -5657,12 +5657,16 @@ export class World {
             if (uBare > 0.5 && vSp < 2.5) {
               float lw = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 3.4, 0.4, 1.15);
               bool oak = vSp > 0.5 && vSp < 1.5;
-              diffuseColor.rgb = (oak ? mix(vec3(0.34, 0.21, 0.11), vec3(0.42, 0.28, 0.16), vTreeH) : mix(vec3(0.3, 0.24, 0.19), vec3(0.42, 0.34, 0.26), vTreeH)) * lw;
+              diffuseColor.rgb = (oak ? mix(vec3(0.27, 0.19, 0.13), vec3(0.36, 0.26, 0.18), vTreeH) : mix(vec3(0.21, 0.18, 0.16), vec3(0.31, 0.27, 0.23), vTreeH)) * lw;
               // 0.13.26 : relief de la ramure (rameaux plus sombres vers l'intérieur, par paquets de 70 cm),
               // la ramure sortait en cartes plates gris uni, surtout en qualité basse (sans ombres).
               vec3 rmC = floor(vLfW / 0.7);
               diffuseColor.rgb *= 0.72 + 0.45 * fract(sin(dot(rmC, vec3(12.99, 78.23, 37.71))) * 43758.55);
-              if (!oak && diffuseColor.a < 0.66) discard;
+              // 0.23.104 : houppiers encore pleins (un air d'automne en plein hiver) : paquets de 45 cm
+              // retirés (six sur dix, un sur deux pour les chênes) pour laisser voir les branches.
+              float gap = fract(sin(dot(floor(vLfW * 2.2), vec3(17.31, 41.77, 89.13))) * 24634.6345);
+              if (!oak && (diffuseColor.a < 0.8 || gap < 0.62)) discard;
+              if (oak && (diffuseColor.a < 0.62 || gap < 0.45)) discard;
             }`,
           )
           // Translucidité (0.7.1) : à contre-jour, le soleil traverse les feuilles (vert-jaune), plus
@@ -5685,7 +5689,7 @@ export class World {
             #include <opaque_fragment>`,
           );
       };
-      leafMat.customProgramCacheKey = () => 'leaf-season9';
+      leafMat.customProgramCacheKey = () => 'leaf-season10';
     }
     const needleTex = needleTexture();
     const needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex, alphaTest: 0.4 });
