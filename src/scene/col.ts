@@ -521,13 +521,16 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         transformed = mix(transformed, Nk + rbRotY(transformed - Nk, headYaw), aHead);
         transformed = rbRotY(transformed, bodyYaw);
         transformed.y += step(0.55, t) * e * max(0.0, sin(uTime * 7.5 + ph)) * 0.16;
-        vec3 skin = mix(vec3(0.93, 0.74, 0.6), vec3(0.4, 0.26, 0.17), aLook.z * aLook.z);
+        // 0.23.105 : teintes linéaires (les anciennes donnaient des visages presque blancs, « mannequins »).
+        vec3 skin = mix(vec3(0.66, 0.38, 0.24), vec3(0.16, 0.09, 0.055), aLook.z * aLook.z);
         float jk = fract(aLook.z * 7.0);
         vec3 pants = jk < 0.5 ? mix(vec3(0.12, 0.17, 0.3), vec3(0.26, 0.34, 0.48), jk * 2.0) : jk < 0.78 ? vec3(0.1, 0.1, 0.11) : jk < 0.9 ? vec3(0.3, 0.31, 0.22) : vec3(0.36, 0.36, 0.38);
         vec3 shirt = vec3(1.0);
         #ifdef USE_INSTANCING_COLOR
           shirt = instanceColor.rgb;
         #endif
+        // Haut bleu sur jean bleu : on aurait dit une combinaison ; pantalon sombre ou beige.
+        if (jk < 0.5 && shirt.b > shirt.r * 1.25) pants = jk < 0.3 ? vec3(0.035, 0.035, 0.04) : vec3(0.3, 0.23, 0.14);
         vHair = mix(vec3(0.05, 0.04, 0.03), vec3(0.5, 0.36, 0.2), fract(aLook.z * 5.0) * fract(aLook.x * 3.0));
         if (fract(aLook.x * 31.0) > 0.9) vHair = vec3(0.6, 0.58, 0.55);
         float sh = fract(aLook.x * 11.0);
@@ -612,7 +615,7 @@ function spectatorMaterial(ctx: ColCtx, d: SpectatorDims): THREE.MeshLambertMate
         diffuseColor.rgb *= cc;`,
       );
   };
-  mat.customProgramCacheKey = () => 'spectator4';
+  mat.customProgramCacheKey = () => 'spectator5';
   return mat;
 }
 

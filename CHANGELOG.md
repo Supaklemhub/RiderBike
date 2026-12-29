@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.105 — 2026-12-29
+
+- Spectateurs : visages moins blancs (effet mannequin), et plus de haut bleu sur jean bleu (effet combinaison).
+
 ## 0.23.104 — 2026-12-29
 
 - Vignes en hiver : ceps, baguette sur le fil, coursons et piquets, à la place des longs sarments en éventail (on aurait dit de petits palmiers morts).
