@@ -193,13 +193,15 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float bay = vG.x; float flo = vG.y;
           vec2 mw = vec2(vFUv.x * bay, vFUv.y * flo);
           // Taille d'un pixel sur le mur (m) : au-delà de quelques cm, les détails se fondent (0.8.13).
+          // 0.23.82 : matériau + 8 = rez-de-chaussée commerçant (immeuble de ville).
+          float fcShop = step(7.5, vG.z); float fcG = vG.z - 8.0 * fcShop;
           vec2 fcW = fwidth(mw);
           float fcFar = smoothstep(0.035, 0.11, max(fcW.x, fcW.y));
           // Colombages (4) et bardage (5) : seulement aux étages ; dessous, enduit ou pierre.
           float fcUp = step(1.0, vFUv.y);
-          float fcTim = step(3.5, vG.z) * step(vG.z, 4.5) * fcUp;
-          float fcBrd = step(4.5, vG.z) * fcUp;
-          float fcM = vG.z > 4.5 ? 1.0 - fcUp : (vG.z > 3.5 ? 0.0 : vG.z);
+          float fcTim = step(3.5, fcG) * step(fcG, 4.5) * fcUp;
+          float fcBrd = step(4.5, fcG) * fcUp;
+          float fcM = fcG > 4.5 ? 1.0 - fcUp : (fcG > 3.5 ? 0.0 : fcG);
           // Mur : photo CC0 ramenée à sa moyenne (la teinte vient de la couleur du bâtiment).
           vec3 wall = vec3(1.0);
           ${
@@ -337,7 +339,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             float sillB = box(vec2(lx, ly), vec2(-ww - 0.16, sill - 0.14), vec2(ww + 0.16, sill - 0.04));
             float streak = box(vec2(lx, ly), vec2(-ww, sill - 1.2), vec2(ww, sill - 0.14)) * fcN(vec2(lx * 6.0, ly * 0.8) + cell * 3.0) * 0.3 * smoothstep(sill - 1.2, sill - 0.14, ly);
             fcCol *= 1.0 - streak * 0.5;
-            if (sillB > 0.5) { fcCol = vec3(0.86, 0.84, 0.8) * (vG.z > 0.5 && vG.z < 1.5 ? 1.0 : 0.95); fcPaint = 1.0; }
+            if (sillB > 0.5) { fcCol = vec3(0.86, 0.84, 0.8) * (fcG > 0.5 && fcG < 1.5 ? 1.0 : 0.95); fcPaint = 1.0; }
             if (frame > 0.5 && fcM < 2.5) { fcCol = mix(fcCol, vec3(0.88, 0.86, 0.82), fcM < 0.5 ? 0.7 : 0.35); fcPaint = max(fcPaint, fcM < 0.5 ? 0.6 : 0.0); }
             float closed = step(h2, 0.18) * step(0.5, fcSh) * step(fcSh, 1.5);
             vec2 gq = vec2(lx, ly);
@@ -392,6 +394,29 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
               float sh = box(vec2(abs(lx), ly), vec2(ww + 0.1, sill), vec2(2.0 * ww + 0.1, sill + wh));
               if (sh > 0.5) { fcCol = shutCol(fcSw) * (0.82 + 0.18 * slat(ly * 7.0, lyW * 7.0, 0.3)); fcPaint = 1.0; fcRefl = 0.0; }
             }
+          }
+          if (fcShop > 0.5) {
+            // Devantures : une boutique tous les deux pas de travée, chacune sa couleur ; vitrine
+            // sombre à reflet, enseigne, store rayé une fois sur trois.
+            float shopK = fcH(vec2(floor((cell.x + 0.5) / 2.0), fcSd * 41.0 + 0.3));
+            if (isGround > 0.5) {
+              vec3 tone = shopK < 0.2 ? vec3(0.62, 0.12, 0.09) : shopK < 0.4 ? vec3(0.1, 0.34, 0.25) : shopK < 0.55 ? vec3(0.11, 0.22, 0.48) : shopK < 0.7 ? vec3(0.8, 0.62, 0.34) : shopK < 0.85 ? vec3(0.34, 0.2, 0.1) : vec3(0.82, 0.8, 0.74);
+              fcCol = mix(wall * 0.82, tone, box(vec2(lx, ly), vec2(-bay * 0.47, 0.0), vec2(bay * 0.47, 2.95)));
+              fcPaint = 1.0; fcRefl = 0.0; fcGlass = 0.0;
+              if (box(vec2(lx, ly), vec2(-bay * 0.39, 0.42), vec2(bay * 0.39, 2.3)) > 0.5) {
+                float gy = (ly - 0.42) / 1.88;
+                fcCol = mix(vec3(0.11, 0.12, 0.13), vec3(0.5, 0.58, 0.66), smoothstep(0.3, 1.0, gy) * 0.8) + vec3(0.34, 0.24, 0.12) * step(gy, 0.42) * step(0.45, fcN(vec2(lx * 3.0, ly * 3.0) + shopK * 9.0));
+                fcCol = mix(fcCol, tone, 1.0 - step(0.03, abs(lx))); fcGlass = 0.8;
+              }
+              // Lettres de l'enseigne (petits pavés clairs).
+              if (abs(ly - 2.62) < 0.11 && abs(lx) < bay * 0.3 && fcH(vec2(floor(lx / 0.16), shopK * 57.0)) > 0.25 && fract(lx / 0.16) < 0.7) fcCol = mix(vec3(0.85, 0.8, 0.65), vec3(0.08), step(0.55, tone.r));
+              float awn = step(0.45, fcH(vec2(shopK * 13.0, 4.0))) * step(2.05, ly) * step(ly, 2.42) * step(abs(lx), bay * 0.45);
+              if (awn > 0.5) { fcCol = mix(tone * 1.7, vec3(0.85, 0.82, 0.74), step(0.5, fract(lx / 0.36))) * (0.75 + 0.6 * (ly - 2.05)); fcGlass = 0.0; }
+            }
+            // Bandeau au-dessus des boutiques et corniche sous le toit.
+            float fcTopW = (vStyle.y - vFUv.y) * flo;
+            float band = max(1.0 - step(0.07, abs(mw.y - flo - 0.05)), step(fcTopW, 0.3) * step(0.0, fcTopW));
+            if (band > 0.5) { fcCol = vec3(0.8, 0.76, 0.68) * (fcTopW < 0.12 ? 0.62 : 1.0); fcPaint = 1.0; fcRefl = 0.0; fcGlass = 0.0; }
           }
           #ifdef FC_RICH
           // 0.13.8 : chaînages d'angle en pierre (une maison enduite sur deux) : harpes alternées de
@@ -460,7 +485,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v8t' : 'facade-v8');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v9t' : 'facade-v9');
   return mat;
 }
 

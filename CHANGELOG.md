@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.82 — 2026-12-27
+
+- Lyon et Strasbourg : boutiques au rez-de-chaussée (vitrine, enseigne, store), bandeau et corniche sur les immeubles, qui sortaient en barres uniformes.
+- Carrefours : les rues voisines ne débordent plus sur la chaussée du parcours en triangles ou en carrés (la 0.23.81 l'annonçait, mais ce n'était pas corrigé partout).
+
 ## 0.23.81 — 2026-12-27
 
 - Voitures garées : les roues ne s'enfoncent plus dans le trottoir ni dans les quais (hauteur et inclinaison prises sous les roues) ; plus de voiture là où le trottoir s'interrompt ni en virage serré.
