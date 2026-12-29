@@ -1407,7 +1407,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p-al' : 'facade10b-al') : 'facade3-al');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p-al2' : 'facade10b-al2') : 'facade3-al2');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1443,7 +1443,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         {
           float hM = vv * ${BDX_FLOOR.toFixed(1)};
           float top = (vStyle.y - vv) * ${BDX_FLOOR.toFixed(1)};
-          float along = vBw.x + vBw.z;
+          float along = vMapUv.x * 3.3 + vStyle.y * 7.3;
           float px = length(fwidth(vBw));
           float near_ = 1.0 - smoothstep(0.05, 0.25, px);
           // Patine de la pierre : coulures verticales grises sous les corniches et appuis, plaques.
@@ -1466,7 +1466,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           if (sd < 0.5) { h1 = 0.0; h4 = 1.0; }
           float hM = vv * ${BDX_FLOOR.toFixed(1)};
           float top = (vStyle.y - vv) * ${BDX_FLOOR.toFixed(1)};
-          float along = vBw.x + vBw.z;
+          float along = vMapUv.x * 3.3 + sd * 0.37;
           float px = length(fwidth(vBw));
           float det = 1.0 - smoothstep(0.08, 0.3, px);
           if (vStyle.x < 0.5 && fl >= 1.0 && fl < vStyle.y - 0.05 && h4 < 0.55) {

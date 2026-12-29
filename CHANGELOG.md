@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.101 — 2026-12-27
+
+- À Bordeaux et Paris, coulures et crasse restent verticales sur les murs en diagonale.
+
 ## 0.23.100 — 2026-12-27
 
 - Les stores rayés, grilles de balcon et lettres d'enseigne ne grésillent plus sur les murs en diagonale.
