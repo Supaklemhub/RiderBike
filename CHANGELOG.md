@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.91 — 2026-12-27
+
+- Les rues et chemins qui arrivent de côté ne débordent plus sur la route (défaut introduit avec la 0.23.85).
+
 ## 0.23.90 — 2026-12-27
 
 - Paris, Lyon, Strasbourg : les constructions flottantes, noyées jusqu'au toit, sont remplacées par des péniches à quai.

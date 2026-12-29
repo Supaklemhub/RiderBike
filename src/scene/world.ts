@@ -4712,7 +4712,17 @@ export class World {
           ground: (x, z) => groundAt(x, z),
           course: (x, z) => {
             const nr = road(x, z);
-            return { d: nr.d, y: nr.i >= 0 ? c.y[nr.i] : -1e4, half: nr.i >= 0 ? this.halfW[nr.i] : ROAD_WIDTH / 2 };
+            // 0.23.91 : distance à l'axe (segments voisins) et non au point le plus proche, sinon la rue
+            // mordait sur la chaussée entre deux points du tracé.
+            let d = nr.d;
+            if (nr.i >= 0 && d < 14) for (const o of [-1, 1]) {
+              const j = c.closed ? (nr.i + o + c.n) % c.n : Math.max(0, Math.min(c.n - 1, nr.i + o));
+              const ax = c.x[nr.i]!, az = c.z[nr.i]!, bx = c.x[j]! - ax, bz = c.z[j]! - az;
+              const l2 = bx * bx + bz * bz;
+              const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / l2)) : 0;
+              d = Math.min(d, Math.hypot(x - ax - bx * t, z - az - bz * t));
+            }
+            return { d, y: nr.i >= 0 ? c.y[nr.i] : -1e4, half: nr.i >= 0 ? this.halfW[nr.i] : ROAD_WIDTH / 2 };
           },
           sets: sets ? { asphalte: sets.asphalte, gravillon: sets.gravillon } : null,
         });
