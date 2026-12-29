@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.108 — 2026-12-29
+
+- Paris, Montmartre, Lyon et Strasbourg : voitures garées contre la bordure, par files, et terrasses de café devant les façades quand le trottoir est large (les rues étaient vides).
+
 ## 0.23.107 — 2026-12-29
 
 - Voitures garées : au-delà d’environ 55 m, une version simple remplace la version détaillée (quais de Bordeaux : 2,3 à 1,7 million de triangles au même endroit, soit environ 30 % de moins).

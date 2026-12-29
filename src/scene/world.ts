@@ -4952,6 +4952,65 @@ export class World {
       this.parkedMeshes.push(...rs2.farMeshes);
     }
 
+    // ---------------- 0.23.108 : en ville (Paris, Montmartre, Lyon, Strasbourg), files de voitures
+    // garées contre la bordure et terrasses de café devant les façades (les rues étaient vides).
+    if (city && c.real && c.real.style !== 'bordeaux') {
+      await this.slice();
+      const rm = new THREE.Matrix4(), rq = new THREE.Quaternion(), rp = new THREE.Vector3(), rs = new THREE.Vector3(1, 1, 1);
+      const yA = new THREE.Vector3(0, 1, 0);
+      const cars: Parked[] = [];
+      const terrace: THREE.Matrix4[][] = [[], [], [], []];
+      const low = q.name === 'basse';
+      // Trois modèles seulement : chaque modèle ajoute des appels de rendu par case.
+      const kinds = VEHICLES.map((_, k) => k).filter((k) => VEHICLES[k]!.length <= 5).slice(0, 3);
+      const free = (x: number, z: number) => !onStreet(x, z) && c.surface(x, z) !== 'eau' && c.surface(x, z) !== 'bati';
+      for (const sg of [-1, 1]) {
+        await this.slice();
+        const cap = cars.length + (low ? 150 : 350);
+        for (let d = 14; d < c.length - 14 && cars.length < cap; d += 5.8) {
+          const i = Math.round(d / c.ds) % n;
+          if (c.bridge[i] || nearLine(i)) continue;
+          if (valueNoise(d / 70, 31.3 + sg) < 0.45 || hash01(Math.floor(d / 5.8) * 9 + (sg > 0 ? 4 : 0)) < (low ? 0.55 : 0.35)) continue;
+          const off = edgeShift(i, 4.15);
+          if (frontAt(i, sg) < off + 1.1) continue;
+          c.at(d, this.pt);
+          if ([-2.4, 0, 2.4].some((a) => !free(this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, this.pt.z + this.pt.dx * off * sg + this.pt.dz * a))) continue;
+          const x = this.pt.x - this.pt.dz * off * sg, z = this.pt.z + this.pt.dx * off * sg;
+          const nr = road(x, z);
+          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + 0.4) continue;
+          // Dans une courbe, une roue mordait la chaussée.
+          const dirAt = (j: number) => Math.atan2(c.x[(j + 1) % n]! - c.x[(j + n - 1) % n]!, c.z[(j + 1) % n]! - c.z[(j + n - 1) % n]!);
+          const turn = dirAt((i + 2) % n) - dirAt((i + n - 2) % n);
+          if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.14) continue;
+          const r = hash01(Math.floor(d) * 13 + (sg > 0 ? 7 : 3));
+          const kind = kinds[Math.floor(r * kinds.length)]!;
+          const md = VEHICLES[kind]!;
+          const rise = Math.atan2(c.y[(i + 2) % n]! - c.y[(i + n - 2) % n]!, 4 * c.ds) * (sg > 0 ? 1 : -1);
+          cars.push({ x, y: this.pt.y + 0.17, z, pitch: Math.abs(rise) < 0.25 ? rise : 0, roll: 0,
+            yaw: Math.atan2(this.pt.dx, this.pt.dz) + (sg > 0 ? 0 : Math.PI) + (r - 0.5) * 0.05,
+            kind, color: md.colors[Math.floor(hash01(Math.floor(d) * 17) * md.colors.length)]! });
+        }
+        if (!low) for (let d = 30; d < c.length - 30; d += 6) {
+          const i = Math.round(d / c.ds) % n;
+          if (c.bridge[i] || nearLine(i) || hash01(Math.floor(d / 6) * 19 + (sg > 0 ? 2 : 0)) > 0.2) continue;
+          const f = frontAt(i, sg);
+          if (f > 14 || f - edgeShift(i, 3.65) < 3.4) continue;
+          const off = f - 1.55;
+          c.at(d, this.pt);
+          const x = this.pt.x - this.pt.dz * off * sg, z = this.pt.z + this.pt.dx * off * sg;
+          if ([-3, 0, 3].some((a) => !free(x + this.pt.dx * a, z + this.pt.dz * a))) continue;
+          terrace[Math.floor(hash01(Math.floor(d) * 29) * 4)]!.push(
+            rm.compose(rp.set(x, this.pt.y + 0.17, z), rq.setFromAxisAngle(yA, Math.atan2(-this.pt.dx * sg, -this.pt.dz * sg)), rs).clone());
+          d += 90;
+        }
+      }
+      parkedSpots.push(...cars);
+      const rc = new Roadside({ letter: [], bin: [], terrace }, cars, { shadows: q.shadows > 0, gloss: !low });
+      for (const m of rc.meshes) this.scene.add(m);
+      this.parkedMeshes.push(...rc.farMeshes);
+      this.roadsides.push(rc);
+    }
+
     // ---------------- rochers dans les prés de montagne (0.13.26) : blocs épars à demi enterrés,
     // entre 6 et 70 m du bord, dans les régions de montagne et de garrigue ; cases de 400 m.
     if (c.real && !city && ['alpes', 'provence', 'azur', 'basque', 'pyrenees', 'corse', 'bretagne', 'vosges'].includes(regionOf(c.real.id, c.real.style).id)) {
