@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.70 — 2026-12-27
+
+- Fini les plaques sombres à bords droits sur les chemins et les bas-côtés, sous les arbres.
+- Ombres au pied des arbres un peu plus douces en forêt dense.
+
 ## 0.23.69 — 2026-12-27
 
 - Ombres au pied des arbres : 4 à 8 fois moins de triangles en montagne, sans retour de la bande sombre (fluidité).

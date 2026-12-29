@@ -22,8 +22,8 @@ function aoTexture(): THREE.Texture {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, n, n);
   const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  r.addColorStop(0, 'rgb(132,132,132)');
-  r.addColorStop(0.45, 'rgb(165,165,165)');
+  r.addColorStop(0, 'rgb(160,160,160)');
+  r.addColorStop(0.45, 'rgb(190,190,190)');
   r.addColorStop(1, 'rgb(255,255,255)');
   g.fillStyle = r;
   g.fillRect(0, 0, n, n);
@@ -33,7 +33,7 @@ function aoTexture(): THREE.Texture {
 }
 
 export function aoMaterial(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
+  const mat = new THREE.MeshBasicMaterial({
     map: aoTexture(),
     vertexColors: true,
     transparent: true,
@@ -52,6 +52,16 @@ export function aoMaterial(): THREE.MeshBasicMaterial {
     // Sans brouillard : multiplié par la couleur du brouillard, le sol lointain virerait au gris.
     fog: false,
   });
+  // 0.23.70 : avancé de 0,8 m vers l'œil, en profondeur seulement (même place à l'écran). Là où le
+  // sol dessiné passait au-dessus du disque, l'ombre était coupée net (plaques sur les chemins).
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.1, 0.8 / length(mvPosition.xyz))), 1.0);',
+    );
+  };
+  mat.customProgramCacheKey = () => 'ao-near1';
+  return mat;
 }
 
 /** Accumule bandes et disques par case, puis rend les maillages. */
