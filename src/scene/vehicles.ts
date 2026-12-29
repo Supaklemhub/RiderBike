@@ -508,7 +508,9 @@ export function wheelGeometry(hubcap = false, parked = false): THREE.BufferGeome
       const nx = -tn[1];
       const ln = Math.hypot(nr, nx) || 1;
       const nn = (a: number) => [nx / ln, (Math.sin(a) * nr) / ln, (Math.cos(a) * nr) / ln];
-      b.quad(P(r0, a0, x0), P(r0, a1, x0), P(r1, a1, x1), P(r1, a0, x1), tyre, PLAST, 0, [nn(a0), nn(a1), nn(a1), nn(a0)]);
+      // 0.23.87 : sens des faces vers l'extérieur (le pneu, à l'envers, était invisible de dehors :
+      // on voyait le sol entre la jante et le fond du pneu).
+      b.quad(P(r0, a0, x0), P(r1, a0, x1), P(r1, a1, x1), P(r0, a1, x0), tyre, PLAST, 0, [nn(a0), nn(a0), nn(a1), nn(a1)]);
     }
     for (const sx of [-1, 1]) {
       const x = sx * 0.44;

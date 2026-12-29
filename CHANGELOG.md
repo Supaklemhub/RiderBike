@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.87 — 2026-12-27
+
+- Voitures (garées et en circulation) : les pneus étaient invisibles de dehors (faces à l'envers) ; on voyait le sol à travers la roue.
+
 ## 0.23.86 — 2026-12-27
 
 - Façades : à mi-distance, l'encadrement clair et les volets restent visibles (les fenêtres n'étaient plus que des carrés sombres).
