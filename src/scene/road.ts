@@ -125,8 +125,9 @@ varying float vNarrow;
         vec3 rdPh = rdGk > 0.0 ? mix(rdAs, RDX(uGrC, ${(1 / TILE_GRAV).toFixed(4)}).rgb / uGrM, rdGk) : rdAs;
         diffuseColor.rgb *= mix(rdPh, vec3(1.0), rdLine * 0.75) * mix(vec3(1.05, 1.0, 0.92), vec3(1.0), rdLine);
         // Joints de goudron (pontage des fissures) : traits noirs sinueux, par endroits.
-        float rdTar = (1.0 - smoothstep(0.0, 0.014, abs(RDT(rdM * vec2(0.55, 0.3) + 7.0).g - 0.5))) * smoothstep(0.45, 0.7, RDT(rdM * 0.05 + 2.0).b) * (1.0 - rdLine);
-        diffuseColor.rgb *= 1.0 - rdTar * 0.55;
+        // 0.23.112 : joints étirés le long de la route et plus discrets (ils dessinaient des boucles noires).
+        float rdTar = (1.0 - smoothstep(0.0, 0.014, abs(RDT(rdM * vec2(0.9, 0.09) + 7.0).g - 0.5))) * smoothstep(0.5, 0.72, RDT(rdM * 0.05 + 2.0).b) * (1.0 - rdLine);
+        diffuseColor.rgb *= 1.0 - rdTar * 0.36;
         // Reprises de goudron (plus sombres, bords nets) et variation lente de teinte.
         float rdAlong = rdM.y;
         float rdCell = floor(rdAlong / 23.0);
@@ -138,21 +139,21 @@ varying float vNarrow;
         float rdInX = smoothstep(rdX0, rdX0 + 0.004, vMapUv.x) * (1.0 - smoothstep(rdX0 + 0.44, rdX0 + 0.444, vMapUv.x));
         float rdPatch = step(0.62 - rdWear * 0.2, h1) * rdInA * rdInX * (1.0 - rdLine);
         float rdSlow = 0.5 + 0.5 * sin(rdAlong * 0.045 + sin(rdAlong * 0.011) * 3.0);
-        diffuseColor.rgb *= mix(0.94 + 0.1 * rdSlow, 1.0, rdLine) * mix(1.0, 0.72, rdPatch);
+        diffuseColor.rgb *= mix(0.94 + 0.1 * rdSlow, 1.0, rdLine) * mix(1.0, 0.82, rdPatch);
         // Nids-de-poule : cellules de 3 × 5 m, rares en bourg, nombreux sur les tronçons usés.
         vec2 rdC = floor(rdM / vec2(3.0, 5.0));
         float rdP = rdH(rdC + 0.37);
         float rdPot = 0.0; float rdRim = 0.0; vec2 rdDir = vec2(0.0);
-        if (rdP < 0.03 + rdWear * 0.2) {
+        if (rdP < 0.01 + rdWear * 0.12) {
           vec2 ctr = (rdC + vec2(0.15 + 0.7 * rdH(rdC + 2.1), 0.2 + 0.6 * rdH(rdC + 5.3))) * vec2(3.0, 5.0);
-          float r = 0.16 + 0.42 * rdH(rdC + 8.8);
+          float r = 0.13 + 0.27 * rdH(rdC + 8.8);
           vec2 dv = (rdM - ctr) * vec2(1.0, 0.75);
           float d = length(dv) + (rdN(rdM * 5.0) - 0.5) * 0.16 * (1.0 + r);
           rdPot = 1.0 - smoothstep(r - 0.04, r, d);
           rdRim = (1.0 - smoothstep(r, r + 0.1, d)) * (1.0 - rdPot);
           rdDir = dv / max(length(dv), 1e-3);
           vec3 grit = RDX(uGrC, 1.1111).rgb / uGrM;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * grit * vec3(0.5, 0.46, 0.4), rdPot);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * grit * vec3(0.74, 0.69, 0.62), rdPot);
           diffuseColor.rgb *= 1.0 + rdRim * 0.25;
         }
         // Bords effrités : l'asphalte s'arrête sur une ligne déchiquetée, terre et herbe rase dessous.
@@ -369,5 +370,5 @@ varying float vNarrow;
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr23';
+  mat.customProgramCacheKey = () => 'road-pbr24';
 }

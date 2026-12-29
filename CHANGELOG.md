@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.112 — 2026-12-29
+
+- Route : nids-de-poule bien plus rares, plus petits et moins noirs ; les joints de goudron suivent la route au lieu de dessiner des boucles ; reprises de goudron plus discrètes.
+
 ## 0.23.111 — 2026-12-29
 
 - Camargue : taureaux noirs, chevaux blancs-gris et colonies de flamants roses dans les étangs.
