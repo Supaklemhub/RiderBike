@@ -719,15 +719,17 @@ function sandEdge(mat: THREE.MeshLambertMaterial, sand: PbrSet, chalk = false): 
         {
           // Calcaire concassé des petites routes des Graves : cailloux, traînées, fondu vers le gravier.
           float near = 1.0 - smoothstep(0.03, 0.14, length(fwidth(vSaW)));
-          float st = saH(floor(vSaW * 18.0));
-          vec3 ck = vec3(0.43, 0.36, 0.23) * saD * (0.72 + 0.4 * saN(vSaW * 1.7) + 0.24 * saN(vSaW * 7.0)) * mix(1.0, st < 0.24 ? 0.45 : st > 0.85 ? 1.35 : 1.0, near);
+          // 0.23.88 : cailloux aux contours irréguliers (les cellules carrées faisaient un damier).
+          vec2 sq = mat2(0.8, -0.6, 0.6, 0.8) * vSaW * 15.0;
+          float st = saN(sq + 1.7 * vec2(saN(sq * 0.61), saN(sq * 0.53 + 7.0)));
+          vec3 ck = vec3(0.43, 0.36, 0.23) * saD * (0.72 + 0.4 * saN(vSaW * 1.7) + 0.24 * saN(vSaW * 7.0)) * mix(1.0, 1.0 - 0.5 * (1.0 - smoothstep(0.2, 0.3, st)) + 0.32 * smoothstep(0.72, 0.8, st), near);
           float out_ = smoothstep(0.16, 0.3, vMapUv.x + 0.22 * (saN(vSaW * 2.3 + 11.0) - 0.5) + 0.06 * (saN(vSaW * 11.0) - 0.5));
           diffuseColor.rgb = mix(ck, diffuseColor.rgb * 1.35, out_);
         }
         #endif`,
       );
   };
-  mat.customProgramCacheKey = () => (chalk ? 'edge-chalk1' : 'edge-sand1');
+  mat.customProgramCacheKey = () => (chalk ? 'edge-chalk2' : 'edge-sand1');
 }
 
 /**

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.88 — 2026-12-27
+
+- Petites routes des Graves : le bord calcaire sortait en bande beige unie loin du départ (calcul trop peu précis) ; il a de nouveau son grain.
+- Accotement : cailloux aux contours irréguliers au lieu d'un damier.
+
 ## 0.23.87 — 2026-12-27
 
 - Voitures (garées et en circulation) : les pneus étaient invisibles de dehors (faces à l'envers) ; on voyait le sol à travers la roue.

@@ -69,9 +69,12 @@ varying float vNarrow;
         uniform float uSnowY;
         varying float vRdY;
         float rdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        // 0.23.88 : sans sinus (à des kilomètres du départ, sin() de grands nombres aplatissait le grain
+        // du bord calcaire en bande beige unie).
+        float rdG(vec2 c) { vec3 p3 = fract(vec3(mod(c, 1024.0).xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
         float rdN(vec2 p) {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), f.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + 1.0), f.x), f.y);
+          return mix(mix(rdG(i), rdG(i + vec2(1.0, 0.0)), f.x), mix(rdG(i + vec2(0.0, 1.0)), rdG(i + 1.0), f.x), f.y);
         }
         // 0.22.37 : bruits de basse fréquence lus dans la texture partagée (noisetex.ts).
         uniform sampler2D uRdNz;
@@ -176,9 +179,9 @@ varying float vNarrow;
           if (rdCk > 0.0) {
             float peb = rdN(rdM * 28.0);
             float fine = 1.0 - smoothstep(0.015, 0.05, length(rdDx) + length(rdDy));
-            float stones = rdH(floor(rdM * 22.0));
+            float stones = rdN(mat2(0.8, -0.6, 0.6, 0.8) * rdM * 17.0 + 1.6 * vec2(rdN(rdM * 9.0), rdN(rdM * 8.0 + 3.0)));
             float near = 1.0 - smoothstep(0.03, 0.12, length(rdDx) + length(rdDy));
-            vec3 chalk = vec3(0.4, 0.34, 0.23) * (0.7 + 0.55 * rdN(rdM * vec2(2.0, 0.7)) + 0.2 * rdN(rdM * 8.0)) * (1.0 + (peb - 0.5) * 0.9 * fine) * mix(1.0, stones < 0.22 ? 0.42 : stones > 0.86 ? 1.4 : 1.0, near);
+            vec3 chalk = vec3(0.4, 0.34, 0.23) * (0.7 + 0.55 * rdN(rdM * vec2(2.0, 0.7)) + 0.2 * rdN(rdM * 8.0)) * (1.0 + (peb - 0.5) * 0.9 * fine) * mix(1.0, 1.0 - 0.5 * (1.0 - smoothstep(0.2, 0.3, stones)) + 0.36 * smoothstep(0.72, 0.8, stones), near);
             // Cailloux sombres et traînées de boue dans le calcaire.
             chalk *= 1.0 - 0.45 * smoothstep(0.68, 0.82, rdN(rdM * 14.0 + 3.0)) * fine - 0.22 * smoothstep(0.5, 0.8, rdN(rdM * vec2(1.1, 0.25) + 9.0));
             // Bord extérieur irrégulier : le calcaire se mêle au gravier gris du bas-côté.
@@ -366,5 +369,5 @@ varying float vNarrow;
         mapN.xy += cbDir * 0.85;`,
       );
   };
-  mat.customProgramCacheKey = () => 'road-pbr22';
+  mat.customProgramCacheKey = () => 'road-pbr23';
 }
