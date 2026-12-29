@@ -383,37 +383,40 @@ export class Course {
       // le modèle de terrain voit les talus et les ponts, pas la chaussée.
       const ry = real.route.y;
       const m = ry.length;
+      // 0.23.66 : indice (fractionnaire) du point d'origine sous chaque échantillon, lu dans la courbe.
+      // Une simple proportion supposait des points régulièrement espacés : les altitudes glissaient
+      // jusqu'à 63 m le long du tracé (cycliste enfoncé dans le chemin, gravel de l'Aigoual).
+      const last = this.closed ? m : m - 1;
+      const src = (this.routeIdx = new Float32Array(this.n));
       for (let i = 0; i < this.n; i++) {
-        const u = this.closed ? (i / this.n) * m : (i / (this.n - 1)) * (m - 1);
-        const k = Math.min(Math.floor(u), this.closed ? m : m - 2);
+        const u = curve.getUtoTmapping(i / (this.closed ? this.n : this.n - 1), undefined as unknown as number) * last;
+        src[i] = u;
+        const k = Math.min(Math.floor(u), this.closed ? m - 1 : m - 2);
         this.y[i] = ry[k % m] + (ry[(k + 1) % m] - ry[k % m]) * (u - k);
       }
+      const span = (a: number, b: number, set: (i: number) => void) => {
+        for (let i = Math.max(0, this.sampleOf(a) - 1); i <= this.sampleOf(b) && i < this.n; i++) set(i);
+      };
       // 0.22.12 : creux et bosses impossibles retirés (ravin sous un pont absent des données,
       // tunnel : Verdon −50 m sur 100 m, Lyon 78 %).
+      const measured = Float32Array.from(this.y);
       despike(this.y, this.ds, this.closed);
+      this.mirrorDespike(measured);
       // Altitudes mesurées avant lissage : sert à reconnaître un vrai recouvrement (même altitude)
       // d'une épingle (deux branches proches mais à des hauteurs différentes).
       this.raw = Float32Array.from(this.y);
       for (let pass = 0; pass < 2; pass++) this.smooth(25);
       this.heightScale = 1;
       this.bridge = new Uint8Array(this.n);
-      for (const [a, b] of real.ponts ?? []) {
-        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
-        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.bridge[i] = 1;
-      }
+      for (const [a, b] of real.ponts ?? []) span(a, b, (i) => (this.bridge[i] = 1));
       this.cobbles = new Uint8Array(this.n);
-      for (const [a, b] of real.paves ?? []) {
-        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
-        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) this.cobbles[i] = 1;
-      }
+      for (const [a, b] of real.paves ?? []) span(a, b, (i) => (this.cobbles[i] = 1));
       // Terre (0.21.0) : valeur 2 (le shader de la chaussée dessine un chemin).
-      for (const [a, b] of real.terre ?? []) {
-        const sc = this.closed ? this.n / m : (this.n - 1) / (m - 1);
-        for (let i = Math.floor(a * sc); i <= Math.ceil(b * sc) && i < this.n; i++) if (!this.cobbles[i]) this.cobbles[i] = 2;
-      }
+      for (const [a, b] of real.terre ?? []) span(a, b, (i) => (this.cobbles[i] ||= 2));
       this.matchOverlaps();
       this.smooth(5);
       this.matchOverlaps();
+      this.sealOverlaps();
     } else {
       // Lissage circulaire (moyenne glissante sur ~240 m, deux passes) : une route ne suit pas chaque bosse.
       for (let pass = 0; pass < 2; pass++) this.smooth(60);
@@ -521,6 +524,111 @@ export class Course {
     const half = Math.max(1, Math.round(30 / this.ds));
     for (let pass = 0; pass < 2; pass++) this.boxFilter(delta, half);
     for (let i = 0; i < n; i++) this.y[i] = src[i] + delta[i];
+  }
+
+  /** Indice d'origine (point de `route`) de chaque échantillon d'un parcours réel. */
+  private routeIdx: Float32Array | null = null;
+
+  /** Premier échantillon au point d'origine `p` de `route` ou après (ponts, pavés, rues étroites). */
+  sampleOf(p: number): number {
+    const src = this.routeIdx;
+    if (!src) return 0;
+    let lo = 0;
+    let hi = this.n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (src[mid] < p) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * Aller-retour : un creux retiré sur un passage l'est aussi sur l'autre (même lieu, même altitude
+   * mesurée). Sinon les deux sens n'étaient plus à la même hauteur (gravel de l'Aigoual : 13 m).
+   */
+  private mirrorDespike(measured: Float32Array): void {
+    const cell = 4;
+    const grid = new Map<number, number[]>();
+    const key = (gx: number, gz: number) => gx * 100003 + gz;
+    const far = Math.ceil(60 / this.ds);
+    const fixed = Float32Array.from(this.y);
+    for (let i = 0; i < this.n; i++) {
+      if (Math.abs(fixed[i] - measured[i]) < 0.5) continue;
+      const k = key(Math.floor(this.x[i] / cell), Math.floor(this.z[i] / cell));
+      const l = grid.get(k);
+      if (l) l.push(i);
+      else grid.set(k, [i]);
+    }
+    if (!grid.size) return;
+    for (let j = 0; j < this.n; j++) {
+      // Le passage le plus corrigé fait foi.
+      const own = Math.abs(fixed[j] - measured[j]);
+      const gx = Math.floor(this.x[j] / cell);
+      const gz = Math.floor(this.z[j] / cell);
+      let best = 3;
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b++) {
+          for (const i of grid.get(key(gx + a, gz + b)) ?? []) {
+            const g = this.closed ? Math.min(Math.abs(i - j), this.n - Math.abs(i - j)) : Math.abs(i - j);
+            const d = Math.hypot(this.x[i] - this.x[j], this.z[i] - this.z[j]);
+            if (g >= far && d < best && Math.abs(measured[i] - measured[j]) < 3 && Math.abs(fixed[i] - measured[i]) > own) {
+              best = d;
+              this.y[j] = fixed[i];
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * 0.23.66 : après le lissage, il restait 1 à 2 m entre deux passages sur la même chaussée (le
+   * cycliste s'enfonçait dans le ruban de l'autre). Axes à moins de 3,5 m : hauteur moyenne des
+   * deux, raccordée en rampe sur 25 m de part et d'autre.
+   */
+  private sealOverlaps(): void {
+    const n = this.n;
+    const cell = 4;
+    const grid = new Map<number, number[]>();
+    const key = (gx: number, gz: number) => gx * 100003 + gz;
+    for (let i = 0; i < n; i++) {
+      const k = key(Math.floor(this.x[i] / cell), Math.floor(this.z[i] / cell));
+      const l = grid.get(k);
+      if (l) l.push(i);
+      else grid.set(k, [i]);
+    }
+    const far = Math.ceil(60 / this.ds);
+    const delta = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (this.bridge[i]) continue;
+      const gx = Math.floor(this.x[i] / cell);
+      const gz = Math.floor(this.z[i] / cell);
+      let best = 3.5;
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b++) {
+          for (const j of grid.get(key(gx + a, gz + b)) ?? []) {
+            const g = this.closed ? Math.min(Math.abs(i - j), n - Math.abs(i - j)) : Math.abs(i - j);
+            const d = Math.hypot(this.x[i] - this.x[j], this.z[i] - this.z[j]);
+            if (g >= far && d < best && !this.bridge[j] && Math.abs(this.y[i] - this.y[j]) < 3) {
+              best = d;
+              delta[i] = (this.y[j] - this.y[i]) / 2;
+            }
+          }
+        }
+      }
+    }
+    const reach = Math.max(1, Math.round(25 / this.ds));
+    const out = Float32Array.from(delta);
+    for (let i = 0; i < n; i++) {
+      if (!delta[i]) continue;
+      for (let k = -reach; k <= reach; k++) {
+        const j = this.idx(i + k);
+        const v = delta[i] * (1 - Math.abs(k) / (reach + 1));
+        if (!delta[j] && Math.abs(v) > Math.abs(out[j])) out[j] = v;
+      }
+    }
+    for (let i = 0; i < n; i++) this.y[i] += out[i];
   }
 
   /** Indice voisin : modulo n en boucle, borné aux extrémités en aller simple. */

@@ -1607,7 +1607,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
     let best = Infinity;
     let t = '';
     real.ponts.forEach(([p0, p1], k) => {
-      const m = ((p0 + p1) / 2) * real.route.pas;
+      const m = c.sampleOf((p0 + p1) / 2) * c.ds;
       if (Math.abs(m - mid) < best) {
         best = Math.abs(m - mid);
         t = real.ponts_type![k] ?? '';

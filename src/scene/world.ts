@@ -2677,9 +2677,8 @@ export class World {
      *  son marquage et son trottoir. Indices de la route source (même pas que c.ds). */
     const lotRow = new Uint8Array(n);
     if (lot && c.real?.etroit) {
-      const k = c.real.route.pas / c.ds;
       await this.slice();
-      for (const [a, b] of c.real.etroit) for (let i = Math.round(a * k); i <= Math.round(b * k) && i < n; i++) lotRow[i] = 1;
+      for (const [a, b] of c.real.etroit) for (let i = c.sampleOf(a); i <= c.sampleOf(b) && i < n; i++) lotRow[i] = 1;
     }
     const isLot = (i: number) => lotRow[((i % n) + n) % n] === 1 && town[((i % n) + n) % n] >= 0.5;
     // ---- Cœur de bourg (0.8.53, photos de Castres-Gironde) : distance de la façade la plus proche
@@ -3156,7 +3155,9 @@ export class World {
       const gm = Math.min(gap, n - gap) * c.ds;
       // Autre passage de la route, ou intérieur d'un virage serré (le point est passé de l'autre côté :
       // bien plus près de la suite du tracé que de sa propre rangée, 0.6.10).
-      return gm > 60 || (gm > 10 && nr.d < 0.6 * Math.abs(w));
+      // 0.23.66 : en épingle, l'accotement de la branche haute débordait sur la chaussée d'en
+      // dessous (talus sur la route, Alpe d'Huez km 32,3).
+      return gm > 60 || (gm > 10 && (nr.d < 0.6 * Math.abs(w) || (nr.d < 3.8 && c.y[i] - c.y[nr.i] > 0.2))) || (gm > 4 && nr.d < 3 && c.y[i] - c.y[nr.i] > 0.35);
     };
 
     // Talus et murets de pierre (hors ville) : par côté de la route, tronçons tirés au bruit le
