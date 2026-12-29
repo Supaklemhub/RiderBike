@@ -654,6 +654,10 @@ const CITY_ROOFS = [0x6d7177, 0x7a7e84, 0x5f6368, 0x9a5a40, 0x8c4f38];
 // 0.13.11 : pierre blonde de Bordeaux, claire et peu saturée (façades des quais quasi uniformes).
 const BDX_WALLS = [0xe0d2b3, 0xd9c9a7, 0xe6dbc2, 0xd2c19e, 0xdccdb0, 0xcfc3a8, 0xd8caa9];
 const BDX_ZINC = [0x5d6670, 0x67717b, 0x535b65, 0x6f7781, 0x4d5560];
+// 0.23.74 : Bordeaux intra-muros, un immeuble ne ressemble pas au voisin (pierre ravalée, miel,
+// patinée, noircie, enduit blanc, ocre, rosée) et les couvertures mêlent ardoise, zinc et tuiles.
+const BDX_STONE = [0xe8d8ae, 0xdcc28e, 0xece4cf, 0xc7b28c, 0xa5977b, 0x8a7f6b, 0xf2ede0, 0xd8b483, 0xc5bdac, 0xdfbfa3, 0xe3cf9f, 0xb8a684];
+const BDX_COVER = [0x4a525d, 0x5d6670, 0x747d86, 0x3f454d, 0xb0674a, 0x9a5a40, 0x8a6450, 0xbc7d55, 0x6e564a];
 // Toits plats : gris.
 const FLAT_ROOFS = [0x8f9193, 0x9b9b97, 0x7f8286, 0xa3a39e];
 
@@ -1094,7 +1098,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8;
     const mon = b.kind === 2;
     const brick = !bdx && !ind && !mon && R.brick > 0 && rnd() < (city ? 0.1 : R.brick);
-    const walls = bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : R.walls;
+    const walls = style === 'bordeaux' ? BDX_STONE : bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : R.walls;
     col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (city && R.id === 'tempere' ? CITY_ROOFS : R.roofs)[Math.floor(rnd() * 5)]);
@@ -1115,7 +1119,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // clarté décalées, quelques enduits d'accent) ; tirages à part, d'après la position.
     if (bdx && !ind) {
       // Bordeaux : même pierre d'un immeuble à l'autre, à peine plus claire ou plus patinée.
-      col.setHex(walls[Math.floor(rnd() * walls.length)]).multiplyScalar(0.95 + rnd() * 0.06);
+      col.setHex(walls[Math.floor(rnd() * walls.length)]).multiplyScalar(style === 'bordeaux' ? 0.86 + rnd() * 0.18 : 0.95 + rnd() * 0.06);
+      if (b.stately) col.setHex(0xe4d3ac);
     } else if (!ind && !mon && !brick) {
       const own = mulberry32((Math.round(mx * 7) * 73856093) ^ (Math.round(mz * 7) * 19349663));
       const t = wallTint(walls, prevWall, own, { accent: !city && !bdx && look.material === 0 });
@@ -1207,7 +1212,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
       // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
       for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
-      for (let q = 0; q < 6; q++) A.wf.push(fseed, look.winW, look.winH, look.shutter);
+      for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : fseed, look.winW, look.winH, look.shutter);
       for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material, look.shutterColor);
       {
         const c0 = convexAt(k);
@@ -1289,7 +1294,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       // Dessous du débord (sinon on voit à travers depuis le bas).
       tri([e00, e01, e11], rcol.clone().multiplyScalar(0.6), A.rp, A.rc);
       tri([e00, e11, e10], rcol.clone().multiplyScalar(0.6), A.rp, A.rc);
-    } else if (mans && mansard(p, top, 1.1, 2.6, col, new THREE.Color(BDX_ZINC[Math.floor(rnd() * BDX_ZINC.length)]).multiplyScalar(0.92 + rnd() * 0.14), roadDist(mx, mz) < 90, bay, A.rp, A.rc)) {
+    } else if (mans && mansard(p, top, 1.1, 2.6, col, b.stately ? ((rnd(), rnd()), new THREE.Color(0x4a525d)) : new THREE.Color((style === 'bordeaux' ? BDX_COVER : BDX_ZINC)[Math.floor(rnd() * (style === 'bordeaux' ? BDX_COVER : BDX_ZINC).length)]).multiplyScalar(style === 'bordeaux' ? 0.82 + rnd() * 0.3 : 0.92 + rnd() * 0.14), roadDist(mx, mz) < 90, bay, A.rp, A.rc)) {
       // Cheminées en pierre sur le terrasson.
       const nb = Math.min(3, Math.floor(Math.abs(area) / 2 / 120));
       for (let k = 0, tries = 0; k < nb && tries < 20; tries++) {
@@ -1298,6 +1303,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         const cz = p[k2 * 2 + 1] + (mz - p[k2 * 2 + 1]) * (0.3 + rnd() * 0.4);
         if (!inside(p, cx, cz)) continue;
         pushOBox(A.rp, A.rc, cx, cz, ux, uz, 1.4 + rnd(), 0.6, top + 2.4, top + 3.9, col.clone().multiplyScalar(0.9));
+        if (style === 'bordeaux') {
+          const pot = new THREE.Color(rnd() < 0.7 ? 0xa4553a : 0x3b3d40);
+          for (const e of [-0.4, 0, 0.4]) pushOBox(A.rp, A.rc, cx + ux * e, cz + uz * e, ux, uz, 0.2, 0.2, top + 3.9, top + 4.35, pot);
+        }
         k++;
       }
     } else {
@@ -1349,8 +1358,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   // reflet du ciel dans les vitres, comme les façades des autres cartes.
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
-  if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade9p' : 'facade5r') : 'facade3');
+  if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '', RB_BDX: '' };
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade10p' : 'facade10b') : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1364,10 +1373,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     sh.uniforms.uGlow = { value: glow };
     sh.uniforms.uSky = { value: sky };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nvarying vec3 vStyle;\nvarying vec3 vBw;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;\nvBw = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aStyle;\nattribute vec4 aFac;\nvarying vec3 vStyle;\nvarying vec3 vBw;\nvarying float vSeed;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvStyle = aStyle;\nvSeed = aFac.x;\nvBw = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;\nuniform vec3 uSky;\nvarying vec3 vStyle;\nvarying vec3 vBw;\nfloat bxH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat bxN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bxH(i), bxH(i + vec2(1.0, 0.0)), f.x), mix(bxH(i + vec2(0.0, 1.0)), bxH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLit;\nuniform vec3 uGlow;\nuniform vec3 uSky;\nvarying vec3 vStyle;\nvarying vec3 vBw;\nvarying float vSeed;\nfloat bxH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\nfloat bxN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bxH(i), bxH(i + vec2(1.0, 0.0)), f.x), mix(bxH(i + vec2(0.0, 1.0)), bxH(i + vec2(1.0, 1.0)), f.x), f.y); }')
       .replace(
         '#include <map_fragment>',
         `// Atlas enduit | brique : u ramené dans la bonne moitié, dérivées continues (pas de couture).
@@ -1400,7 +1409,37 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           sampledDiffuseColor.rgb *= (1.0 - 0.28 * wet) * (0.78 + 0.22 * smoothstep(0.0, 1.4, hM)) * (0.8 + 0.2 * smoothstep(0.0, 0.9, top));
         }
         #endif
-        #ifdef RB_PARIS
+        #ifdef RB_BDX
+        {
+          // Chaque immeuble a sa crasse, ses volets et ses menuiseries (graine arrondie : stable).
+          float sd = floor(vSeed * 1000.0 + 0.5);
+          float h1 = bxH(vec2(sd, 1.7)), h4 = bxH(vec2(sd, 9.1)), h5 = bxH(vec2(sd, 13.3));
+          float fl = floor(vv + 1e-3), fv = vv - fl, u = fract(vMapUv.x);
+          if (sd < 0.5) { h1 = 0.0; h4 = 1.0; }
+          float hM = vv * ${BDX_FLOOR.toFixed(1)};
+          float top = (vStyle.y - vv) * ${BDX_FLOOR.toFixed(1)};
+          float along = vBw.x + vBw.z;
+          float px = length(fwidth(vBw));
+          float det = 1.0 - smoothstep(0.08, 0.3, px);
+          if (vStyle.x < 0.5 && fl >= 1.0 && fl < vStyle.y - 0.05 && h4 < 0.55) {
+            vec3 sh = h5 < 0.3 ? vec3(0.78, 0.77, 0.72) : h5 < 0.5 ? vec3(0.22, 0.3, 0.38) : h5 < 0.64 ? vec3(0.09, 0.17, 0.12) : h5 < 0.74 ? vec3(0.2, 0.04, 0.035) : h5 < 0.88 ? vec3(0.36, 0.37, 0.36) : vec3(0.12, 0.07, 0.035);
+            float closed = step(bxH(vec2(floor(vMapUv.x) + sd, fl)), 0.16);
+            float inH = step(0.08, fv) * step(fv, 0.86);
+            float m = inH * max(step(abs(abs(u - 0.5) - 0.268), 0.064), closed * step(abs(u - 0.5), 0.2));
+            float slats = mix(1.0, 0.7 + 0.45 * step(0.35, fract(fv * 26.0)), 1.0 - smoothstep(0.015, 0.04, px));
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sh * slats * (abs(u - 0.5) < 0.008 ? 0.5 : 1.0), m * det);
+          }
+          // Crasse : croûte noire sous les corniches, coulures sous les appuis, mousse au pied.
+          float dirt = h1 * h1;
+          float n1 = bxN(vec2(along * 0.9, hM * 0.16)), n2 = bxN(vec2(along * 4.0, hM * 0.5));
+          float crust = smoothstep(0.35, 0.75, n1 * 0.65 + n2 * 0.35 + (1.0 - smoothstep(0.0, 2.5, top)) * 0.3);
+          sampledDiffuseColor.rgb *= 1.0 - dirt * (0.12 + 0.42 * crust);
+          float drip = step(fv, 0.09) * step(abs(u - 0.5), 0.24) * step(1.0, fl) * smoothstep(0.3, 0.8, bxN(vec2(along * 9.0, fl * 7.0)));
+          sampledDiffuseColor.rgb *= 1.0 - 0.3 * drip * h1 * det;
+          sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sampledDiffuseColor.rgb * vec3(0.8, 0.86, 0.72), dirt * (1.0 - smoothstep(0.3, 1.6, hM)));
+        }
+        #endif
+        #if defined(RB_PARIS) || defined(RB_BDX)
         {
           // Immeuble haussmannien : balcons filants en fer forgé au 2e et au 5e étage (sous l'appui
           // des fenêtres), dalle de pierre et son ombre ; devantures au rez-de-chaussée (bandeau
@@ -1412,6 +1451,18 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           float pxF = length(fwidth(vBw));
           bool bal = (fl == 2.0 && nf >= 4.0) || (fl == nf - 1.0 && nf >= 5.0 && fl != 2.0);
           bool under = (fl == 1.0 && nf >= 4.0) || (fl == nf - 2.0 && nf >= 5.0 && fl != 1.0);
+          bool shopOn = true;
+          #ifdef RB_BDX
+          {
+            // Bordeaux : balcon au bel étage pour un immeuble sur trois, commerces pour un sur trois.
+            float sd = floor(vSeed * 1000.0 + 0.5);
+            bool bo = bxH(vec2(sd, 4.4)) < 0.34;
+            bal = bo && fl == 1.0 && nf >= 3.0;
+            under = bo && fl == 0.0 && nf >= 3.0;
+            shopOn = bxH(vec2(sd, 6.6)) < 0.34;
+            if (sd < 0.5) { bal = false; under = false; shopOn = false; }
+          }
+          #endif
           if (bal && fv < 0.27) {
             float rail = step(0.235, fv) * step(fv, 0.265) + step(fv, 0.035);
             float bar = step(fract(along2 / 0.13), 0.22);
@@ -1423,7 +1474,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           }
           if (bal && fv < 0.045) sampledDiffuseColor.rgb *= 1.12;
           if (under && fv > 0.9) sampledDiffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.9, 1.0, 1.0 - (fv - 0.9) * 10.0);
-          if (fl == 0.0 && vStyle.z > 0.5) {
+          if (shopOn && fl == 0.0 && vStyle.z > 0.5) {
             float bay = floor(vMapUv.x);
             float u = fract(vMapUv.x);
             // Une enseigne par commerce de 3 travées ; de temps en temps une porte cochère.

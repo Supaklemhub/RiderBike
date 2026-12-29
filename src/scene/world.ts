@@ -4464,6 +4464,12 @@ export class World {
             aoB.footprint(b.pts);
           }
         }
+        if (c.real.style === 'bordeaux' && c.real.origine) {
+          const o = c.real.origine;
+          const bx = (-0.57085 - o.lon) * (Math.PI / 180) * 6378137 * Math.cos((o.lat * Math.PI) / 180);
+          const bz = -(44.84126 - o.lat) * (Math.PI / 180) * 6378137;
+          for (const b of kept) b.stately = Math.hypot(b.pts[0] - bx, b.pts[1] - bz) < 120;
+        }
         const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? (c.real.style === 'paris' ? 'paris' : 'bordeaux') : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
         for (const mesh of set.meshes) {
