@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.23.80 — 2026-12-27
+
+- La mer est dessinée sur douze parcours côtiers (Nice, Marseille, Cap Ferrat, Biarritz, Étretat…) au lieu d'un champ vert.
+- Plages en sable, galets à Nice et Étretat ; bleu plus franc en Méditerranée.
+- Biarritz : Hôtel du Palais en brique et ardoise.
+- Grands immeubles sans colombages ni bardage.
+
 ## 0.23.79 — 2026-12-27
 
 - Mont-Saint-Michel : remparts, tours, village en gradins, abbaye à contreforts et grève de sable.

@@ -2,6 +2,7 @@
 // Sert à la fois au monde 3D et au calcul de la vitesse. Déterministe (même graine = même parcours).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { addSea, SEA_COURSES } from './sea';
 import * as THREE from 'three';
 import { fbm, valueNoise } from './noise';
 import { bumpAt } from './bumps';
@@ -88,6 +89,8 @@ export interface Building {
   flat?: boolean;
   /** Ensemble classé (place de la Bourse) : pierre claire ravalée, ardoise, ni volets ni commerces. */
   stately?: boolean;
+  /** Palais de brique (Hôtel du Palais, Biarritz). */
+  palace?: boolean;
   /** Nef d'église : murs de pierre nus (baies et contreforts posés par `landmarks.ts`). */
   church?: boolean;
 }
@@ -204,6 +207,8 @@ export function parseFences(buf: ArrayBuffer): Fence[] {
 }
 
 export interface RealCourse extends RealCourseData {
+  /** Parcours au bord de la mer (0.23.80) : nappe tenue au niveau zéro. */
+  mer?: boolean;
   heights: Uint16Array;
   /** Masque (rouge forêt, vert eau, bleu bâti), RGBA. */
   mask?: { w: number; h: number; data: Uint8ClampedArray };
@@ -898,6 +903,10 @@ export function useCourse(id: string): Promise<Course> {
         real.mask = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data };
       } catch {
         /* sans masque : sol uniforme */
+      }
+      if (SEA_COURSES.has(id)) {
+        real.mer = true;
+        addSea(real);
       }
       try {
         const r = await fetch(`${base}batiments.bin`);

@@ -389,6 +389,8 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
       const d = Math.hypot(deck[k] - x, deck[k + 2] - z);
       if (d < 40) y = Math.min(y, deck[k + 1] - 2.5);
     }
+    // Mer (0.23.80) : le relief descend sous l'eau (fonds marins), la surface reste au niveau zéro.
+    if (r.mer) y = Math.max(y, 0.12);
     return flat !== undefined ? Math.max(y, flat) : y;
   };
   const pos: number[] = [];
@@ -435,7 +437,7 @@ export function buildWater(c: Course, flat?: number, mirrorOpts?: MirrorOpts | n
   // Seine (0.18.4) : vert-de-gris, plutôt que le bleu des lacs.
   const seine = r.style === 'paris';
   const mat = new THREE.MeshStandardMaterial({
-    color: muddy ? 0x6b5536 : seine ? 0x34443a : 0x1b4450,
+    color: muddy ? 0x6b5536 : seine ? 0x34443a : ['nice', 'marseille', 'cap-ferrat', 'piana'].includes(r.id ?? '') ? 0x0b6488 : 0x1b4450,
     roughness: muddy ? 0.22 : 0.06,
     metalness: 0.05,
     envMapIntensity: muddy ? 0.55 : seine ? 0.75 : 1,
@@ -1097,15 +1099,17 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // presque aveugle, faisait de grands blocs gris (Biarritz).
     const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8;
     const mon = b.kind === 2;
-    const brick = !bdx && !ind && !mon && R.brick > 0 && rnd() < (city ? 0.1 : R.brick);
+    const brick = !bdx && !ind && !mon && ((R.brick > 0 && rnd() < (city ? 0.1 : R.brick)) || !!b.palace);
     const walls = style === 'bordeaux' ? BDX_STONE : bdx ? BDX_WALLS : city && R.id === 'tempere' ? CITY_WALLS : R.walls;
     col.setHex(ind ? [0x9ea3a6, 0xb5b0a4, 0x8d949a][Math.floor(rnd() * 3)] : mon ? 0xd9ccb0 : brick ? BRICKS[Math.floor(rnd() * BRICKS.length)] : walls[Math.floor(rnd() * walls.length)]);
     col.multiplyScalar(0.94 + rnd() * 0.08);
     rcol.setHex(ind ? 0x6c7378 : (city && R.id === 'tempere' ? CITY_ROOFS : R.roofs)[Math.floor(rnd() * 5)]);
     rcol.multiplyScalar(0.9 + rnd() * 0.15);
+    // 0.23.80 : Hôtel du Palais (Biarritz), brique rouge et ardoise.
+    if (b.palace) col.setHex(0xa85240), rcol.setHex(0x4a525d);
     // Couleur du toit lue sur la photo aérienne, ravivée (la photo IGN est voilée et terne :
     // médiane 148/133/131 sur les Graves pour des tuiles orangées).
-    if (lid && b.roof !== undefined) {
+    if (lid && b.roof !== undefined && !b.palace) {
       rcol.setHex(b.roof).getHSL(hsl);
       // Tuiles (rouge à orangé) ravivées et ramenées vers l'orangé ; le reste (ardoise, zinc,
       // bac acier, panneaux) reste gris : ravivé, son léger reflet virait au rose ou au violet.
@@ -1114,7 +1118,11 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       else rcol.setHSL(hsl.h, hsl.s * 0.45, hsl.l * 0.92);
     }
     // 0.7.0 : aspect tiré par bâtiment (travées, fenêtres, volets, matériau) hors Bordeaux.
-    const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city, region: style });
+    // 0.23.80 : grands bâtiments (hôtels, résidences) sans colombages ni bardage de maison de village.
+    let surf2 = 0;
+    for (let k = 0, m = b.pts.length / 2; k < m; k++) surf2 += b.pts[2 * k] * b.pts[(2 * k + 3) % (2 * m)] - b.pts[(2 * k + 2) % (2 * m)] * b.pts[2 * k + 1];
+    const large = Math.abs(surf2) / 2 > 320 || (lid ? b.eave! : b.h) > 10;
+    const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city: city || large, region: style });
     // 0.13.7 : couleur propre à chaque maison (pas deux voisines pareilles, teinte, saturation et
     // clarté décalées, quelques enduits d'accent) ; tirages à part, d'après la position.
     if (bdx && !ind) {

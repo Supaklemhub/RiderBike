@@ -3044,8 +3044,11 @@ export class World {
     const bay = c.real?.id === 'mont-saint-michel';
     const bayWet = new THREE.Color(0.2, 0.17, 0.12);
     const baySand = new THREE.Color(0.38, 0.32, 0.22);
+    // 0.23.80 : rivages des parcours côtiers, sable ou galets (la plage sortait en pelouse).
+    const shore = c.real?.mer ? new THREE.Color(...((['nice', 'etretat'].includes(c.real.id ?? '') ? [0.27, 0.26, 0.24] : [0.46, 0.36, 0.2]) as [number, number, number])) : null;
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
       litW = 0;
+      if (shore && d > 6 && c.terrain(x, z) < 2.2 * c.vis && c.surface(x, z) === 'champ') return out.copy(shore).multiplyScalar(0.85 + fbm(x / 14, z / 14, 2) * 0.3);
       if (bay && d > 30 && c.terrain(x, z) < 3.5 && c.surface(x, z) !== 'eau') {
         return out.copy(baySand).lerp(bayWet, Math.min(1, Math.max(0, fbm(x / 140, z / 90, 3) * 2.4 - 0.7))).multiplyScalar(0.92 + fbm(x / 12, z / 40, 2) * 0.16);
       }
@@ -4494,6 +4497,17 @@ export class World {
         for (const r of c.real.reperes ?? []) {
           const b = r[0] === 'eglise' ? c.real.buildings?.[r[1] as number] : undefined;
           if (b) b.church = true;
+        }
+        if (c.real.id === 'cote-basque' && c.real.origine) {
+          const o = c.real.origine;
+          const px = ((-1.55634 - o.lon) * Math.PI * 6378137 * Math.cos((o.lat * Math.PI) / 180)) / 180;
+          const pz = (-(43.48673 - o.lat) * Math.PI * 6378137) / 180;
+          for (const b of kept) {
+            const m = b.pts.length / 2;
+            let x = 0, z = 0;
+            for (let k = 0; k < m; k++) (x += b.pts[2 * k] / m), (z += b.pts[2 * k + 1] / m);
+            if (Math.hypot(x - px, z - pz) < 50) b.palace = true;
+          }
         }
         const set = buildBuildings(kept, (x, z) => groundAt(x, z), city, (x, z) => road(x, z).d, ROAD_WIDTH / 2 + 1, haussmann(c) ? (c.real.style === 'paris' ? 'paris' : 'bordeaux') : regionOf(c.real.id, c.real.style).id, walls);
         await this.slice();
