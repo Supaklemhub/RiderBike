@@ -3284,8 +3284,10 @@ export class World {
     // En ville et dans les bourgs : bordure de trottoir (marche de 15 cm) et trottoir dallé ; ailleurs
     // bande de terre. Deux maillages, chacun sur ses rangées (bourg : town ≥ 0,5).
     const buildEdge = (paved: boolean) => {
-      const D = paved ? [3.25, 3.25, 5.4] : [3.24, 3.3, 4.4, 5.6];
-      const lift = paved ? [0.02, 0.17, 0.17] : [0.028, 0.03, 0.03, 0.04];
+      // 0.23.92 : un retour sous la chaussée (3,05 m) ferme le jour où le terrain vert apparaissait.
+      // Sommets doublés entre les trois faces : arêtes nettes, sans ombrage en dents de scie.
+      const D = paved ? [3.05, 3.25, 3.25, 3.25, 3.25, 5.4] : [3.24, 3.3, 4.4, 5.6];
+      const lift = paved ? [-0.02, 0.008, 0.008, 0.17, 0.17, 0.17] : [0.028, 0.03, 0.03, 0.04];
       const pos: number[] = [];
       const uv: number[] = [];
       const idx: number[] = [];
@@ -3311,7 +3313,7 @@ export class World {
           const fr = paved && !city && isCore(i, sg) ? frontAt(i, sg) : 99;
           D.forEach((d0, j) => {
             const d = j === D.length - 1 && fr < 9.4 ? Math.max(d0, fr - (halfW[i] - ROAD_WIDTH / 2) + 0.4) : d0;
-            const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditchAt(i, d)) + lift[j];
+            const y = c.y[i] + (city ? 0 : d < 3.25 ? 0.02 : ditchAt(i, d)) + lift[j]! - (paved && !city && d < 3.25 ? 0.02 : 0);
             const da = edgeShift(i, d);
             pos.push(c.x[i] + rx * da * sg, y, c.z[i] + rz * da * sg);
             offE.push(foreign(i, c.x[i] + rx * da * sg, c.z[i] + rz * da * sg, da + 0.4));
@@ -3365,7 +3367,7 @@ export class World {
         : new THREE.MeshLambertMaterial({ map: dirtEdgeTexture(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       const chalky = !paved && !!c.real && regionOf(c.real.id, c.real.style).id === 'graves';
       if (!paved && edgeSand) sandEdge(mat as THREE.MeshLambertMaterial, edgeSand, chalky);
-      else if (chalky) (mat as THREE.MeshLambertMaterial).color.setRGB(1.9, 1.7, 1.3);
+      else if (chalky) (mat as THREE.MeshLambertMaterial).color.setRGB(1.55, 1.58, 1.6);
       for (const pg of parts) {
         const edge = new THREE.Mesh(pg, mat); edge.name = "bordure";
         edge.receiveShadow = true;

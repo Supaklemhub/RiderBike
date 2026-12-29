@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.92 — 2026-12-27
+
+- Bourgs : le liseré d'herbe entre la chaussée et le trottoir a disparu ; la bordure a une arête nette.
+- Qualité basse : l'accotement calcaire des Graves n'est plus jaune-orangé.
+
 ## 0.23.91 — 2026-12-27
 
 - Les rues et chemins qui arrivent de côté ne débordent plus sur la route (défaut introduit avec la 0.23.85).
