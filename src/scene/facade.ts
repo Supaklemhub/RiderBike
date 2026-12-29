@@ -458,8 +458,16 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
             cov = mix(cov, fcDot, 1.0 - smoothstep(0.3, 0.75, max(fcW.x, fcW.y)));
             vec3 farCol = farWall * (1.0 - cov) + vec3(0.22, 0.24, 0.27) * cov;
             if (fcTim > 0.5) farCol = mix(farCol, fcBeam, 0.22);
+            // 0.23.86 : à mi-distance, encadrement clair et volets (les fenêtres n'étaient plus que
+            // des carrés sombres), fondus avant de scintiller.
+            float fcMid = (1.0 - smoothstep(0.12, 0.32, max(fcPx.x, fcPx.y))) * fits * (1.0 - blankCol) * (1.0 - door) * (1.0 - garage) * step(0.1, h);
+            float fcTall = smoothstep(sill - 0.16 - fcPx.y, sill - 0.16 + fcPx.y, ly) * (1.0 - smoothstep(sill + wh + 0.14 - fcPx.y, sill + wh + 0.14 + fcPx.y, ly));
+            float fcRim = clamp((1.0 - smoothstep(ww + 0.13 - fcPx.x, ww + 0.13 + fcPx.x, abs(lx))) * fcTall - fcDot, 0.0, 1.0) * fcMid * (1.0 - fcTim);
+            float fcShu = smoothstep(ww + 0.08 - fcPx.x, ww + 0.08 + fcPx.x, abs(lx)) * (1.0 - smoothstep(ww * 1.85 + 0.08 - fcPx.x, ww * 1.85 + 0.08 + fcPx.x, abs(lx))) * fcWy * fcMid * step(0.5, fcSh) * step(fcSh, 1.5) * (1.0 - pair) * (1.0 - small);
+            farCol = mix(farCol, vec3(0.84, 0.82, 0.77), fcRim * 0.7);
+            farCol = mix(farCol, shutCol(fcSw) * 0.9, fcShu);
             fcCol = mix(fcCol, farCol, fcFar);
-            fcPaint = mix(fcPaint, fcBrd + fcTim * 0.22, fcFar);
+            fcPaint = mix(fcPaint, max(fcBrd + fcTim * 0.22, max(fcShu, fcRim * 0.7)), fcFar);
             fcGlass *= 1.0 - fcFar;
             fcRefl *= 1.0 - fcFar;
           }
@@ -485,7 +493,7 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
         totalEmissiveRadiance += uGlow * on * fcGlass + uSky * fcRefl;`,
       );
   };
-  mat.customProgramCacheKey = () => (walls ? 'facade-v9t' : 'facade-v9');
+  mat.customProgramCacheKey = () => (walls ? 'facade-v10t' : 'facade-v10');
   return mat;
 }
 

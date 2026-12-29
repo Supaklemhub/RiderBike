@@ -6915,6 +6915,34 @@ export class World {
         if (tall[0].length + tall[1].length >= 400) flushTall();
       }
       flushTall();
+      // Roseaux (0.23.86) : au bord de l'eau vue de la route (marais, étangs, Loire).
+      if (['camargue', 'baie-somme', 'loire', 'paladru'].includes(c.real?.id ?? '')) {
+        let reeds = 0;
+        for (let i = 0; i < n && reeds < 7000; i += Math.max(1, Math.round(4 / c.ds))) {
+          c.at(i * c.ds, this.pt);
+          if (c.bridge[i] || town[i] > 0.3 || valueNoise((i * c.ds) / 110, 71.3) < 0.48) continue;
+          for (const side of [-1, 1]) {
+            let edge = -1;
+            for (let w = 5; w <= 42 && edge < 0; w += 1.5) if (c.surface(c.x[i]! - this.pt.dz * w * side, c.z[i]! + this.pt.dx * w * side) === 'eau') edge = w;
+            if (edge < 0) continue;
+            for (let k = 0; k < 3; k++) {
+              const w = edge - 0.3 - rnd() * 2.2, along = (rnd() - 0.5) * 2.5;
+              const x = c.x[i]! - this.pt.dz * w * side + this.pt.dx * along;
+              const z = c.z[i]! + this.pt.dx * w * side + this.pt.dz * along;
+              if (w < 4.5 || road(x, z).d < 4.5 || onStreet(x, z)) continue;
+              const h = 0.8 + rnd() * 0.5;
+              quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
+              const f = rnd() < 0.1 ? 1 : 0;
+              tall[f].push(m.compose(p.set(x, groundAt(x, z) - 0.1, z), quat, scl.set(h, h * (2.4 + rnd() * 1.2), h)).clone());
+              // Vert paille, plus clair que le pré : les tiges sèches de l'année passée.
+              tallT[f].push(tint.setRGB(0.3, 0.27, 0.11).multiplyScalar(0.8 + rnd() * 0.5).clone());
+              reeds++;
+              if (tall[0].length + tall[1].length >= 400) flushTall();
+            }
+          }
+        }
+        flushTall();
+      }
     }
 
     // ---------------- clôtures de pâture, poteaux électriques, balles de foin

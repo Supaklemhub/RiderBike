@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.86 — 2026-12-27
+
+- Façades : à mi-distance, l'encadrement clair et les volets restent visibles (les fenêtres n'étaient plus que des carrés sombres).
+- Camargue, baie de Somme, Loire et Paladru : roseaux au bord de l'eau visible de la route.
+
 ## 0.23.85 — 2026-12-27
 
 - Grandes halles : toit limité à 7 m de montée (certaines portaient une pyramide de plus de 20 m).
