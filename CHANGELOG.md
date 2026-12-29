@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.97 — 2026-12-27
+
+- Piste d'Arcachon et gravel des Landes : plus de tranchée entre deux talus nus.
+
 ## 0.23.96 — 2026-12-27
 
 - Les grands toits ne sont plus des aplats : plaques d'âge différent, réfections, lés et auréoles sur les toits plats, visibles aussi de loin et en survol.

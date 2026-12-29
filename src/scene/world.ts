@@ -2944,6 +2944,9 @@ export class World {
       if (c.real?.id === 'bordeaux') far = Math.min(far, (near.i < 0 ? 8 : c.y[near.i] + 2) + smooth(d, 700, 1800) * 200);
       if (near.i < 0) return far + hh;
       const i = near.i;
+      // 0.23.97 : pistes des Landes, pays plat : les bosses du relief (cimes des pins), amplifiées à
+      // l'affichage, enfermaient la piste entre deux talus nus.
+      if (c.real && (c.real.id === 'piste-arcachon' || c.real.id === 'gravel-landes')) far = c.y[i] + (far - c.y[i]) * (0.2 + 0.8 * smooth(d, 60, 260));
       // Sous un pont : le sol (ou la rivière), pas la chaussée.
       if (c.bridge[i]) return far;
       const i0 = (i - 1 + n) % n;
@@ -3218,7 +3221,9 @@ export class World {
     // Pays de sable et de marais : pas de murets de pierre sèche (0.23.13).
     const land = c.real ? regionOf(c.real.id, c.real.style).id : '';
     const noStone = land === 'landes' || land === 'camargue';
-    if (!city) {
+    // 0.23.97 : ni talus ni murets le long des pistes des Landes (elles filaient dans une tranchée).
+    const flatPath = c.real?.id === 'piste-arcachon' || c.real?.id === 'gravel-landes';
+    if (!city && !flatPath) {
       const nearBridge = new Uint8Array(n);
       const reach = Math.ceil(25 / c.ds);
       await this.slice();
