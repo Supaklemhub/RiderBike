@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.65 — 2026-12-27
+
+- Sapins : cœur plus court et plus mince (plus de cône noir ni de pointe lisse).
+- Paris et Montmartre : une enseigne par boutique au lieu d'une couleur par fenêtre.
+
 ## 0.23.64 — 2026-12-27
 
 - Haies champêtres au loin : du feuillage au lieu de dômes lisses et de rayures en biais.

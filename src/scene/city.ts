@@ -1350,7 +1350,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
   const bdxRich = bdx && !!walls;
   const sky = new THREE.Color(0.55, 0.62, 0.7);
   if (bdxRich) wallMat.defines = paris ? { RB_RICH: '', RB_PARIS: '' } : { RB_RICH: '' };
-  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade7p' : 'facade5r') : 'facade3');
+  wallMat.customProgramCacheKey = () => (bdxRich ? (paris ? 'facade8p' : 'facade5r') : 'facade3');
   // Nuit : environ 40 % des fenêtres allumées (tirage par travée et par étage, motif de 4 × 4).
   const glow = new THREE.Color(0, 0, 0);
   const lit = new Uint8Array(64 * 64);
@@ -1425,8 +1425,9 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
           if (under && fv > 0.9) sampledDiffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.9, 1.0, 1.0 - (fv - 0.9) * 10.0);
           if (fl == 0.0 && vStyle.z > 0.5) {
             float bay = floor(vMapUv.x);
-            float hb = fract(sin(bay * 12.9898 + floor(along2 / 37.0) * 4.1) * 43758.5453);
-            vec3 sign_ = hb < 0.2 ? vec3(0.08, 0.2, 0.14) : hb < 0.4 ? vec3(0.32, 0.06, 0.08) : hb < 0.55 ? vec3(0.07, 0.1, 0.22) : hb < 0.7 ? vec3(0.05, 0.05, 0.05) : hb < 0.82 ? vec3(0.45, 0.33, 0.12) : vec3(0.55, 0.52, 0.47);
+            // 0.23.65 : une enseigne par commerce de 3 travées (chaque travée de sa couleur : bariolé).
+            float hb = fract(sin(floor(bay / 3.0) * 12.9898 + floor(along2 / 90.0) * 4.1) * 43758.5453);
+            vec3 sign_ = hb < 0.2 ? vec3(0.08, 0.2, 0.14) : hb < 0.4 ? vec3(0.32, 0.06, 0.08) : hb < 0.55 ? vec3(0.07, 0.1, 0.22) : hb < 0.7 ? vec3(0.05, 0.05, 0.05) : hb < 0.82 ? vec3(0.3, 0.22, 0.11) : vec3(0.55, 0.52, 0.47);
             float band = step(0.74, fv) * step(fv, 0.9);
             sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sign_, band * 0.92);
             // Lettres suggérées (traits clairs) au milieu du bandeau, de près seulement.
