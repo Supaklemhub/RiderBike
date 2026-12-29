@@ -1,0 +1,34 @@
+{
+ "id": "oleron",
+ "nom": "Île d'Oléron, du Château à La Cotinière",
+ "lieu": "Charente-Maritime",
+ "description": "Boucle plate : la citadelle du Château, Dolus, le port de La Cotinière, Saint-Pierre et Boyardville.",
+ "waypoints": [
+  [
+   -1.1906,
+   45.887
+  ],
+  [
+   -1.257,
+   45.91
+  ],
+  [
+   -1.326,
+   45.914
+  ],
+  [
+   -1.306,
+   45.944
+  ],
+  [
+   -1.24,
+   45.969
+  ]
+ ],
+ "pas": 10,
+ "marge": 2000,
+ "maille": 20,
+ "zoom_relief": 13,
+ "masque": 2048,
+ "rayon_bati": 220
+}

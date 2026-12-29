@@ -1,0 +1,34 @@
+{
+ "id": "colmar",
+ "nom": "Colmar et le vignoble, par Eguisheim",
+ "lieu": "Haut-Rhin",
+ "description": "De Colmar aux villages du vignoble : Wintzenheim, Eguisheim, Husseren-les-Châteaux et Herrlisheim.",
+ "waypoints": [
+  [
+   7.356,
+   48.076
+  ],
+  [
+   7.295,
+   48.071
+  ],
+  [
+   7.3065,
+   48.043
+  ],
+  [
+   7.285,
+   48.03
+  ],
+  [
+   7.325,
+   48.021
+  ]
+ ],
+ "pas": 10,
+ "marge": 2000,
+ "maille": 20,
+ "zoom_relief": 13,
+ "masque": 2048,
+ "rayon_bati": 220
+}

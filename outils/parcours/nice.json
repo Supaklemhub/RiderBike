@@ -1,0 +1,35 @@
+{
+ "id": "nice",
+ "nom": "Nice, de la Promenade des Anglais à Èze",
+ "lieu": "Alpes-Maritimes",
+ "description": "La Promenade des Anglais, le port, la montée par la Grande Corniche et le village perché d'Èze.",
+ "waypoints": [
+  [
+   7.24,
+   43.689
+  ],
+  [
+   7.284,
+   43.696
+  ],
+  [
+   7.3,
+   43.708
+  ],
+  [
+   7.335,
+   43.722
+  ],
+  [
+   7.3615,
+   43.7275
+  ]
+ ],
+ "pas": 10,
+ "marge": 2000,
+ "maille": 20,
+ "zoom_relief": 13,
+ "masque": 2048,
+ "rayon_bati": 300,
+ "boucle": false
+}

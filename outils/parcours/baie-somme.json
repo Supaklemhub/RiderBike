@@ -1,0 +1,36 @@
+{
+ "id": "baie-somme",
+ "nom": "Baie de Somme, de Saint-Valery à Quend",
+ "lieu": "Somme",
+ "description": "Le tour de la baie : Saint-Valery, Noyelles, Le Crotoy, Saint-Firmin et le Marquenterre.",
+ "waypoints": [
+  [
+   1.63,
+   50.1885
+  ],
+  [
+   1.708,
+   50.185
+  ],
+  [
+   1.626,
+   50.216
+  ],
+  [
+   1.605,
+   50.268
+  ],
+  [
+   1.605,
+   50.317
+  ]
+ ],
+ "pas": 10,
+ "marge": 2000,
+ "maille": 20,
+ "zoom_relief": 13,
+ "masque": 2048,
+ "rayon_bati": 220,
+ "boucle": false,
+ "style": "nord"
+}

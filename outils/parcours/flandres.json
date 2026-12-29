@@ -1,0 +1,36 @@
+{
+ "id": "flandres",
+ "nom": "Monts de Flandre, de Cassel à Bailleul",
+ "lieu": "Nord",
+ "description": "Les petits monts du Nord : Cassel, Steenvoorde, le mont des Cats, le mont Noir et le beffroi de Bailleul.",
+ "waypoints": [
+  [
+   2.486,
+   50.8
+  ],
+  [
+   2.583,
+   50.81
+  ],
+  [
+   2.668,
+   50.7848
+  ],
+  [
+   2.727,
+   50.78
+  ],
+  [
+   2.7355,
+   50.7395
+  ]
+ ],
+ "pas": 10,
+ "marge": 2000,
+ "maille": 20,
+ "zoom_relief": 13,
+ "masque": 2048,
+ "rayon_bati": 220,
+ "boucle": false,
+ "style": "nord"
+}
