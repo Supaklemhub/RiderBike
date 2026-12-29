@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.116 — 2026-12-29
+
+- Longs immeubles (résidences, hôtels) : fenêtres plus grandes et régulières, bandeaux à chaque étage.
+
 ## 0.23.115 — 2026-12-29
 
 - Cèdres : branches à des hauteurs différentes et plateaux irréguliers au lieu de disques empilés.

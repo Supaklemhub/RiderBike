@@ -1155,6 +1155,8 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     for (let k = 0, m = b.pts.length / 2; k < m; k++) surf2 += b.pts[2 * k] * b.pts[(2 * k + 3) % (2 * m)] - b.pts[(2 * k + 2) % (2 * m)] * b.pts[2 * k + 1];
     const large = Math.abs(surf2) / 2 > 320 || (lid ? b.eave! : b.h) > 10;
     const look = facadeLook(rnd(), { industrial: ind, monument: mon, brick, city: city || large, region: style });
+    // Grands immeubles : baies hautes (avec de petites fenêtres de maison, la façade semblait aveugle).
+    if (large && !ind && !mon && !b.church) (look.winW = Math.max(look.winW, Math.min(look.bay * 0.5, 1.45))), (look.winH = Math.max(look.winH, Math.min(look.floor * 0.6, 1.7)));
     // 0.13.7 : couleur propre à chaque maison (pas deux voisines pareilles, teinte, saturation et
     // clarté décalées, quelques enduits d'accent) ; tirages à part, d'après la position.
     if (bdx && !ind) {

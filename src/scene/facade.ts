@@ -111,8 +111,9 @@ export function facadeLook(seed: number, opts: { industrial: boolean; monument: 
   if (opts.industrial) return { bay: 5 + r() * 3, floor: 4.5 + r() * 1.5, winW: 2.2 + r() * 1.2, winH: 0.9 + r() * 0.5, shutter: 3, shutterColor: 2, material: 0 };
   const bay = opts.city ? 3 + r() * 0.8 : 2.6 + r() * 1.9;
   const floor = 2.8 + r() * 0.55;
-  const winW = Math.min(bay * 0.62, 0.75 + r() * 0.5);
-  const winH = Math.min(floor * 0.62, 1.05 + r() * 0.5);
+  // Plancher proportionnel à la travée : évite les grands murs percés de fenêtres minuscules.
+  const winW = Math.max(bay * 0.34, Math.min(bay * 0.62, 0.75 + r() * 0.5));
+  const winH = Math.max(floor * 0.44, Math.min(floor * 0.62, 1.05 + r() * 0.5));
   const R = facadeRegion(opts.region);
   let material: FacadeLook['material'];
   if (opts.monument) material = 1;
@@ -318,7 +319,12 @@ export function facadeMaterial(walls: WallSets | null, litTex: THREE.Texture, gl
           float fcB1 = fcH(vec2(fcSd * 13.7, 2.3));
           float fcB2 = fcH(vec2(fcSd * 7.1, 9.4));
           float blankR = fcB1 < 0.3 ? 0.0 : (fcB1 < 0.7 ? 0.22 : 0.4);
-          blankR *= 1.0 - 0.7 * step(15.0, floor(vSg.y + 0.5)); // longue façade : peu de travées aveugles
+          blankR *= 1.0 - step(15.0, floor(vSg.y + 0.5)); // longue façade : aucune travée aveugle
+          // Longue façade de plusieurs étages : bandeau clair et son ombre à chaque plancher.
+          if (step(15.0, vSg.y) * step(1.5, topV / flo) > 0.5 && cell.y > 0.5) {
+            fcCol = mix(fcCol, fcCol * 1.16, step(f.y, 0.055));
+            fcCol *= 1.0 - 0.14 * step(0.055, f.y) * step(f.y, 0.1);
+          }
           float colH = fcH(vec2(cell.x, fcSd * 23.0 + 0.7));
           float blankCol = step(colH, blankR) * fcHouse;
           float small = step(0.9, colH) * fcHouse * (1.0 - door);
