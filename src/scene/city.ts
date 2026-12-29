@@ -1660,7 +1660,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
   const deck = 1.6;
   const pt = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
   const STONE = new THREE.Color(0xbba684);
-  const BRICK = new THREE.Color(0x6e3526);
+  const BRICK = new THREE.Color(0x8a4730);
   const CONCRETE = new THREE.Color(0xc9cbcb);
   const WALK = new THREE.Color(0x8e8c88);
   const COPING = new THREE.Color(0xb9b3a6);
@@ -1712,7 +1712,7 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
       // Pont métallique (Chaban-Delmas, 0.23.10) : garde-corps ajouré au-dessus de l'eau, parapet
       // de béton sur les 90 m des accès (il cache les talus des culées).
       const open = lift && along > startD + 90 && along < startD + runL - 90;
-      const wall = open ? 0 : par;
+      const wall = open || arches ? 0 : par;
       // Profil : bord chaussée, trottoir, parapet intérieur/haut/extérieur, rive, dessous.
       const prof = (s: number) => [
         at(s * half, y + 0.02),
@@ -1764,6 +1764,19 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
           }
         }
         if (arches) {
+          // Garde-corps de fer à croisillons, dés de pierre tous les quatre panneaux.
+          for (const sg of [-1, 1]) {
+            const p0 = (sg < 0 ? prev.L : prev.R)[2]!;
+            const p1 = (sg < 0 ? curP.L : curP.R)[2]!;
+            const V3 = (p: number[], h: number) => [p[0]!, p[1]! + h, p[2]!];
+            const bar = (a0: number, a1: number, b0: number, b1: number) => quad(V3(p0, a0), V3(p1, b0), V3(p1, b1), V3(p0, a1), IRON);
+            bar(1.0, 1.1, 1.0, 1.1);
+            bar(0.12, 0.19, 0.12, 0.19);
+            bar(0.19, 0.27, 0.92, 1.0);
+            bar(0.92, 1.0, 0.19, 0.27);
+            box(p0[0]!, p0[2]!, pt.dx, pt.dz, 0.09, 0.09, p0[1]!, p0[1]! + 1.0, IRON);
+            if ((i - a) % 4 === 0) box(p0[0]!, p0[2]!, pt.dx, pt.dz, 0.55, 0.45, p0[1]!, p0[1]! + 1.22, STONE);
+          }
           // Tympans en brique (bande de pierre le long de l'arc), intrados en pierre.
           for (const sgn of [-1, 1]) {
             const k = sgn < 0 ? 0 : 1;
@@ -1815,8 +1828,14 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
           quad([order[1][0], bottom, order[1][2]], [order[2][0], bottom, order[2][2]], [order[2][0], top2, order[2][2]], [order[1][0], top2, order[1][2]], pc);
           if (arches) {
             // Médaillon blanc au-dessus de la pile, sur le tympan.
-            const m = t(s2 * (w + 0.05), 0);
-            box(m[0], m[2], pt.dx, pt.dz, 1.6, 0.12, y - deck - 3.2, y - deck - 1.6, new THREE.Color(0xf1ece2));
+            const yc = y - deck - 2.3;
+            const disc = (r: number, out: number, kc: THREE.Color) => {
+              const m = t(s2 * (w + out), 0);
+              const at2 = (k: number) => [m[0] + pt.dx * Math.cos((k * Math.PI) / 5) * r, yc + Math.sin((k * Math.PI) / 5) * r, m[2] + pt.dz * Math.cos((k * Math.PI) / 5) * r];
+              for (let k = 0; k < 10; k++) quad([m[0], yc, m[2]], at2(k), at2(k + 1), [m[0], yc, m[2]], kc);
+            };
+            disc(1.15, 0.06, new THREE.Color(0xece6d8));
+            disc(0.72, 0.1, new THREE.Color(0x9a8a72));
           }
         }
       }
@@ -1831,8 +1850,14 @@ export function buildBridges(c: Course, roadWidth: number, city: boolean, terrai
           const yb2 = y + 0.17 + par;
           box(o[0], o[2], pt.dx, pt.dz, 0.5, 0.5, yb2 - 0.2, yb2 + 0.6, STONE);
           box(o[0], o[2], pt.dx, pt.dz, 0.16, 0.16, yb2 + 0.6, yb2 + 4.6, IRON);
-          box(o[0], o[2], pt.dx, pt.dz, 0.5, 0.5, yb2 + 4.6, yb2 + 5.3, LANTERN);
-          box(o[0], o[2], pt.dx, pt.dz, 0.62, 0.62, yb2 + 5.3, yb2 + 5.45, IRON);
+          box(o[0], o[2], pt.dx, pt.dz, 1.7, 0.12, yb2 + 3.7, yb2 + 3.85, IRON);
+          box(o[0], o[2], pt.dx, pt.dz, 0.12, 0.12, yb2 + 4.6, yb2 + 5.5, IRON);
+          for (const e of [-0.78, 0.78]) {
+            const lx = o[0] + pt.dx * e, lz = o[2] + pt.dz * e;
+            box(lx, lz, pt.dx, pt.dz, 0.42, 0.42, yb2 + 3.85, yb2 + 4.55, LANTERN);
+            box(lx, lz, pt.dx, pt.dz, 0.56, 0.56, yb2 + 4.55, yb2 + 4.68, IRON);
+            box(lx, lz, pt.dx, pt.dz, 0.18, 0.18, yb2 + 4.68, yb2 + 5.0, IRON);
+          }
         }
         pos = keepPos;
         col = keepCol;

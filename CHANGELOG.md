@@ -1,5 +1,13 @@
 # Journal des versions — RiderBike
 
+## 0.23.73 — 2026-12-27
+
+- Pont de pierre : garde-corps de fer à croisillons, dés de pierre, médaillons ronds, candélabres à deux lanternes.
+- Flèche Saint-Michel gothique (contreforts, pinacles, crochets).
+- Place de la Bourse : frontons sur les pavillons et second lanternon.
+- Garonne : trois-mâts à quai, bateau de croisière vitré.
+- Promenade : lampadaires à lanterne blanche et passants.
+
 ## 0.23.72 — 2026-12-27
 
 - Bordeaux : bateaux et pontons amarrés sur la Garonne, voitures garées le long des quais.

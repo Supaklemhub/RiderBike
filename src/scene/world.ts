@@ -28,9 +28,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
 import { RoadIndex } from './road-index';
 import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
-import { buildBoats } from './boats';
+import { buildBoats, buildPromenade } from './boats';
 import { overlapFlags } from './overlap';
-import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, spireGeometry } from './spires';
+import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, pediment, spireGeometry } from './spires';
 import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
 import { pickModel, VEHICLES } from './vehicles';
 import { course, type Course, type CoursePoint, type RealCourse } from './course';
@@ -4990,7 +4990,8 @@ export class World {
       const qs = buildQuays(quays, tramRows, { step: stepQ * c.ds, ground: (x, z) => groundAt(x, z), terrain: (x, z) => c.terrain(x, z), water: c.real.eau === 'limon' ? 0x6b5536 : 0x3f5a66, shadows: q.shadows > 0, mirror, reflect: q.name === 'basse' ? 0 : q.name === 'ultra' ? 1024 : q.name === 'haute' ? 768 : 512 });
       for (const m of qs) this.scene.add(m);
       // Bateaux amarrés le long des quais, et voitures en stationnement entre la chaussée et la promenade.
-      const boats = buildBoats(quays, (x, z, wl) => c.surface(x, z) === 'eau' && c.terrain(x, z) < wl - 0.2);
+      const boats = buildBoats(quays, (x, z, wl) => c.surface(x, z) === 'eau' && c.terrain(x, z) < wl - 0.2, toXZ(-0.5693, 44.8425));
+      for (const m of buildPromenade(quays, (x, z) => groundAt(x, z))) this.scene.add(m);
       if (boats) this.scene.add(boats);
       {
         const cars: Parked[] = [];
@@ -5049,6 +5050,35 @@ export class World {
         }
         if (best) spires.push(bourseLantern().scale(1.35, 1.35, 1.35).translate(best.x, groundAt(best.x, best.z) + best.h + 3.4, best.z));
         const [fx, fz] = toXZ(-0.57018, 44.84141);
+        // Frontons des pavillons : les plus longues façades de la place tournées vers le fleuve.
+        const [wx, wz] = toXZ(-0.56885, 44.84135);
+        const fronts: { x: number; z: number; nx: number; nz: number; L: number; y: number }[] = [];
+        for (const b of c.real.buildings ?? []) {
+          const m = b.pts.length / 2;
+          if (b.h <= 12) continue;
+          let cx = 0, cz = 0;
+          for (let k = 0; k < m; k++) { cx += b.pts[2 * k] / m; cz += b.pts[2 * k + 1] / m; }
+          if (Math.hypot(cx - px, cz - pz) > 110) continue;
+          for (let k = 0; k < m; k++) {
+            const j = (k + 1) % m;
+            const x0 = b.pts[2 * k], z0 = b.pts[2 * k + 1], x1 = b.pts[2 * j], z1 = b.pts[2 * j + 1];
+            const L = Math.hypot(x1 - x0, z1 - z0);
+            if (L < 14) continue;
+            const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+            let nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
+            if (nx * (x - cx) + nz * (z - cz) < 0) { nx = -nx; nz = -nz; }
+            const d = Math.hypot(wx - x, wz - z);
+            if ((nx * (wx - x) + nz * (wz - z)) / d > 0.75) fronts.push({ x, z, nx, nz, L, y: groundAt(x, z) + b.h - 1.6 });
+          }
+        }
+        fronts.sort((a, b) => b.L - a.L);
+        const done: typeof fronts = [];
+        for (const f of fronts) {
+          if (done.length >= 3 || done.some((o) => Math.hypot(o.x - f.x, o.z - f.z) < 40)) continue;
+          done.push(f);
+          spires.push(pediment().rotateY(Math.atan2(f.nx, f.nz)).translate(f.x + f.nx * 0.1, f.y, f.z + f.nz * 0.1));
+          if (done.length > 1) spires.push(bourseLantern().translate(f.x - f.nx * 7, f.y + 4.6, f.z - f.nz * 7));
+        }
         spires.push(fountainGeometry().translate(fx, groundAt(fx, fz) - 0.05, fz));
       }
       const sm = new THREE.Mesh(mergeGeometries(spires)!, new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -6125,6 +6155,12 @@ export class World {
         // 0.8.46 : dans un bourg, un seul côté en quinconce (deux côtés tous les 28 m faisaient une
         // forêt de poteaux noirs) ; deux côtés en ville.
         for (const s of hamlet ? [k % 4 ? 1 : -1] : city ? [-1, 1] : [k % 2 ? 1 : -1]) {
+          // Ponts à arches (pont de pierre) : ils ont leurs propres candélabres.
+          if (c.bridge[i] && c.real?.style === 'bordeaux') {
+            let run = 0;
+            for (let k = 0; k < i; k++) if (c.bridge[k] && !c.bridge[(k + 1) % n]) run++;
+            if (c.real.ponts_type?.[run] === 'arches') continue;
+          }
           const off = halfW[i] + (c.bridge[i] ? 1.5 : 1.1);
           if (onStreet(c.x[i] - this.pt.dz * off * s, c.z[i] + this.pt.dx * off * s)) continue;
           // 0.8.53 : au cœur du bourg, lanternes murales au lieu des lampadaires.

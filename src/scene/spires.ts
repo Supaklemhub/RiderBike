@@ -16,13 +16,14 @@ export interface SpireSpec {
   total: number;
   /** Tour couronnée (Pey-Berland : balustrade, petit dôme et statue dorée) au lieu d'une flèche. */
   crown?: boolean;
+  gothic?: boolean;
 }
 
 /** Saint-Michel (flèche isolée, 114 m), Saint-André (deux flèches du transept nord, 81 m,
  *  position approximative), tour Pey-Berland (66 m), Saint-Louis-des-Chartrons (deux flèches,
  *  hauteur estimée). */
 export const BORDEAUX_SPIRES: SpireSpec[] = [
-  { lon: -0.56594, lat: 44.83437, w: 10, tower: 48, total: 114 },
+  { lon: -0.56594, lat: 44.83437, w: 10, tower: 48, total: 114, gothic: true },
   { lon: -0.57785, lat: 44.83803, w: 6.5, tower: 46, total: 81 },
   { lon: -0.57765, lat: 44.83803, w: 6.5, tower: 46, total: 81 },
   { lon: -0.57662, lat: 44.83761, w: 11, tower: 50, total: 66, crown: true },
@@ -44,6 +45,7 @@ function paint(g: THREE.BufferGeometry, hex: number, k = 1): THREE.BufferGeometr
 /** Une flèche : tour carrée à contreforts et baies sombres, étage octogonal ajouré, flèche à
  *  huit pans, quatre pinacles, croix. Pied à y = 0. */
 export function spireGeometry(sp: SpireSpec): THREE.BufferGeometry {
+  if (sp.gothic) return gothicSpire(sp);
   const stone = 0xbfb194;
   const dark = 0x2a2724;
   const P: THREE.BufferGeometry[] = [];
@@ -99,6 +101,70 @@ export function spireGeometry(sp: SpireSpec): THREE.BufferGeometry {
   P.push(paint(new THREE.BoxGeometry(0.18, 2.6, 0.18).translate(0, top + 1.3, 0), 0x5a544c));
   P.push(paint(new THREE.BoxGeometry(1.1, 0.16, 0.16).translate(0, top + 1.9, 0), 0x5a544c));
   return mergeGeometries(P)!;
+}
+
+/** Flèche Saint-Michel (114 m) : tour isolée à contreforts étagés, grandes baies, forêt de
+ *  pinacles, flèche à huit pans hérissée de crochets et percée de jours. */
+function gothicSpire(sp: SpireSpec): THREE.BufferGeometry {
+  const stone = 0xc3ac83, shade = 0xa89470, dark = 0x57493a;
+  const P: THREE.BufferGeometry[] = [];
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex = stone) => P.push(paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
+  const pin = (x: number, y: number, z: number, b: number, h: number) => {
+    box(b, h * 0.45, b, x, y + h * 0.22, z);
+    P.push(paint(new THREE.ConeGeometry(b * 0.72, h * 0.6, 4).translate(x, y + h * 0.74, z), stone));
+  };
+  const w = sp.w, T = sp.tower, H = sp.total;
+  const r = w * 0.4;
+  P.push(paint(new THREE.CylinderGeometry(r, r * 1.04, T, 8).rotateY(Math.PI / 8).translate(0, T / 2, 0), shade));
+  // Contreforts rayonnants en trois retraits, chacun coiffé d'un pinacle.
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + (k * Math.PI) / 2;
+    for (const [out, h, b] of [[0.62, 0.46, 0.22], [0.52, 0.72, 0.18], [0.43, 1.0, 0.15]] as const) {
+      const x = Math.cos(a) * w * out, z = Math.sin(a) * w * out;
+      box(w * b, T * h, w * b, x, (T * h) / 2, z);
+      pin(x, T * h, z, w * b * 0.6, T * 0.16);
+    }
+  }
+  // Hautes baies en ogive sur quatre faces, à trois étages.
+  for (const [y0, bh] of [[0.06, 0.2], [0.36, 0.24], [0.7, 0.22]] as const) {
+    for (let f = 0; f < 4; f++) {
+      const g = new THREE.BoxGeometry(w * 0.11, T * bh, 0.2).translate(0, T * (y0 + bh / 2), r * 0.93).rotateY((f * Math.PI) / 2);
+      P.push(paint(g, dark));
+      P.push(paint(new THREE.ConeGeometry(w * 0.11, T * 0.05, 3).translate(0, T * (y0 + bh) + T * 0.022, r * 0.94).rotateY((f * Math.PI) / 2), dark));
+    }
+  }
+  for (const y of [T * 0.31, T * 0.64, T]) P.push(paint(new THREE.CylinderGeometry(r * 1.14, r * 1.14, 0.7, 8).rotateY(Math.PI / 8).translate(0, y, 0), stone, 1.05));
+  for (let f = 0; f < 8; f++) {
+    const a = (f * Math.PI) / 4;
+    pin(Math.cos(a) * r * 1.02, T, Math.sin(a) * r * 1.02, 0.75, (H - T) * (f % 2 ? 0.13 : 0.19));
+  }
+  const oct = r * 0.82;
+  const top = H - 2.5;
+  P.push(paint(new THREE.ConeGeometry(oct, top - T, 8, 1).rotateY(Math.PI / 8).translate(0, (T + top) / 2, 0), stone));
+  // Jours de la flèche (points sombres) et crochets sur les arêtes.
+  for (let k = 1; k < 16; k++) {
+    const t = k / 16, y = T + (top - T) * t, rr = oct * (1 - t);
+    for (let f = 0; f < 8; f++) {
+      const a = (f * Math.PI) / 4 + Math.PI / 8;
+      box(0.34, 0.34, 0.34, Math.cos(a) * (rr + 0.1), y, Math.sin(a) * (rr + 0.1), shade);
+      if (k % 2 === 0 && f % 2 === 0 && k < 12) box(0.45, 1.1, 0.45, Math.cos(a - Math.PI / 8) * rr * 0.93, y, Math.sin(a - Math.PI / 8) * rr * 0.93, dark);
+    }
+  }
+  box(0.18, 2.6, 0.18, 0, top + 1.3, 0, 0x5a544c);
+  box(1.1, 0.16, 0.16, 0, top + 1.9, 0, 0x5a544c);
+  return mergeGeometries(P.map((g) => (g.index ? g.toNonIndexed() : g)))!;
+}
+
+/** Fronton triangulaire sculpté des pavillons de la place de la Bourse : largeur 11 m, face +z. */
+export function pediment(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [];
+  const tri = new THREE.Shape([new THREE.Vector2(-5.5, 0), new THREE.Vector2(5.5, 0), new THREE.Vector2(0, 3)]);
+  P.push(paint(new THREE.ExtrudeGeometry(tri, { depth: 0.5, bevelEnabled: false }), 0xdccca6));
+  P.push(paint(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-3.8, 0.35), new THREE.Vector2(3.8, 0.35), new THREE.Vector2(0, 2.4)])).translate(0, 0, 0.52), 0xb8a57f));
+  P.push(paint(new THREE.BoxGeometry(11.6, 0.45, 0.8).translate(0, -0.2, 0.3), 0xe7dab8));
+  for (const x of [-4.6, -2.8, 2.8, 4.6]) P.push(paint(new THREE.CylinderGeometry(0.32, 0.36, 7, 8).translate(x, -3.9, 0.35), 0xe7dab8));
+  P.push(paint(new THREE.SphereGeometry(0.55, 6, 4).translate(0, 1.2, 0.55), 0xcdb98f));
+  return mergeGeometries(P.map((g) => (g.index ? g.toNonIndexed() : g)))!;
 }
 
 /** Lanternon du pavillon central de la place de la Bourse : socle carré, dôme de plomb, lanterne
