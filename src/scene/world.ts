@@ -38,7 +38,7 @@ import { fbm, mulberry32, valueNoise } from './noise';
 import { Spray } from './spray';
 import { SpeedFx } from './speedfx';
 import { Sounds, shareOf } from './sound';
-import { borneGeometry, buildBridges, buildBuildings, buildEmbankments, clipWater, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, QUAY_CITIES, windSway, type Water } from './city';
+import { borneGeometry, buildBridges, buildBarges, buildBuildings, buildEmbankments, clipWater, buildWater, crosseLampGeometry, LAMP_HEAD, lampGeometry, MIRROR_HOLD, pavingTexture, QUAY_CITIES, windSway, type Water } from './city';
 import { isHigh, type Quality } from './quality';
 import { UltraPost } from './post';
 import { DEFAULT_COLORS, Rider, STOP_LEAN, type RiderLook } from './rider';
@@ -4505,6 +4505,19 @@ export class World {
           for (let k = 0; k < m; k++) { const j = (k + 1) % m; a += b.pts[2 * k] * b.pts[2 * j + 1] - b.pts[2 * j] * b.pts[2 * k + 1]; }
           return b.h < 8 || Math.abs(a) / 2 >= 60;
         }) : placed;
+        // Villes à quais : les constructions basses posées sur l'eau deviennent des péniches (0.23.90).
+        if (QUAY_CITIES.includes(c.real.id ?? '')) {
+          const afloat: typeof kept = [];
+          for (let q = kept.length - 1; q >= 0; q--) {
+            const b = kept[q]!;
+            const m = b.pts.length / 2;
+            let sx = 0, sz = 0;
+            for (let k = 0; k < m; k++) { sx += b.pts[2 * k]! / m; sz += b.pts[2 * k + 1]! / m; }
+            if (b.h <= 7 && c.surface(sx, sz) === 'eau') { afloat.push(b); kept.splice(q, 1); }
+          }
+          const barges = buildBarges(afloat, (x, z) => Math.max(this.riverLevel ?? -1e9, c.terrain(x, z) - 0.35));
+          if (barges) { this.scene.add(barges); this.stripMeshes.push(barges); }
+        }
         if (aoB && !city) {
           for (const b of kept) {
             const m = b.pts.length / 2;

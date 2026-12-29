@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.90 — 2026-12-27
+
+- Paris, Lyon, Strasbourg : les constructions flottantes, noyées jusqu'au toit, sont remplacées par des péniches à quai.
+- Bordeaux : objets en vitrine plus petits et posés sur les étagères.
+
 ## 0.23.89 — 2026-12-27
 
 - En pente, les boutiques et les étages partent du sol devant la façade au lieu d'être à moitié enterrés.

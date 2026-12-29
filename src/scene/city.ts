@@ -1550,7 +1550,10 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
                 vec3 room = mix(vec3(0.055, 0.04, 0.03), vec3(0.3, 0.2, 0.1), smoothstep(0.3, 0.7, fv) * (0.4 + 0.6 * hb));
                 float gx = floor(u * 9.0), gy = floor(fv * 11.0);
                 float obj = bxH(vec2(gx + bay * 3.0, gy + shop));
-                if (gy < 5.0 && obj > 0.55) room = mix(room, obj > 0.85 ? vec3(0.5, 0.12, 0.08) : obj > 0.7 ? vec3(0.55, 0.45, 0.25) : vec3(0.1, 0.25, 0.3), 0.7 * (1.0 - smoothstep(0.03, 0.08, pxF)));
+                // 0.23.90 : objets isolés, posés sur les étagères (les cases jointives faisaient un patchwork).
+                float ox = abs(fract(u * 9.0) - 0.5), oy = fract(fv * 11.0);
+                if (gy < 5.0 && obj > 0.62 && ox < 0.14 + 0.2 * fract(obj * 13.0) && oy > 0.12 && oy < 0.35 + 0.55 * fract(obj * 29.0))
+                  room = mix(room, obj > 0.88 ? vec3(0.3, 0.09, 0.06) : obj > 0.75 ? vec3(0.42, 0.34, 0.2) : vec3(0.08, 0.17, 0.16), 0.8 * (1.0 - smoothstep(0.03, 0.08, pxF)));
                 if (fract(fv * 11.0) < 0.12 && fv < 0.45) room *= 0.5;
                 c = abs(u - 0.5) < 0.012 ? sign_ * 1.3 : room;
               }
@@ -2267,3 +2270,73 @@ export function clipWater(mat: THREE.Material, c: Course): void {
   mat.customProgramCacheKey = () => `${key()}-clipwater`;
 }
 
+
+/**
+ * Constructions flottantes des villes à quais (0.23.90) : la BD TOPO les donne comme bâtiments bas,
+ * noyés jusqu'au toit depuis les quais en pierre. Coque effilée, pont et cabine, posés sur l'eau.
+ */
+export function buildBarges(list: Building[], waterY: (x: number, z: number) => number): THREE.Mesh | null {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const done: [number, number][] = [];
+  const c = new THREE.Color();
+  const HULLS = [0x2c3138, 0x5a2a24, 0x23405a, 0x28463a, 0x44403c];
+  for (const b of list) {
+    const m = b.pts.length / 2;
+    let x = 0, z = 0, best = 0, ux = 1, uz = 0;
+    for (let k = 0; k < m; k++) {
+      x += b.pts[2 * k]! / m;
+      z += b.pts[2 * k + 1]! / m;
+      const j = (k + 1) % m;
+      const dx = b.pts[2 * j]! - b.pts[2 * k]!, dz = b.pts[2 * j + 1]! - b.pts[2 * k + 1]!;
+      const l = Math.hypot(dx, dz);
+      if (l > best) { best = l; ux = dx / l; uz = dz / l; }
+    }
+    let hl = 0, hw = 0;
+    for (let k = 0; k < m; k++) {
+      const dx = b.pts[2 * k]! - x, dz = b.pts[2 * k + 1]! - z;
+      hl = Math.max(hl, Math.abs(dx * ux + dz * uz));
+      hw = Math.max(hw, Math.abs(dz * ux - dx * uz));
+    }
+    if (hw > hl) { [hl, hw] = [hw, hl]; [ux, uz] = [-uz, ux]; }
+    hl = Math.max(7, Math.min(19, hl));
+    hw = Math.max(2, Math.min(3.6, hw));
+    if (done.some(([px, pz]) => Math.hypot(px - x, pz - z) < hl + 4)) continue;
+    done.push([x, z]);
+    const y = waterY(x, z);
+    const seed = Math.abs(Math.floor(x * 7 + z * 13));
+    const at = (u: number, v: number, h: number) => [x + ux * u - uz * v, y + h, z + uz * u + ux * v];
+    // Prisme à contour (u, v) entre deux hauteurs ; contour dans le sens direct vu de dessus.
+    const prism = (ring: [number, number][], y0: number, y1: number, side: number, top: number, taper = 1) => {
+      const n = ring.length;
+      const put = (p: number[], hex: number) => { pos.push(...p); c.setHex(hex); col.push(c.r, c.g, c.b); };
+      for (let k = 0; k < n; k++) {
+        const [u0, v0] = ring[k]!, [u1, v1] = ring[(k + 1) % n]!;
+        const a = at(u0 * taper, v0 * taper, y0), d = at(u1 * taper, v1 * taper, y0), e = at(u1, v1, y1), f = at(u0, v0, y1);
+        put(a, side); put(e, side); put(d, side); put(a, side); put(f, side); put(e, side);
+      }
+      for (let k = 1; k + 1 < n; k++) {
+        put(at(ring[0]![0], ring[0]![1], y1), top);
+        put(at(ring[k + 1]![0], ring[k + 1]![1], y1), top);
+        put(at(ring[k]![0], ring[k]![1], y1), top);
+      }
+    };
+    const hull: [number, number][] = [[-hl, -hw * 0.7], [-hl * 0.8, -hw], [hl * 0.7, -hw], [hl, 0], [hl * 0.7, hw], [-hl * 0.8, hw], [-hl, hw * 0.7]];
+    const rect = (u0: number, u1: number, v: number): [number, number][] => [[u0, -v], [u1, -v], [u1, v], [u0, v]];
+    const paint = HULLS[seed % HULLS.length]!;
+    prism(hull, -0.4, 0.85, paint, 0x8d8578, 0.9);
+    prism(hull, 0.85, 1.0, 0xd9d4c8, 0x8d8578);
+    const c1 = -hl * 0.55, c2 = hl * (0.15 + 0.25 * ((seed >> 3) % 3) / 3);
+    prism(rect(c1, c2, hw * 0.68), 1.0, 2.2, 0xe4e0d4, 0xe4e0d4);
+    prism(rect(c1 + 0.4, c2 - 0.4, hw * 0.69), 1.4, 1.9, 0x2a3440, 0x2a3440);
+    prism(rect(c1 - 0.2, c2 + 0.2, hw * 0.74), 2.2, 2.35, seed % 2 ? paint : 0x6d665c, seed % 2 ? paint : 0x6d665c);
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = 'peniches';
+  return mesh;
+}
