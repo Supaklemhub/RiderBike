@@ -5360,7 +5360,7 @@ export class World {
           c.at(i * c.ds, this.pt);
           const o = halfW[i] + 12;
           const x = this.pt.x - this.pt.dz * o * sg, z = this.pt.z + this.pt.dx * o * sg;
-          if (c.y[i] - c.terrain(x, z) > 5 && !onStreet(x, z) && !foreign(i, x, z, o)) for (let k = 0; k < step2; k++) want[(i + k) % n] = 1;
+          if (c.y[i] - c.terrain(x, z) > Math.max(5, 3.5 * c.vis) && !onStreet(x, z) && !foreign(i, x, z, o)) for (let k = 0; k < step2; k++) want[(i + k) % n] = 1;
         }
         const gapMax = Math.round(16 / c.ds);
         for (let i = 0, last = -1; i < n; i++) {

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.98 — 2026-12-27
+
+- En pays plat (Flandres, plaines), plus de glissières le long de simples champs.
+
 ## 0.23.97 — 2026-12-27
 
 - Piste d'Arcachon et gravel des Landes : plus de tranchée entre deux talus nus.
