@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.28.5 — 2026-12-29
+
+- Emparis : les cailloux restent au bord de la piste et ne flottent plus au-dessus des lacets.
+
 ## 0.28.4 — 2026-12-29
 
 - Emparis : plus de formes brunes dans le ciel, et plus d'aplats bleus sur les crêtes moyennes.

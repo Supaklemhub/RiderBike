@@ -5218,12 +5218,15 @@ export class World {
           c.at(d, this.pt);
           for (const sg of [-1, 1]) {
             if (pr() > 0.75) continue;
-            const w = halfW[i] - 0.15 + Math.pow(pr(), 1.7) * 3.5;
+            const w = halfW[i] - 0.15 + Math.pow(pr(), 1.7) * 1.5;
             const x = this.pt.x - this.pt.dz * w * sg + this.pt.dx * (pr() - 0.5) * 2;
             const z = this.pt.z + this.pt.dx * w * sg + this.pt.dz * (pr() - 0.5) * 2;
             const sz = 0.05 + Math.pow(pr(), 2) * 0.13;
+            // Au niveau de la piste seulement : ailleurs (talus, autre branche d'un lacet) ils flottaient.
+            const nr = road(x, z);
+            if (nr.i < 0 || Math.abs(c.y[nr.i]! - this.pt.y) > 0.4) continue;
             eu.set(pr() * 3, pr() * 6.28, pr() * 3);
-            mt.compose(ps.set(x, (w < halfW[i] + 0.3 ? this.pt.y : groundAt(x, z)) + sz * 0.15, z), qq.setFromEuler(eu), sc.set(sz * (0.8 + pr() * 0.6), sz * 0.6, sz));
+            mt.compose(ps.set(x, this.pt.y + Math.min(0, ditchAt(i, w)) + sz * 0.15, z), qq.setFromEuler(eu), sc.set(sz * (0.8 + pr() * 0.6), sz * 0.6, sz));
             const key = `${Math.floor(x / 100)},${Math.floor(z / 100)}`;
             let list = peb.get(key);
             if (!list) peb.set(key, (list = []));
