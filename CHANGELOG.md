@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.28.1 — 2026-12-29
+
+- Montagne : beaucoup moins d'arbres et de rochers qui flottent à côté des lacets (là où le bas-côté s'arrête avant un autre passage de la route).
+- Emparis : rochers gris, plus des taches blanches en plein soleil.
+
 ## 0.28.0 — 2026-12-29
 
 - Vrai horizon (relief et photo aérienne) sur les autres parcours de montagne : Alpe d'Huez, Tourmalet, Aubisque, Ventoux, Verdon, Planche des Belles Filles et les parcours gravel et VTT des Alpes et de l'Aigoual. Les sommets apparaissent là où le relief proche ne les cache pas.

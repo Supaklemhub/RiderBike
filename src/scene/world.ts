@@ -3705,6 +3705,18 @@ export class World {
       if (h !== h) svCache[at] = h = stripVertex(im, W[k] * sg);
       return h;
     };
+    // 0.28.1 : largeur réellement dessinée des accotements (coupés près d'un autre passage).
+    let stripLim: Float64Array | null = null;
+    const pastStrip = (x: number, z: number, i0: number) => {
+      if (!stripLim) return false;
+      c.at(i0 * c.ds, stripPt);
+      const ddx = x - c.x[i0], ddz = z - c.z[i0];
+      const w = -ddx * stripPt.dz + ddz * stripPt.dx;
+      const rows = stripLim.length / 2;
+      const r = Math.round((i0 + (ddx * stripPt.dx + ddz * stripPt.dz) / c.ds) / rowStep);
+      const rr = ((r % rows) + rows) % rows;
+      return Math.abs(w) > stripLim[rr * 2 + (w < 0 ? 0 : 1)]! + 0.5;
+    };
     const stripAt = (x: number, z: number, near: { d: number; i: number }) => {
       const i0 = near.i;
       c.at(i0 * c.ds, stripPt);
@@ -3806,6 +3818,7 @@ export class World {
           }
         }
       }
+      stripLim = limAll;
       // 0.23.43 : épingles serrées (Gravel Donon) : quand les deux branches se touchent, le côté
       // intérieur n'a plus d'accotement et on voyait à travers. Nappe de sol par mailles de 1 m,
       // posée sous la chaussée : visible seulement là où il n'y avait rien.
@@ -4177,6 +4190,7 @@ export class World {
       };
       groundAt = (x, z, near = road(x, z)) => {
         if (near.d < 58 && near.i >= 0 && !pastEnd(x, z, near.i)) {
+          if (pastStrip(x, z, near.i)) return grid(x, z);
           const s = stripAt(x, z, near); // accotements fins
           // 0.27.1 : dans les épingles, les rangées s'ouvrent en éventail et le calcul par rangée se
           // trompe loin du bord (Alpe d'Huez : sapins à 30 m en l'air) : on revient alors au plus bas.
@@ -5116,7 +5130,7 @@ export class World {
         const x = rp.getX(k), y = rp.getY(k), z = rp.getZ(k);
         const f = 0.75 + 0.5 * valueNoise(x * 1.7 + 3.1, z * 1.7 + y * 2.3);
         rp.setXYZ(k, x * f * 1.15, Math.max(-0.4, y) * f * 0.62, z * f);
-        const g = (high ? 0.44 : 0.36) + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
+        const g = (high ? 0.2 : 0.36) + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
         rc.push(g * 1.02, g, g * 0.94);
       }
       rockGeo.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
