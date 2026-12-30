@@ -12,7 +12,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
 from construire_parcours import Projection, Terrarium, ortho
 
-DEMI, N = 13000, 201  # demi-côté (m), points par côté (maille 130 m)
+DEMI_MIN, N = 13000, 201  # demi-côté minimal (m), points par côté
 
 
 def main(d):
@@ -20,6 +20,8 @@ def main(d):
     proj = Projection(data['origine']['lon'], data['origine']['lat'])
     xs, zs = data['route']['x'], data['route']['z']
     cx, cz = (min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2
+    # Au moins 9 km de paysage au-delà du tracé.
+    DEMI = max(DEMI_MIN, max(max(xs) - min(xs), max(zs) - min(zs)) / 2 + 9000)
     x0, z0 = cx - DEMI, cz - DEMI
     pas = 2 * DEMI / (N - 1)
     ter = Terrarium(11)

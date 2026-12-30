@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.28.0 — 2026-12-29
+
+- Vrai horizon (relief et photo aérienne) sur les autres parcours de montagne : Alpe d'Huez, Tourmalet, Aubisque, Ventoux, Verdon, Planche des Belles Filles et les parcours gravel et VTT des Alpes et de l'Aigoual. Les sommets apparaissent là où le relief proche ne les cache pas.
+- Corrigé : arbres et objets qui flottaient en l'air près des épingles de montagne.
+
 ## 0.27.0 — 2026-12-29
 
 - Nouveau parcours « VTT en haute montagne : Emparis face à la Meije » (Oisans) : 21,7 km sur pistes, environ 1 230 m de montée, jusqu'à 2 450 m.

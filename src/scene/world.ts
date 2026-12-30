@@ -3104,7 +3104,7 @@ export class World {
         if (sf === 'foret') litW = Math.min(1, Math.max(0, (d - 9) / 8));
         // Haute montagne (0.27.0) : on garde les couleurs de la photo (pelouse rase, terre, pierriers)
         // presque jusqu'au bord, avec des plaques d'herbe sèche et de caillasse.
-        if (c.real?.horizon) {
+        if (c.real?.id === 'vtt-emparis') {
           const patch = fbm(x / 9 + 31, z / 9 - 17, 3);
           if (patch > 0.56) out.lerp(dryGrass, Math.min(1, (patch - 0.56) / 0.1) * 0.55);
           else if (patch < 0.42) out.lerp(scree, Math.min(1, (0.42 - patch) / 0.1) * 0.6);
@@ -3238,8 +3238,8 @@ export class World {
     const wallFeet: number[] = [];
     // Pays de sable et de marais : pas de murets de pierre sèche (0.23.13).
     const land = c.real ? regionOf(c.real.id, c.real.style).id : '';
-    // Haute montagne (0.27.0, parcours à horizon réel) : ni murets ni arbres en altitude, des rochers partout.
-    const high = !!c.real?.horizon;
+    // Haute montagne (0.27.0, Emparis) : ni murets ni arbres en altitude, des rochers partout.
+    const high = c.real?.id === 'vtt-emparis';
     /** Limite des arbres (m d'altitude réelle), à l'échelle de l'affichage. */
     const treeline = high ? 2050 * c.vis : Infinity;
     const noStone = high || land === 'landes' || land === 'camargue';
@@ -4176,7 +4176,16 @@ export class World {
         return (x - c.x[a]) * (c.x[a] - c.x[b]) + (z - c.z[a]) * (c.z[a] - c.z[b]) > 0;
       };
       groundAt = (x, z, near = road(x, z)) => {
-        if (near.d < 58 && near.i >= 0 && !pastEnd(x, z, near.i)) return stripAt(x, z, near); // accotements fins
+        if (near.d < 58 && near.i >= 0 && !pastEnd(x, z, near.i)) {
+          const s = stripAt(x, z, near); // accotements fins
+          // 0.27.1 : dans les épingles, les rangées s'ouvrent en éventail et le calcul par rangée se
+          // trompe loin du bord (Alpe d'Huez : sapins à 30 m en l'air) : on revient alors au plus bas.
+          if (near.d > 15) {
+            const h = heightAt(x, z, near);
+            if (s > h + 4) return Math.min(h, grid(x, z));
+          }
+          return s;
+        }
         return grid(x, z);
       };
       // Normale du terrain (différences centrées, interpolée) : les accotements lointains et leur jupe
@@ -5583,6 +5592,13 @@ export class World {
       const H = c.real.horizonHeights;
       const inX = (x: number) => x > cx - sizeX / 2 && x < cx + sizeX / 2;
       const inZ = (z: number) => z > cz - sizeZ / 2 && z < cz + sizeZ / 2;
+      // Sol proche assuré à moins de 1,5 km de la route : ailleurs, le lointain reste dessiné dessous.
+      const covered = new Uint8Array(h.n * h.n);
+      const every = Math.max(1, Math.round(100 / c.ds));
+      const near = (x: number, z: number) => {
+        for (let k = 0; k < n; k += every) if ((x - c.x[k]) ** 2 + (z - c.z[k]) ** 2 < 1500 ** 2) return true;
+        return false;
+      };
       const pos = new Float32Array(h.n * h.n * 3);
       const uv = new Float32Array(h.n * h.n * 2);
       for (let j = 0; j < h.n; j++) {
@@ -5591,16 +5607,17 @@ export class World {
           const k = j * h.n + i;
           const x = h.x0 + i * h.maille, z = h.z0 + j * h.maille;
           const y = (h.base + H[k] / 10) * c.vis;
-          pos.set([x, inX(x) && inZ(z) ? y - 80 : y, z], k * 3);
+          const inside = inX(x) && inZ(z);
+          covered[k] = inside && near(x, z) ? 1 : 0;
+          pos.set([x, inside ? y - 80 : y, z], k * 3);
           uv.set([i / (h.n - 1), 1 - j / (h.n - 1)], k * 2);
         }
       }
       const idx: number[] = [];
       for (let j = 0; j < h.n - 1; j++) {
         for (let i = 0; i < h.n - 1; i++) {
-          const x = h.x0 + i * h.maille, z = h.z0 + j * h.maille;
-          if (inX(x) && inX(x + h.maille) && inZ(z) && inZ(z + h.maille) && inX(x - h.maille) && inX(x + 2 * h.maille) && inZ(z - h.maille) && inZ(z + 2 * h.maille)) continue;
           const a = j * h.n + i;
+          if (covered[a] && covered[a + 1] && covered[a + h.n] && covered[a + h.n + 1]) continue;
           idx.push(a, a + h.n, a + 1, a + 1, a + h.n, a + h.n + 1);
         }
       }
@@ -5931,7 +5948,7 @@ export class World {
       return pickWeighted(look.forest, rnd());
     };
     // En haute montagne (0.27.0), les arbres isolés sont des résineux (pas de peupliers d'alignement).
-    const lonelyKind = (): Kind => (c.real?.horizon ? 'pin' : pickWeighted(look.lonely, rnd()));
+    const lonelyKind = (): Kind => (high ? 'pin' : pickWeighted(look.lonely, rnd()));
     leafCards = q.name === 'ultra' ? 1.35 : 0.75;
     const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     // 0.18.6 (capture iPad : « toujours les mêmes arbres ») : plusieurs formes par essence (autre tirage
