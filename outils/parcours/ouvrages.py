@@ -30,6 +30,14 @@ GENRES = {
 }
 
 
+# Ouvrages absents de la BD TOPO, posés à la main d'après une position vérifiable :
+# (genre, lon, lat, hauteur). Moulin à vent du Cotentin : point IGN « Moulin à Vent du Cotentin »
+# (géocodage data.geopf.fr) et photo aérienne BD ORTHO.
+MANUELS = {
+    'cotentin-moulin': [('moulin', -1.67386, 49.404564, 9)],
+}
+
+
 def genre(p):
     nat, det = p.get('nature'), p.get('nature_detaillee')
     if nat == 'Phare':
@@ -84,6 +92,12 @@ def main(d):
     for g, lst in found.items():
         lst.sort(key=lambda v: v[0])
         out += [v for _, v in lst[:GENRES[g][2]]]
+    for g, lo, la, h in MANUELS.get(P['id'], []):
+        x, z = (lo - lon0) * kx, -(la - lat0) * ky
+        # 5e valeur : cap vers la route, un peu avant (le moulin présente ses ailes à qui arrive).
+        i = min(range(len(xs)), key=lambda i: math.hypot(xs[i] - x, zs[i] - z))
+        j = max(0, i - 8)
+        out.append([g, round(x, 1), round(z, 1), float(h), round(math.atan2(xs[j] - x, zs[j] - z), 2)])
     P['ouvrages'] = out
     json.dump(P, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(d, {g: sum(1 for o in out if o[0] == g) for g in GENRES})

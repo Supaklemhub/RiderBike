@@ -31,10 +31,10 @@ export interface Sector {
 export const SECTORS: Sector[] = [
   { id: 'gironde', label: 'Gironde', blurb: 'Vignes, pins et océan', color: '#c98bb0', ids: ['graves', 'bordeaux', 'saint-emilion', 'medoc', 'lacanau', 'arcachon', 'piste-arcachon'] },
   { id: 'atlantique', label: 'Atlantique et Sud-Ouest', blurb: 'Îles, Pays basque, Périgord', color: '#79bfdc', ids: ['ile-de-re', 'oleron', 'cote-basque', 'dordogne'] },
-  { id: 'montagne', label: 'Grands cols', blurb: 'Les montées mythiques', color: '#e9e4d8', ids: ['tourmalet', 'alpe-huez', 'ventoux', 'planche-belles-filles'] },
+  { id: 'montagne', label: 'Grands cols', blurb: 'Les montées mythiques', color: '#e9e4d8', ids: ['tourmalet', 'aubisque-ossau', 'alpe-huez', 'ventoux', 'planche-belles-filles'] },
   { id: 'alpes', label: 'Lacs des Alpes', blurb: 'Tours de lacs', color: '#82cfbf', ids: ['annecy', 'aiguebelette', 'paladru'] },
   { id: 'sud', label: 'Provence et Méditerranée', blurb: 'Lavande, calanques et corniches', color: '#e9ac63', ids: ['marseille', 'nice', 'luberon', 'verdon', 'camargue', 'cap-ferrat', 'piana'] },
-  { id: 'nord', label: 'Nord et Normandie', blurb: 'Pavés, falaises et baies', color: '#a7b1c2', ids: ['arenberg', 'flandres', 'baie-somme', 'cote-opale', 'etretat', 'mont-saint-michel'] },
+  { id: 'nord', label: 'Nord et Normandie', blurb: 'Pavés, falaises et baies', color: '#a7b1c2', ids: ['arenberg', 'flandres', 'baie-somme', 'cote-opale', 'etretat', 'mont-saint-michel', 'cotentin-moulin'] },
   { id: 'bretagne', label: 'Bretagne', blurb: 'Granit rose et menhirs', color: '#f2a3b3', ids: ['granit-rose', 'carnac'] },
   { id: 'centre', label: 'Paris, Loire et Est', blurb: 'Monuments, châteaux et vignobles', color: '#f3d37a', ids: ['montmartre', 'paris', 'chevreuse', 'loire', 'lyon', 'champagne', 'bourgogne', 'strasbourg', 'colmar', 'alsace'] },
   // 0.21.0 : rubrique à part, cartes à liseré terre (classe `gravel`).
@@ -43,7 +43,7 @@ export const SECTORS: Sector[] = [
 ];
 
 /** Parcours ajoutés dans la dernière version (badge « Nouveau »). */
-export const NEW_IDS = new Set(['oleron', 'flandres', 'baie-somme', 'strasbourg', 'colmar', 'marseille', 'nice']);
+export const NEW_IDS = new Set(['aubisque-ossau', 'cotentin-moulin']);
 
 export function sectorOf(id: string): Sector {
   return SECTORS.find((s) => s.ids.includes(id)) ?? SECTORS[SECTORS.length - 1];

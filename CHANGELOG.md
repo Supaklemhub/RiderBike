@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.122 — 2026-12-29
+
+- Nouveau parcours de vitesse : col d'Aubisque, 16 km de descente par Gourette et Eaux-Bonnes, puis la vallée d'Ossau jusqu'à l'entrée de Louvie (27,7 km).
+- Nouveau parcours en Normandie : boucle de 30 km, Portbail, le moulin à vent du Cotentin (ailes qui tournent) et Carteret.
+
 ## 0.23.121 — 2026-12-29
 
 - Lyon : les coteaux boisés n'affichent plus une grille de briques vertes.

@@ -279,7 +279,7 @@ const BY_ID: Record<string, RegionId> = {
   arenberg: 'nord', 'cote-opale': 'nord',
   'mont-saint-michel': 'normandie', etretat: 'normandie',
   champagne: 'champagne', bourgogne: 'bourgogne',
-  tourmalet: 'pyrenees', 'planche-belles-filles': 'vosges',
+  tourmalet: 'pyrenees', 'aubisque-ossau': 'pyrenees', 'cotentin-moulin': 'normandie', 'planche-belles-filles': 'vosges',
   lyon: 'lyon', verdon: 'provence', piana: 'corse',
   oleron: 'charente', flandres: 'nord', 'baie-somme': 'nord', strasbourg: 'alsace', colmar: 'alsace', marseille: 'provence', nice: 'azur',
 };

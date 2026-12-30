@@ -129,6 +129,14 @@ def trous_altitude(alt, mini=-100):
     return out
 
 
+def lisse(alt, k):
+    """Moyenne glissante à ± k points, deux passes ; les extrémités gardent leur altitude."""
+    for _ in range(2):
+        n = len(alt)
+        alt = [sum(alt[i - h:i + h + 1]) / (2 * h + 1) for i in range(n) for h in [min(k, i, n - 1 - i)]]
+    return alt
+
+
 def altitudes_ign(lonlat, lot=100):
     """Altitudes RGE ALTI, par lots envoyés en parallèle (le service est lent par moments)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -505,6 +513,10 @@ def main():
         json.dump({'key': key, 'alt': alt}, open(cache, 'w'))
     # Points sans donnée (« nodata » du service, -99999) : interpolés entre les voisins valides.
     alt = trous_altitude(alt)
+    # Routes en balcon : l'altitude IGN saute entre la chaussée et le ravin (pentes de −37 % et
+    # +22 % dans l'Aubisque). « lissage » (m) : demi-largeur d'une moyenne glissante, passée deux fois.
+    if cfg.get('lissage'):
+        alt = lisse(alt, round(cfg['lissage'] / cfg.get('pas', 10)))
     proche = Proche(route)
     ll = [proj.lonlat(x, z) for x, z in route]
     mg = (cfg.get('rayon_bati', 260) + 50) / 70000

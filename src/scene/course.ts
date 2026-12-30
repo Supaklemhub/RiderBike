@@ -842,6 +842,8 @@ export const COURSES: CourseInfo[] = [
   { id: 'bourgogne', nom: 'Route des Grands Crus', lieu: 'Côte-d\'Or', meta: 'Côte-d\'Or · vignes de Bourgogne · 12,2 km · 70 m D+', km: 12.2, dplus: 70, aller: true },
   { id: 'tourmalet', nom: 'Col du Tourmalet par Barèges', lieu: 'Hautes-Pyrénées', meta: 'Hautes-Pyrénées · col mythique · 19,4 km · 1420 m D+', km: 19.4, dplus: 1420, aller: true },
   { id: 'planche-belles-filles', nom: 'La Planche des Belles Filles', lieu: 'Haute-Saône', meta: 'Haute-Saône · arrivée au sommet · 22,2 km · 645 m D+', km: 22.2, dplus: 645, aller: true },
+  { id: 'aubisque-ossau', nom: "Vitesse : col d'Aubisque et vallée d'Ossau", lieu: 'Pyrénées-Atlantiques', meta: 'Pyrénées-Atlantiques · longue descente puis vallée · 27,7 km · 45 m D+', km: 27.7, dplus: 45, aller: true },
+  { id: 'cotentin-moulin', nom: 'Cotentin, le moulin à vent et Carteret', lieu: 'Manche', meta: 'Manche · bocage, moulin et mer · 30 km · 280 m D+', km: 30, dplus: 280 },
   { id: 'lyon', nom: 'Lyon, Fourvière et la Croix-Rousse', lieu: 'Rhône', meta: 'Rhône · ville et collines · 13,9 km · 250 m D+', km: 13.9, dplus: 250 },
   { id: 'verdon', nom: 'Gorges du Verdon, la route des Crêtes', lieu: 'Alpes-de-Haute-Provence', meta: 'Alpes-de-Haute-Provence · belvédères · 28,4 km · 780 m D+', km: 28.4, dplus: 780 },
   // 0.21.0 : parcours gravel (rubrique à part, vélo gravel monté d'office), surtout sur chemins de terre.

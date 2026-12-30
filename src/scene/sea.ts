@@ -6,7 +6,7 @@
  */
 export const SEA_COURSES = new Set([
   'nice', 'marseille', 'cap-ferrat', 'cote-basque', 'etretat', 'cote-opale', 'oleron', 'ile-de-re',
-  'granit-rose', 'carnac', 'piana', 'arcachon',
+  'granit-rose', 'carnac', 'piana', 'arcachon', 'cotentin-moulin',
 ]);
 
 const SEA_ALT = 0.3;

@@ -1,0 +1,15 @@
+{
+  "id": "aubisque-ossau",
+  "nom": "Aubisque – vallée d'Ossau (vitesse)",
+  "lieu": "Pyrénées-Atlantiques",
+  "description": "Séance vitesse : 16 km de descente en lacets depuis le col d'Aubisque par Gourette et Eaux-Bonnes jusqu'à Laruns, puis la vallée d'Ossau, presque plate, pour les sprints.",
+  "waypoints": [[-0.3389, 42.9767], [-0.4260, 42.9880], [-0.4213, 43.0760]],
+  "boucle": false,
+  "pas": 10,
+  "marge": 1800,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220,
+  "lissage": 60
+}

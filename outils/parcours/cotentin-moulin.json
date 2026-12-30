@@ -1,0 +1,13 @@
+{
+  "id": "cotentin-moulin",
+  "nom": "Cotentin : le moulin à vent, Portbail et Carteret",
+  "lieu": "Manche",
+  "description": "Boucle dans le bocage normand : le havre de Portbail, le moulin à vent du Cotentin à Fierville-les-Mines, puis la côte à Barneville-Carteret.",
+  "waypoints": [[-1.6950, 49.3362], [-1.6738, 49.4043], [-1.7900, 49.3765]],
+  "pas": 10,
+  "marge": 1600,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 240
+}

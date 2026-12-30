@@ -875,6 +875,32 @@ function lighthouse(h: number, seed: number): THREE.BufferGeometry {
   return mergeGeometries(P)!;
 }
 
+/** Moulin-tour normand : fût de pierre légèrement conique, toit en poivrière, porte et lucarne. */
+function millTower(h: number): THREE.BufferGeometry {
+  const th = h * 0.72;
+  return mergeGeometries([
+    paint(new THREE.CylinderGeometry(2.45, 3.0, th, 14).translate(0, th / 2, 0), 0xb4a995),
+    paint(new THREE.CylinderGeometry(2.62, 2.62, 0.25, 14).translate(0, th + 0.12, 0), 0x6e655a),
+    paint(new THREE.ConeGeometry(2.75, h - th, 14).translate(0, th + (h - th) / 2 + 0.2, 0), 0x55504a),
+    paint(new THREE.BoxGeometry(1.1, 2.0, 0.2).translate(0, 1.0, 2.95), 0x5a3f2c),
+    paint(new THREE.BoxGeometry(0.6, 0.8, 0.2).translate(0, th * 0.66, 2.7), 0x3a3430),
+  ])!;
+}
+
+/** Les quatre ailes (plan xy, axe z) : vergues et toiles claires à barreaux. */
+function millSails(): THREE.BufferGeometry {
+  const P: THREE.BufferGeometry[] = [paint(new THREE.CylinderGeometry(0.28, 0.28, 1.2, 8).rotateX(Math.PI / 2).translate(0, 0, -0.4), 0x4a3526)];
+  for (let k = 0; k < 4; k++) {
+    const blade = [
+      paint(new THREE.BoxGeometry(0.18, 6.2, 0.14).translate(0, 3.1, 0.05), 0x5a4330),
+      paint(new THREE.BoxGeometry(1.25, 4.6, 0.04).translate(0.68, 3.7, 0), 0xe4dcc4),
+      ...[1.5, 2.6, 3.7, 4.8, 5.9].map((y) => paint(new THREE.BoxGeometry(1.35, 0.07, 0.08).translate(0.68, y, 0.03), 0x5a4330)),
+    ];
+    for (const b of blade) P.push(b.rotateZ((k * Math.PI) / 2));
+  }
+  return mergeGeometries(P)!;
+}
+
 function headframe(h: number): THREE.BufferGeometry {
   const P: THREE.BufferGeometry[] = [];
   const col = 0x7a3a2a;
@@ -1161,6 +1187,21 @@ export function buildMonuments(ctx: MonumentCtx): THREE.Object3D[] {
     const [kind, x, z, h] = o as [string, number, number, number];
     seed++;
     if (kind === 'phare') solid.push(place(lighthouse(Math.max(12, Math.min(70, h)), seed), x, z));
+    else if (kind === 'moulin') {
+      // Ailes tournées vers la route (cap donné par ouvrages.py), tournant lentement.
+      const face = Number(o[4] ?? -Math.PI / 2), y = ctx.groundAt(x, z);
+      solid.push(place(millTower(h), x, z, face));
+      const sails = new THREE.Mesh(millSails(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      sails.position.set(x + Math.sin(face) * 3.2, y + h * 0.68, z + Math.cos(face) * 3.2);
+      sails.rotation.order = 'YXZ';
+      sails.rotation.y = face;
+      sails.name = 'ailes';
+      sails.onBeforeRender = () => {
+        sails.rotation.z = (performance.now() / 1000) * 0.5;
+        sails.updateMatrixWorld();
+      };
+      out.push(sails);
+    }
     else if (kind === 'chevalement') solid.push(place(headframe(Math.max(18, Math.min(60, h))), x, z, hash(seed) * Math.PI));
     else if (kind === 'cheminee') solid.push(place(chimney(Math.max(15, Math.min(90, h))), x, z));
     else if (kind === 'antenne') {

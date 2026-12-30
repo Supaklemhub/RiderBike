@@ -7894,7 +7894,7 @@ export class World {
   private birds: THREE.Mesh | null = null;
   private birdU = { t: { value: 0 }, fc: { value: new THREE.Vector3() }, fd: { value: new THREE.Vector2(1, 0) }, gull: { value: 0 } };
   /** Parcours au bord de la mer : goélands (plus grands, clairs, battements lents, planent plus). */
-  private static COAST = ['cap-ferrat', 'cote-basque', 'ile-de-re', 'granit-rose', 'carnac', 'cote-opale', 'mont-saint-michel', 'etretat', 'piana', 'arcachon', 'lacanau', 'camargue', 'piste-arcachon'];
+  private static COAST = ['cap-ferrat', 'cote-basque', 'ile-de-re', 'granit-rose', 'carnac', 'cote-opale', 'mont-saint-michel', 'etretat', 'cotentin-moulin', 'piana', 'arcachon', 'lacanau', 'camargue', 'piste-arcachon'];
   private flock = { ax: NaN, az: NaN, th: 0, y: 0, r: 55, dir: 1 };
   private static BIRD_N = 18;
   private moveBirds(dt: number): void {
