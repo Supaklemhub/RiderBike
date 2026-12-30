@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.23.123 — 2026-12-29
+
+- Cadence et conseil en vert dans la plage (conseil ± 5 tr/min), en orange en dehors.
+- Écart avec le fantôme : texte seul, sans cadre.
+- Les voitures ne se traversent plus : elles gardent leurs distances entre elles.
+
 ## 0.23.122 — 2026-12-29
 
 - Nouveau parcours de vitesse : col d'Aubisque, 16 km de descente par Gourette et Eaux-Bonnes, puis la vallée d'Ossau jusqu'à l'entrée de Louvie (27,7 km).

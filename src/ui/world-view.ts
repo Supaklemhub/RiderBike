@@ -1000,6 +1000,13 @@ export async function openWorld(ctx: WorldCtx, qName?: QualityName): Promise<voi
       for (const x of T) x.v.textContent = kpi[x.id];
       const tip = advice(motion.grade, profile.ftp, motion.params());
       el.advice.textContent = tip && !launch.active ? `conseil ${tip.cad}\u00a0tr/min · ${tip.kmh}\u00a0km/h` : '';
+      // La cadence et le conseil changent de couleur : vert dans la plage, orange en dehors.
+      const rpm = stale || launch.active ? 0 : Math.round(live.cadenceRpm);
+      const inRange = !!tip && Math.abs(rpm - tip.cad) <= 5;
+      for (const e of [el.advice, T.find((x) => x.id === 'cad')?.t]) {
+        e?.classList.toggle('cad-ok', !!tip && rpm > 0 && inRange);
+        e?.classList.toggle('cad-out', !!tip && rpm > 0 && !inRange);
+      }
       el.time.textContent = formatDuration(session.elapsedS);
       liveLevel(c);
       el.pdist.textContent = `${fmt(motion.distance / 1000, 2)} km ⟶ ${fmt(c.length / 1000, 2)} km`;

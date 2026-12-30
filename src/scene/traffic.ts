@@ -86,6 +86,23 @@ export function stepCar(car: Car, user: { d: number; lane: number; v: number }, 
   car.lane += car.lv * dt;
 }
 
+/** Écart minimal de centre à centre entre deux véhicules d'un même sens (m). */
+export const carGap = (a: Car, b: Car): number => (VEHICLES[a.kind]!.length + VEHICLES[b.kind]!.length) / 2 + 1.5;
+
+/** Vitesse à ne pas dépasser derrière le véhicule qui précède (freinage à 2,5 m/s²). */
+export function followLimit(car: Car, lead: Car): number {
+  const free = (lead.s - car.s) * car.dir - carGap(car, lead);
+  return lead.v + Math.sqrt(2 * 2.5 * Math.max(0, free));
+}
+
+/** Jamais dans le véhicule de devant : sans cela, deux voitures en attente se traversaient. */
+export function keepBehind(car: Car, lead: Car): void {
+  const max = lead.s - car.dir * carGap(car, lead);
+  if ((car.s - max) * car.dir <= 0) return;
+  car.s = max;
+  car.v = Math.min(car.v, lead.v);
+}
+
 const PER = 6;
 const WHEELS = 64;
 
@@ -207,11 +224,18 @@ export class Traffic {
     const nw = [0, 0];
     let ns = 0;
     this.nearest = Infinity;
+    // Distance ramenée près de celle du cycliste (le tracé boucle), puis le véhicule de tête de
+    // chaque sens en dernier : la boucle descendante le traite avant ceux qui le suivent.
+    for (const car of this.cars) car.s = ud + rel(car.s);
+    this.cars.sort((a, b) => a.s * a.dir - b.s * b.dir);
+    const leads: (Car | undefined)[] = [];
     for (let k = this.cars.length - 1; k >= 0; k--) {
       const car = this.cars[k];
-      // Distance ramenée près de celle du cycliste (le tracé boucle).
-      car.s = ud + rel(car.s);
-      stepCar(car, user, oncoming, dt, this.c.bendLimit(car.s, car.dir, 'car'));
+      const lead = leads[car.dir > 0 ? 0 : 1];
+      const bend = this.c.bendLimit(car.s, car.dir, 'car');
+      stepCar(car, user, oncoming, dt, lead ? Math.min(bend, followLimit(car, lead)) : bend);
+      if (lead) keepBehind(car, lead);
+      leads[car.dir > 0 ? 0 : 1] = car;
       const r2 = rel(car.s);
       if ((car.dir > 0 && r2 > 520) || (car.dir < 0 && r2 < -520) || Math.abs(r2) > 600) {
         this.cars.splice(k, 1);

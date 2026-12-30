@@ -1,7 +1,21 @@
 import { describe, expect, test } from 'vitest';
-import { CAR_LANE, carYaw, stepCar, type Car } from '../src/scene/traffic';
+import { CAR_LANE, carGap, carYaw, followLimit, keepBehind, stepCar, type Car } from '../src/scene/traffic';
 
 const car = (s: number): Car => ({ s, dir: 1, cruise: 20, v: 20, lane: CAR_LANE, kind: 0, color: 0 });
+
+describe('file de voitures', () => {
+  test('deux voitures en attente derrière le cycliste ne se traversent pas', () => {
+    const lead = car(-40), back = car(-70);
+    const user = { d: 0, lane: 1.5, v: 8 };
+    for (let t = 0; t < 30; t += 0.05) {
+      user.d += user.v * 0.05;
+      stepCar(lead, user, true, 0.05);
+      stepCar(back, user, true, 0.05, followLimit(back, lead));
+      keepBehind(back, lead);
+      expect(lead.s - back.s).toBeGreaterThanOrEqual(carGap(lead, back) - 1e-6);
+    }
+  });
+});
 
 describe('stepCar', () => {
   test('double le cycliste en s\'écartant d\'au moins 1,5 m', () => {
