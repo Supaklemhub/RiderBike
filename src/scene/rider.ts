@@ -1257,6 +1257,8 @@ export class Rider {
     const lensMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, envMapIntensity: 2.2, iridescence: 0.6 });
     // Sous la visière du casque CLM, pas de lunettes.
     if (look.glasses !== false && helmetAllowsGlasses(helmetId)) av.headGroup.add(av.glasses(lensMat, look.glassesModel ?? 'ecran', look.lensColor ?? '#4a6f96'));
+    // Avatar reconstruit pendant la vue guidon (maillot, casque changés) : tête de nouveau masquée.
+    if (this.firstPerson) av.hideHead(true);
     void glassMat;
     // Chaussures : coque blanche, semelle noire, à la taille du pied.
     const lo = av.footMin;

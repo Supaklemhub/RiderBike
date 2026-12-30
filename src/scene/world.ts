@@ -8236,6 +8236,7 @@ export class World {
   /** Fantôme (0.13.0) : position (m sur le parcours), vitesse et cadence de la meilleure sortie, ou null. */
   ghostAt: (() => { d: number; kmh: number; cad: number } | null) | null = null;
   private ghost: Rider | null = null;
+  private headTmp = new THREE.Vector3();
   private ghostMeshes = -1;
   private ghostLean = 0;
   /**
@@ -8819,7 +8820,9 @@ export class World {
     // Champ de vision : s'ouvre avec la vitesse (le décor défile plus vite sur les côtés).
     {
       const cockpit = this.view === 4 && !this.orbiting;
-      this.rider.setFirstPerson(cockpit);
+      // En quittant la vue guidon, la tête reste masquée tant que la caméra n'en est pas sortie
+      // (sinon on traversait son propre casque pendant le mouvement).
+      this.rider.setFirstPerson(cockpit || this.camera.position.distanceTo(this.rider.eyeWorld(this.headTmp)) < 0.7);
       // Zoom de vitesse (0.9.8, comme dans les jeux de voiture) : le champ s'ouvre avec la vitesse
       // (58° → 76° de 15 à 65 km/h ; cockpit 82° → 87°, au-delà on voit l'avant du vélo) et un peu plus quand on accélère fort.
       if (dt > 0) {
@@ -9191,7 +9194,10 @@ export class World {
     const lane = LANE - 1.15;
     const x = this.ghostPt.x - this.ghostPt.dz * lane;
     const z = this.ghostPt.z + this.ghostPt.dx * lane;
-    r.group.visible = Math.hypot(x - this.camera.position.x, z - this.camera.position.z) < 400;
+    // Vue guidon : un fantôme au coude à coude passait à travers la caméra (on voyait l'intérieur
+    // de son casque en transparence) ; il est masqué à moins de 4 m.
+    const camD = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
+    r.group.visible = camD < 400 && !(this.view === 4 && camD < 4);
     if (!r.group.visible) return;
     r.group.position.set(x, this.ghostPt.y + 0.02, z);
     r.group.rotation.order = 'YXZ';

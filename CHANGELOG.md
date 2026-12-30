@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.124 — 2026-12-29
+
+- Vue guidon : le fantôme est masqué quand il est au coude à coude (il passait à travers la caméra).
+- En quittant cette vue, la tête reste masquée tant que la caméra n'en est pas sortie.
+
 ## 0.23.123 — 2026-12-29
 
 - Cadence et conseil en vert dans la plage (conseil ± 5 tr/min), en orange en dehors.
