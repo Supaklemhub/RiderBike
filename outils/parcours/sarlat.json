@@ -1,0 +1,13 @@
+{
+  "id": "sarlat",
+  "nom": "Sarlat-la-Canéda, la traversée de la vieille ville",
+  "lieu": "Dordogne",
+  "description": "Traversée de Sarlat par la rue de la République, pierre blonde et toits de lauze, puis boucle par Temniac et La Canéda.",
+  "waypoints": [[1.2163, 44.8862], [1.2157, 44.8900], [1.2145, 44.8955], [1.2262, 44.8985], [1.2300, 44.8835], [1.2275, 44.8715]],
+  "pas": 10,
+  "marge": 1500,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 220
+}

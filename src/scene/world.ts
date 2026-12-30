@@ -2738,7 +2738,7 @@ export class World {
       }
     }
     // Oisans (0.29.2) : pas de bouts de trottoir de moins de 100 m isolés dans la campagne.
-    if (c.real?.id === 'oisans') {
+    if (c.real?.id === 'oisans' || c.real?.id === 'campan') {
       for (let i = 0, from = -1; i <= n; i++) {
         if (i < n && town[i]! >= 0.5) { if (from < 0) from = i; }
         else if (from >= 0) {
@@ -5639,7 +5639,7 @@ export class World {
       const nearBend = new Uint8Array(n);
       for (const b of bends) for (let k = -Math.round(20 / c.ds); k <= Math.round(70 / c.ds); k++) nearBend[(b + k + n) % n] = 1;
       const look = regionOf(c.real.id, c.real.style);
-      const stoneLand = ['alpes', 'provence', 'azur', 'basque', 'perigord', 'pyrenees', 'corse', 'vosges', 'bretagne'].includes(look.id);
+      const stoneLand = ['alpes', 'provence', 'azur', 'basque', 'perigord', 'sarlat', 'pyrenees', 'corse', 'vosges', 'bretagne'].includes(look.id);
       const runs: { pts: RailPoint[]; stone: boolean }[] = [];
       const step2 = Math.max(1, Math.round(2 / c.ds));
       for (const sg of [-1, 1]) {

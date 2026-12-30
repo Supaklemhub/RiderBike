@@ -1118,15 +1118,18 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // 0.22.45 : gouttière LiDAR invraisemblable devant la hauteur BD TOPO (arbre au-dessus du toit,
     // Bourgogne : 16,8 m pour 6 m → mur de 30 m sur la pente) : on garde la BD TOPO.
     const lid = b.eave !== undefined && b.ridge !== undefined && !(b.h > 0 && b.eave > Math.max(b.h * 1.8, b.h + 6));
-    const lidPitched = lid && !b.flat;
-    const top = Math.min(high, base + 12) + (lid ? Math.max(2.2, b.eave!) : b.h);
+    // Sarlat (0.30.0) : maisons de pierre à toits de lauze très pentus, jamais plats ni « immeubles ».
+    const sarlat = style === 'sarlat';
+    const lidPitched = lid && (!b.flat || sarlat);
+    let top = Math.min(high, base + 12) + (lid ? Math.max(2.2, b.eave!) : b.h);
+    if (sarlat && b.kind !== 2) top -= Math.max(0, (lid ? b.eave! : b.h) - 10);
     const key = `${Math.floor(mx / cell)},${Math.floor(mz / cell)}`;
     let A = cells.get(key);
     if (!A) cells.set(key, (A = { wp: [], wu: [], wc: [], ws: [], wf: [], wg: [], wq: [], rp: [], rc: [] }));
     // Bordeaux : les bâtiments « commerciaux » du centre sont aussi des immeubles en pierre.
     // 0.23.20 : un « commercial » haut (hôtel, résidence) garde des fenêtres ; l'habillage entrepôt,
     // presque aveugle, faisait de grands blocs gris (Biarritz).
-    const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8;
+    const ind = b.kind === 1 && !bdx && (lid ? b.eave! : b.h) <= 8 && !(sarlat && Math.abs(area) / 2 < 500);
     const mon = b.kind === 2;
     const brick = !bdx && !ind && !mon && ((R.brick > 0 && rnd() < (city ? 0.1 : R.brick)) || !!b.palace);
     // 0.23.109 : les grands immeubles d'Alsace en grès rose, crème et ocre (le vert menthe et le bleu
@@ -1141,7 +1144,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     if (b.palace) col.setHex(0xa85240), rcol.setHex(0x4a525d);
     // Couleur du toit lue sur la photo aérienne, ravivée (la photo IGN est voilée et terne :
     // médiane 148/133/131 sur les Graves pour des tuiles orangées).
-    if (lid && b.roof !== undefined && !b.palace) {
+    if (lid && b.roof !== undefined && !b.palace && !sarlat) {
       rcol.setHex(b.roof).getHSL(hsl);
       // Tuiles (rouge à orangé) ravivées et ramenées vers l'orangé ; le reste (ardoise, zinc,
       // bac acier, panneaux) reste gris : ravivé, son léger reflet virait au rose ou au violet.
@@ -1174,7 +1177,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     const shops = city && !bdx && !ind && !mon && !b.church && Math.abs(Math.sin(mx * 12.9898 + mz * 78.233) * 43758.5453) % 1 < 0.8;
     // 0.23.103 : immeuble haut (5 étages et plus) : enduit (un moellon de 9 étages n'existe pas),
     // nez de dalle, baies hautes, balcons (facade.ts).
-    const block = !bdx && !ind && !mon && !b.church && !b.stately && (lid ? b.eave! : b.h) >= 14 && Math.abs(area) / 2 > 120;
+    const block = !sarlat && !bdx && !ind && !mon && !b.church && !b.stately && (lid ? b.eave! : b.h) >= 14 && Math.abs(area) / 2 > 120;
     if (block && look.material !== 3) look.material = 0;
     const bay = bdx ? BDX_BAY : look.bay;
     const floor = bdx ? BDX_FLOOR : look.floor;
@@ -1299,7 +1302,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
     // Toit.
     // 0.23.55 : emprise de biais (îlots d'angle, maisons de travers) : des rectangles la couvraient
     // en escalier, pans débordants et murs ouverts. Le toit suit alors le contour.
-    const skew = lidPitched && !squareish(p, ux, uz);
+    const skew = lidPitched && !squareish(p, ux, uz) && !sarlat;
     const rects = lidPitched && !skew ? footprintRects(p, mx, mz, ux, uz) : [];
     const slant = skew ? Math.max(0.25, Math.min(1, (b.ridge! - b.eave!) / 4)) : 0;
     if (rects.length) {
@@ -1307,7 +1310,7 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       const [r0a, r0b, r0c, r0d] = rects[0];
       const half0 = Math.min(r0b - r0a, r0d - r0c) / 2 + 0.4;
       // 0.23.85 : montée de 7 m au plus (grande halle : une pyramide de 25 m dominait le quartier).
-      const slope = Math.min(Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0)), 7 / half0);
+      const slope = sarlat ? Math.min(1.35, 6 / half0) : Math.min(Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0)), 7 / half0);
       for (const r of rects) hipRoof(r, mx, mz, ux, uz, top, slope, 0.4, rcol, A.rp, A.rc);
     } else if (skew && (mansard(p, top, 2.2, 2.2 * slant, col, rcol, false, bay, A.rp, A.rc) || mansard(p, top, 1.1, 1.1 * slant, col, rcol, false, bay, A.rp, A.rc))) {
       // rien de plus : le toit à pans suit les murs.

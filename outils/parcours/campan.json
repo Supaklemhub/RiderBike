@@ -1,0 +1,13 @@
+{
+  "id": "campan",
+  "nom": "La vallée de Campan, depuis Bagnères-de-Bigorre",
+  "lieu": "Hautes-Pyrénées",
+  "description": "Boucle roulante au fond de la haute vallée de l'Adour : Bagnères-de-Bigorre, Gerde, Asté, Campan, retour par Beaudéan.",
+  "waypoints": [[0.1497, 43.0645], [0.1712, 43.0450], [0.1785, 43.0170], [0.1640, 43.0345]],
+  "pas": 10,
+  "marge": 1800,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

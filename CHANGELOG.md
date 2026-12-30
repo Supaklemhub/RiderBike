@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.30.0 — 2026-12-29
+
+- Nouveau parcours « La vallée de Campan, depuis Bagnères-de-Bigorre » : 12,8 km dans les Pyrénées, en pente douce.
+- Nouveau parcours « Sarlat-la-Canéda, la traversée de la vieille ville » : 11,4 km, pierre blonde et toits de lauze pentus.
+
 ## 0.29.8 — 2026-12-29
 
 - Emparis : bas-côtés plus étroits dans les lacets, l'arche dans le vide près du sommet a disparu.

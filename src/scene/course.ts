@@ -820,6 +820,8 @@ export const COURSES: CourseInfo[] = [
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 54 km · 1 780 m D+', km: 54, dplus: 1780 },
   { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 235 m D+ · col', km: 44.5, dplus: 1235 },
   { id: 'oisans', nom: 'La plaine de l’Oisans, entre les parois', lieu: 'Isère', meta: 'Isère · fond de vallée presque plat · 16,3 km · 40 m D+', km: 16.3, dplus: 41 },
+  { id: 'campan', nom: 'La vallée de Campan, depuis Bagnères-de-Bigorre', lieu: 'Hautes-Pyrénées', meta: 'Hautes-Pyrénées · vallée en pente douce · 12,8 km · 122 m D+', km: 12.8, dplus: 122 },
+  { id: 'sarlat', nom: 'Sarlat-la-Canéda, la traversée de la vieille ville', lieu: 'Dordogne', meta: 'Dordogne · vieille ville et collines · 11,4 km · 239 m D+', km: 11.4, dplus: 239 },
   { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
   // 0.7.0 (relais) : parcours accessibles, surtout plats ou vallonnés.
   { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 85 m D+', km: 10.8, dplus: 85, aller: true },

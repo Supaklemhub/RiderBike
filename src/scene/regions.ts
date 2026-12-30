@@ -7,7 +7,7 @@
 /** Essences d'arbres du monde 3D (voir `objectGeometry` dans world.ts). */
 export type TreeKind = 'pin' | 'feuillu' | 'cypres' | 'buisson' | 'rocher' | 'pinmar' | 'chene' | 'peuplier' | 'feuillu2' | 'platane' | 'parasol' | 'cedre';
 
-export type RegionId = 'tempere' | 'graves' | 'landes' | 'basque' | 'provence' | 'azur' | 'camargue' | 'charente' | 'alpes' | 'alsace' | 'loire' | 'perigord'
+export type RegionId = 'tempere' | 'graves' | 'landes' | 'basque' | 'provence' | 'azur' | 'camargue' | 'charente' | 'alpes' | 'alsace' | 'loire' | 'perigord' | 'sarlat'
   | 'paris' | 'idf' | 'bretagne' | 'nord' | 'normandie' | 'champagne' | 'bourgogne' | 'pyrenees' | 'vosges' | 'lyon' | 'corse';
 
 export interface RegionLook {
@@ -158,6 +158,16 @@ export const REGIONS: Record<RegionId, RegionLook> = {
     lonely: [['chene', 35], ['feuillu', 35], ['peuplier', 15], ['feuillu2', 15]],
     farConifer: 0.1, farConKind: 'sapin',
   },
+  // 0.30.0 : Sarlat, pierre blonde dorée, lauzes gris-brun et tuiles brunes très pentues.
+  sarlat: {
+    ...BASE, id: 'sarlat', label: 'Sarlat, Périgord noir',
+    walls: [0xd9c08c, 0xd2b783, 0xe2cc9c, 0xcaae7a, 0xd6bd88, 0xdfc794],
+    roofs: [0x5d554b, 0x6a6055, 0x4f4a43, 0x74665a, 0x6e4634],
+    pitch: [1.2, 1.5], material: [0.04, 0.16, 0.8, 0], shutters: [5, 2, 0, 6],
+    forest: [['chene', 55], ['feuillu2', 22], ['feuillu', 15], ['buisson', 8]],
+    lonely: [['chene', 45], ['feuillu', 30], ['peuplier', 10], ['feuillu2', 15]],
+    farConifer: 0.1, farConKind: 'sapin',
+  },
   // 0.15.0 : régions des nouveaux parcours.
   paris: {
     ...BASE, id: 'paris', label: 'Paris', cypress: false,
@@ -273,7 +283,7 @@ const BY_ID: Record<string, RegionId> = {
   annecy: 'alpes', aiguebelette: 'alpes', paladru: 'alpes', 'alpe-huez': 'alpes',
   alsace: 'alsace',
   loire: 'loire',
-  dordogne: 'perigord',
+  dordogne: 'perigord', sarlat: 'sarlat', campan: 'pyrenees',
   paris: 'paris', montmartre: 'paris', chevreuse: 'idf',
   'granit-rose': 'bretagne', carnac: 'bretagne',
   arenberg: 'nord', 'cote-opale': 'nord',
