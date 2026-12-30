@@ -227,6 +227,8 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
           leafL = (0.62 + 0.6 * hv * hv) * (0.8 + 0.2 * edge) * (0.86 + 0.28 * bulge) * (0.55 + 0.95 * textureGrad(uHgNz, hgQ * 0.1031 + 0.71, hgQx, hgQy).b);
         }
         diffuseColor.rgb *= mix(leafL, 0.8, fade);
+        // 0.29.3 : cime des haies champêtres déchiquetée en touffes (contour lisse : grosses boules).
+        if (uHgAmt > 0.5 && uHgBare < 0.5 && vHt > 0.62 && hgN(vHw * 2.3) * 0.65 + hgN(vHw * 5.7) * 0.35 < (vHt - 0.62) * 1.55) discard;
         if (uHgAmt > 0.5) {
           // 0.23.62 : haie champêtre en grosses boules lisses de loin ; arbustes d'essences mêlées
           // (teintes par touffes de 2 m) et trouées d'ombre au mètre, plus sombres vers le pied.
@@ -238,7 +240,7 @@ function hedgeMaterial(bare: { value: number }, amt: number): THREE.MeshLambertM
         }`,
       );
   };
-  m.customProgramCacheKey = () => 'hedge14';
+  m.customProgramCacheKey = () => 'hedge15';
   return m;
 }
 

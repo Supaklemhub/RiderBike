@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.29.3 — 2026-12-29
+
+- Parcours de montagne : plus de grands aplats bleus, les versants lointains gardent leurs couleurs.
+- Haies champêtres : cimes feuillues irrégulières au lieu de boules lisses.
+
 ## 0.29.2 — 2026-12-29
 
 - Oisans : plus de bouts de trottoir isolés en pleine campagne.

@@ -7835,8 +7835,10 @@ export class World {
       // Pixels déjà calculés : presque sans coût.
       const low = this.quality.name === 'basse';
       fog.near = (low ? Math.max(vd, 1400) : vd) * P.near * 1.8;
-      // Emparis : air d'altitude, voile plus lointain (les crêtes moyennes viraient à l'aplat bleu).
-      fog.far = vd * P.far * (low ? 1.3 : 1) * (['vtt-emparis', 'oisans'].includes(this.course.real?.id ?? '') ? 1.7 : 1);
+      // Vrai relief lointain (0.29.3) : voile trois fois plus loin, sinon les versants à 5 km viraient
+      // à l'aplat bleu devant des sommets restés nets.
+      fog.far = vd * P.far * (low ? 1.3 : 1);
+      if (this.course.real?.horizon) fog.far = Math.max(fog.far * 3, 14000 * P.far);
     }
     this.renderer.toneMappingExposure = P.exp;
     if (this.dome) {
