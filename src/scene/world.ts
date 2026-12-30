@@ -3877,6 +3877,22 @@ export class World {
           }
         }
       }
+      // Emparis (0.29.8) : bas-côtés étroits près des lacets (la piste se retourne à moins de 80 m) ;
+      // larges, ils se croisaient en pans de mur et en arches. Le terrain général couvre le reste.
+      if (capBank) {
+        const span = Math.max(1, Math.round(80 / c.ds));
+        const q1: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+        for (let r = 0; r < rows.length; r++) {
+          const i = rows[r]! % n;
+          c.at(i * c.ds, this.pt);
+          let tight = false;
+          for (let k = -span; k <= span && !tight; k += 4) {
+            c.at((((i + k) % n) + n) % n * c.ds, q1);
+            tight = q1.dx * this.pt.dx + q1.dz * this.pt.dz < -0.2;
+          }
+          if (tight) for (const sd of [0, 1]) limAll[r * 2 + sd] = Math.min(limAll[r * 2 + sd]!, 12);
+        }
+      }
       stripLim = limAll;
       // 0.23.43 : épingles serrées (Gravel Donon) : quand les deux branches se touchent, le côté
       // intérieur n'a plus d'accotement et on voyait à travers. Nappe de sol par mailles de 1 m,

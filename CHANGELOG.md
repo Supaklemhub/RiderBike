@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.8 — 2026-12-29
+
+- Emparis : bas-côtés plus étroits dans les lacets, l'arche dans le vide près du sommet a disparu.
+
 ## 0.29.7 — 2026-12-29
 
 - Emparis : l'herbe proche montre des plaques de terre et de petits cailloux.
