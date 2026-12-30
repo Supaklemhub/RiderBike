@@ -819,6 +819,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'paladru', nom: 'Tour du lac de Paladru', lieu: 'Isère', meta: 'Isère · 17,7 km · 255 m D+', km: 17.7, dplus: 255 },
   { id: 'ventoux', nom: 'Mont Ventoux, Bédoin – Malaucène', lieu: 'Vaucluse', meta: 'Vaucluse · 54 km · 1 780 m D+', km: 54, dplus: 1780 },
   { id: 'alpe-huez', nom: "L'Alpe d'Huez et ses 21 virages", lieu: 'Isère', meta: 'Isère · 44,5 km · 1 235 m D+ · col', km: 44.5, dplus: 1235 },
+  { id: 'oisans', nom: 'La plaine de l’Oisans, entre les parois', lieu: 'Isère', meta: 'Isère · fond de vallée presque plat · 16,3 km · 40 m D+', km: 16.3, dplus: 41 },
   { id: 'ile-de-re', nom: 'Île de Ré, de Saint-Martin à Ars', lieu: 'Charente-Maritime', meta: 'Charente-Maritime · plat · bord de mer', km: 35.6, dplus: 50 },
   // 0.7.0 (relais) : parcours accessibles, surtout plats ou vallonnés.
   { id: 'arcachon', nom: "Bassin d'Arcachon, jusqu'à la dune du Pilat", lieu: 'Gironde', meta: 'Gironde · bord de mer et pins · 10,8 km · 85 m D+', km: 10.8, dplus: 85, aller: true },

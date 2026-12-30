@@ -7808,7 +7808,7 @@ export class World {
       const low = this.quality.name === 'basse';
       fog.near = (low ? Math.max(vd, 1400) : vd) * P.near * 1.8;
       // Emparis : air d'altitude, voile plus lointain (les crêtes moyennes viraient à l'aplat bleu).
-      fog.far = vd * P.far * (low ? 1.3 : 1) * (this.course.real?.id === 'vtt-emparis' ? 1.7 : 1);
+      fog.far = vd * P.far * (low ? 1.3 : 1) * (['vtt-emparis', 'oisans'].includes(this.course.real?.id ?? '') ? 1.7 : 1);
     }
     this.renderer.toneMappingExposure = P.exp;
     if (this.dome) {

@@ -1,0 +1,13 @@
+{
+  "id": "oisans",
+  "nom": "La plaine de l'Oisans, entre les parois",
+  "lieu": "Isère",
+  "description": "Boucle presque plate au fond de la vallée de la Romanche : Bourg-d'Oisans, Rochetaillée et Allemond, sous des parois de plus de 2 000 m.",
+  "waypoints": [[6.0302, 45.0547], [5.9975, 45.1120], [6.0390, 45.1290], [6.0080, 45.0850]],
+  "pas": 10,
+  "marge": 1800,
+  "maille": 25,
+  "zoom_relief": 13,
+  "masque": 1024,
+  "rayon_bati": 220
+}

@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.29.0 — 2026-12-29
+
+- Nouveau parcours « La plaine de l'Oisans, entre les parois » : 16,3 km sur route, presque plat, au fond de la vallée de Bourg-d'Oisans.
+- Emparis démarre maintenant sur le plateau : la Meije apparaît dès les premiers kilomètres, et la grosse montée est en fin de boucle.
+
 ## 0.28.5 — 2026-12-29
 
 - Emparis : les cailloux restent au bord de la piste et ne flottent plus au-dessus des lacets.
