@@ -615,6 +615,16 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           rc *= (0.74 + 0.3 * f1 + 0.24 * f2) * (0.8 + 0.4 * grain);
           float moss = smoothstep(0.5, 0.68, rkN(vec2(hz * 0.35, vRkP.y * 0.6) + 2.1) * 0.65 + rkN(vec2(hz * 2.4, vRkP.y * 2.9)) * 0.35);
           rc = mix(rc, mix(vec3(0.15, 0.1, 0.055), vec3(0.085, 0.135, 0.04), smoothstep(0.35, 0.65, rkN(vec2(hz * 0.8, vRkP.y * 1.1) + 5.3))) * (0.6 + 0.9 * grain), moss * 0.85);
+          // 0.29.6 : grain de près (sous 30 m) : cailloux de 8 cm, éclats et fissures fines ; les
+          // parois au bord de la piste paraissaient floues (rien sous 30 cm).
+          float rkNear = 1.0 - smoothstep(12.0, 30.0, length(vRkP - cameraPosition));
+          if (rkNear > 0.0) {
+            vec2 fp = vec2(hz + vRkP.y * 0.31, vRkP.y * 1.3 - hz * 0.17);
+            float p1 = rkN(fp * 6.5 + rkN(fp * 2.2) * 2.0), p2 = rkN(fp * 19.0 + 3.7);
+            float fis = 1.0 - smoothstep(0.0, 0.05, abs(rkN(fp * vec2(2.6, 1.7) + 9.1) - 0.5));
+            float det = (0.55 + 0.6 * smoothstep(0.3, 0.7, p1) + 0.45 * p2) * (1.0 - 0.22 * fis * p2);
+            rc *= mix(1.0, det, rkNear);
+          }
           // 0.23.28 : neige accrochée aux vires au-dessus de la limite (roche noire au milieu du blanc).
           if (uSnowY < 1e8) rc = mix(rc, vec3(0.42, 0.44, 0.48), smoothstep(0.42, 0.7, rkN(vec2(hz * 0.22, vRkP.y * 1.3) + 3.1)) * smoothstep(uSnowY - 20.0, uSnowY + 30.0, vRkP.y) * 0.9);
           diffuseColor.rgb = mix(diffuseColor.rgb, rc * uRockTint, clamp(rk, 0.0, 1.0));
@@ -644,7 +654,7 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
       #endif`,
     );
   };
-  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or10' : 'ground-cm-rk16') : 'ground-rk16') + (pbr ? '-pbr' : '');
+  mat.customProgramCacheKey = () => (cm?.value ? (cm.ortho?.value ? 'ground-cm-or11' : 'ground-cm-rk17') : 'ground-rk17') + (pbr ? '-pbr' : '');
 }
 
 /** Bordure de terre et gravillons, bord extérieur déchiqueté (u : côté route → champ). */
