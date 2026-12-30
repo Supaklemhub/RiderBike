@@ -5640,6 +5640,49 @@ export class World {
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setIndex(idx);
       const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}parcours/${c.real.id}/horizon.jpg`);
+      // La photo date de l'été : la neige descend selon la saison (0.28.2), sauf sur les parois.
+      const line = this.season === 'hiver' ? 1200 : this.season === 'printemps' ? 1900 : this.season === 'automne' ? 2300 : 0;
+      if (line) {
+        await this.slice();
+        const T = 1024;
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = T;
+        const g2 = cv.getContext('2d', { willReadFrequently: true })!;
+        g2.drawImage(tex.image as CanvasImageSource, 0, 0, T, T);
+        const img = g2.getImageData(0, 0, T, T);
+        const px = img.data;
+        const at = (i: number, j: number) => h.base + H[j * h.n + i]! / 10;
+        // Pente aux points de la grille, puis interpolée (par case, les parois sortaient en damier).
+        const sl = new Float32Array(h.n * h.n);
+        for (let j = 0; j < h.n; j++) {
+          for (let i = 0; i < h.n; i++) {
+            const i0 = Math.max(0, i - 1), i1 = Math.min(h.n - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(h.n - 1, j + 1);
+            sl[j * h.n + i] = Math.hypot((at(i1, j) - at(i0, j)) / ((i1 - i0) * h.maille), (at(i, j1) - at(i, j0)) / ((j1 - j0) * h.maille));
+          }
+        }
+        for (let y = 0; y < T; y++) {
+          if (!(y % 128)) await this.slice();
+          const gz = (y / T) * (h.n - 1), j = Math.min(h.n - 2, Math.floor(gz)), fz = gz - j;
+          for (let x = 0; x < T; x++) {
+            const gx = (x / T) * (h.n - 1), i = Math.min(h.n - 2, Math.floor(gx)), fx = gx - i;
+            const a = at(i, j), b = at(i + 1, j), d = at(i, j + 1), e = at(i + 1, j + 1);
+            const alt = (a + (b - a) * fx) * (1 - fz) + (d + (e - d) * fx) * fz;
+            if (alt <= line - 150) continue;
+            const s0 = j * h.n + i, s1 = s0 + h.n;
+            const slope = (sl[s0]! + (sl[s0 + 1]! - sl[s0]!) * fx) * (1 - fz) + (sl[s1]! + (sl[s1 + 1]! - sl[s1]!) * fx) * fz;
+            const k = THREE.MathUtils.smoothstep(alt, line - 150, line + 300) * (1 - 0.75 * THREE.MathUtils.smoothstep(slope, 0.7, 1.3));
+            const o = (y * T + x) * 4;
+            // Le relief de la photo reste lisible sous la neige.
+            const shade = 0.72 + 0.28 * Math.min(1, (px[o]! + px[o + 1]! + px[o + 2]!) / 330);
+            px[o] = px[o]! + (228 * shade - px[o]!) * k;
+            px[o + 1] = px[o + 1]! + (234 * shade - px[o + 1]!) * k;
+            px[o + 2] = px[o + 2]! + (242 * shade - px[o + 2]!) * k;
+          }
+        }
+        g2.putImageData(img, 0, 0);
+        tex.image = cv as unknown as HTMLImageElement;
+        tex.needsUpdate = true;
+      }
       tex.colorSpace = THREE.SRGBColorSpace;
       this.mountainMat.vertexColors = false;
       this.mountainMat.map = tex;

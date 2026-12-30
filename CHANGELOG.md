@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.28.2 — 2026-12-29
+
+- Les sommets lointains suivent maintenant la saison : enneigés bas en hiver, moins au printemps, seulement les hauteurs en automne. L'été garde la photo réelle.
+
 ## 0.28.1 — 2026-12-29
 
 - Montagne : beaucoup moins d'arbres et de rochers qui flottent à côté des lacets (là où le bas-côté s'arrête avant un autre passage de la route).
