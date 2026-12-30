@@ -3244,7 +3244,7 @@ export class World {
     const treeline = high ? 2050 * c.vis : Infinity;
     const noStone = high || land === 'landes' || land === 'camargue';
     // 0.23.97 : ni talus ni murets le long des pistes des Landes (elles filaient dans une tranchée).
-    const flatPath = c.real?.id === 'piste-arcachon' || c.real?.id === 'gravel-landes';
+    const flatPath = high || c.real?.id === 'piste-arcachon' || c.real?.id === 'gravel-landes';
     if (!city && !flatPath) {
       const nearBridge = new Uint8Array(n);
       const reach = Math.ceil(25 / c.ds);
@@ -3682,7 +3682,24 @@ export class World {
     const bankCol = new THREE.Color(0x46612a);
     const townGround = new THREE.Color(0.2, 0.19, 0.15);
     const stripPt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
-    const stripVertex = (i: number, w: number) => {
+    // Emparis (0.28.3) : pente des bas-côtés bornée ; dans les lacets serrés ils se dressaient en pan de mur.
+    const capBank = c.real?.id === 'vtt-emparis';
+    const capped = (y: number, x: number, z: number, i: number, w: number): number => {
+      if (!capBank) return y;
+      // Borné aussi par la route la plus proche : la rive d'un lacet du dessus surplombait celui du dessous.
+      const nr = road(x, z);
+      const cap = (j: number, d: number) => c.y[j]! + 0.4 + 0.45 * Math.max(0, d - 3);
+      return Math.min(y, cap(i, Math.abs(w)), nr.i >= 0 ? cap(nr.i, nr.d) : y);
+    };
+    const stripVertex = (i: number, w: number): number => {
+      const y = rawStripVertex(i, w);
+      if (!capBank) return y;
+      const k = ((i % n) + n) % n;
+      c.at(k * c.ds, stripPt);
+      const wa = Math.sign(w) * edgeShift(k, Math.abs(w));
+      return capped(y, c.x[k]! - stripPt.dz * wa, c.z[k]! + stripPt.dx * wa, k, w);
+    };
+    const rawStripVertex = (i: number, w: number) => {
       i = ((i % n) + n) % n;
       if (Math.abs(w) < 9) return c.y[i] + ditchAt(i, Math.abs(w)) + bankAt(i, w);
       c.at(i * c.ds, stripPt);
@@ -3905,11 +3922,11 @@ export class World {
             const w = cut ? Math.sign(w0) * lim[sd] : wA;
             const x = c.x[i] + rx * w;
             const z = c.z[i] + rz * w;
-            const y = cut
+            const y = capped(cut
               ? heightAt(x, z)
               : (Math.abs(w0) < 9
                   ? c.y[i] + ditchAt(i, Math.abs(w0))
-                  : heightAt(x, z) - (Math.abs(w0) > 60 ? SKIRT : 0)) + bankAt(i, w0);
+                  : heightAt(x, z) - (Math.abs(w0) > 60 ? SKIRT : 0)) + bankAt(i, w0), x, z, i, Math.abs(w));
             sp.push(x, y, z);
             off.push(first[sd]);
             // Chemin de terre (0.21.0) : pas d'accotement gravillonné gris, l'herbe et le sous-bois
@@ -6940,7 +6957,8 @@ export class World {
           people,
           detail: q.detail,
         },
-        city ? [] : this.climbs,
+        // Emparis (0.28.3) : montagne sauvage, ni public, ni barrières, ni arches de col.
+        city || c.real?.id === 'vtt-emparis' ? [] : this.climbs,
         marks,
       );
       if (cols) {
@@ -8336,7 +8354,7 @@ export class World {
       const past = (((distance - k.top) % L) + L) % L;
       if (past < 60) return 1 - past / 120;
     }
-    if (!at) return 0;
+    if (!at || this.course.real?.id === 'vtt-emparis') return 0;
     const len = (((at.climb.top - at.climb.start) % L) + L) % L;
     const crowdLen = Math.min(1500, len * 0.6);
     if (at.toTop > crowdLen) return 0.05;

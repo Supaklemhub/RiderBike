@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.28.3 — 2026-12-29
+
+- Emparis : plus de public, de barrières publicitaires ni d'arches en pleine montagne.
+- Emparis : les bas-côtés ne se dressent plus en mur dans les lacets serrés.
+
 ## 0.28.2 — 2026-12-29
 
 - Les sommets lointains suivent maintenant la saison : enneigés bas en hiver, moins au printemps, seulement les hauteurs en automne. L'été garde la photo réelle.
