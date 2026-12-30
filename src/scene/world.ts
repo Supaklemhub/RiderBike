@@ -2712,6 +2712,16 @@ export class World {
         acc += Math.min(1, raw[(i + half + 1) % n] / 2) - Math.min(1, raw[(i - half + n) % n] / 2);
       }
     }
+    // Oisans (0.29.2) : pas de bouts de trottoir de moins de 100 m isolés dans la campagne.
+    if (c.real?.id === 'oisans') {
+      for (let i = 0, from = -1; i <= n; i++) {
+        if (i < n && town[i]! >= 0.5) { if (from < 0) from = i; }
+        else if (from >= 0) {
+          if ((i - from) * c.ds < 100 && from > 0 && i < n) town.fill(0.45, from, i);
+          from = -1;
+        }
+      }
+    }
     this.town = town;
     /** Lotissement (0.8.47, clôtures du cadastre) : rues étroites sans marquage, bordure basse et
      *  accotement d'herbe au lieu du trottoir pavé, clôtures, poteaux et fils (photos de l'utilisateur). */

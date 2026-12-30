@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.2 — 2026-12-29
+
+- Oisans : plus de bouts de trottoir isolés en pleine campagne.
+
 ## 0.29.1 — 2026-12-29
 
 - Parcours de montagne : le relief lointain n'est plus dessiné derrière vous, image identique et plus légère.
