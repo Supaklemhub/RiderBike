@@ -1,5 +1,12 @@
 # Journal des versions — RiderBike
 
+## 0.24.0 — 2026-12-29
+
+- Quatre onglets en bas de l'écran : Accueil, Rouler, Mon cycliste, Réglages.
+- « Rouler » réunit sortie libre, séance, course et balade ; le parcours choisi et « Partir » restent toujours visibles.
+- Accueil plus court : reprendre le parcours, la séance, la semaine.
+- « Mon cycliste » : personnage et décor chargés d'avance.
+
 ## 0.23.125 — 2026-12-29
 
 - Le Cotentin demandait trop de mémoire au chargement (bocage) : touffes de feuilles réservées aux haies proches de la route.

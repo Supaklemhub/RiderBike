@@ -7,13 +7,11 @@ import { xpBar } from './xp';
 import { allRides, type RideRecord } from '../app/ride';
 import { loadIntervals, loadPlanned, plannedWorkouts, type PlannedWorkout } from '../net/intervals';
 import { COURSES, course, savedCourseId } from '../scene/course';
-import { courseCards, courseHero, courseMinutes } from './course-cards';
-import { pageHero, quickTile } from './hero';
-import { ico } from './icons';
-import { NEW_IDS, sectorOf } from '../app/catalog';
+import { courseHero, courseMinutes } from './course-cards';
+import { pageHero } from './hero';
+import { sectorOf } from '../app/catalog';
 import { formatMinutes } from '../app/estimate';
 import { BUILTIN } from '../workout/builtin';
-import { LIBRARY } from '../workout/library';
 import { formatClock, totalDuration, workoutTss, zoneColor, type Workout } from '../workout/model';
 import { THEME } from './brand';
 import { openRide } from './seance';
@@ -233,72 +231,24 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     extra: h('div', { class: 'acc-xp', role: 'button', onclick: () => ctx.go('cycliste') }, xpBar(true), ...(newUnlocks().length ? [h('div', { class: 'acc-news' }, `${newUnlocks().length} nouveauté${newUnlocks().length > 1 ? 's' : ''} à découvrir ›`)] : [])),
     actions: [
       h('button', { class: 'btn big', onclick: () => ctx.startFree() }, '▶ Rouler'),
-      h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer de parcours'),
+      h('button', { class: 'btn ghost', onclick: () => ctx.go('parcours') }, 'Changer'),
     ],
   });
 
-  // --- accès rapide : une tuile par façon de rouler
-  const tiles = h('section', { class: 'qtiles' },
-    quickTile(ico('route', 22), 'Parcours', `${COURSES.length} routes de France`, '#ffa477', () => ctx.go('parcours')),
-    quickTile(ico('coach', 22), 'Entraînement', today?.p ? today.p.name : 'Séances guidées en ERG', '#8ec9f0', () => ctx.go('seance')),
-    quickTile(ico('flag', 22), 'Course', 'Peloton, CLM, tour à étapes', '#f2a3b3', () => ctx.go('course')),
-    quickTile(ico('compass', 22), 'Balade', 'Routes libres des Graves', '#9fdcb0', () => ctx.go('balade')),
-    quickTile(ico('jersey', 22), 'Mon cycliste', 'Tenues, casques, vélos', '#f3d37a', () => ctx.go('cycliste')),
-  );
-
-  // --- parcours à découvrir : les nouveautés pas encore roulées, puis le reste des nouveautés
-  const done = new Set((rides ?? []).map((r) => r.courseId));
-  const fresh = COURSES.filter((r) => NEW_IDS.has(r.id));
-  fresh.sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id)));
-  const routes = h(
-    'section',
-    { class: 'acc-new' },
-    h('div', { class: 'sec-head' }, h('h2', {}, 'À découvrir'), h('button', { class: 'link', onclick: () => ctx.go('parcours') }, 'Tous les parcours ›')),
-    courseCards(savedCourseId(), (id) => { ctx.chooseCourse(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }, false, fresh),
-  );
-
-  // --- entraînements
-  const items: HTMLElement[] = [];
-  for (const p of (planned ?? []).slice(0, 3)) {
-    items.push(
-      h(
-        'button',
-        { class: 'item', onclick: async () => { try { ctx.showWorkout(await loadPlanned(p)); } catch { ctx.go('seance'); } } },
-        h('span', { class: 'item-day' }, new Date(`${p.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })),
-        h('div', {}, h('div', { class: 't' }, p.name), h('div', { class: 's' }, `${p.durationS ? formatClock(p.durationS) : ''}${p.load ? ` · ${p.load} TSS` : ''} · Cycling Coach`)),
-        h('span', { class: 'go' }, 'Voir ›'),
-      ),
-    );
-  }
-  for (const b of BUILTIN) {
-    if (items.length >= 4) break;
-    items.push(
-      h(
-        'button',
-        { class: 'item', onclick: () => ctx.showWorkout(b) },
-        zoneBars(b, 26),
-        h('div', {}, h('div', { class: 't' }, b.name), h('div', { class: 's' }, `séance d’essai · ${Math.round(workoutTss(b))} TSS`)),
-        h('span', { class: 'go' }, 'Voir ›'),
-      ),
-    );
-  }
-  // 0.18.6 : sur grand écran, la colonne de gauche se complète avec la bibliothèque (une séance par famille)
-  // pour finir au même niveau que la colonne de droite ; masquées en une colonne.
-  for (const g of LIBRARY) {
-    if (items.length >= 8) break;
-    const b = g.workouts[0];
-    if (!b) continue;
-    items.push(
-      h(
-        'button',
-        { class: 'item extra', onclick: () => ctx.showWorkout(b) },
-        zoneBars(b, 26),
-        h('div', {}, h('div', { class: 't' }, b.name), h('div', { class: 's' }, `${g.name.toLowerCase()} · ${Math.round(workoutTss(b))} TSS`)),
-        h('span', { class: 'go' }, 'Voir ›'),
-      ),
-    );
-  }
-  const trainings = h('section', { class: 'card home-train' }, h('div', { class: 'sec-head' }, h('h2', {}, 'Entraînements'), h('button', { class: 'link', onclick: () => ctx.go('seance') }, 'Tout voir ›')), h('div', { class: 'items' }, ...items));
+  // --- séance : celle du jour (Cycling Coach), sinon une séance proposée ; lancement direct
+  const session = w
+    ? h(
+        'section',
+        { class: 'card home-session' },
+        h('div', { class: 'eyebrow' }, fromCoach && isToday ? 'Séance du jour' : fromCoach ? 'Prochaine séance' : 'Séance proposée'),
+        h('h2', {}, fromCoach ? today!.p!.name : w.name),
+        zoneBars(w, 60),
+        h('p', { class: 'hint' }, `${formatClock(totalDuration(w))} · ${Math.round(workoutTss(w))} TSS`),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => ctx.startWorkout(w, true) }, '▶ Démarrer la séance'),
+          h('button', { class: 'btn ghost', onclick: () => ctx.showWorkout(w) }, 'Voir')),
+      )
+    : h('section', { class: 'card home-session' }, h('p', { class: 'hint' }, 'Chargement de la séance…'));
 
   // --- colonne de droite : semaine (‹ › pour remonter l'historique, toucher un jour = ses sorties)
   const ws = weekStats(rides ?? [], weekOffset);
@@ -350,47 +300,6 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
     ),
   );
 
-  // --- colonne de droite, suite : dernière sortie et records (la colonne restait vide sous la semaine)
-  const all = [...(rides ?? [])].sort((a, b) => b.startedAt - a.startedAt);
-  const last = all[0];
-  const lastCard = h(
-    'section',
-    { class: 'card side-card' },
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Dernière sortie'), last ? h('button', { class: 'link', onclick: () => { openRide(last); ctx.go('seance'); } }, 'Détail ›') : null),
-    last
-      ? h(
-          'div',
-          {},
-          h('div', { class: 'last-name' }, h('b', {}, last.name), h('span', {}, `${new Date(last.startedAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${last.courseName ? ` · ${last.courseName}` : ''}`)),
-          h(
-            'div',
-            { class: 'kpi' },
-            h('div', {}, h('b', {}, formatClock(last.durationS)), 'durée'),
-            h('div', {}, h('b', {}, `${fmt(last.distanceM / 1000, 1)} km`), 'distance'),
-            h('div', {}, h('b', {}, `${last.avgPower} W`), 'puissance moy.'),
-            h('div', {}, h('b', {}, last.avgHr ? `${last.avgHr}` : '—'), 'cardio moy.'),
-          ),
-          h('div', { class: 'last-sent' }, last.intervalsId ? '✓ Envoyée sur Intervals.icu' : '· Pas encore envoyée sur Intervals.icu'),
-        )
-      : h('p', { class: 'hint' }, rides === null ? 'Chargement…' : 'Aucune sortie enregistrée pour l’instant. La première apparaîtra ici.'),
-  );
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
-  const month = all.filter((r) => r.startedAt >= monthStart);
-  const best = (f: (r: RideRecord) => number) => all.reduce((m, r) => Math.max(m, f(r) || 0), 0);
-  const recCard = h(
-    'section',
-    { class: 'card side-card' },
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Mes chiffres'), h('button', { class: 'link', onclick: () => ctx.go('cycliste') }, 'Mon cycliste ›')),
-    h(
-      'div',
-      { class: 'kpi' },
-      h('div', {}, h('b', {}, `${fmt(month.reduce((t, r) => t + r.distanceM, 0) / 1000, 0)} km`), `ce mois (${month.length} ${month.length > 1 ? 'sorties' : 'sortie'})`),
-      h('div', {}, h('b', {}, `${profile.ftp} W`), 'FTP'),
-      h('div', {}, h('b', {}, `${fmt(best((r) => r.distanceM) / 1000, 1)} km`), 'plus longue sortie'),
-      h('div', {}, h('b', {}, `${best((r) => r.maxPower)} W`), 'puissance max'),
-    ),
-  );
-
   // --- fenêtre de la séance du jour (aux trois quarts de l'écran), une fois par jour
   const modal =
     popup && w
@@ -424,19 +333,8 @@ export function accueilView(ctx: AccueilCtx): HTMLElement {
         )
       : null;
 
-  // Séances qui ne tiennent pas entières dans la carte : masquées (pas de carte coupée en deux).
-  const fit = () => {
-    const box = trainings.querySelector<HTMLElement>('.items');
-    if (!box || !box.isConnected) return;
-    const kids = [...box.children] as HTMLElement[];
-    kids.forEach((k) => (k.style.visibility = ''));
-    const bottom = box.getBoundingClientRect().bottom + 1;
-    kids.forEach((k) => { if (k.getBoundingClientRect().bottom > bottom) k.style.visibility = 'hidden'; });
-  };
-  requestAnimationFrame(() => requestAnimationFrame(fit));
-  setTimeout(fit, 700);
   return h('div', { class: 'home home2' }, hero, todayLine,
     // La clé reste sur chaque appareil : sans elle, aucune séance n'est proposée (0.23.4).
     hasKey ? null : h('button', { class: 'link', onclick: () => ctx.go('reglages') }, 'Séance prévue ? Reliez Intervals.icu sur cet appareil (Réglages › Intervals.icu) ›'),
-    tiles, h('div', { class: 'home-cols' }, h('div', { class: 'home-main' }, routes, trainings), h('div', { class: 'home-side' }, week, lastCard, recCard)), modal);
+    h('div', { class: 'home-duo' }, session, week), modal);
 }

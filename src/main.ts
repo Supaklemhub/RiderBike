@@ -222,15 +222,27 @@ app.append(header, ...(warn ? [warn] : []), tabsBar, content, footer);
 // il s'ouvre par les boutons « Rouler » / « Démarrer », qui disent sur quel parcours.
 const TABS: [Tab, string][] = [
   ['accueil', 'Accueil'],
-  ['parcours', 'Parcours'],
-  ['seance', 'Entraînement'],
-  ['balade', 'Balade'],
-  ['course', 'Course'],
+  ['parcours', 'Rouler'],
   ['cycliste', 'Mon cycliste'],
   ['capteurs', 'Réglages'],
 ];
-/** Icône de chaque onglet (0.16.0 : barre d'onglets d'application, en bas sur téléphone). */
-const TAB_ICON: Record<string, string> = { accueil: 'home', parcours: 'route', seance: 'coach', balade: 'compass', course: 'flag', cycliste: 'jersey', capteurs: 'gear' };
+/** 0.24.0 : les quatre façons de rouler, réunies sous l'onglet « Rouler ». */
+const RIDE_MODES: [Tab, string, string][] = [
+  ['parcours', 'Sortie libre', 'un parcours'],
+  ['seance', 'Séance', 'puissance guidée'],
+  ['course', 'Course', 'peloton, étapes'],
+  ['balade', 'Balade', 'routes des Graves'],
+];
+const isRide = (t: Tab) => RIDE_MODES.some(([x]) => x === t);
+/** Dernier type de sortie ouvert : « Rouler » y revient. */
+let lastRide: Tab = 'parcours';
+/** Icône de chaque onglet (0.16.0 : barre d'onglets d'application, en bas de l'écran). */
+const TAB_ICON: Record<string, string> = { accueil: 'home', parcours: 'route', cycliste: 'jersey', capteurs: 'gear' };
+
+function rideModes(): HTMLElement {
+  return h('nav', { class: 'modes' }, ...RIDE_MODES.map(([t, name, desc]) =>
+    h('button', { class: `mode ${t === tab ? 'on' : ''}`, onclick: () => { if (t !== tab) setTab(t); } }, h('b', {}, name), h('small', {}, desc))));
+}
 // Sous-pages de ⚙ Réglages.
 const SETTINGS: [Tab, string][] = [
   ['capteurs', 'Capteurs'],
@@ -243,7 +255,7 @@ const TOOLS: [Tab, string, string][] = [
   ['ipad', 'Tests iPad', 'Test du home trainer, plein écran, anti-veille, stockage, performances 3D.'],
   ['journal', 'Journal', 'Messages Bluetooth et diagnostic, à copier en cas de souci.'],
 ];
-const ALL_TABS: Tab[] = [...TABS.map(([t]) => t), ...SETTINGS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
+const ALL_TABS: Tab[] = ['accueil', ...RIDE_MODES.map(([t]) => t), 'cycliste', ...SETTINGS.map(([t]) => t), ...TOOLS.map(([t]) => t)];
 const inSettings = (t: Tab) => SETTINGS.some(([x]) => x === t) || TOOLS.some(([x]) => x === t);
 
 function tools(): HTMLElement {
@@ -389,6 +401,7 @@ function setTab(t: Tab): void {
   if (t === 'scene' && tab !== 'scene') beforeWorld = tab;
   if (tab === 'scene' && t !== 'scene') closeWorld();
   tab = t;
+  if (isRide(t)) lastRide = t;
   if (t === 'reglages') resetRidesCount();
   location.hash = t;
   render(true);
@@ -761,10 +774,10 @@ function render(now = false): void {
   const pop = tabPop;
   tabPop = false;
   // Pastille qui glisse de l'ancien onglet au nouveau (position mesurée après le rendu).
-  const onIdx = TABS.findIndex(([t]) => tab === t || (t === 'capteurs' && inSettings(tab)));
+  const onIdx = TABS.findIndex(([t]) => tab === t || (t === 'parcours' && isRide(tab)) || (t === 'capteurs' && inSettings(tab)));
   tabsBar.replaceChildren(h('span', { class: 'tab-pill' }), ...TABS.map(([t, label], i) => {
     const on = i === onIdx;
-    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => { if (t === 'capteurs') { if (inSettings(tab)) { setOpen = false; render(true); return; } setOpen = false; } setTab(t); } }, ico(TAB_ICON[t] ?? 'route', 18), h('span', { class: 'tab-l' }, label));
+    return h('button', { class: `tab ${on ? 'on' : ''} ${on && pop ? 'pop' : ''}`, onclick: () => { if (t === 'capteurs') { if (inSettings(tab)) { setOpen = false; render(true); return; } setOpen = false; } setTab(t === 'parcours' ? (ride.active ? 'seance' : lastRide) : t); } }, ico(TAB_ICON[t] ?? 'route', 18), h('span', { class: 'tab-l' }, label));
   }));
   placePill(onIdx, pop);
   (header.querySelector('#hchips') as HTMLElement).replaceChildren(...headerChips());
@@ -797,6 +810,7 @@ function render(now = false): void {
   // 0.8.34 : la page entre en glissant (sens selon l'onglet), ses blocs l'un après l'autre.
   pageSlide.apply(view);
   if (inSettings(tab)) content.replaceChildren(settingsShell(view, inTools));
+  else if (isRide(tab) && !ride.active) content.replaceChildren(rideModes(), view);
   else content.replaceChildren(view);
 }
 
@@ -845,6 +859,11 @@ const accueilCtx: AccueilCtx = {
   go: (t) => setTab(t),
 };
 ride.apply = () => void applyTrainer();
+// 0.24.0 : le personnage et le décor de « Mon cycliste » sont chargés d'avance, après l'accueil.
+window.setTimeout(() => {
+  void loadAvatarData().catch(() => {});
+  new Image().src = `${import.meta.env.BASE_URL}decor/atelier.webp`;
+}, 2500);
 // Valeurs en direct : au plus un affichage par seconde dans Séance et Tableau de bord
 // (les capteurs envoient plusieurs mesures par seconde : chiffres illisibles sinon).
 let lastLive = 0;
