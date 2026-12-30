@@ -66,10 +66,16 @@ function vineTexture(): THREE.CanvasTexture {
   // Feuilles : ellipses de verts variés (plus clairs qu'avant 0.13.23, la haie sortait vert
   // sombre en bloc), en touffes autour des sarments, avec des jours entre elles.
   const greens = ['#557a2c', '#5f8433', '#4a6c27', '#6c8f3a', '#4f7029', '#46652a', '#7a9645'];
-  for (let k = 0; k < 140; k++) {
+  // Feuillage en bosses au-dessus de chaque cep, plus bas et plus clairsemé entre deux ceps
+  // (réparti également, le rang formait des pavés au dessus plat).
+  for (let k = 0; k < 170; k++) {
     const cx = rnd() * W;
-    const cy = H * (0.1 + rnd() * 0.45);
-    const r = 9 + rnd() * 12;
+    const gap = Math.abs(((cx / (W / 3)) % 1) - 0.5) * 2; // 0 sur le cep, 1 entre deux
+    if (gap > 0.72 && rnd() < 0.75) continue;
+    // Une touffe sur dix : pampre qui dépasse.
+    const shoot = k % 10 === 0;
+    const cy = shoot ? H * (0.05 + rnd() * 0.08) : H * (0.13 + 0.17 * gap * gap + rnd() * 0.4);
+    const r = shoot ? 5 + rnd() * 4 : 8 + rnd() * 11;
     const n = 10 + Math.floor(rnd() * 10);
     for (let j = 0; j < n; j++) {
       const a = rnd() * Math.PI * 2;
