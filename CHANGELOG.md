@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.119 — 2026-12-29
+
+- Passants en ville masqués au-delà de 220 m, pour ne pas coûter d'images par seconde.
+
 ## 0.23.118 — 2026-12-29
 
 - Paris, Montmartre, Lyon, Strasbourg : des passants sur les trottoirs (pas en qualité Basse).

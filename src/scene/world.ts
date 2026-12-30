@@ -5035,6 +5035,8 @@ export class World {
         mesh.name = 'promenade';
         mesh.geometry.computeBoundingSphere();
         this.scene.add(mesh);
+        // Masqués au-delà de 220 m (la liste attend une sphère englobante sur l'objet).
+        this.nearMeshes.push({ m: Object.assign(mesh, { boundingSphere: mesh.geometry.boundingSphere! }) as unknown as THREE.InstancedMesh, far: 220 });
         list.forEach((g) => g.dispose());
       }
       parkedSpots.push(...cars);
