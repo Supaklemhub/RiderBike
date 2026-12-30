@@ -2830,6 +2830,8 @@ export class World {
         dirt += dr(i + hd + 1) - dr(i - hd);
       }
     }
+    // 0.25.0 : parcours VTT, un sentier de 2 m (le cycliste roule au milieu, voir `laneBase`).
+    if (c.real?.id?.startsWith('vtt-')) halfW.fill(1);
     this.halfW = halfW;
     /** Tronçons parcourus deux fois (aller et retour) : chaussées superposées. */
     const over = overlapFlags(c.x, c.z, halfW, c.ds);

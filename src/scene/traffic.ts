@@ -45,6 +45,15 @@ export function carYaw(car: Car): number {
   return -car.dir * Math.atan(lv / car.v);
 }
 
+/**
+ * Braquage des roues avant (rad, autour de y) : `h0` cap ici, `h1` cap `ds` mètres plus loin dans le
+ * sens de marche, `wb` empattement. Doublé (l'angle réel, quelques degrés, ne se voyait pas), 30° au plus.
+ */
+export function steerAngle(h0: number, h1: number, ds: number, wb: number): number {
+  const dh = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0));
+  return Math.max(-0.52, Math.min(0.52, 2 * Math.atan((wb * dh) / ds)));
+}
+
 /** Voie normale : à droite dans son sens (France). */
 export const CAR_LANE = 1.7;
 /** Écart latéral minimal en doublant un cycliste : 1,5 m réglementaire + demi-largeur du véhicule. */
@@ -120,6 +129,8 @@ export class Traffic {
   private nextSame: number;
   private nextOpp: number;
   private pt: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+  private ahead: CoursePoint = { x: 0, y: 0, z: 0, dx: 1, dz: 0, grade: 0 };
+  private turn = new THREE.Matrix4();
   private m = new THREE.Matrix4();
   private w = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -264,10 +275,17 @@ export class Traffic {
       // Roues : rotation autour de x selon la distance parcourue.
       const ang = (car.spin ?? 0) / md.wheelR;
       const wk = md.hubcap ? 1 : 0;
+      const front = Math.max(...md.axles);
+      c.at(car.s + car.dir * 5, this.ahead);
+      // Cap dans le sens de la route : le décalage de π du sens inverse s'annule dans la différence.
+      const h0 = Math.atan2(this.pt.dx * car.dir, this.pt.dz * car.dir);
+      const h1 = Math.atan2(this.ahead.dx * car.dir, this.ahead.dz * car.dir);
+      this.turn.makeRotationY(steerAngle(h0, h1, 5, front - Math.min(...md.axles)) + carYaw(car));
       for (const az of md.axles) for (const sx of [-1, 1]) {
         if (nw[wk] >= WHEELS) break;
         this.w.makeRotationX(ang);
         this.w.scale(this.p.set(md.wheelR * 0.62, md.wheelR, md.wheelR));
+        if (az === front) this.w.premultiply(this.turn);
         this.w.setPosition(sx * md.track, md.wheelR, az);
         this.wheels[wk].setMatrixAt(nw[wk]++, this.w.premultiply(this.m));
       }

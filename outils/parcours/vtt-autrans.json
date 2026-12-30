@@ -1,0 +1,25 @@
+{
+  "id": "vtt-autrans",
+  "nom": "VTT en montagne : forêts d'Autrans (Vercors)",
+  "lieu": "Isère",
+  "description": "Boucle tout-terrain autour d'Autrans, dans le Vercors : sentiers et chemins forestiers sous les sapins et les hêtres, clairières, montées raides et descentes.",
+  "waypoints": [],
+  "boucle": true,
+  "style": "alpes",
+  "piste": true,
+  "lissage": 120,
+  "pas": 8,
+  "marge": 2000,
+  "maille": 30,
+  "zoom_relief": 13,
+  "masque": 2048,
+  "rayon_bati": 200,
+  "gravel": {
+    "points": [[5.543, 45.175], [5.556, 45.186], [5.540, 45.200], [5.530, 45.186], [5.532, 45.168], [5.545, 45.160]],
+    "marge": 0.03,
+    "sortie": "outils/parcours/vtt-autrans-trace.json",
+    "poids": {"Sentier": 1.0, "Chemin": 1.15, "Route empierrée": 2.5},
+    "poids_route": 20.0
+  },
+  "trace": "outils/parcours/vtt-autrans-trace.json"
+}

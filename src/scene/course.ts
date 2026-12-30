@@ -850,6 +850,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'gravel-landes', nom: 'Gravel en forêt des Landes', lieu: 'Gironde', meta: 'Gironde · chemins de sable dans les pins autour d’Hostens · 32,8 km · 65 m D+', km: 32.8, dplus: 65 },
   { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 23,6 km · 655 m D+', km: 23.6, dplus: 655 },
   { id: 'gravel-donon', nom: 'Gravel dans les Vosges : massif du Donon', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · longue boucle sous les sapins · 53,7 km · 1 800 m D+', km: 53.7, dplus: 1800 },
+  { id: 'vtt-autrans', nom: 'VTT en montagne : forêts d’Autrans', lieu: 'Isère', meta: 'Isère · sentiers et chemins du Vercors · 23,8 km · 790 m D+', km: 23.8, dplus: 790 },
   { id: 'gravel-aigoual', nom: 'Gravel dans les Cévennes : mont Aigoual', lieu: 'Gard', meta: 'Gard · pistes forestières et crêtes · 46,8 km · 1 590 m D+', km: 46.8, dplus: 1590 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
   // 0.23.77 : sept parcours de plus (Oléron, Flandres, Somme, Alsace, Méditerranée).

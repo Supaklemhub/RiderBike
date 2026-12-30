@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { CAR_LANE, carGap, carYaw, followLimit, keepBehind, stepCar, type Car } from '../src/scene/traffic';
+import { describe, expect, test, it } from 'vitest';
+import { CAR_LANE, carGap, carYaw, followLimit, keepBehind, stepCar, type Car, steerAngle } from '../src/scene/traffic';
 
 const car = (s: number): Car => ({ s, dir: 1, cruise: 20, v: 20, lane: CAR_LANE, kind: 0, color: 0 });
 
@@ -82,5 +82,14 @@ describe('stepCar', () => {
     const user = { d: 0, lane: 1.5, v: 8 };
     stepCar(c, user, true, 0.05);
     expect(c.lv ?? 0).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('braquage des roues', () => {
+  it('nul en ligne droite, du côté du virage, borné', () => {
+    expect(steerAngle(1, 1, 5, 2.6)).toBe(0);
+    expect(steerAngle(0, 0.2, 5, 2.6)).toBeGreaterThan(0.1);
+    expect(steerAngle(3.1, -3.1, 5, 2.6)).toBeGreaterThan(0);
+    expect(steerAngle(0, -1.5, 5, 2.6)).toBe(-0.52);
   });
 });

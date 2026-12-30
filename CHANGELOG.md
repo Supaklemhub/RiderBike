@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.25.0 — 2026-12-29
+
+- Nouveau : « VTT en montagne : forêts d'Autrans » (Vercors), 23,8 km, 790 m D+, 93 % de sentiers et chemins.
+- Les roues avant des voitures braquent dans les virages.
+
 ## 0.24.3 — 2026-12-29
 
 - Les casques, cadres ou roues de la catégorie ouverte sont préparés en arrière-plan ; un modèle déjà essayé se réaffiche sans reconstruction.

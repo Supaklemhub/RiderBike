@@ -37,6 +37,10 @@ def main():
     cfg = json.load(open(sys.argv[1]))
     gv = cfg['gravel']
     pts = [tuple(p) for p in gv['points']]
+    # 0.25.0, VTT : "poids" remplace les poids par nature ; les natures citées ne sont plus exclues.
+    poids = gv.get('poids') or GRAVEL
+    exclu = EXCLU - set(poids)
+    off = max(poids.values())
     m = gv.get('marge', 0.03)
     bbox = [min(p[0] for p in pts) - m, min(p[1] for p in pts) - m, max(p[0] for p in pts) + m, max(p[1] for p in pts) + m]
     fs = wfs('troncon_de_route', bbox, ['nature', 'importance', 'etat_de_l_objet', 'position_par_rapport_au_sol'], 0.04)
@@ -46,9 +50,9 @@ def main():
     for f in fs:
         pr = f['properties']
         nat = pr.get('nature') or ''
-        if nat in EXCLU or (pr.get('etat_de_l_objet') or 'En service') != 'En service':
+        if nat in exclu or (pr.get('etat_de_l_objet') or 'En service') != 'En service':
             continue
-        w = GRAVEL.get(nat) or (gv.get('poids_route', 6.0) if str(pr.get('importance')) in ('5', '6') else 15.0)
+        w = poids.get(nat) or (gv.get('poids_route', 6.0) if str(pr.get('importance')) in ('5', '6') else 15.0)
         g = f['geometry']
         for ln in ([g['coordinates']] if g['type'] == 'LineString' else g['coordinates']):
             s = [tuple(p[:2]) for p in ln]
@@ -80,7 +84,7 @@ def main():
             out.append(g)
             used.add(e)
             km += L
-            kg += L if w <= 1.35 else 0
+            kg += L if w <= off else 0
             u = p
         line = []
         for g in reversed(out):
@@ -89,7 +93,7 @@ def main():
 
     def near(p):
         # Nœud le plus proche, de préférence au bout d'un chemin.
-        return min(nodes, key=lambda n: dist(n, p) * (1 if any(w <= 1.35 for _, _, w, _, _ in adj[n]) else 3))
+        return min(nodes, key=lambda n: dist(n, p) * (1 if any(w <= off for _, _, w, _, _ in adj[n]) else 3))
 
     snap = [near(p) for p in pts]
     for p, s in zip(pts, snap):

@@ -29,7 +29,7 @@ def main(d, terre=False):
     fs = wfs('troncon_de_route', P['emprise'], ['nature'], 0.04)
     segs = []
     for f in fs:
-        if f['properties'].get('nature') not in (('Route empierrée', 'Chemin') if terre else ('Route empierrée',)):
+        if f['properties'].get('nature') not in (('Route empierrée', 'Chemin', 'Sentier') if terre else ('Route empierrée',)):
             continue
         g = f['geometry']
         lines = g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]
