@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.24.3 — 2026-12-29
+
+- Les casques, cadres ou roues de la catégorie ouverte sont préparés en arrière-plan ; un modèle déjà essayé se réaffiche sans reconstruction.
+
 ## 0.24.2 — 2026-12-29
 
 - Essai d'un vélo ou d'un casque : l'aperçu n'est plus redimensionné deux fois à chaque toucher.

@@ -3,6 +3,7 @@
 // montrées par l'utilisateur ; rien n'est repris d'une autre appli.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { loadAvatarData } from '../scene/avatar';
 import { slider } from './slide';
 import * as THREE from 'three';
 import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
@@ -197,27 +198,93 @@ function setupPreview(canvas: HTMLCanvasElement): void {
   }, { passive: false });
 }
 
+/** 0.24.3 : cyclistes déjà construits (essais), gardés tant qu'on reste sur la page. */
+const riders = new Map<string, Rider>();
+const RIDERS_MAX = 24;
+let warmTimer = 0;
+let warmQueue: Partial<typeof garagePreview>[] = [];
+const riding = () => !!(window as unknown as { rbRiding?: boolean }).rbRiding; // essais : ?debug, rbRiding = sur le vélo
+const riderKey = () => JSON.stringify([profile, progress(), garagePreview, riding()]);
+
+function makeRider(): Rider {
+  const r = new Rider(undefined, undefined, true);
+  r.beside = !riding();
+  // Centré sur le socle (milieu du vélo au centre du plateau tournant).
+  const box = new THREE.Box3().setFromObject(r.group);
+  const c = box.getCenter(new THREE.Vector3());
+  // Pneu (rayon 0,346 m) posé sur le socle, pas dedans.
+  r.group.position.set(-c.x, 0.004, -c.z);
+  r.group.traverse((o) => { o.castShadow = true; });
+  return r;
+}
+
+function dropRider(r: Rider): void {
+  // Géométries et textures libérées (les textures s'accumulaient à chaque essai).
+  r.group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    for (const mat of m.material ? [m.material].flat() : []) (mat as THREE.MeshStandardMaterial).map?.dispose();
+  });
+}
+
+function keep(key: string, r: Rider): void {
+  riders.delete(key);
+  riders.set(key, r);
+  for (const [k, old] of riders) {
+    if (riders.size <= RIDERS_MAX) break;
+    if (old === rider) continue;
+    riders.delete(k);
+    dropRider(old);
+  }
+}
+
 /** Reconstruit le cycliste avec l'apparence du profil. */
 function rebuild(): void {
   if (!scene) return;
-  if (rider) {
-    turntable.remove(rider.group);
-    // Géométries et textures de l'ancien essai libérées (les textures s'accumulaient à chaque essai).
-    rider.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      for (const mat of m.material ? [m.material].flat() : []) (mat as THREE.MeshStandardMaterial).map?.dispose();
-    });
-  }
-  rider = new Rider(undefined, undefined, true);
-  rider.beside = !(window as unknown as { rbRiding?: boolean }).rbRiding; // essais : ?debug, rbRiding = sur le vélo
-  // Centré sur le socle (milieu du vélo au centre du plateau tournant).
-  const box = new THREE.Box3().setFromObject(rider.group);
-  const c = box.getCenter(new THREE.Vector3());
-  // Pneu (rayon 0,346 m) posé sur le socle, pas dedans.
-  rider.group.position.set(-c.x, 0.004, -c.z);
-  rider.group.traverse((o) => { o.castShadow = true; });
+  if (rider) turntable.remove(rider.group);
+  const key = riderKey();
+  rider = riders.get(key) ?? makeRider();
+  keep(key, rider);
   turntable.add(rider.group);
+}
+
+/** Prépare un par un, sans bloquer la page, les essais de la catégorie ouverte. */
+async function warm(): Promise<void> {
+  if (!renderer || !scene || !camera) return;
+  if (!dragging && rider?.realistic) {
+    const next = warmQueue.shift();
+    if (!next) return;
+    // Les réglages d'essai sont remis aussitôt : le corps est posé juste après la construction, sans
+    // qu'un toucher puisse s'intercaler.
+    const saved = { ...garagePreview };
+    Object.assign(garagePreview, next);
+    try {
+      const key = riderKey();
+      if (!riders.has(key)) {
+        const r = makeRider();
+        await loadAvatarData();
+        if (renderer && scene && camera) {
+          renderer.compile(r.group, camera, scene);
+          keep(key, r);
+        }
+      }
+    } finally {
+      Object.assign(garagePreview, saved);
+    }
+  }
+  warmTimer = window.setTimeout(() => void warm(), 250);
+}
+
+function planWarm(): void {
+  clearTimeout(warmTimer);
+  const base = { wheels: null, frame: null, aerobars: null, helmet: null, tires: null };
+  const list =
+    cat === 'casque' ? HELMET_MODELS.map((m) => ({ ...base, helmet: m.id }))
+    : cat === 'velo' && bikePart === 'frame' ? FRAMES.filter((x) => frameFam === 'toutes' || x.family === frameFam).map((x) => ({ ...base, frame: x.id }))
+    : cat === 'velo' && bikePart === 'wheels' ? WHEELS.map((x) => ({ ...base, wheels: x.id }))
+    : [];
+  warmQueue = list.slice(0, RIDERS_MAX - 4);
+  if (warmQueue.length) warmTimer = window.setTimeout(() => void warm(), 600);
 }
 
 /** Largeur (px) cachée à droite par le panneau, et dernière valeur appliquée à la caméra. */
@@ -306,6 +373,9 @@ let shownReady = false;
 
 function stopPreview(): void {
   cancelAnimationFrame(raf);
+  clearTimeout(warmTimer);
+  riders.forEach(dropRider);
+  riders.clear();
   renderer?.dispose();
   renderer = null;
   scene = null;
@@ -980,5 +1050,6 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
   // Même hauteur d'un affichage à l'autre : sinon l'aperçu était redimensionné deux fois par essai.
   if (!matchMedia('(max-width: 760px)').matches) stage.style.height = stageHeight;
   requestAnimationFrame(() => { if (canvas) fitStage(canvas); });
+  planWarm();
   return stage;
 }
