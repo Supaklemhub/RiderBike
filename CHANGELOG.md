@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.7 — 2026-12-29
+
+- Emparis : l'herbe proche montre des plaques de terre et de petits cailloux.
+
 ## 0.29.6 — 2026-12-29
 
 - Parcours de montagne : les parois rocheuses proches ont un vrai grain et des fissures, elles ne sont plus floues.

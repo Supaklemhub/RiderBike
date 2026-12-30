@@ -581,6 +581,21 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           float lf = smoothstep(0.55, 0.85, rkN(vRkP.xz * 1.9)) * smoothstep(0.45, 0.8, rkN(vRkP.xz * 14.0)) * uLitter * smoothstep(0.85, 0.95, vRkN.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.085, 0.03) * (0.6 + 0.7 * rkN(vRkP.xz * 31.0)), clamp(lf * 1.3, 0.0, 0.6));
         }
+        // 0.29.7 : pelouse d'alpage (Emparis) : terre à nu et cailloux dans l'herbe rase, de près.
+        #ifdef RB_ALP
+        {
+          float alNear = (1.0 - smoothstep(14.0, 38.0, length(vRkP - cameraPosition))) * smoothstep(0.85, 0.95, vRkN.y);
+          if (alNear > 0.0) {
+            float terre = smoothstep(0.56, 0.74, rkN(vRkP.xz * 0.55) * 0.6 + rkN(vRkP.xz * 2.1 + 5.2) * 0.4);
+            float grain = rkN(vRkP.xz * 9.0);
+            float caillou = smoothstep(0.84, 0.9, rkN(vRkP.xz * 13.0 + 11.0)) * smoothstep(0.4, 0.6, rkN(vRkP.xz * 0.8 + 2.0));
+            vec3 al = diffuseColor.rgb * (0.82 + 0.36 * grain);
+            al = mix(al, vec3(0.13, 0.095, 0.06) * (0.7 + 0.7 * grain), terre * 0.55);
+            al = mix(al, vec3(0.15, 0.14, 0.12), caillou * 0.8);
+            diffuseColor.rgb = mix(diffuseColor.rgb, al, alNear);
+          }
+        }
+        #endif
         // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
         // 0.22.5 : bruit de la roche calculé seulement sur les pentes.
         float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
@@ -3217,6 +3232,11 @@ export class World {
     }
     if (!city) {
       detailGround(groundMat, colourMap, groundPbr);
+      if (c.real?.id === 'vtt-emparis') {
+        groundMat.defines = { RB_ALP: '' };
+        const key = groundMat.customProgramCacheKey.bind(groundMat);
+        groundMat.customProgramCacheKey = () => `${key()}-alp`;
+      }
       groundMat.userData.waitCm = true;
       holdMat = (m) => !colourMap.value && m.userData.waitCm === true;
     }
