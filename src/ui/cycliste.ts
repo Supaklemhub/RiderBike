@@ -117,6 +117,8 @@ function setupPreview(canvas: HTMLCanvasElement): void {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
+  // Sans relecture des messages de compilation : elle bloquait à chaque nouveau casque ou cadre.
+  renderer.debug.checkShaderErrors = false;
   scene = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -200,7 +202,12 @@ function rebuild(): void {
   if (!scene) return;
   if (rider) {
     turntable.remove(rider.group);
-    rider.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    // Géométries et textures de l'ancien essai libérées (les textures s'accumulaient à chaque essai).
+    rider.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      for (const mat of m.material ? [m.material].flat() : []) (mat as THREE.MeshStandardMaterial).map?.dispose();
+    });
   }
   rider = new Rider(undefined, undefined, true);
   rider.beside = !(window as unknown as { rbRiding?: boolean }).rbRiding; // essais : ?debug, rbRiding = sur le vélo
@@ -217,6 +224,7 @@ function rebuild(): void {
 let panelShift = 0;
 let shiftDone = -1;
 let lastFit = 0;
+let stageHeight = '';
 
 /**
  * Écran large (0.8.24) : l'aperçu prend toute la hauteur restante de la fenêtre, le panneau
@@ -233,6 +241,7 @@ function fitStage(canvas: HTMLCanvasElement): void {
     let hh = Math.round(innerHeight - top - 12);
     if (hh < 320) hh = Math.max(260, innerHeight - 16);
     if (stage.style.height !== `${hh}px`) stage.style.height = `${hh}px`;
+    stageHeight = stage.style.height;
     const side = stage.querySelector<HTMLElement>('.cy-side');
     panelShift = side ? side.offsetWidth + 12 : 0;
     const cx = `${Math.round((50 * (stage.clientWidth - panelShift)) / Math.max(1, stage.clientWidth))}%`;
@@ -968,6 +977,8 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     h('div', { class: 'cy-label' }, h('div', { class: 'cy-title' }, title), h('div', { class: 'cy-desc' }, desc)),
     side,
   );
+  // Même hauteur d'un affichage à l'autre : sinon l'aperçu était redimensionné deux fois par essai.
+  if (!matchMedia('(max-width: 760px)').matches) stage.style.height = stageHeight;
   requestAnimationFrame(() => { if (canvas) fitStage(canvas); });
   return stage;
 }

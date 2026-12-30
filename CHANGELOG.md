@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.24.2 — 2026-12-29
+
+- Essai d'un vélo ou d'un casque : l'aperçu n'est plus redimensionné deux fois à chaque toucher.
+- Les textures de l'essai précédent sont libérées (elles s'accumulaient).
+
 ## 0.24.1 — 2026-12-29
 
 - Huit parcours dépassaient 1 Go au chargement (Médoc, Annecy, Oléron, Piste d'Arcachon, Colmar, Côte basque, Lacanau, Granit rose) : clôtures et haies simplifiées à plus de 45 m de la route.
