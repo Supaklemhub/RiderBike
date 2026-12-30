@@ -3,6 +3,7 @@
 // montrées par l'utilisateur ; rien n'est repris d'une autre appli.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { ride } from '../app/ride';
 import { loadAvatarData } from '../scene/avatar';
 import { slider } from './slide';
 import * as THREE from 'three';
@@ -11,7 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { profile, updateProfile, type HelmetPattern, type JerseyPattern, type Profile } from '../app/profile';
 import { FAMILIES, KITS, matchKit, patternMask, wear, type KitFamily } from '../app/kits';
 import { sponsorOf } from '../app/sponsors';
-import { AEROBAR_KG, brandOf, gravelFrameId, setGravelFrame, FRAME_FAMILIES, MATERIAL_LABEL, type FrameFamily, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, GEAR, gearDelta, gearOf, equipGear, equipPack, packFor, PACKS, level as riderLevel, type GearSlot, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, SOCK_CDA, unlocked, unlockLevel, newUnlocks, markNewsSeen, wattGains, WHEELS, wheelOf } from '../app/garage';
+import { AEROBAR_KG, brandOf, gravelFrameId, setGravelFrame, FRAME_FAMILIES, MATERIAL_LABEL, type FrameFamily, buildFor as buildBase, CUT_CDA, DRIVES, driveOf, TIRES, tireOf, GEAR, gearDelta, gearOf, equipGear, equipPack, packFor, PACKS, level as riderLevel, type GearSlot, gearCda, gearKg, GLASSES_CDA, equip, FRAMES, frameOf, preview as garagePreview, progress, setAerobars, setGravelRide, setMtbRide, SOCK_CDA, unlocked, unlockLevel, newUnlocks, markNewsSeen, wattGains, WHEELS, wheelOf } from '../app/garage';
 import { unlockLabel, xpBar } from './xp';
 import { HELMETS as HELMET_MODELS, helmetOf, helmetAllowsGlasses } from '../app/helmets';
 import { ico } from './icons';
@@ -559,6 +560,8 @@ export function cyclisteView(ctx: CyclisteCtx): HTMLElement {
     rebuild();
     ctx.render(true);
   };
+  // Hors sortie, l'aperçu montre votre vélo et non celui du dernier parcours gravel ou VTT.
+  if (!ride.active) { setGravelRide(false); setMtbRide(false); }
   // Essai de roues, de cadre ou de prolongateurs sur l'aperçu : seulement dans la catégorie Vélo.
   // Fixé avant de construire l'aperçu (0.13.5) : sinon, en revenant sur la page, le cycliste était
   // construit avec l'ancien essai puis reconstruit aussitôt (chargé deux fois).

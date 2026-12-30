@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.26.0 — 2026-12-29
+
+- Sur les parcours VTT, un vrai VTT est monté d'office : fourche suspendue, pneus à crampons, freins à disque, cintre plat, position redressée.
+- « Mon cycliste » montre de nouveau votre vélo après une sortie gravel ou VTT.
+
 ## 0.25.0 — 2026-12-29
 
 - Nouveau : « VTT en montagne : forêts d'Autrans » (Vercors), 23,8 km, 790 m D+, 93 % de sentiers et chemins.

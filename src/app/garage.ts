@@ -106,6 +106,8 @@ export interface FrameShape {
   welds?: boolean;
   lugs?: boolean;
   finish?: 'brillant' | 'mat' | 'satin' | 'brut';
+  /** VTT (0.26.0) : fourche suspendue, pneus à crampons, cintre plat. */
+  mtb?: boolean;
 }
 
 export type FrameFamily = 'route' | 'grimpeur' | 'aero' | 'endurance' | 'gravel' | 'chrono' | 'classique';
@@ -320,7 +322,7 @@ export const PACKS: Pack[] = [
   { id: 'chrono', name: 'Contre-la-montre', level: 22, desc: 'Tout pour battre le chrono sur le plat.', frame: 'chrono', wheels: 'disque', tires: 'latex', drive: 'ceramique', gear: { shoes: 'couvre', gloves: 'aero', saddle: 'chrono', bars: 'etroit' }, aerobars: true },
 ];
 
-export const frameOf = (id: string): FrameSpec => FRAMES.find((f) => f.id === id) ?? FRAMES[0];
+export const frameOf = (id: string): FrameSpec => (id === 'vtt' ? MTB_FRAME : undefined) ?? FRAMES.find((f) => f.id === id) ?? FRAMES[0];
 export const wheelOf = (id: string): WheelSpec => WHEELS.find((w) => w.id === id) ?? WHEELS[0];
 
 export interface BikeBuild {
@@ -601,6 +603,12 @@ export function buildFor(frame: string, wheels: string, bars: boolean | undefine
  * prolongateurs. Posé par le monde 3D à l'ouverture d'un parcours.
  */
 let gravelRide = false;
+let mtbRide = false;
+export function setMtbRide(on: boolean): void {
+  mtbRide = on;
+}
+/** Le VTT n'est pas au garage : il ne sert que sur les parcours VTT. */
+const MTB_FRAME: FrameSpec = { id: 'vtt', name: 'VTT semi-rigide', brand: 'gravelune', family: 'gravel', mat: 'alu', kg: 10.2, cda: 0.42, level: 1, paint: ['#2f5d50', '#f3d37a'], comfort: 0.75, shape: { r: 1.3, sx: 1, drop: 0.11, tt: false, stem: false, decor: 'bicolore', slope: 0.15, finish: 'mat', mtb: true }, desc: 'Fourche suspendue, pneus à crampons, cintre plat : pour les sentiers.' };
 export function setGravelRide(on: boolean): void {
   gravelRide = on;
 }
@@ -621,6 +629,8 @@ export function setGravelFrame(id: string): void {
 }
 /** Vélo de la sortie : le vélo monté, ou le vélo gravel sur un parcours gravel. */
 export function rideBike(p: Progress = progress()): { frame: string; wheels: string; tires?: string; drive?: string; aerobars?: boolean } {
+  // VTT (0.26.0) : monté d'office sur les parcours VTT, comme le gravel sur les siens.
+  if (mtbRide) return { frame: MTB_FRAME.id, wheels: p.wheels, tires: 'gravel', drive: p.drive, aerobars: false };
   if (!gravelRide) return p;
   return { frame: gravelFrameId(p), wheels: p.wheels, tires: 'gravel', drive: p.drive, aerobars: false };
 }

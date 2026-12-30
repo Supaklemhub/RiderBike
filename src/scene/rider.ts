@@ -653,6 +653,7 @@ export class Rider {
   private wheelAngle = 0;
   /** Prolongateurs sur ce vélo ; position couchée (0–1) ; aspiration donnée par le monde. */
   aerobars = false;
+  private mtb = false;
   private barsClip = false;
   private bars!: THREE.Mesh;
   tuck = 0;
@@ -685,6 +686,8 @@ export class Rider {
     // « Mon cycliste » = cadre essayé. 0.20.0 : forme, finition et marque lues dans le catalogue.
     const fSpec = frameOf(look ? (look.frame ?? 'polyvalent') : (own && garagePreview.frame) || rideBike().frame);
     const fl = fSpec.shape;
+    const mtb = !!fl.mtb;
+    this.mtb = mtb;
     const frameMat = new THREE.MeshPhysicalMaterial({ color: colors.frame, roughness: 0.38, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12 });
     // 0.22.24 : vernis presque nul plutôt que nul : un cadre mat ou brut gardait sinon son propre
     // programme (sans vernis) à compiler au chargement.
@@ -758,7 +761,7 @@ export class Rider {
     for (const s of [-1, 1]) {
       frameParts.push(frameTube(TUBE.cs, BB.clone().add(P(0.03 * s, -0.004, 0)), rearAxle.clone().add(P(0.062 * s, 0, 0)), 0.03 * Math.min(R, 1.15), 0.018, 0.026 * Math.min(R, 1.15), 0.017, false));
       frameParts.push(fx(TUBE.ss, stayTop.clone().add(P(0.016 * s, -0.025, -0.004)), rearAxle.clone().add(P(0.062 * s, 0.01, 0)), 0.01 * Math.min(R, 1), 0.008, AE ? 0.7 : 1));
-      frameParts.push(fx(TUBE.fork, crownC.clone().add(P(0.045 * s, -0.004, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, AE ? 0.6 : 1));
+      if (!mtb) frameParts.push(fx(TUBE.fork, crownC.clone().add(P(0.045 * s, -0.004, 0)), frontAxle.clone().add(P(0.052 * s, 0, 0.01)), 0.017 * forkR, 0.009 * forkR, AE ? 0.6 : 1));
     }
     // Soudures alu (cordons lisses aux jonctions) ou raccords d'acier brasés (manchons chromés), 0.20.0.
     const lugParts: THREE.BufferGeometry[] = [];
@@ -825,7 +828,23 @@ export class Rider {
     // Cadres aéro : cintre plat intégré (aile entre les cocottes) ; chrono : repose-bras en aile.
     if (fl.stem) cockpitParts.push(aeroTube(P(-0.19, 0.852, 0.49), P(0.19, 0.852, 0.49), fl.tt ? 0.06 : 0.048, fl.tt ? 0.06 : 0.048, 0.016, 0.016, 24));
     // Cintre en courbe : centre → cocotte → courbe vers le bas et l'arrière.
-    for (const s of [-1, 1]) {
+    if (mtb) {
+      // Potence courte et cintre plat relevé, poignées et leviers ; fourche suspendue.
+      cockpitParts.push(tube(headTop.clone().add(P(0, 0.015, 0)), P(0, 0.925, 0.43), 0.019, 0.018));
+      for (const s of [-1, 1]) {
+        cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0, 0.925, 0.43), P(0.1 * s, 0.93, 0.432), P(0.2 * s, 0.948, 0.425), P(0.37 * s, 0.95, 0.41)]), 16, 0.012, 8));
+        cockpitParts.push(tube(P(0.27 * s, 0.949, 0.418), P(0.375 * s, 0.95, 0.41), 0.019, 0.019, 10));
+        cockpitParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([P(0.25 * s, 0.945, 0.43), P(0.27 * s, 0.93, 0.475), P(0.34 * s, 0.928, 0.47)]), 10, 0.006, 6));
+        const top = headBottom.clone().add(P(0.055 * s, -0.016, 0.004));
+        const axle = frontAxle.clone().add(P(0.066 * s, 0, 0.012));
+        const mid = top.clone().lerp(axle, 0.45);
+        cockpitParts.push(tube(mid, axle, 0.027, 0.024, 10));
+        const stanchion = new THREE.Mesh(tube(top, mid, 0.017, 0.017, 10), alu);
+        stanchion.castShadow = true;
+        this.group.add(stanchion);
+      }
+      cockpitParts.push(new THREE.TorusGeometry(0.062, 0.012, 6, 16, Math.PI).translate(0, frontAxle.y + 0.19, frontAxle.z - 0.05));
+    } else for (const s of [-1, 1]) {
       const path = new THREE.CatmullRomCurve3([P(0, 0.85, 0.48), P(0.13 * s, 0.85, 0.48), P(0.205 * s, 0.85, 0.5), P(0.215 * s, 0.85, 0.56), P(0.215 * s, 0.8, 0.6), P(0.215 * s, 0.735, 0.575), P(0.215 * s, 0.721, 0.51), P(0.216 * s, 0.717, 0.44)]);
       // 0.9.6 : partie basse prolongée jusqu'à z 0,44 (≈ 13 cm de « bas du cintre » où tenir les mains).
       cockpitParts.push(new THREE.TubeGeometry(path, 28, 0.0125, 8));
@@ -856,7 +875,8 @@ export class Rider {
 
     // Roues : jante (hauteur selon les roues montées, 0.8.8), pneu, rayons ou disque, moyeu.
     // Autres cyclistes : jantes de 45 mm ; aperçu de « Mon cycliste » : roues essayées.
-    const wheelSpec = wheelOf(look ? 'carbone45' : (own && garagePreview.wheels) || progress().wheels);
+    const picked = wheelOf(look ? 'carbone45' : (own && garagePreview.wheels) || progress().wheels);
+    const wheelSpec = mtb ? { ...picked, id: 'vtt', depth: 0.028, disc: false, neon: false } : picked;
     const rin = 0.334 - wheelSpec.depth;
     const rimProfile = [P(rin, -0.0105, 0), P((rin + 0.334) / 2, -0.0125, 0), P(0.334, -0.011, 0), P(0.334, 0.011, 0), P((rin + 0.334) / 2, 0.0125, 0), P(rin, 0.0105, 0)].map((v) => new THREE.Vector2(v.x, v.y));
     const rimDecal = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.4, metalness: 0.1 });
@@ -886,7 +906,7 @@ export class Rider {
       const rim = new THREE.Mesh(new THREE.LatheGeometry([...rimProfile, rimProfile[0]], 48).rotateZ(Math.PI / 2), carbon);
       // Pneus larges (0.21.0) : Terre 35 et pneus de 32 mm et plus, un peu plus épais, flancs beiges.
       const tSpec = look ? null : tireOf((own && garagePreview.tires) || rideBike().tires);
-      const wide = tSpec?.id === 'gravel' ? 0.0185 : 0.0135;
+      const wide = mtb ? 0.028 : tSpec?.id === 'gravel' ? 0.0185 : 0.0135;
       const tg = new THREE.TorusGeometry(WHEEL_R - 0.0125 - (wide - 0.0135), wide, 10, 56).rotateY(Math.PI / 2);
       if (wide > 0.014) {
         // Bande de roulement noire, flancs beiges.
@@ -895,7 +915,7 @@ export class Rider {
         for (let k = 0; k < ps.count; k++) {
           const ry = ps.getY(k), rz = ps.getZ(k), L = Math.hypot(ry, rz) || 1;
           const out = (ns.getY(k) * ry + ns.getZ(k) * rz) / L;
-          const c = out > 0.55 ? [0.05, 0.05, 0.05] : [0.55, 0.42, 0.27];
+          const c = out > 0.55 || mtb ? [0.05, 0.05, 0.05] : [0.55, 0.42, 0.27];
           col.set(c, k * 3);
         }
         tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -914,6 +934,13 @@ export class Rider {
         }
       }
       spokes.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 12).rotateZ(Math.PI / 2));
+      if (mtb) {
+        // Disque de frein et crampons (deux rangées en quinconce).
+        spokes.push(new THREE.RingGeometry(0.055, 0.082, 24).rotateY(Math.PI / 2).translate(0.052, 0, 0), new THREE.RingGeometry(0.055, 0.082, 24).rotateY(-Math.PI / 2).translate(0.052, 0, 0));
+        const knobs: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < 72; i++) knobs.push(new THREE.BoxGeometry(0.02, 0.012, 0.016).translate(i % 2 ? 0.014 : -0.014, WHEEL_R + 0.003, 0).rotateX((i / 72) * Math.PI * 2));
+        g.add(new THREE.Mesh(mergeGeometries(knobs)!, rubber));
+      }
       if (withCassette) for (let k = 0; k < 7; k++) spokes.push(new THREE.CylinderGeometry(0.05 - k * 0.004, 0.05 - k * 0.004, 0.003, 20).rotateZ(Math.PI / 2).translate(-0.03 - k * 0.0045, 0, 0));
       const sp = new THREE.Mesh(sharedGeo(look ? `rayons:${wheelSpec.id}:${withCassette ? 1 : 0}` : null, spokes), alu);
       keep(rim.geometry, rim.material as THREE.Material);
@@ -1081,7 +1108,7 @@ export class Rider {
       const unit = new THREE.Group();
       unit.add(body, screen);
       // Incliné de 18° vers le cycliste.
-      unit.position.set(0, 0.882, 0.555);
+      unit.position.set(0, mtb ? 0.952 : 0.882, mtb ? 0.45 : 0.555);
       unit.rotation.x = -0.31;
       this.group.add(unit);
     }
@@ -1223,7 +1250,7 @@ export class Rider {
 
   private attachAvatar(data: { header: Header; geometry: THREE.BufferGeometry }, colors: RiderColors, helmetGeo: THREE.BufferGeometry, shiny: THREE.Material, glassMat: THREE.Material): void {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.55 });
-    const av = new Avatar(data, mat, { hip: HIP, hood: P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
+    const av = new Avatar(data, mat, { hip: HIP, hood: this.mtb ? P(0.3, 0.94, 0.45) : P(0.212, 0.9, 0.57), bb: BB, crank: CRANK, pedalX: 0.118, bottle: this.bottleTop.clone() });
     const hs = av.headSize;
     const look = this.look ?? profileLook();
     if (this.aerobars) {
