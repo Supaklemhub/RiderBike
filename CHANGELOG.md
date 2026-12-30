@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.24.1 — 2026-12-29
+
+- Huit parcours dépassaient 1 Go au chargement (Médoc, Annecy, Oléron, Piste d'Arcachon, Colmar, Côte basque, Lacanau, Granit rose) : clôtures et haies simplifiées à plus de 45 m de la route.
+
 ## 0.24.0 — 2026-12-29
 
 - Quatre onglets en bas de l'écran : Accueil, Rouler, Mon cycliste, Réglages.

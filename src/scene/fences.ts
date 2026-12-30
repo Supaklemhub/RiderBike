@@ -505,7 +505,18 @@ export function buildFences(
     if (f.kind === 1) {
       if (L < 2) continue; // un bout de haie isolé faisait une boule verte au bord de la route
       // Haie taillée : profil bosselé extrudé (0.8.48 ; c'était une boîte verte unie).
-      c.h.add(f, ux, uz, L, H, ground, detail, detail ? 0.6 : 1.2);
+      const fine = detail && (!opts.near || opts.near(f));
+      c.h.add(f, ux, uz, L, H, ground, fine, fine ? 0.6 : 2);
+      continue;
+    }
+    // Loin de la route (plus de 45 m) : un seul pan par tronçon, sans piliers, plaques ni grille
+    // (Annecy, Colmar, Côte basque, Lacanau et Granit rose dépassaient 1 Go au chargement).
+    if (opts.near && !opts.near(f)) {
+      const ga = ground(f.x1, f.z1), gb = ground(f.x2, f.z2);
+      if (Math.abs(ga - gb) > Math.max(1.5, L)) continue;
+      const y0 = Math.min(ga, gb) - 0.15;
+      const color = f.kind === 2 ? 0xd7ccb0 : f.kind === 4 ? GATES[Math.floor(hash01(f.seed, 3) * GATES.length)] : wall;
+      c.s.box((f.x1 + f.x2) / 2, y0, (f.z1 + f.z2) / 2, ux, uz, L, Math.max(ga, gb) + H - y0, 0.2, color, 0.88 + hash01(f.seed, 12) * 0.12);
       continue;
     }
     if (f.kind === 0 && hash01(f.seed, 9) < 0.42) {

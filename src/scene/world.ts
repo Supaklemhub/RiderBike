@@ -4646,7 +4646,7 @@ export class World {
           for (const f of trimmed) if (f.kind === 2) f.kind = hash01(f.seed, 17) < 0.65 ? 1 : 3;
         }
         const kept = cutAtStreets(trimmed, c.real.streets ?? []);
-        for (const m of buildFences(kept, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4), stoneLow: q.name === 'basse' ? stoneTexture() : null })) {
+        for (const m of buildFences(kept, (x, z) => groundAt(x, z), { near: (f) => road((f.x1 + f.x2) / 2, (f.z1 + f.z2) / 2).d < 45, leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse', stone: q.name === 'basse' ? null : await loadPbr('moellon', 4), stoneLow: q.name === 'basse' ? stoneTexture() : null })) {
           m.castShadow = q.shadows > 0 && m.name !== 'haies-feuilles';
           m.receiveShadow = true;
           this.scene.add(m);
