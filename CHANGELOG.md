@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.1 — 2026-12-29
+
+- Parcours de montagne : le relief lointain n'est plus dessiné derrière vous, image identique et plus légère.
+
 ## 0.29.0 — 2026-12-29
 
 - Nouveau parcours « La plaine de l'Oisans, entre les parois » : 16,3 km sur route, presque plat, au fond de la vallée de Bourg-d'Oisans.

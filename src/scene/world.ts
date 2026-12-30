@@ -5684,18 +5684,23 @@ export class World {
           uv.set([i / (h.n - 1), 1 - j / (h.n - 1)], k * 2);
         }
       }
-      const idx: number[] = [];
+      // En 5 × 5 tuiles (0.29.1) : seules celles devant la caméra sont dessinées. Positions
+      // communes, un index et une boîte par tuile.
+      const full: number[] = [];
+      const tiles: number[][] = Array.from({ length: 25 }, () => []);
       for (let j = 0; j < h.n - 1; j++) {
         for (let i = 0; i < h.n - 1; i++) {
           const a = j * h.n + i;
           if (covered[a] && covered[a + 1] && covered[a + h.n] && covered[a + h.n + 1]) continue;
-          idx.push(a, a + h.n, a + 1, a + 1, a + h.n, a + h.n + 1);
+          const q = [a, a + h.n, a + 1, a + 1, a + h.n, a + h.n + 1];
+          full.push(...q);
+          tiles[Math.floor((j * 5) / (h.n - 1)) * 5 + Math.floor((i * 5) / (h.n - 1))]!.push(...q);
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(idx);
+      g.setIndex(full);
       const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}parcours/${c.real.id}/horizon.jpg`);
       // La photo date de l'été : la neige descend selon la saison (0.28.2), sauf sur les parois.
       const line = this.season === 'hiver' ? 1200 : this.season === 'printemps' ? 1900 : this.season === 'automne' ? 2300 : 0;
@@ -5743,7 +5748,20 @@ export class World {
       tex.colorSpace = THREE.SRGBColorSpace;
       this.mountainMat.vertexColors = false;
       this.mountainMat.map = tex;
-      this.scene.add(new THREE.Mesh(g, this.mountainMat));
+      const v = new THREE.Vector3();
+      for (const t of tiles) {
+        if (!t.length) continue;
+        const tg = new THREE.BufferGeometry();
+        for (const name of ['position', 'uv']) tg.setAttribute(name, g.getAttribute(name));
+        tg.setIndex(t);
+        const box = new THREE.Box3();
+        for (const k of t) box.expandByPoint(v.fromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute, k));
+        tg.boundingBox = box;
+        tg.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        const tile = new THREE.Mesh(tg, this.mountainMat);
+        tile.name = 'horizon';
+        this.scene.add(tile);
+      }
     } else {
       // Relief détaillé (crêtes, ravines), forêts en bas, roche puis neige sur les plus hauts
       // sommets, et ombrage selon le soleil : plus de silhouette blanche toute plate.
