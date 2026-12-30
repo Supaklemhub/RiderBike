@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.23.117 — 2026-12-29
+
+- Sapins en hiver : neige en paquets sur des branches vertes, moins de traînées blanches.
+
 ## 0.23.116 — 2026-12-29
 
 - Longs immeubles (résidences, hôtels) : fenêtres plus grandes et régulières, bandeaux à chaque étage.
