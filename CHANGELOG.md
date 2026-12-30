@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.125 — 2026-12-29
+
+- Le Cotentin demandait trop de mémoire au chargement (bocage) : touffes de feuilles réservées aux haies proches de la route.
+- Aperçus : la mer n'est plus blanche, et un aller simple n'est plus refermé par un trait droit.
+
 ## 0.23.124 — 2026-12-29
 
 - Vue guidon : le fantôme est masqué quand il est au coude à coude (il passait à travers la caméra).

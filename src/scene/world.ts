@@ -4661,7 +4661,8 @@ export class World {
           const sf = c.surface(x, z);
           return sf !== 'eau' && sf !== 'bati' && !onStreet(x, z) && offRoad(f, 2.4);
         });
-        for (const m of buildFences(keep, (x, z) => groundAt(x, z), { leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse' })) {
+        const near = (f: { x1: number; z1: number; x2: number; z2: number }) => road((f.x1 + f.x2) / 2, (f.z1 + f.z2) / 2).d < 45;
+        for (const m of buildFences(keep, (x, z) => groundAt(x, z), { near, leaf: leafTexture(), bare: this.bare, detail: q.name !== 'basse' })) {
           m.castShadow = q.shadows > 0 && !m.name.endsWith('feuilles');
           m.receiveShadow = true;
           this.scene.add(m);

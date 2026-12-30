@@ -251,12 +251,18 @@ function drawCard(cv: HTMLCanvasElement, t: Trace | null): void {
   }
 }
 
+/** Un aller simple ne se referme pas : un trait droit reliait l'arrivée au départ (Aubisque). */
+function closeIfLoop(g: CanvasRenderingContext2D, t: Trace): void {
+  const n = t.u.length - 1;
+  if (n > 0 && Math.hypot(t.u[0]! - t.u[n]!, t.v[0]! - t.v[n]!) < 0.03) g.closePath();
+}
+
 function drawRoute(g: CanvasRenderingContext2D, t: Trace, px: (u: number) => number, py: (v: number) => number): void {
   g.lineJoin = 'round';
   for (const [w, c] of [[7, 'rgba(0,0,0,.45)'], [3.5, '#ffa477']] as const) {
     g.beginPath();
     t.u.forEach((u, i) => (i ? g.lineTo(px(u), py(t.v[i])) : g.moveTo(px(u), py(t.v[i]))));
-    g.closePath();
+    closeIfLoop(g, t);
     g.lineWidth = w;
     g.strokeStyle = c;
     g.stroke();
@@ -382,7 +388,7 @@ export function rideMap(id: string, cps: number[], width: number, height: number
     // Tracé complet, pâle.
     g.beginPath();
     t.u.forEach((u, i) => (i ? g.lineTo(px(u), py(t.v[i])) : g.moveTo(px(u), py(t.v[i]))));
-    g.closePath();
+    closeIfLoop(g, t);
     g.lineWidth = 3 * dpr;
     g.strokeStyle = 'rgba(255,255,255,.45)';
     g.stroke();

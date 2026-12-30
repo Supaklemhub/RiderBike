@@ -417,7 +417,7 @@ class HedgeBuilder {
 export function buildFences(
   fences: Fence[],
   ground: (x: number, z: number) => number,
-  opts: { leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; stoneLow?: THREE.Texture | null; bare?: { value: number } } = {},
+  opts: { near?: (f: Fence) => boolean; leaf?: THREE.Texture | null; detail?: boolean; stone?: PbrSet | null; stoneLow?: THREE.Texture | null; bare?: { value: number } } = {},
 ): THREE.Mesh[] {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   // 0.23.34 : enduit nuancé et coulures (les grands murs clairs faisaient un aplat blanc).
@@ -496,7 +496,10 @@ export function buildFences(
     if (f.kind === 5) {
       // Haie champêtre (0.18.8, BD TOPO) : hauteur relevée si connue, sinon 2,2–4,5 m.
       const Hw = f.h && f.h > 0.8 ? Math.min(7, f.h) : 2.2 + hash01(f.seed, 24) * 2.3;
-      c.w.add(f, ux, uz, L, Hw, ground, detail, detail ? 1 : 2, true);
+      // Touffes de feuilles et maillage fin près de la route seulement : dans le bocage du Cotentin
+      // (144 km de haies), elles prenaient à elles seules 300 Mo et faisaient planter l'iPad.
+      const fine = detail && (!opts.near || opts.near(f));
+      c.w.add(f, ux, uz, L, Hw, ground, fine, fine ? 1 : 2.5, true);
       continue;
     }
     if (f.kind === 1) {
