@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.118 — 2026-12-29
+
+- Paris, Montmartre, Lyon, Strasbourg : des passants sur les trottoirs (pas en qualité Basse).
+- Rues voisines un peu plus sombres, mieux raccordées à la chaussée.
+
 ## 0.23.117 — 2026-12-29
 
 - Sapins en hiver : neige en paquets sur des branches vertes, moins de traînées blanches.

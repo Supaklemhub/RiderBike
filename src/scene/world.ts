@@ -29,7 +29,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Roadside, railMeshes, type Parked, type RailPoint } from './roadside';
 import { RoadIndex } from './road-index';
 import { buildQuays, Trams, type QuayRow, type TramRow } from './quay';
-import { buildBoats, buildPromenade } from './boats';
+import { buildBoats, buildPromenade, walkerGeometry } from './boats';
 import { overlapFlags } from './overlap';
 import { BORDEAUX_SPIRES, bourseLantern, fountainGeometry, pediment, spireGeometry } from './spires';
 import { buildCycleSigns, platesAt, type CycleSignSpot } from './cyclesigns';
@@ -4967,6 +4967,8 @@ export class World {
       // Trois modèles seulement : chaque modèle ajoute des appels de rendu par case.
       const kinds = VEHICLES.map((_, k) => k).filter((k) => VEHICLES[k]!.length <= 5).slice(0, 3);
       const free = (x: number, z: number) => !onStreet(x, z) && c.surface(x, z) !== 'eau' && c.surface(x, z) !== 'bati';
+      const walkers = new Map<string, THREE.BufferGeometry[]>();
+      let people = 0;
       for (const sg of [-1, 1]) {
         await this.slice();
         const cap = cars.length + (low ? 150 : 350);
@@ -5006,6 +5008,34 @@ export class World {
             rm.compose(rp.set(x, this.pt.y + 0.17, z), rq.setFromAxisAngle(yA, Math.atan2(-this.pt.dx * sg, -this.pt.dz * sg)), rs).clone());
           d += 90;
         }
+        // Passants sur les trottoirs (0.23.118), entre les voitures garées et les façades.
+        if (!low) for (let d = 20; d < c.length - 20 && people < 260 * (sg > 0 ? 2 : 1); d += 8) {
+          const i = Math.round(d / c.ds) % n;
+          const h = hash01(Math.floor(d / 8) * 31 + (sg > 0 ? 11 : 5));
+          if (h > 0.45 || c.bridge[i] || nearLine(i)) continue;
+          const f = frontAt(i, sg);
+          const near = edgeShift(i, 5.6);
+          if (f < near + 0.6) continue;
+          const off = near + Math.min(2.5, f - 0.6 - near) * ((h * 7) % 1);
+          c.at(d, this.pt);
+          const x = this.pt.x - this.pt.dz * off * sg, z = this.pt.z + this.pt.dx * off * sg;
+          if (!free(x, z)) continue;
+          const nr = road(x, z);
+          if (nr.i >= 0 && nr.d < this.halfW[nr.i]! + 1.5) continue;
+          const g = walkerGeometry(Math.floor(d) * 7 + (sg > 0 ? 3 : 0)).rotateY(Math.atan2(this.pt.dx, this.pt.dz) + (h < 0.22 ? Math.PI : 0)).translate(x, this.pt.y + 0.17, z);
+          const key = `${Math.floor(x / 250)},${Math.floor(z / 250)}`;
+          if (!walkers.has(key)) walkers.set(key, []);
+          walkers.get(key)!.push(g);
+          people++;
+        }
+      }
+      const walkerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      for (const list of walkers.values()) {
+        const mesh = new THREE.Mesh(mergeGeometries(list)!, walkerMat);
+        mesh.name = 'promenade';
+        mesh.geometry.computeBoundingSphere();
+        this.scene.add(mesh);
+        list.forEach((g) => g.dispose());
       }
       parkedSpots.push(...cars);
       const rc = new Roadside({ letter: [], bin: [], terrace }, cars, { shadows: q.shadows > 0, gloss: !low });

@@ -126,6 +126,21 @@ export function buildBoats(quays: QuayRow[][], free: (x: number, z: number, wl: 
   return mesh;
 }
 
+/** Passant (~150 triangles), tiré de `k` : haut, jambes écartées en plein pas, peau et cheveux. */
+export function walkerGeometry(k: number): THREE.BufferGeometry {
+  const tops = [0x22262c, 0xc9b48f, 0x2e4d7a, 0x8d2f2a, 0xd9d9d4, 0x3f6b4a, 0x55585f];
+  const hs = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
+  const top = tops[Math.floor(hs(k) * tops.length)], legs = hs(k + 1) < 0.5 ? 0x23262b : 0x4a5262;
+  const step = 0.25 + 0.2 * hs(k + 2);
+  const leg = (s: number) => paint(new THREE.BoxGeometry(0.14, 0.86, 0.17).translate(0, -0.43, 0).rotateX(s * step).translate(s * 0.1, 0.87, 0), legs);
+  return mergeGeometries([
+    leg(1), leg(-1),
+    paint(new THREE.CylinderGeometry(0.2, 0.16, 0.66, 6).scale(1, 1, 0.7).translate(0, 1.18, 0), top),
+    paint(new THREE.IcosahedronGeometry(0.13, 1).translate(0, 1.66, 0), hs(k + 3) < 0.7 ? 0xc9996f : 0x8a5a3a),
+    paint(new THREE.IcosahedronGeometry(0.14, 0).scale(1, 0.6, 1).translate(0, 1.76, -0.02), hs(k + 4) < 0.6 ? 0x2a1d14 : 0x8c6a3c),
+  ])!;
+}
+
 /** Promenade des quais : lampadaires à lanterne cylindrique blanche au bord de l'eau et passants, par cases de 400 m. */
 export function buildPromenade(quays: QuayRow[][], ground: (x: number, z: number) => number): THREE.Mesh[] {
   const cells = new Map<string, THREE.BufferGeometry[]>();
@@ -134,19 +149,8 @@ export function buildPromenade(quays: QuayRow[][], ground: (x: number, z: number
     paint(new THREE.CylinderGeometry(0.36, 0.36, 1.1, 8).translate(0, 4.6, 0), 0xf2f1ea),
     paint(new THREE.CylinderGeometry(0.4, 0.4, 0.08, 8).translate(0, 5.18, 0), 0x55585c),
   ])!;
-  const tops = [0x22262c, 0xc9b48f, 0x2e4d7a, 0x8d2f2a, 0xd9d9d4, 0x3f6b4a, 0x55585f];
-  const hs = (k: number) => { const v = Math.sin(k * 91.7) * 43758.5453; return v - Math.floor(v); };
-  const walker = (k: number): THREE.BufferGeometry => {
-    const top = tops[Math.floor(hs(k) * tops.length)], legs = hs(k + 1) < 0.5 ? 0x23262b : 0x4a5262;
-    const step = 0.25 + 0.2 * hs(k + 2);
-    const leg = (s: number) => paint(new THREE.BoxGeometry(0.14, 0.86, 0.17).translate(0, -0.43, 0).rotateX(s * step).translate(s * 0.1, 0.87, 0), legs);
-    return mergeGeometries([
-      leg(1), leg(-1),
-      paint(new THREE.CylinderGeometry(0.2, 0.16, 0.66, 6).scale(1, 1, 0.7).translate(0, 1.18, 0), top),
-      paint(new THREE.IcosahedronGeometry(0.13, 1).translate(0, 1.66, 0), hs(k + 3) < 0.7 ? 0xc9996f : 0x8a5a3a),
-      paint(new THREE.IcosahedronGeometry(0.14, 0).scale(1, 0.6, 1).translate(0, 1.76, -0.02), hs(k + 4) < 0.6 ? 0x2a1d14 : 0x8c6a3c),
-    ])!;
-  };
+  const hs = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5453; return v - Math.floor(v); };
+  const walker = walkerGeometry;
   let k = 0;
   for (const side of quays) {
     let lamp = -1e9, man = -1e9;
