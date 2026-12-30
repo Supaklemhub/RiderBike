@@ -133,8 +133,10 @@ export function walkerGeometry(k: number): THREE.BufferGeometry {
   const top = tops[Math.floor(hs(k) * tops.length)], legs = hs(k + 1) < 0.5 ? 0x23262b : 0x4a5262;
   const step = 0.25 + 0.2 * hs(k + 2);
   const leg = (s: number) => paint(new THREE.BoxGeometry(0.14, 0.86, 0.17).translate(0, -0.43, 0).rotateX(s * step).translate(s * 0.1, 0.87, 0), legs);
+  // Bras balancés à l'opposé des jambes (sans eux, les passants faisaient des quilles).
+  const arm = (s: number) => paint(new THREE.BoxGeometry(0.09, 0.6, 0.1).translate(0, -0.3, 0).rotateX(-s * step * 0.8).translate(s * 0.25, 1.46, 0), top);
   return mergeGeometries([
-    leg(1), leg(-1),
+    leg(1), leg(-1), arm(1), arm(-1),
     paint(new THREE.CylinderGeometry(0.2, 0.16, 0.66, 6).scale(1, 1, 0.7).translate(0, 1.18, 0), top),
     paint(new THREE.IcosahedronGeometry(0.13, 1).translate(0, 1.66, 0), hs(k + 3) < 0.7 ? 0xc9996f : 0x8a5a3a),
     paint(new THREE.IcosahedronGeometry(0.14, 0).scale(1, 0.6, 1).translate(0, 1.76, -0.02), hs(k + 4) < 0.6 ? 0x2a1d14 : 0x8c6a3c),

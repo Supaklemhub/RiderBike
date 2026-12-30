@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.23.121 — 2026-12-29
+
+- Lyon : les coteaux boisés n'affichent plus une grille de briques vertes.
+- Passants avec des bras.
+
 ## 0.23.120 — 2026-12-29
 
 - Vignes en feuilles : bosses au-dessus de chaque cep, creux entre deux ceps et pampres qui dépassent, au lieu de pavés.
