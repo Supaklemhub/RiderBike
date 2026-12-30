@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.5 — 2026-12-29
+
+- Emparis : les grandes dalles claires deviennent des blocs sombres, moins plats.
+
 ## 0.29.4 — 2026-12-29
 
 - Emparis : l'arche de roche dans le vide près du sommet (km 20,5) est fortement réduite.

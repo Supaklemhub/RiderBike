@@ -5160,9 +5160,11 @@ export class World {
       for (let k = 0; k < rp.count; k++) {
         const x = rp.getX(k), y = rp.getY(k), z = rp.getZ(k);
         const f = 0.75 + 0.5 * valueNoise(x * 1.7 + 3.1, z * 1.7 + y * 2.3);
-        rp.setXYZ(k, x * f * 1.15, Math.max(-0.4, y) * f * 0.62, z * f);
-        const g = (high ? 0.2 : 0.36) + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
-        rc.push(g * 1.02, g, g * 0.94);
+        rp.setXYZ(k, x * f * 1.15, Math.max(-0.4, y) * f * (high ? 0.95 : 0.62), z * f);
+        const g = (high ? 0.09 : 0.36) + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
+        // Emparis (0.29.5) : mousse et terre par plaques (blocs gris unis : des plaques de plastique).
+        const moss = high ? THREE.MathUtils.smoothstep(valueNoise(x * 2.3 + 7, z * 2.3 - y * 1.7), 0.45, 0.7) : 0;
+        rc.push(g * (1.02 - 0.28 * moss), g * (1 - 0.05 * moss), g * (0.94 - 0.42 * moss));
       }
       rockGeo.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
       rockGeo.computeVertexNormals();
@@ -5188,7 +5190,7 @@ export class World {
           const sf = c.surface(x, z);
           if ((high ? sf === 'eau' || sf === 'bati' : sf !== 'champ') || onStreet(x, z) || nearParked(x, z, 1.5) || road(x, z).d < halfW[i] + (high ? 0.9 : 4)) continue;
           // Près de la piste : cailloux ; les blocs de plus d'un mètre restent à distance.
-          const s0 = high ? Math.min(0.24 + Math.pow(rr(), 2.6) * 2.2, 0.26 + (w - halfW[i]) * 0.11) : 0.25 + Math.pow(rr(), 2.2) * 1.3;
+          const s0 = high ? Math.min(0.24 + Math.pow(rr(), 2.6) * 1.5, 0.26 + (w - halfW[i]) * 0.11) : 0.25 + Math.pow(rr(), 2.2) * 1.3;
           // Petits groupes : un gros bloc et parfois deux ou trois cailloux autour.
           const group = rr() < 0.35 ? 3 : 1;
           for (let g = 0; g < group; g++) {
