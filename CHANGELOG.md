@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.29.4 — 2026-12-29
+
+- Emparis : l'arche de roche dans le vide près du sommet (km 20,5) est fortement réduite.
+
 ## 0.29.3 — 2026-12-29
 
 - Parcours de montagne : plus de grands aplats bleus, les versants lointains gardent leurs couleurs.

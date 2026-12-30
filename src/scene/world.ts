@@ -3699,7 +3699,9 @@ export class World {
       // Borné aussi par la route la plus proche : la rive d'un lacet du dessus surplombait celui du dessous.
       const nr = road(x, z);
       const cap = (j: number, d: number) => c.y[j]! + 0.4 + 0.45 * Math.max(0, d - 3);
-      return Math.min(y, cap(i, Math.abs(w)), nr.i >= 0 ? cap(nr.i, nr.d) : y);
+      const h = Math.min(y, cap(i, Math.abs(w)), nr.i >= 0 ? cap(nr.i, nr.d) : y);
+      // 0.29.4 : au large, jamais au-dessus du vrai relief (la bande enjambait le vide, en arche).
+      return Math.abs(w) > 9 && (nr.i < 0 || nr.d > 9) ? Math.min(h, c.terrain(x, z) + 1.5) : h;
     };
     const stripVertex = (i: number, w: number): number => {
       const y = rawStripVertex(i, w);
