@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.28.4 — 2026-12-29
+
+- Emparis : plus de formes brunes dans le ciel, et plus d'aplats bleus sur les crêtes moyennes.
+- Emparis : cailloux au ras de la piste.
+
 ## 0.28.3 — 2026-12-29
 
 - Emparis : plus de public, de barrières publicitaires ni d'arches en pleine montagne.

@@ -4779,12 +4779,14 @@ export class World {
           if ((o as THREE.InstancedMesh).isInstancedMesh && o.userData.far) this.nearMeshes.push({ m: o as THREE.InstancedMesh, far: o.userData.far });
         }
       }
-      if (c.real.streets?.length) {
+      // Emparis (0.28.4) : en altitude, les « rues » sont des bouts de pistes qui flottaient sur les pentes.
+      const streets = c.real.id === 'vtt-emparis' ? [] : c.real.streets;
+      if (streets?.length) {
         // Rues voisines (0.8.46) : carrefours, lotissements, ronds-points reconnaissables.
         await step(46.5, 'Rues');
         // 0.22.15 : mêmes textures que la route (même filtrage : sinon chargées et envoyées deux fois).
         const sets = this.quality.name === 'basse' ? null : await loadPbrs(['asphalte', 'gravillon'], isHigh(this.quality) ? 16 : 8);
-        const st = buildStreets(c.real.streets, {
+        const st = buildStreets(streets, {
           ground: (x, z) => groundAt(x, z),
           course: (x, z) => {
             const nr = road(x, z);
@@ -4807,7 +4809,7 @@ export class World {
         this.streetMeshes.push(...st);
         if (lot) {
           // Stop et « Cédez le passage » au débouché des rues voisines sur le parcours (0.8.47).
-          const js = junctionSigns(c.real.streets, (x, z) => {
+          const js = junctionSigns(streets, (x, z) => {
             const nr = road(x, z);
             return { d: nr.d, half: nr.i >= 0 ? this.halfW[nr.i] : ROAD_WIDTH / 2 };
           }, (x, z) => groundAt(x, z));
@@ -4821,7 +4823,7 @@ export class World {
           const items: { rb: { x: number; z: number; r: number }; inner: number }[] = [];
           const spots: SignSpot[] = [];
           const P0 = new THREE.Vector3();
-          for (const rb of findRoundabouts(c.real.streets)) {
+          for (const rb of findRoundabouts(streets)) {
             const nr = road(rb.x, rb.z);
             if (nr.i < 0 || nr.d > rb.r + 6) continue;
             items.push({ rb, inner: Math.min(rb.r - 4.2, nr.d - this.halfW[nr.i] - 0.6) });
@@ -5204,6 +5206,41 @@ export class World {
         this.rockMeshes.push(mesh);
       }
       if (placed) log(`Monde 3D : ${placed} rochers`);
+      // Cailloux au ras de la piste (0.28.4, Emparis) : cases de 100 m, dessinées à moins de 70 m.
+      if (c.real.id === 'vtt-emparis' && q.name !== 'basse') {
+        const pebGeo = new THREE.IcosahedronGeometry(1, 0);
+        pebGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: pebGeo.getAttribute('position').count }, (_, k) => 0.15 + 0.1 * hash01(Math.floor(k / 3) * 3.7)).flatMap((g) => [g * 1.03, g, g * 0.92]), 3));
+        const pr = mulberry32(4211);
+        const peb = new Map<string, THREE.Matrix4[]>();
+        for (let d = 10, k = 0; d < c.length - 10; d += 1.5, k++) {
+          if (!(k % 1500)) await this.slice();
+          const i = Math.round(d / c.ds) % n;
+          c.at(d, this.pt);
+          for (const sg of [-1, 1]) {
+            if (pr() > 0.75) continue;
+            const w = halfW[i] - 0.15 + Math.pow(pr(), 1.7) * 3.5;
+            const x = this.pt.x - this.pt.dz * w * sg + this.pt.dx * (pr() - 0.5) * 2;
+            const z = this.pt.z + this.pt.dx * w * sg + this.pt.dz * (pr() - 0.5) * 2;
+            const sz = 0.05 + Math.pow(pr(), 2) * 0.13;
+            eu.set(pr() * 3, pr() * 6.28, pr() * 3);
+            mt.compose(ps.set(x, (w < halfW[i] + 0.3 ? this.pt.y : groundAt(x, z)) + sz * 0.15, z), qq.setFromEuler(eu), sc.set(sz * (0.8 + pr() * 0.6), sz * 0.6, sz));
+            const key = `${Math.floor(x / 100)},${Math.floor(z / 100)}`;
+            let list = peb.get(key);
+            if (!list) peb.set(key, (list = []));
+            list.push(mt.clone());
+          }
+        }
+        for (const list of peb.values()) {
+          const mesh = new THREE.InstancedMesh(pebGeo, rockMat, list.length);
+          list.forEach((x, j) => mesh.setMatrixAt(j, x));
+          mesh.computeBoundingSphere();
+          mesh.receiveShadow = true;
+          mesh.name = 'rochers';
+          mesh.userData.range = 70;
+          this.scene.add(mesh);
+          this.rockMeshes.push(mesh);
+        }
+      }
     }
 
     // ---------------- quais de Bordeaux (0.13.11) : profil des quais côté Garonne, plateforme et
@@ -7767,7 +7804,8 @@ export class World {
       // Pixels déjà calculés : presque sans coût.
       const low = this.quality.name === 'basse';
       fog.near = (low ? Math.max(vd, 1400) : vd) * P.near * 1.8;
-      fog.far = vd * P.far * (low ? 1.3 : 1);
+      // Emparis : air d'altitude, voile plus lointain (les crêtes moyennes viraient à l'aplat bleu).
+      fog.far = vd * P.far * (low ? 1.3 : 1) * (this.course.real?.id === 'vtt-emparis' ? 1.7 : 1);
     }
     this.renderer.toneMappingExposure = P.exp;
     if (this.dome) {
@@ -9219,7 +9257,7 @@ export class World {
     }
     for (const m of this.rockMeshes) {
       const bs = m.boundingSphere;
-      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < 450 * detail;
+      if (bs) m.visible = cam.distanceTo(bs.center) - bs.radius < ((m.userData.range as number | undefined) ?? 450) * detail;
     }
     for (const r of this.roadsides) r.lod(cam.x, cam.z, 55 * detail);
     for (const m of this.streetMeshes) {
