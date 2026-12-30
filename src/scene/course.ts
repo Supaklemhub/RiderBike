@@ -56,6 +56,10 @@ export interface RealCourseData {
   lidar?: number;
   /** 1 si relief-fin.bin.gz existe (0.18.8, `outils/parcours/relief_fin.py`) : MNT LiDAR HD au pas de 2,5 m près de la route. */
   relief_fin?: number;
+  /** Vrai relief lointain (0.27.0, `outils/parcours/horizon.py`) : grille n × n autour du parcours. */
+  horizon?: { x0: number; z0: number; maille: number; n: number; base: number };
+  /** Altitudes de cette grille (dm au-dessus de sa base), chargées avec le parcours. */
+  horizonHeights?: Uint16Array;
   /** 1 si haies.bin existe (0.18.8, `outils/parcours/haies.py`) : haies champêtres de la BD TOPO. */
   haies?: number;
   /** Repères (0.8.44) : clochers, mairies, châteaux d'eau (voir `landmarks.ts`). */
@@ -851,6 +855,7 @@ export const COURSES: CourseInfo[] = [
   { id: 'gravel-vercors', nom: 'Gravel en montagne : forêt de Lente', lieu: 'Drôme', meta: 'Drôme · chemins forestiers du Vercors · 23,6 km · 655 m D+', km: 23.6, dplus: 655 },
   { id: 'gravel-donon', nom: 'Gravel dans les Vosges : massif du Donon', lieu: 'Bas-Rhin', meta: 'Bas-Rhin · longue boucle sous les sapins · 53,7 km · 1 800 m D+', km: 53.7, dplus: 1800 },
   { id: 'vtt-autrans', nom: 'VTT en montagne : forêts d’Autrans', lieu: 'Isère', meta: 'Isère · sentiers et chemins du Vercors · 23,8 km · 790 m D+', km: 23.8, dplus: 790 },
+  { id: 'vtt-emparis', nom: 'VTT en haute montagne : Emparis face à la Meije', lieu: 'Oisans', meta: 'Isère · pistes d’alpage à 2 400 m · 21,7 km · 1 230 m D+', km: 21.7, dplus: 1230 },
   { id: 'gravel-aigoual', nom: 'Gravel dans les Cévennes : mont Aigoual', lieu: 'Gard', meta: 'Gard · pistes forestières et crêtes · 46,8 km · 1 590 m D+', km: 46.8, dplus: 1590 },
   { id: 'piana', nom: 'Les calanches de Piana', lieu: 'Corse-du-Sud', meta: 'Corse-du-Sud · corniche de granit rouge · 11,8 km · 490 m D+', km: 11.8, dplus: 490, aller: true },
   // 0.23.77 : sept parcours de plus (Oléron, Flandres, Somme, Alsace, Méditerranée).
@@ -923,6 +928,14 @@ export function useCourse(id: string): Promise<Course> {
           if (r.ok) real.trees = parseLidar(await r.arrayBuffer(), real.buildings);
         } catch {
           /* sans LiDAR : toits et arbres générés */
+        }
+      }
+      if (real.horizon) {
+        try {
+          const r = await fetch(`${base}horizon.bin`);
+          if (r.ok) real.horizonHeights = new Uint16Array(await r.arrayBuffer());
+        } catch {
+          /* sans horizon réel : montagnes génériques */
         }
       }
       if (real.relief_fin) {

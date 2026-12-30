@@ -1,5 +1,11 @@
 # Journal des versions — RiderBike
 
+## 0.27.0 — 2026-12-29
+
+- Nouveau parcours « VTT en haute montagne : Emparis face à la Meije » (Oisans) : 21,7 km sur pistes, environ 1 230 m de montée, jusqu'à 2 450 m.
+- Vrai horizon : relief et photo aérienne réels sur 26 km (glaciers, parois, vallées).
+- Alpage d'altitude : pas d'arbres en haut, pierres et blocs au bord de la piste, herbe sèche et caillasse.
+
 ## 0.26.0 — 2026-12-29
 
 - Sur les parcours VTT, un vrai VTT est monté d'office : fourche suspendue, pneus à crampons, freins à disque, cintre plat, position redressée.

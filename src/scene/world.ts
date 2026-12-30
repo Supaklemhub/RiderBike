@@ -3079,6 +3079,8 @@ export class World {
     const baySand = new THREE.Color(0.38, 0.32, 0.22);
     // 0.23.80 : rivages des parcours côtiers, sable ou galets (la plage sortait en pelouse).
     const shore = c.real?.mer ? new THREE.Color(...((['nice', 'etretat'].includes(c.real.id ?? '') ? [0.27, 0.26, 0.24] : [0.46, 0.36, 0.2]) as [number, number, number])) : null;
+    const dryGrass = new THREE.Color(0x9a8a52);
+    const scree = new THREE.Color(0x8d857a);
     const colorAt = (x: number, z: number, d: number, out: THREE.Color) => {
       litW = 0;
       if (shore && d > 6 && c.terrain(x, z) < 2.2 * c.vis && c.surface(x, z) === 'champ') return out.copy(shore).multiplyScalar(0.85 + fbm(x / 14, z / 14, 2) * 0.3);
@@ -3100,7 +3102,14 @@ export class World {
         // Près de la route, la photo montre l'asphalte : on la prend un peu plus loin du bord, et on verdit.
         photo(x, z, out);
         if (sf === 'foret') litW = Math.min(1, Math.max(0, (d - 9) / 8));
-        if (d < 22) out.lerp(verge, (1 - Math.max(0, d - 6) / 16) * 0.75);
+        // Haute montagne (0.27.0) : on garde les couleurs de la photo (pelouse rase, terre, pierriers)
+        // presque jusqu'au bord, avec des plaques d'herbe sèche et de caillasse.
+        if (c.real?.horizon) {
+          const patch = fbm(x / 9 + 31, z / 9 - 17, 3);
+          if (patch > 0.56) out.lerp(dryGrass, Math.min(1, (patch - 0.56) / 0.1) * 0.55);
+          else if (patch < 0.42) out.lerp(scree, Math.min(1, (0.42 - patch) / 0.1) * 0.6);
+          if (d < 10) out.lerp(verge, (1 - Math.max(0, d - 4.5) / 5.5) * 0.4);
+        } else if (d < 22) out.lerp(verge, (1 - Math.max(0, d - 6) / 16) * 0.75);
         return out.multiplyScalar(0.92 + fbm(x / 30, z / 30, 2) * 0.16);
       }
       if (d < 4.5) return out.copy(gravel);
@@ -3229,7 +3238,11 @@ export class World {
     const wallFeet: number[] = [];
     // Pays de sable et de marais : pas de murets de pierre sèche (0.23.13).
     const land = c.real ? regionOf(c.real.id, c.real.style).id : '';
-    const noStone = land === 'landes' || land === 'camargue';
+    // Haute montagne (0.27.0, parcours à horizon réel) : ni murets ni arbres en altitude, des rochers partout.
+    const high = !!c.real?.horizon;
+    /** Limite des arbres (m d'altitude réelle), à l'échelle de l'affichage. */
+    const treeline = high ? 2050 * c.vis : Infinity;
+    const noStone = high || land === 'landes' || land === 'camargue';
     // 0.23.97 : ni talus ni murets le long des pistes des Landes (elles filaient dans une tranchée).
     const flatPath = c.real?.id === 'piste-arcachon' || c.real?.id === 'gravel-landes';
     if (!city && !flatPath) {
@@ -5094,7 +5107,7 @@ export class World {
         const x = rp.getX(k), y = rp.getY(k), z = rp.getZ(k);
         const f = 0.75 + 0.5 * valueNoise(x * 1.7 + 3.1, z * 1.7 + y * 2.3);
         rp.setXYZ(k, x * f * 1.15, Math.max(-0.4, y) * f * 0.62, z * f);
-        const g = 0.36 + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
+        const g = (high ? 0.44 : 0.36) + 0.12 * valueNoise(x * 3.1, y * 3.1 + z) + (y > 0.5 ? 0.04 : 0);
         rc.push(g * 1.02, g, g * 0.94);
       }
       rockGeo.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
@@ -5106,19 +5119,22 @@ export class World {
       const sc = new THREE.Vector3();
       const ps = new THREE.Vector3();
       const eu = new THREE.Euler();
-      const budget = q.name === 'basse' ? 250 : 700;
+      const budget = high ? (q.name === 'basse' ? 1600 : 5000) : q.name === 'basse' ? 250 : 700;
       let placed = 0;
-      for (let d = 20; d < c.length - 20 && placed < budget; d += 9) {
+      // Haute montagne : pierres jusqu'au bord de la piste, gros blocs plus loin.
+      for (let d = 20; d < c.length - 20 && placed < budget; d += high ? (q.name === 'basse' ? 36 : 12) : 9) {
         const i = Math.round(d / c.ds) % n;
         if (c.bridge[i] || nearLine(i, 60)) continue;
         c.at(d, this.pt);
         for (const sg of [-1, 1]) {
-          if (rr() > 0.55) continue;
-          const w = halfW[i] + 6 + Math.pow(rr(), 0.7) * 64;
+          if (rr() > (high ? 0.75 : 0.55)) continue;
+          const w = halfW[i] + (high ? 1 + Math.pow(rr(), 3) * 70 : 6 + Math.pow(rr(), 0.7) * 64);
           const x = this.pt.x - this.pt.dz * w * sg + this.pt.dx * (rr() - 0.5) * 8;
           const z = this.pt.z + this.pt.dx * w * sg + this.pt.dz * (rr() - 0.5) * 8;
-          if (c.surface(x, z) !== 'champ' || onStreet(x, z) || nearParked(x, z, 1.5) || road(x, z).d < halfW[i] + 4) continue;
-          const s0 = 0.25 + Math.pow(rr(), 2.2) * 1.3;
+          const sf = c.surface(x, z);
+          if ((high ? sf === 'eau' || sf === 'bati' : sf !== 'champ') || onStreet(x, z) || nearParked(x, z, 1.5) || road(x, z).d < halfW[i] + (high ? 0.9 : 4)) continue;
+          // Près de la piste : cailloux ; les blocs de plus d'un mètre restent à distance.
+          const s0 = high ? Math.min(0.24 + Math.pow(rr(), 2.6) * 2.2, 0.26 + (w - halfW[i]) * 0.11) : 0.25 + Math.pow(rr(), 2.2) * 1.3;
           // Petits groupes : un gros bloc et parfois deux ou trois cailloux autour.
           const group = rr() < 0.35 ? 3 : 1;
           for (let g = 0; g < group; g++) {
@@ -5560,7 +5576,44 @@ export class World {
 
     // ---------------- montagnes à l'horizon (sans brouillard, teinte de lointain)
     await step(47, 'Montagnes');
-    {
+    if (c.real?.horizon && c.real.horizonHeights) {
+      // Vrai horizon (0.27.0) : sommets et glaciers réels, photo aérienne ombrée. Les cases
+      // entièrement couvertes par le terrain proche sont omises, les bords passent dessous.
+      const h = c.real.horizon;
+      const H = c.real.horizonHeights;
+      const inX = (x: number) => x > cx - sizeX / 2 && x < cx + sizeX / 2;
+      const inZ = (z: number) => z > cz - sizeZ / 2 && z < cz + sizeZ / 2;
+      const pos = new Float32Array(h.n * h.n * 3);
+      const uv = new Float32Array(h.n * h.n * 2);
+      for (let j = 0; j < h.n; j++) {
+        if (!(j % 40)) await this.slice();
+        for (let i = 0; i < h.n; i++) {
+          const k = j * h.n + i;
+          const x = h.x0 + i * h.maille, z = h.z0 + j * h.maille;
+          const y = (h.base + H[k] / 10) * c.vis;
+          pos.set([x, inX(x) && inZ(z) ? y - 80 : y, z], k * 3);
+          uv.set([i / (h.n - 1), 1 - j / (h.n - 1)], k * 2);
+        }
+      }
+      const idx: number[] = [];
+      for (let j = 0; j < h.n - 1; j++) {
+        for (let i = 0; i < h.n - 1; i++) {
+          const x = h.x0 + i * h.maille, z = h.z0 + j * h.maille;
+          if (inX(x) && inX(x + h.maille) && inZ(z) && inZ(z + h.maille) && inX(x - h.maille) && inX(x + 2 * h.maille) && inZ(z - h.maille) && inZ(z + 2 * h.maille)) continue;
+          const a = j * h.n + i;
+          idx.push(a, a + h.n, a + 1, a + 1, a + h.n, a + h.n + 1);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      const tex = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}parcours/${c.real.id}/horizon.jpg`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.mountainMat.vertexColors = false;
+      this.mountainMat.map = tex;
+      this.scene.add(new THREE.Mesh(g, this.mountainMat));
+    } else {
       // Relief détaillé (crêtes, ravines), forêts en bas, roche puis neige sur les plus hauts
       // sommets, et ombrage selon le soleil : plus de silhouette blanche toute plate.
       const segs = 420;
@@ -5877,7 +5930,8 @@ export class World {
       if (r < alpine(y) * 0.9) return 'pin';
       return pickWeighted(look.forest, rnd());
     };
-    const lonelyKind = (): Kind => pickWeighted(look.lonely, rnd());
+    // En haute montagne (0.27.0), les arbres isolés sont des résineux (pas de peupliers d'alignement).
+    const lonelyKind = (): Kind => (c.real?.horizon ? 'pin' : pickWeighted(look.lonely, rnd()));
     leafCards = q.name === 'ultra' ? 1.35 : 0.75;
     const geos = Object.fromEntries(kinds.map((k, i) => [k, cachedObject(k, 10 + i)])) as Record<Kind, ObjectGeo>;
     // 0.18.6 (capture iPad : « toujours les mêmes arbres ») : plusieurs formes par essence (autre tirage
@@ -6258,7 +6312,7 @@ export class World {
       const simple: { mt: THREE.Matrix4; k: Kind }[] = [];
       await this.slice();
       for (const k of kinds) {
-        const list = lists[k];
+        const list = k === 'rocher' || !high ? lists[k] : lists[k].filter((mt) => mt.elements[13] < treeline);
         if (!list.length) continue;
         // 0.18.6 : silhouette propre à chaque arbre (largeurs x/z et hauteur légèrement différentes,
         // ±8 % en hauteur pour ne pas fausser les arbres mesurés par le LiDAR).
@@ -6393,7 +6447,7 @@ export class World {
         if (c.real ? c.surface(x, z) !== 'foret' : forest(x, z) < 0.57) continue;
         const near = road(x, z);
         // Au-delà des arbres détaillés (≈ 75 m en forêt) : silhouettes simples, serrées.
-        if (near.d < 85) continue;
+        if (near.d < 85 || (high && groundAt(x, z, near) > treeline)) continue;
         const s = 0.8 + rnd() * 0.6;
         quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
         // Cases de 1 200 m (600 avant 0.22.2) : ce sont des imposteurs de 2 triangles, une seule
