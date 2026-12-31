@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.30.1 — 2026-12-29
+
+- Sarlat : le clocher de la cathédrale avec son bulbe d'ardoise, des contreforts à pinacles.
+- Vieille ville : toits de lauze plus sombres, hautes cheminées, lucarnes, tourelles d'angle, volets clairs et stores.
+
 ## 0.30.0 — 2026-12-29
 
 - Nouveau parcours « La vallée de Campan, depuis Bagnères-de-Bigorre » : 12,8 km dans les Pyrénées, en pente douce.

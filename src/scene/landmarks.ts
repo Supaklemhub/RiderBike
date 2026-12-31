@@ -36,6 +36,46 @@ class Mesher {
   }
 }
 
+/** Clocher de la cathédrale de Sarlat (0.30.1) : tour de pierre dorée, bulbe d'ardoise, lanternon
+ *  et second bulbe. `top` : hauteur totale relevée. */
+function bulbTower(m: Mesher, x: number, z: number, r: number, ang: number, y0: number, wall: number, top: number): void {
+  const stone = new THREE.Color(0xc49a5c), corn = new THREE.Color(0xd6b47a), slate = new THREE.Color(0x343c48), dark = new THREE.Color(0x2a2622);
+  const H = top - wall;
+  // n côtés (4 : tour et toit carrés ; 8 : bulbes).
+  const ring = (n: number, radius: number, y: number, k: number): V3 => {
+    const a = ang + Math.PI / n + (k * 2 * Math.PI) / n;
+    const rr = n === 4 ? radius * Math.SQRT2 : radius;
+    return [x + Math.cos(a) * rr, y, z + Math.sin(a) * rr];
+  };
+  const band = (n: number, r0: number, h0: number, r1: number, h1: number, col: THREE.Color) => {
+    for (let k = 0; k < n; k++) m.quad(ring(n, r0, h0, k), ring(n, r1, h1, k), ring(n, r1, h1, k + 1), ring(n, r0, h0, k + 1), col);
+  };
+  band(4, r, y0, r, wall, stone);
+  for (const y of [wall - 0.5, wall - 7, wall - 12.5]) band(4, r * 1.07, y, r * 1.07, y + 0.45, corn);
+  // Deux étages de baies géminées en plein cintre sur chaque face.
+  for (let k = 0; k < 4; k++) {
+    const a = ring(4, r + 0.05, 0, k), b = ring(4, r + 0.05, 0, k + 1);
+    const at = (t: number, y: number): V3 => [a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t];
+    for (const base of [wall - 5.6, wall - 11]) {
+      for (const [t0, t1] of [[0.22, 0.42], [0.58, 0.78]] as const) {
+        m.quad(at(t0, base), at(t0, base + 3), at(t1, base + 3), at(t1, base), dark);
+        m.tri(at(t0, base + 3), at((t0 + t1) / 2, base + 3.8), at(t1, base + 3), dark);
+      }
+    }
+  }
+  const at = (f: number) => wall + H * f;
+  // Toit carré évasé, puis gros bulbe d'ardoise.
+  band(4, r * 1.14, at(0), r * 0.86, at(0.08), slate);
+  band(4, r * 0.86, at(0.08), r * 0.62, at(0.27), slate);
+  const bulb: [number, number][] = [[0.64, 0.27], [0.84, 0.33], [0.82, 0.39], [0.62, 0.47], [0.36, 0.57], [0.3, 0.64]];
+  for (let k = 1; k < bulb.length; k++) band(8, r * bulb[k - 1]![0], at(bulb[k - 1]![1]), r * bulb[k]![0], at(bulb[k]![1]), slate);
+  // Lanternon ajouré, petit bulbe et girouette.
+  band(8, r * 0.3, at(0.64), r * 0.3, at(0.76), corn);
+  for (let k = 0; k < 8; k += 2) m.quad(ring(8, r * 0.31, at(0.655), k), ring(8, r * 0.31, at(0.745), k), ring(8, r * 0.31, at(0.745), k + 1), ring(8, r * 0.31, at(0.655), k + 1), dark);
+  const cap: [number, number][] = [[0.38, 0.76], [0.34, 0.81], [0.18, 0.87], [0.04, 0.91], [0.015, 1]];
+  for (let k = 1; k < cap.length; k++) band(8, r * cap[k - 1]![0], at(cap[k - 1]![1]), r * cap[k]![0], at(cap[k]![1]), slate);
+}
+
 /** Points d'un clocher (tour, abat-sons, corniche, flèche) dans le repère monde. Pur, testé. */
 export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number, ang: number, y0: number, wall: number, top: number, dome = false): void {
   const ux = Math.cos(ang);
@@ -134,9 +174,9 @@ export function steeple(m: Mesher, x: number, z: number, hu: number, hv: number,
  * Nef d'église (0.23.75) le long de l'emprise BD TOPO : contreforts à glacis, baies hautes en plein
  * cintre, corniche, portail à voussures et oculus sur la façade la plus à l'ouest. Pur.
  */
-export function churchNave(m: Mesher, pts: ArrayLike<number>, H: number, ground: (x: number, z: number) => number): void {
+export function churchNave(m: Mesher, pts: ArrayLike<number>, H: number, ground: (x: number, z: number) => number, gothic = false): void {
   const n = pts.length / 2;
-  const stone = new THREE.Color(0xc9b791), corn = new THREE.Color(0xe2d6b8), dark = new THREE.Color(0x26252b), wood = new THREE.Color(0x4a3020);
+  const stone = new THREE.Color(gothic ? 0xc49a5c : 0xc9b791), corn = new THREE.Color(gothic ? 0xd6b47a : 0xe2d6b8), dark = new THREE.Color(0x26252b), wood = new THREE.Color(0x4a3020);
   let area = 0, cx = 0;
   for (let k = 0; k < n; k++) {
     const j = (k + 1) % n;
@@ -180,6 +220,17 @@ export function churchNave(m: Mesher, pts: ArrayLike<number>, H: number, ground:
       const h = g + (top - g) * 0.78;
       for (const e of [-0.32, 0.32]) face(at(s + e, g - 0.5, 0), at(s + e, h + 0.7, 0), at(s + e, h, 0.7), at(s + e, g - 0.5, 0.7), stone);
       face(at(s - 0.32, g - 0.5, 0.7), at(s - 0.32, h, 0.7), at(s + 0.32, h, 0.7), at(s + 0.32, g - 0.5, 0.7), stone);
+      // Gothique (Sarlat, 0.30.1) : pinacle sur chaque contrefort, au-dessus de la corniche.
+      if (gothic) {
+        const q: V3[] = [at(s - 0.3, top, 0.05), at(s + 0.3, top, 0.05), at(s + 0.3, top, 0.55), at(s - 0.3, top, 0.55)];
+        const q2: V3[] = q.map((p) => [p[0], top + 1.5, p[2]] as V3);
+        const tip = at(s, top + 3.4, 0.3);
+        for (let e = 0; e < 4; e++) {
+          const e1 = (e + 1) % 4;
+          m.quad(q[e]!, q2[e]!, q2[e1]!, q[e1]!, stone);
+          m.tri(q2[e]!, tip, q2[e1]!, corn);
+        }
+      }
       face(at(s - 0.32, h, 0.7), at(s - 0.32, h + 0.7, 0), at(s + 0.32, h + 0.7, 0), at(s + 0.32, h, 0.7), corn);
     }
     if (k === west) {
@@ -442,8 +493,12 @@ export function buildLandmarks(list: Landmark[], buildings: Building[] | undefin
     if (kind === 'eglise') {
       const [, bi, x, z, hu, hv, ang, wall, top, forme] = L as [string, number, number, number, number, number, number, number, number, string?];
       const nave = buildings?.[bi];
-      if (nave) churchNave(m, nave.pts, nave.eave ?? nave.h, groundAt);
+      if (nave) churchNave(m, nave.pts, nave.eave ?? nave.h, groundAt, forme === 'bulbe');
       const g = groundAt(x, z);
+      if (forme === 'bulbe') {
+        bulbTower(m, x, z, Math.max(hu, hv), ang, g - 1.5, g + wall, g + top);
+        continue;
+      }
       steeple(m, x, z, hu, hv, ang, g - 1.5, g + wall, g + top, forme === 'dome');
     } else if (kind === 'eau') {
       const [, x, z, r, h, forme] = L as [string, number, number, number, number, string?];

@@ -162,8 +162,8 @@ export const REGIONS: Record<RegionId, RegionLook> = {
   sarlat: {
     ...BASE, id: 'sarlat', label: 'Sarlat, Périgord noir',
     walls: [0xd9c08c, 0xd2b783, 0xe2cc9c, 0xcaae7a, 0xd6bd88, 0xdfc794],
-    roofs: [0x5d554b, 0x6a6055, 0x4f4a43, 0x74665a, 0x6e4634],
-    pitch: [1.2, 1.5], material: [0.04, 0.16, 0.8, 0], shutters: [5, 2, 0, 6],
+    roofs: [0x46423e, 0x524d47, 0x3d3a37, 0x5a534b, 0x5e3f31],
+    pitch: [1.2, 1.5], material: [0.04, 0.16, 0.8, 0], shutters: [4, 2, 4, 2],
     forest: [['chene', 55], ['feuillu2', 22], ['feuillu', 15], ['buisson', 8]],
     lonely: [['chene', 45], ['feuillu', 30], ['peuplier', 10], ['feuillu2', 15]],
     farConifer: 0.1, farConKind: 'sapin',

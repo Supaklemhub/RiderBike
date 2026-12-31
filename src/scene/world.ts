@@ -4789,7 +4789,10 @@ export class World {
         const big: Record<string, [number, number, number, number]> = { strasbourg: [-560, 690, 70, 999], marseille: [825, -3195, 60, 999], montmartre: [213, -230, 70, 999] };
         const cut = c.real.id ? big[c.real.id] : undefined;
         const reperes = cut ? c.real.reperes.filter((r) => !(r[0] === 'eglise' && Math.hypot((r[2] as number) - cut[0], (r[3] as number) - cut[1]) < cut[2] && (r[7] as number) > 10 && (r[7] as number) < cut[3])) : c.real.reperes;
-        for (const o of buildLandmarks(reperes, c.real.buildings, (x, z) => groundAt(x, z))) {
+        // Sarlat (0.30.1) : la tour de la cathédrale (bulbe d'ardoise) remplace les deux clochers
+        // standard de son emprise. Hauteurs : mur à 28 m, sommet à 47 m (relevé : 46,8 m).
+        const shown = c.real.id !== 'sarlat' ? reperes : reperes.filter((r) => !(r[0] === 'eglise' && r[9] === 'dome')).map((r) => (r[0] === 'eglise' ? [...r.slice(0, 7), 28, 47, 'bulbe'] : r));
+        for (const o of buildLandmarks(shown, c.real.buildings, (x, z) => groundAt(x, z))) {
           o.castShadow = q.shadows > 0 && !o.userData.noShadow;
           o.receiveShadow = true;
           this.scene.add(o);

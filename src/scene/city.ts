@@ -1312,6 +1312,75 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
       // 0.23.85 : montée de 7 m au plus (grande halle : une pyramide de 25 m dominait le quartier).
       const slope = sarlat ? Math.min(1.35, 6 / half0) : Math.min(Math.max(0.18, Math.min(1.1, (b.ridge! - b.eave!) / half0)), 7 / half0);
       for (const r of rects) hipRoof(r, mx, mz, ux, uz, top, slope, 0.4, rcol, A.rp, A.rc);
+      // Vieille ville de Sarlat (0.30.1, d'après les photos de l'utilisateur) : hautes souches de
+      // pierre, lucarnes à fronton et quelques tourelles d'angle à toit pointu.
+      if (sarlat && !b.church && Math.hypot(mx + 570, mz + 415) < 380) {
+        const h = (Math.abs(Math.sin(mx * 12.9898 + mz * 78.233) * 43758.5453) % 1);
+        const [qa, qb, qc, qd] = rects[0]!;
+        const half = Math.min(qb - qa, qd - qc) / 2 + 0.4;
+        const along = qb - qa >= qd - qc;
+        const W = (a: number, bb: number): [number, number] => [mx + ux * a - uz * bb, mz + uz * a + ux * bb];
+        const ca = (qa + qb) / 2, cb = (qc + qd) / 2;
+        const len = (along ? qb - qa : qd - qc) / 2;
+        const stone = col.clone().multiplyScalar(0.85);
+        const rise = half * slope;
+        for (const e of h < 0.45 ? [-0.6, 0.6] : [h < 0.72 ? -0.6 : 0.6]) {
+          const [px, pz] = along ? W(ca + e * len, cb) : W(ca, cb + e * len);
+          pushOBox(A.rp, A.rc, px, pz, ux, uz, 1.1, 0.7, top + rise * 0.4, top + rise + 1.6, stone);
+          pushOBox(A.rp, A.rc, px, pz, ux, uz, 1.35, 0.95, top + rise + 1.6, top + rise + 1.85, stone);
+        }
+        // Lucarnes sur les deux longs pans.
+        const nl = Math.min(3, Math.floor(len / 2.4));
+        for (let k = 0; k < nl; k++) {
+          const t = ((k + 0.5) / nl) * 2 - 1;
+          for (const side of [-1, 1]) {
+            const out = side * half * 0.62;
+            const [px, pz] = along ? W(ca + t * len * 0.8, cb + out) : W(ca + out, cb + t * len * 0.8);
+            const yb = top + rise * 0.3;
+            const lx = along ? ux : -uz, lz = along ? uz : ux;
+            pushOBox(A.rp, A.rc, px, pz, lx, lz, 0.95, 0.8, yb - 0.4, yb + 1, col);
+            pushOBox(A.rp, A.rc, px, pz, lx, lz, 1.15, 1.0, yb + 1, yb + 1.3, rcol);
+            pushOBox(A.rp, A.rc, px, pz, lx, lz, 0.55, 0.9, yb + 1.3, yb + 1.7, rcol);
+          }
+        }
+        // Stores des boutiques et cafés sur le côté qui donne sur la rue.
+        if (h > 0.2 && h < 0.75) {
+          const cloth = new THREE.Color([0xe9e2cf, 0x8c2f33, 0x565c66, 0xd9cdb0][Math.floor(h * 97) % 4]!);
+          for (let k = 0; k < np; k++) {
+            const j = (k + 1) % np;
+            const ax = p[k * 2]!, az = p[k * 2 + 1]!, bx = p[j * 2]!, bz = p[j * 2 + 1]!;
+            const L = Math.hypot(bx - ax, bz - az);
+            const qx = (ax + bx) / 2, qz = (az + bz) / 2;
+            if (L < 4 || roadDist(qx, qz) > 16) continue;
+            let nx = (bz - az) / L, nz = -(bx - ax) / L;
+            if (inside(p, qx + nx * 0.3, qz + nz * 0.3)) (nx = -nx), (nz = -nz);
+            if (roadDist(qx + nx * 1.3, qz + nz * 1.3) >= roadDist(qx, qz) - 0.6 || roadDist(qx + nx * 1.3, qz + nz * 1.3) < margin + 0.4) continue;
+            const yg = groundAt(qx + nx, qz + nz);
+            const at = (t: number, o: number, y: number): number[] => [ax + (bx - ax) * t + nx * o, yg + y, az + (bz - az) * t + nz * o];
+            A.rp.push(...at(0.12, 0.05, 3.1), ...at(0.88, 0.05, 3.1), ...at(0.88, 1.25, 2.45), ...at(0.12, 0.05, 3.1), ...at(0.88, 1.25, 2.45), ...at(0.12, 1.25, 2.45));
+            for (let t = 0; t < 6; t++) A.rc.push(cloth.r, cloth.g, cloth.b);
+          }
+        }
+        // Tourelle d'angle : au coin le plus proche de la route, si elle ne mord pas sur la chaussée.
+        if (h > 0.86) {
+          let best = 0;
+          for (let k = 1; k < np; k++) if (roadDist(p[k * 2]!, p[k * 2 + 1]!) < roadDist(p[best * 2]!, p[best * 2 + 1]!)) best = k;
+          const tx = p[best * 2]!, tz = p[best * 2 + 1]!;
+          if (roadDist(tx, tz) > margin + 1.6) {
+            const R2 = 1.35, yw = top + 1.6, base2 = y0;
+            const V = (a: number, y: number, rr: number): [number, number, number] => [tx + Math.cos(a) * rr, y, tz + Math.sin(a) * rr];
+            const put = (q: [number, number, number][], cc: THREE.Color) => {
+              for (const v of q) A.rp.push(...v);
+              for (let i = 0; i < q.length; i++) A.rc.push(cc.r, cc.g, cc.b);
+            };
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI) / 4, a2 = ((k + 1) * Math.PI) / 4;
+              put([V(a, base2, R2), V(a, yw, R2), V(a2, yw, R2), V(a, base2, R2), V(a2, yw, R2), V(a2, base2, R2)], col);
+              put([V(a, yw, R2 + 0.25), V(a, yw + 3.6, 0), V(a2, yw, R2 + 0.25)], rcol);
+            }
+          }
+        }
+      }
     } else if (skew && (mansard(p, top, 2.2, 2.2 * slant, col, rcol, false, bay, A.rp, A.rc) || mansard(p, top, 1.1, 1.1 * slant, col, rcol, false, bay, A.rp, A.rc))) {
       // rien de plus : le toit à pans suit les murs.
     } else if (simple) {
