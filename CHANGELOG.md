@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.30.4 — 2026-12-29
+
+- Vallée de Campan : toits mesurés, rues, clôtures, haies et relief fin, qui manquaient depuis la 0.30.0.
+
 ## 0.30.3 — 2026-12-29
 
 - Sarlat : rue pavée dans la vieille ville, sol de dalles blondes et terrasses de café. Les pavés donnent un peu plus de résistance, un bruit et des vibrations.
