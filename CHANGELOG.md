@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.30.2 — 2026-12-29
+
+- iPad : l'accueil tient entièrement à l'écran, sans défiler, en paysage comme en portrait.
+
 ## 0.30.1 — 2026-12-29
 
 - Sarlat : le clocher de la cathédrale avec son bulbe d'ardoise, des contreforts à pinacles.

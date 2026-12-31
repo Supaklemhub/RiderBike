@@ -1379,3 +1379,32 @@ body { background: transparent; }
 /* Cadence : vert dans la plage conseillée (± 5 tr/min), orange en dehors. */
 .w-hud .cad-ok, .w-hud .w-cell.cad-ok b, .w-hud .w-cell.cad-ok small { color: #8ee6a8; }
 .w-hud .cad-out, .w-hud .w-cell.cad-out b, .w-hud .w-cell.cad-out small { color: #ffc46b; }
+
+/* 0.30.2 : accueil sur tablette (iPad, paysage ou portrait) : tout tient à l'écran, sans défilement. L'image
+   d'en-tête prend la place qui reste entre la barre du haut et les deux cartes. */
+@media (min-width: 761px) and (min-height: 600px) and (max-height: 1100px) {
+  #app:has(.home2) { height: calc(100dvh - var(--sat) - var(--sab)); min-height: 0; }
+  #app:has(.home2) > footer { display: none; }
+  main:has(> .home2) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-top: 6px; padding-bottom: calc(73px + var(--sab)); }
+  .home.home2 { gap: 10px; flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .home2 > .pc-hero { flex: 1 1 0; min-height: 0; }
+  .home2 > .today-line, .home2 > .link { flex: none; margin: 0; padding-top: 0; border-top: 0; }
+  .home2 > .home-duo { flex: none; gap: 12px; }
+  .home2 .pc-hero .ph-text { padding-top: 14px; padding-bottom: 14px; }
+  .home2 .pc-hero .ph-name { font-size: 27px; margin: 2px 0 4px; }
+  .home2 .pc-hero .ph-sub { margin: 0 0 4px; }
+  .home2 .pc-hero .ph-stats { margin: 4px 0; }
+  .home2 .pc-hero .acc-xp { margin: 4px 0 8px; }
+  .home2 .pc-hero .acc-news { display: none; }
+  .home2 .home-duo > .card { padding-top: 12px; padding-bottom: 12px; }
+  .home2 .home-session h2 { margin: 4px 0 6px; }
+  .home2 .home-session .wchart { height: 34px; margin: 4px 0; }
+  .home2 .home-session .hint { margin: 4px 0 8px; }
+  .home2 .week { margin-top: 4px; }
+  .home2 .week .wk-day { min-height: 58px; padding: 2px; }
+  .home2 .week .wk-day i { max-height: 22px; }
+  .home2 .kpi { grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+  .home2 .kpi div { padding: 5px 4px; text-align: center; font-size: 11px; }
+  .home2 .kpi b { font-size: 16px; white-space: nowrap; }
+  .home2 .day-rides { max-height: 90px; overflow-y: auto; }
+}
