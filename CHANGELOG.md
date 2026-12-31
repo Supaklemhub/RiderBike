@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.30.3 — 2026-12-29
+
+- Sarlat : rue pavée dans la vieille ville, sol de dalles blondes et terrasses de café. Les pavés donnent un peu plus de résistance, un bruit et des vibrations.
+- Montagnes au loin : image plus nette, grain de forêt et stries de roche.
+
 ## 0.30.2 — 2026-12-29
 
 - iPad : l'accueil tient entièrement à l'écran, sans défiler, en paysage comme en portrait.

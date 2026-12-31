@@ -596,6 +596,23 @@ function detailGround(mat: THREE.MeshLambertMaterial, cm?: ColourMap, pbr?: Grou
           }
         }
         #endif
+        // 0.30.3 : vieille ville de Sarlat : dalles de pierre blonde en rangs décalés, joints sombres
+        // de près, à la place de l'herbe.
+        #ifdef RB_DALLES
+        {
+          float inTown = 1.0 - smoothstep(200.0, 235.0, length(vRkP.xz - vec2(-570.0, -400.0)));
+          if (inTown > 0.0) {
+            float row = floor(vRkP.z / 0.55);
+            vec2 q = vec2(vRkP.x / 0.85 + mod(row, 2.0) * 0.5 + rkN(vec2(row * 3.7, 0.5)), vRkP.z / 0.55);
+            vec2 f = fract(q);
+            float joint = max(1.0 - smoothstep(0.02, 0.07, min(f.x, 1.0 - f.x) * 1.5), 1.0 - smoothstep(0.02, 0.07, min(f.y, 1.0 - f.y)));
+            float near = 1.0 - smoothstep(18.0, 45.0, length(vRkP - cameraPosition));
+            float one = fract(sin(dot(floor(q), vec2(12.99, 78.23))) * 437.5);
+            vec3 st = vec3(0.3, 0.245, 0.165) * (0.86 + 0.28 * mix(0.5, one, near)) * (0.9 + 0.2 * rkN(vRkP.xz * 1.7));
+            diffuseColor.rgb = mix(diffuseColor.rgb, st * (1.0 - 0.45 * joint * near), inTown);
+          }
+        }
+        #endif
         // 0.13.25 : un versant boisé reste boisé (la roche ne prend que les pentes nues ou les falaises).
         // 0.22.5 : bruit de la roche calculé seulement sur les pentes.
         float rk = (1.0 - smoothstep(0.66, 0.84, vRkN.y)) * (1.0 - 0.9 * smoothstep(0.15, 0.45, gLit) * smoothstep(0.35, 0.55, vRkN.y));
@@ -3237,6 +3254,11 @@ export class World {
         const key = groundMat.customProgramCacheKey.bind(groundMat);
         groundMat.customProgramCacheKey = () => `${key()}-alp`;
       }
+      if (c.real?.id === 'sarlat') {
+        groundMat.defines = { RB_DALLES: '' };
+        const key = groundMat.customProgramCacheKey.bind(groundMat);
+        groundMat.customProgramCacheKey = () => `${key()}-dalles`;
+      }
       groundMat.userData.waitCm = true;
       holdMat = (m) => !colourMap.value && m.userData.waitCm === true;
     }
@@ -3559,7 +3581,7 @@ export class World {
         await this.slice();
         for (let k = 0; k <= n; k += 2) {
           const i = Math.min(k, n) % n;
-          const ok = isCore(i, sg) && (closed || k < n);
+          const ok = isCore(i, sg) && (closed || k < n) && c.cobbles[i] !== 1;
           c.at(i * c.ds, this.pt);
           const cur = [3.06, 3.18].flatMap((a) => {
             const da = edgeShift(i, a) * sg;
@@ -3677,6 +3699,7 @@ export class World {
       const tp: number[] = [], tu: number[] = [];
       const core = (i: number) => isCore(i, 1) || isCore(i, -1);
       const write = (d: number, dir: number) => {
+        if (c.cobbles[Math.round(d / c.ds) % n] === 1) return; // pas de peinture sur les pavés
         c.at(d, this.pt);
         const fx = this.pt.dx * dir, fz = this.pt.dz * dir;
         const rx = -fz, rz = fx; // droite du sens de marche (0.23.25 : c’était la gauche, texte à l’envers)
@@ -5041,8 +5064,22 @@ export class World {
             kind, color: md.colors[Math.floor(hash01(Math.floor(d) * 17) * md.colors.length)],
           });
         }
+        // Vieille ville de Sarlat (0.30.3) : terrasses serrées des deux côtés, partout où la place
+        // le permet entre la chaussée et les façades.
+        const oldTown = c.real.id === 'sarlat';
+        if (!low && oldTown) for (let d = 20; d < c.length - 20; d += 9) {
+          const i = Math.round(d / c.ds) % n;
+          if (c.bridge[i] || Math.hypot(c.x[i]! + 570, c.z[i]! + 400) > 260) continue;
+          const f = frontAt(i, sg), near = edgeShift(i, 3.65);
+          if (f - near < 2.2) continue;
+          const off = Math.max(near + 0.7, Math.min(f - 1.55, near + 2.4));
+          c.at(d, this.pt);
+          const bad = [-2, 0, 2].some((a) => nearFence(this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, this.pt.z + this.pt.dx * off * sg + this.pt.dz * a, 1.2) || onStreet(this.pt.x - this.pt.dz * off * sg + this.pt.dx * a, this.pt.z + this.pt.dx * off * sg + this.pt.dz * a));
+          if (bad) continue;
+          put(items.terrace[Math.floor(hash01(Math.floor(d) * 29 + (sg > 0 ? 1 : 0)) * 4)]!, off, 0, c.y[i]! + 0.17, face(sg), sg);
+        }
         // Terrasses de café : une par série de cœur de bourg d'au moins 60 m, là où le trottoir est large.
-        if (!low) for (let d = 30; d < c.length - 30; d += 6) {
+        if (!low && !oldTown) for (let d = 30; d < c.length - 30; d += 6) {
           const i = Math.round(d / c.ds) % n;
           if (!ok(i) || !isCore(i, sg) || hash01(Math.floor(d / 6) * 19 + (sg > 0 ? 2 : 0)) > 0.12) continue;
           const f = frontAt(i, sg);
@@ -5811,6 +5848,39 @@ export class World {
       tex.colorSpace = THREE.SRGBColorSpace;
       this.mountainMat.vertexColors = false;
       this.mountainMat.map = tex;
+      // 0.30.3 : la photo (≈ 13 m par pixel) sortait floue. Netteté renforcée, grain de forêt là où
+      // la photo est verte, stries et cassures là où elle est rocheuse ; le grain s'efface au loin
+      // (sinon il scintille). Aucune texture de plus.
+      this.mountainMat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vMnt;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMnt = (modelMatrix * vec4(position, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>
+varying vec3 vMnt;
+float mh(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float mn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mh(i), mh(i + vec2(1.0, 0.0)), f.x), mix(mh(i + vec2(0.0, 1.0)), mh(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+          .replace('#include <map_fragment>', `#include <map_fragment>
+{
+  vec3 soft = texture2D(map, vMapUv, 2.0).rgb;
+  vec3 c = clamp(diffuseColor.rgb + (diffuseColor.rgb - soft * diffuse) * 0.7, 0.0, 1.0);
+  float d = distance(vMnt, cameraPosition);
+  float green = smoothstep(0.0, 0.03, c.g - max(c.r, c.b * 0.9));
+  float near = 1.0 - smoothstep(1800.0, 4500.0, d);
+  float mid = 1.0 - smoothstep(5000.0, 12000.0, d);
+  vec2 q = vMnt.xz + vMnt.y * vec2(0.7, 0.4);
+  float forest = (mn(q / 11.0) - 0.5) * 0.7 * near + (mn(q / 34.0) - 0.5) * 0.45 * mid;
+  float rock = (mn(vec2((vMnt.x + vMnt.z) / 17.0, vMnt.y / 95.0)) - 0.5) * 0.45 * mid
+    + (mn(vec2((vMnt.x - vMnt.z) / 60.0, vMnt.y / 14.0)) - 0.5) * 0.3 * mid + (mn(q / 8.0) - 0.5) * 0.25 * near;
+  float lum = dot(c, vec3(0.3, 0.6, 0.1));
+  // La neige reste claire et lisse.
+  float k = 1.0 - smoothstep(0.55, 0.75, lum);
+  diffuseColor.rgb = c * (1.0 + mix(rock, forest, green) * k);
+}`);
+      };
+      this.mountainMat.customProgramCacheKey = () => 'mnt-detail1';
+      this.mountainMat.needsUpdate = true;
       const v = new THREE.Vector3();
       for (const t of tiles) {
         if (!t.length) continue;
