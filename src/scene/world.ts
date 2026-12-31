@@ -2439,7 +2439,10 @@ export class World {
     // son herbe et sa distance de vue, mais l'image est calculée à ×1,2 au plus (0.8.38 : ×1,5 avant,
     // puis baisse automatique à ×1,2 après 20 s, visible comme un saut de netteté).
     const touch = (navigator.maxTouchPoints || 0) > 1 && this.quality.name !== 'ultra';
-    return Math.min(window.devicePixelRatio || 1, touch ? Math.min(1.2, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
+    // 0.30.5 : iPad fluide avec de la marge (retour utilisateur) : ×1,5 en haute (image plus nette,
+    // montagnes comprises). Si les images par seconde chutent, `adapt` redescend à ×1,2.
+    const cap = this.quality.name === 'haute' ? 1.5 : 1.2;
+    return Math.min(window.devicePixelRatio || 1, touch ? Math.min(cap, this.quality.maxPixelRatio) : this.quality.maxPixelRatio);
   }
 
   /** Taille de l'image (px) déjà allouée : toute réallocation efface le canevas (flash sur iPad). */

@@ -1,5 +1,9 @@
 # Journal des versions — RiderBike
 
+## 0.30.5 — 2026-12-29
+
+- iPad, qualité Haute : image 3D calculée en ×1,5 au lieu de ×1,2. Si la fluidité chute, la résolution redescend d'elle-même à ×1,2.
+
 ## 0.30.4 — 2026-12-29
 
 - Vallée de Campan : toits mesurés, rues, clôtures, haies et relief fin, qui manquaient depuis la 0.30.0.
