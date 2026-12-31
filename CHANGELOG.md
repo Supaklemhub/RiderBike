@@ -1,5 +1,10 @@
 # Journal des versions — RiderBike
 
+## 0.30.6 — 2026-12-29
+
+- Sarlat : les longues façades deviennent des rangées de maisons (pierre, volets et étages différents).
+- Emparis : plus de touffe d'herbe en l'air ; les bas-côtés raides prennent la roche au lieu d'une texture étirée.
+
 ## 0.30.5 — 2026-12-29
 
 - iPad, qualité Haute : image 3D calculée en ×1,5 au lieu de ×1,2. Si la fluidité chute, la résolution redescend d'elle-même à ×1,2.

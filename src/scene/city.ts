@@ -1264,19 +1264,29 @@ export function buildBuildings(list: Building[], groundAt: (x: number, z: number
         const g0 = groundAt(ax, az), g1 = groundAt(bx, bz);
         gw = Math.max(base, Math.min((g0 + g1) / 2 + 0.25 * Math.abs(g1 - g0), wallTop - 2 * floor));
       }
-      const v0 = (y0 - gw) / floor;
-      const v1 = (wallTop - gw) / floor;
-      A.wp.push(ax, y0, az, bx, y0, bz, bx, wallTop, bz, ax, y0, az, bx, wallTop, bz, ax, wallTop, az);
-      A.wu.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
-      for (let q = 0; q < 6; q++) A.wc.push(col.r, col.g, col.b);
-      // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
-      for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
-      for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : fseed, b.church ? -1 : look.winW, b.church ? -1 : look.winH, b.church ? 3 : look.shutter);
-      for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material + (shops ? 8 : 0) + (block ? 16 : 0), look.shutterColor);
-      {
-        const c0 = convexAt(k);
-        const c1 = convexAt((k + 1) % np);
-        for (const t of [0, 1, 1, 0, 1, 0]) A.wq.push(t * len, len, c0, c1);
+      // Sarlat (0.30.6) : une longue façade d'un seul tenant faisait caserne ; elle est découpée en
+      // maisons d'environ 7 m, chacune avec sa pierre, ses volets et ses étages un peu décalés.
+      const ns = sarlat && !b.church && !mon && !ind && len > 11 ? Math.round(len / 7) : 1;
+      const c0 = convexAt(k);
+      const c1 = convexAt((k + 1) % np);
+      for (let sn = 0; sn < ns; sn++) {
+        const t0 = sn / ns, t1 = (sn + 1) / ns, sl = len / ns;
+        const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+        const h = ns > 1 ? Math.abs(Math.sin((x0 + x1) * 12.9898 + (z0 + z1) * 78.233) * 43758.5453) % 1 : 0;
+        const wc = ns > 1 ? new THREE.Color(walls[Math.floor(h * 997) % walls.length]!).multiplyScalar(0.8 + 0.3 * ((h * 131) % 1)) : col;
+        const shift = ns > 1 ? ((h * 53) % 1) * 0.55 : 0;
+        const v0 = (y0 - gw) / floor + shift;
+        const v1 = (wallTop - gw) / floor + shift;
+        const s0 = u0 + (u1 - u0) * t0, s1 = u0 + (u1 - u0) * t1;
+        A.wp.push(x0, y0, z0, x1, y0, z1, x1, wallTop, z1, x0, y0, z0, x1, wallTop, z1, x0, wallTop, z0);
+        A.wu.push(s0, v0, s1, v0, s1, v1, s0, v0, s1, v1, s0, v1);
+        for (let q = 0; q < 6; q++) A.wc.push(wc.r, wc.g, wc.b);
+        // Style (0 enduit, 1 brique), v du haut du mur (corniche), v du terrain côté amont (soubassement).
+        for (let q = 0; q < 6; q++) A.ws.push(brick ? 1 : 0, v1, bdx ? (ind ? 0 : 1) : R.timberPainted ? 1 : 0);
+        for (let q = 0; q < 6; q++) A.wf.push(b.stately ? 0 : ns > 1 ? h : fseed, b.church ? -1 : look.winW, b.church ? -1 : look.winH, b.church ? 3 : look.shutter);
+        for (let q = 0; q < 6; q++) A.wg.push(bay, floor, look.material + (shops ? 8 : 0) + (block ? 16 : 0), ns > 1 && h > 0.5 ? (h > 0.75 ? 2 : 4) : look.shutterColor);
+        const e0 = sn === 0 ? c0 : 1, e1 = sn === ns - 1 ? c1 : 1;
+        for (const t of [0, 1, 1, 0, 1, 0]) A.wq.push(t * sl, sl, e0, e1);
       }
       if (para > 0) {
         // Face intérieure de l'acrotère (vue depuis le toit), plus sombre, et couvertine claire.

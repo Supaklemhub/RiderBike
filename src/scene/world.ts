@@ -4130,6 +4130,9 @@ export class World {
         const up = new Float32Array(pos.length);
         for (let k = 1; k < up.length; k += 3) up[k] = 1;
         g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+        // 0.30.6 : à Emparis, vraies normales : les marches raides prennent la roche au lieu d'une
+        // texture d'herbe étirée en rayures.
+        if (capBank) g.computeVertexNormals();
         g.computeBoundingSphere();
         const fill = new THREE.Mesh(g, groundMat);
         fill.name = 'accot';
@@ -7350,6 +7353,8 @@ float mn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           const kd = wood ? (rnd() < 0.78 ? 0 : 1) : 1;
           const sc = (kd ? 0.7 : 0.75) + rnd() * 0.55;
           const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.4 * sc));
+          // 0.30.6 : à Emparis, des touffes restaient en l'air au-dessus d'un remblai retiré.
+          if (c.real?.id === 'vtt-emparis' && near.d > 6 && y > c.terrain(x, z) + 1.5) continue;
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI * 2);
           ul[kd].push(m.compose(p.set(x, y - 0.03, z), quat, scl.set(sc, sc * (0.8 + rnd() * 0.4), sc)).clone());
           colorAt(x, z, near.d, tint);
@@ -7384,6 +7389,8 @@ float mn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           if (town[near.i] > 0.3 && near.d < 18) continue; // bourg : cours et trottoirs
           const s = 0.75 + rnd() * 1.0;
           const y = Math.min(groundAt(x, z, near), lowest(x, z, 0.35 * s));
+          // 0.30.6 : à Emparis, des touffes restaient en l'air au-dessus d'un remblai retiré.
+          if (c.real?.id === 'vtt-emparis' && near.d > 6 && y > c.terrain(x, z) + 1.5) continue;
           quat.setFromAxisAngle(yAxis, rnd() * Math.PI);
           const f = rnd() < 0.14 ? 1 : 0;
           lists[f].push(m.compose(p.set(x, y - 0.04, z), quat, scl.set(s, s * (0.75 + rnd() * 0.7), s)).clone());
